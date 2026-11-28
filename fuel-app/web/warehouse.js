@@ -9,8 +9,9 @@
   var A; // window.EZApp (helpers from app.js), set on first use
   var W = { customers: [], moves: [], loaded: false, err: null, extra: {}, history: {},
     f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "",
-    ph: { keep: [], add: [] }, photoCache: {} };
-  var MAX_PHOTOS = 12;
+    ph: { keep: [], add: [] }, dph: {}, photoCache: {} };
+  var MAX_PHOTOS = 12, MAX_DMG_PHOTOS = 6;
+  var DAMAGES = ["Crushed / dented", "Wet / water damage", "Torn / open packing", "Broken", "Missing / short", "Scratched", "Leaking", "Other"];
 
   // package types, with usual sizes in cm used to fill empty boxes (all can be changed)
   var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
@@ -63,6 +64,12 @@
       photo(img.getAttribute("data-whph")).then(function (d) { if (d) img.src = d; else img.alt = "Photo not found"; });
     });
   }
+  function allPhotoIds(m) {
+    var ids = (m.photoIds || []).slice();
+    (m.items || []).forEach(function (it) { (it.dmgPhotoIds || []).forEach(function (x) { ids.push(x); }); });
+    return ids;
+  }
+  function damaged(m) { return (m.items || []).filter(function (it) { return it.dmg; }); }
   function custList() {
     return W.customers.filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
   }
@@ -75,7 +82,7 @@
   function filtered() {
     var f = W.f;
     return W.moves.filter(function (m) {
-      if (f.type !== "all" && m.type !== f.type) return false;
+      if (f.type === "dmg" ? !m.hasDamage : f.type !== "all" && m.type !== f.type) return false;
       if (f.month && A.monthOf(m.date) !== f.month) return false;
       if (f.wh !== "all" && m.warehouse !== f.wh) return false;
       if (f.cust !== "all" && m.customerId !== f.cust) return false;
@@ -92,7 +99,8 @@
     var t = m.totals || {};
     return '<a class="item" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + badge(m) + " " + e(m.no) + " · " + e(m.customerName || "") + "</b>" +
       "<span>" + e(m.warehouseName || "") + " · " + e(A.fmtDate(m.date)) + (m.time ? " " + e(m.time) : "") +
-      (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + ((m.photoIds || []).length ? " · 📷 " + m.photoIds.length : "") + "</span></div>" +
+      (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + ((m.photoIds || []).length ? " · 📷 " + m.photoIds.length : "") + "</span>" +
+      (m.hasDamage ? '<span class="warnline">⚠ Damaged: ' + ((m.totals || {}).dmgQty || 0) + " pcs</span>" : "") + "</div>" +
       '<div class="side"><span class="amt">' + n3(t.cbm) + " CBM</span><span class=\"sub\" style=\"margin:0;font-size:12px\">" + (Number(t.qty) || 0) + " pcs · " + n2(t.sqm) + " SQM</span></div></a>";
   }
 
@@ -104,7 +112,7 @@
     var h = '<div class="spread"><h1>Warehouse</h1><a class="btn small" href="#/wh/customers">Customers</a></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
       '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a></div>' +
-      '<div class="chips" style="margin-bottom:10px">' + [["all", "All"], ["in", "IN"], ["out", "OUT"]].map(function (t) {
+      '<div class="chips" style="margin-bottom:10px">' + [["all", "All"], ["in", "IN"], ["out", "OUT"], ["dmg", "⚠ Damaged"]].map(function (t) {
         return '<button class="chip' + (f.type === t[0] ? " on" : "") + '" data-wa="f-type" data-v="' + t[0] + '">' + t[1] + "</button>";
       }).join("") + months.map(function (k) {
         return '<button class="chip' + (f.month === k ? " on" : "") + '" data-wa="f-month" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>";
@@ -129,12 +137,13 @@
 
   function csv() {
     var rows = [["Note No", "IN/OUT", "Date", "Time", "Warehouse", "Customer", "Vehicle No", "Container No", "Customer Ref", "Driver",
-      "Line", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "SQM", "Notes", "Created by"]];
+      "Line", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "SQM", "Damaged qty", "Damage", "Damage details", "Notes", "Created by"]];
     filtered().slice().reverse().forEach(function (m) {
       (m.items && m.items.length ? m.items : [{}]).forEach(function (it, i) {
         rows.push([m.no, m.type === "in" ? "IN" : "OUT", m.date, m.time || "", m.warehouseName || "", m.customerName || "", m.vehicleNo || "", m.containerNo || "",
           m.customerRef || "", m.driverName || "", i + 1, it.desc || "", pkgName(it.pkg), it.qty || "", it.l || "", it.w || "", it.h || "",
-          it.cbm != null ? n3(it.cbm) : "", it.sqm != null ? n2(it.sqm) : "", i ? "" : m.notes || "", m.createdBy || ""]);
+          it.cbm != null ? n3(it.cbm) : "", it.sqm != null ? n2(it.sqm) : "", it.dmg ? it.dmgQty || 0 : "", it.dmg ? it.dmgType || "" : "", it.dmg ? it.dmgNote || "" : "",
+          i ? "" : m.notes || "", m.createdBy || ""]);
       });
     });
     A.saveFile(new Blob(["﻿" + rows.map(A.csvLine).join("\r\n")], { type: "text/csv" }), "Warehouse " + A.monthLabel(W.f.month) + ".csv");
@@ -145,7 +154,9 @@
   function itemRow(it) {
     it = it || {};
     calc(it);
-    return '<div class="wh-item">' +
+    var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
+    if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
+    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' +
       '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '">' +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
       '<div class="wh-item-grid">' +
@@ -154,13 +165,33 @@
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
-      '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + '</b> CBM<br><b data-out="sqm">' + n2(it.sqm) + "</b> SQM</div></div></div>";
+      '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + '</b> CBM<br><b data-out="sqm">' + n2(it.sqm) + "</b> SQM</div></div>" +
+      '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
+      '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
+      '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
+      '<label>What is wrong<select data-k="dmgType">' + DAMAGES.map(function (d) { return "<option" + (it.dmgType === d ? " selected" : "") + ">" + d + "</option>"; }).join("") + "</select></label></div>" +
+      '<input data-k="dmgNote" placeholder="Damage details (e.g. 3 cartons crushed at the bottom, found on arrival)" aria-label="Damage details" value="' + e(it.dmgNote || "") + '">' +
+      '<div class="wh-photos" data-dph="' + key + '"></div>' +
+      '<div class="row"><label class="btn small bad">' + A.ICON.camera + 'Damage photo<input type="file" accept="image/*" capture="environment" data-wa-file="dmg" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="dmg" hidden></label></div></div></div>';
+  }
+  /** Damage photos of one line (saved ones and new ones). */
+  function drawDmgPhotos(key) {
+    var box = document.querySelector('[data-dph="' + key + '"]'), d = W.dph[key];
+    if (!box || !d) return;
+    box.innerHTML = d.keep.map(function (id) {
+      return '<div class="wh-ph"><img alt="Damage photo" data-whph="' + e(id) + '"' + (W.photoCache[id] ? ' src="' + W.photoCache[id] + '"' : "") + '><button type="button" class="wh-ph-x" data-wa="dph-del" data-id="' + e(id) + '" aria-label="Remove photo">×</button></div>';
+    }).join("") + d.add.map(function (src, i) {
+      return '<div class="wh-ph"><img alt="New damage photo" src="' + src + '"><button type="button" class="wh-ph-x" data-wa="dph-del-new" data-i="' + i + '" aria-label="Remove photo">×</button></div>';
+    }).join("");
+    loadPhotos(box);
   }
 
   function viewForm(type, id, custId) {
     var m = id ? findMove(id) : null;
     if (id && !m) return '<div class="card empty"><b>Note not found</b></div>';
     if (m && !canEdit(m)) return '<div class="card empty"><b>Only the person who made this note, or the office, can change it.</b></div>';
+    W.dph = {}; // damage photos of this form's lines, filled by itemRow
     type = m ? m.type : type === "out" ? "out" : "in";
     m = m || { type: type, date: A.today(), time: nowHM(), warehouse: (whList()[0] || {}).id, customerId: custId || "", items: [{ pkg: "pallet" }] };
     var isIn = type === "in", u = A.st.user;
@@ -204,8 +235,9 @@
     var out = [];
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row) {
       var it = {};
-      row.querySelectorAll("[data-k]").forEach(function (i) { it[i.getAttribute("data-k")] = i.value.trim(); });
-      ["qty", "l", "w", "h"].forEach(function (k) { it[k] = it[k] === "" ? "" : Number(it[k]); });
+      row.querySelectorAll("[data-k]").forEach(function (i) { it[i.getAttribute("data-k")] = i.type === "checkbox" ? i.checked : i.value.trim(); });
+      ["qty", "l", "w", "h", "dmgQty"].forEach(function (k) { it[k] = it[k] === "" ? "" : Number(it[k]); });
+      it.key = row.getAttribute("data-key");
       calc(it);
       out.push(it);
     });
@@ -218,8 +250,10 @@
       row.querySelector('[data-out="cbm"]').textContent = n3(items[i].cbm);
       row.querySelector('[data-out="sqm"]').textContent = n2(items[i].sqm);
     });
+    var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
     if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty +
-      "</b></div><div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div><div><span>Total SQM</span><b>" + n2(t.sqm) + "</b></div></div>";
+      "</b></div><div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div><div><span>Total SQM</span><b>" + n2(t.sqm) + "</b></div>" +
+      (dq ? '<div><span>Damaged</span><b class="warnline">' + dq + "</b></div>" : "") + "</div>";
   }
 
   function submitForm(f) {
@@ -234,6 +268,8 @@
     items.forEach(function (it, i) {
       if (!it.desc) bad.push("description on line " + (i + 1));
       if (!(it.qty > 0)) bad.push("quantity on line " + (i + 1));
+      if (it.dmg && !(it.dmgQty > 0)) bad.push("damaged quantity on line " + (i + 1));
+      if (it.dmg && it.dmgQty > it.qty) bad.push("damaged quantity on line " + (i + 1) + " (not more than " + it.qty + ")");
     });
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
     msg.hidden = true;
@@ -242,8 +278,14 @@
     var data = {
       date: v.date, time: v.time || "", warehouse: v.warehouse, warehouseName: w.name || "", customerId: v.customerId, customerName: c.name || "",
       customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef, driverName: v.driverName,
-      items: items.map(function (it) { return { desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm }; }),
-      totals: { qty: t.qty, cbm: Math.round(t.cbm * 1000) / 1000, sqm: Math.round(t.sqm * 100) / 100, lines: items.length },
+      items: items.map(function (it) {
+        var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg };
+        if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
+        return o;
+      }),
+      totals: { qty: t.qty, cbm: Math.round(t.cbm * 1000) / 1000, sqm: Math.round(t.sqm * 100) / 100, lines: items.length,
+        dmgQty: A.sum(items, function (it) { return it.dmg ? it.dmgQty || 0 : 0; }) },
+      hasDamage: items.some(function (it) { return it.dmg; }),
       notes: v.notes, otherName: v.otherName || v.driverName
     };
     var id = f.getAttribute("data-id");
@@ -252,11 +294,18 @@
     if (A.st.user.signature && !id) data.staffSig = A.st.user.signature;
     btn.disabled = true;
     btn.textContent = "Saving…";
-    var newIds = [], adds = W.ph.add.slice(), before = id ? ((findMove(id) || {}).photoIds || []).slice() : [];
-    var up = adds.reduce(function (chain, d, i) {
+    var newIds = [], before = id ? allPhotoIds(findMove(id) || {}) : [];
+    // every photo to upload: the note's own, then each damaged line's
+    var jobs = W.ph.add.map(function (d) { return { d: d, to: newIds }; });
+    data.items.forEach(function (it) {
+      var dp = W.dph[it.key] || { keep: [], add: [] };
+      it.dmgPhotoIds = it.dmg ? dp.keep.slice() : [];
+      if (it.dmg) dp.add.forEach(function (d) { jobs.push({ d: d, to: it.dmgPhotoIds }); });
+    });
+    var up = jobs.reduce(function (chain, j, i) {
       return chain.then(function () {
-        btn.textContent = "Uploading photo " + (i + 1) + " of " + adds.length + "…";
-        return A.S.saveWhPhoto(d).then(function (pid) { W.photoCache[pid] = d; newIds.push(pid); });
+        btn.textContent = "Uploading photo " + (i + 1) + " of " + jobs.length + "…";
+        return A.S.saveWhPhoto(j.d).then(function (pid) { W.photoCache[pid] = j.d; j.to.push(pid); });
       });
     }, Promise.resolve());
     var p = up.then(function () {
@@ -267,9 +316,11 @@
     p.then(function (r) {
       // photos taken off an existing note are removed from storage
       if (id) {
-        before.forEach(function (pid) { if (data.photoIds.indexOf(pid) < 0) A.S.deleteWhPhoto(pid); });
+        var after = allPhotoIds(data);
+        before.forEach(function (pid) { if (after.indexOf(pid) < 0) A.S.deleteWhPhoto(pid); });
       }
       W.ph = { keep: [], add: [] };
+      W.dph = {};
       A.toast(id ? "Changes saved" : "Saved as " + r.no);
       location.hash = "#/wh/m/" + r.id;
     }).catch(function (x) {
@@ -298,11 +349,17 @@
       kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", m.driverName) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM · " + n2(t.sqm) + " SQM") + "</div></div>" +
-      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">SQM</th></tr></thead><tbody>' +
+      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">SQM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
         return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + "</td><td>" + e(pkgName(it.pkg)) + '</td><td class="r">' + (it.qty || 0) + "</td><td>" +
-          (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + n2(it.sqm) + "</td></tr>";
-      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + n2(t.sqm) + "</b></td></tr></tbody></table></div>" +
+          (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + n2(it.sqm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
+      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + n2(t.sqm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
+      (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
+        var ln = (m.items || []).indexOf(it) + 1;
+        return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged</span></div>" +
+          '<div class="sub" style="margin:0">' + e(it.dmgType || "") + (it.dmgNote ? " · " + e(it.dmgNote) : "") + "</div>" +
+          ((it.dmgPhotoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.dmgPhotoIds, false) + "</div>" : '<span class="sub" style="margin:0;font-size:12.5px">No damage photos</span>') + "</div>";
+      }).join("") : "") +
       (m.notes ? '<div class="section-title"><h2>Notes</h2></div><div class="card" style="white-space:pre-wrap">' + e(m.notes) + "</div>" : "") +
       ((m.photoIds || []).length ? '<div class="section-title"><h2>Photos</h2><span class="sub" style="margin:0">' + m.photoIds.length + '</span></div><div class="card"><div class="wh-photos view">' + photoGrid(m.photoIds, false) + "</div></div>" : "") +
       '<div class="section-title"><h2>Signatures</h2></div><div class="card sig-row">' +
@@ -314,7 +371,17 @@
   }
 
   function pdfOf(m) {
-    return Promise.all((m.photoIds || []).map(photo)).then(function (photos) { return A.P.buildWhNote(m, A.C, photos.filter(Boolean)); });
+    // damage photos first (with the line they prove), then the note's other photos
+    var list = [];
+    (m.items || []).forEach(function (it, i) {
+      if (it.dmg) (it.dmgPhotoIds || []).forEach(function (id) { list.push({ id: id, caption: "DAMAGE – line " + (i + 1) + ": " + (it.desc || "") + " (" + (it.dmgQty || 0) + " " + (it.dmgType || "") + ")" }); });
+    });
+    (m.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "" }); });
+    return Promise.all(list.map(function (x) { return photo(x.id); })).then(function (data) {
+      var photos = [];
+      data.forEach(function (d, i) { if (d) photos.push({ img: d, caption: list[i].caption }); });
+      return A.P.buildWhNote(m, A.C, photos);
+    });
   }
 
   // ------------------------------------------------------------------ customers
@@ -423,6 +490,11 @@
     } else if (a === "ph-del-new") {
       W.ph.add.splice(Number(el.getAttribute("data-i")), 1);
       drawFormPhotos();
+    } else if (a === "dph-del" || a === "dph-del-new") {
+      var key = el.closest(".wh-item").getAttribute("data-key"), dp = W.dph[key];
+      if (a === "dph-del") { var did = el.getAttribute("data-id"); dp.keep = dp.keep.filter(function (x) { return x !== did; }); }
+      else dp.add.splice(Number(el.getAttribute("data-i")), 1);
+      drawDmgPhotos(key);
     } else if (a === "sig-clear") { if (W.pad) W.pad.clear(); }
     else if (a === "sig-redo") {
       el.parentNode.remove();
@@ -442,7 +514,7 @@
     } else if (a === "pdf" || a === "pdf-share") {
       var m = findMove(el.getAttribute("data-id"));
       if (!m) return;
-      if ((m.photoIds || []).length) A.toast("Preparing PDF…");
+      if (allPhotoIds(m).length) A.toast("Preparing PDF…");
       pdfOf(m).then(function (doc) {
         var blob = doc.output("blob"), name = m.no + " " + (m.customerName || "") + ".pdf";
         if (a === "pdf-share") A.shareFile(blob, name, m.no + " · " + (m.customerName || "")); else A.saveFile(blob, name);
@@ -480,6 +552,27 @@
 
   document.addEventListener("change", function (ev) {
     var t = ev.target;
+    if (t.getAttribute && t.getAttribute("data-wa-file") === "dmg" && t.files && t.files.length) {
+      var dkey = t.closest(".wh-item").getAttribute("data-key"), dp = W.dph[dkey], dfiles = Array.prototype.slice.call(t.files);
+      var droom = MAX_DMG_PHOTOS - dp.keep.length - dp.add.length;
+      if (dfiles.length > droom) A.toast("Up to " + MAX_DMG_PHOTOS + " damage photos per line");
+      dfiles.slice(0, Math.max(0, droom)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { dp.add.push(d); drawDmgPhotos(dkey); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+      return;
+    }
+    if (t.getAttribute && t.getAttribute("data-k") === "dmg") {
+      var drow = t.closest(".wh-item");
+      drow.classList.toggle("damaged", t.checked);
+      drow.querySelector(".wh-dmg").hidden = !t.checked;
+      if (t.checked) {
+        var dqi = drow.querySelector('[data-k="dmgQty"]');
+        if (!dqi.value) dqi.focus();
+      }
+      updateTotals();
+      return;
+    }
     if (t.getAttribute && t.getAttribute("data-wa-file") && t.files && t.files.length) {
       var files = Array.prototype.slice.call(t.files), room = MAX_PHOTOS - W.ph.keep.length - W.ph.add.length;
       if (files.length > room) A.toast("Up to " + MAX_PHOTOS + " photos per note");
@@ -527,6 +620,7 @@
         var mv = form.getAttribute("data-id") ? findMove(form.getAttribute("data-id")) : null;
         W.ph = { keep: mv ? (mv.photoIds || []).slice() : [], add: [] };
         drawFormPhotos();
+        Object.keys(W.dph).forEach(drawDmgPhotos);
       }
       loadPhotos(document.getElementById("main"));
       var host = document.getElementById("wh-sig");

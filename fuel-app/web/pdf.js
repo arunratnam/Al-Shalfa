@@ -622,10 +622,10 @@
     var items = m.items || [], t = m.totals || {};
     var rows = items.map(function (it, i) {
       var dims = it.l || it.w || it.h ? [it.l || 0, it.w || 0, it.h || 0].join(" × ") : "";
-      return [i + 1, it.desc || "", PKG[it.pkg] || it.pkg || "", num(it.qty, 0), dims, num(it.cbm, 3), num(it.sqm, 2)];
+      return [i + 1, it.desc || "", PKG[it.pkg] || it.pkg || "", num(it.qty, 0), dims, num(it.cbm, 3), num(it.sqm, 2), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
-    rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), "", num(t.cbm, 3), num(t.sqm, 2)]);
-    y = table(doc, y, [["No.", 9], ["Description", 55, "left"], ["Package", 29], ["Qty", 14, "right"], ["L × W × H (cm)", 31], ["CBM", 21, "right"], ["SQM", 23, "right"]],
+    rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), "", num(t.cbm, 3), num(t.sqm, 2), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
+    y = table(doc, y, [["No.", 9], ["Description", 47, "left"], ["Package", 27], ["Qty", 13, "right"], ["L × W × H (cm)", 30], ["CBM", 19, "right"], ["SQM", 19, "right"], ["Dmg", 18, "right"]],
       rows, { boldLast: true });
     doc.setFontSize(7.5);
     doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
@@ -633,11 +633,36 @@
     doc.setTextColor(INK[0], INK[1], INK[2]);
     y += 6;
 
+    var dmgs = items.filter(function (it) { return it.dmg; });
+    var letter = 67; // "C"
+    if (dmgs.length) {
+      if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }
+      section(doc, String.fromCharCode(letter++) + ". DAMAGES (photo proof on the following pages)", y);
+      y += 2;
+      // each damaged line in full (details are evidence, so they are never cut off)
+      dmgs.forEach(function (it) {
+        var head = "Line " + (items.indexOf(it) + 1) + " – " + (it.desc || "") + ":  " + num(it.dmgQty, 0) + " of " + num(it.qty, 0) + " damaged  ·  " + (it.dmgType || "");
+        var body = it.dmgNote ? doc.splitTextToSize(String(it.dmgNote), W - 8) : [];
+        var h = 8 + body.length * 4.4 + (body.length ? 2 : 0);
+        if (y + h > 282) { doc.addPage(); y = 16; }
+        doc.setDrawColor(185, 28, 28);
+        doc.setLineWidth(0.6);
+        doc.line(M, y + 1, M, y + h - 1);
+        doc.setLineWidth(0.25);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9.5);
+        fit(doc, head, M + 3, y + 5, W - 4, 9.5);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        if (body.length) doc.text(body, M + 3, y + 10);
+        y += h + 1.5;
+      });
+    }
     if (m.notes) {
       var lines = doc.splitTextToSize(String(m.notes), W - 4);
       if (y + 12 + lines.length * 4.5 > 280) { doc.addPage(); y = 16; }
       y += 8;
-      section(doc, "C. NOTES", y);
+      section(doc, String.fromCharCode(letter++) + ". NOTES", y);
       y += 3;
       doc.setFontSize(9.5);
       doc.text(lines, M + 1, y + 4);
@@ -645,7 +670,7 @@
     }
 
     if (y + 46 > 282) { doc.addPage(); y = 16; } else { y += 10; }
-    section(doc, (m.notes ? "D" : "C") + ". SIGNATURES", y);
+    section(doc, String.fromCharCode(letter) + ". SIGNATURES", y);
     y += 3;
     [[isIn ? "Received by (" + (cfg.companyName || "warehouse") + ")" : "Issued by (" + (cfg.companyName || "warehouse") + ")", m.createdBy, m.staffSig],
       [isIn ? "Delivered by (driver / customer)" : "Received by (driver / customer)", m.otherName || m.driverName, m.otherSig]].forEach(function (b, i) {
@@ -669,7 +694,8 @@
       doc.text("Name: " + (b[1] || ""), x + 2, y + 29.5);
     });
     // photos: two per page
-    (photos || []).forEach(function (img, i) {
+    (photos || []).forEach(function (ph, i) {
+      var img = typeof ph === "string" ? ph : ph.img, cap = typeof ph === "string" ? "" : ph.caption || "";
       var slot = i % 2;
       if (slot === 0) {
         doc.addPage();
@@ -677,8 +703,9 @@
       }
       var top = slot === 0 ? 22 : 152;
       doc.setFontSize(8.5);
-      doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-      doc.text("Photo " + (i + 1) + " of " + photos.length, M, top + 3);
+      if (cap) { doc.setTextColor(185, 28, 28); doc.setFont("helvetica", "bold"); } else doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      fit(doc, "Photo " + (i + 1) + " of " + photos.length + (cap ? "  ·  " + cap : ""), M, top + 3, W, 8.5);
+      doc.setFont("helvetica", "normal");
       doc.setTextColor(INK[0], INK[1], INK[2]);
       try {
         var props = doc.getImageProperties(img);

@@ -269,7 +269,12 @@
     "Only the person who made this note, or the office, can change it.": "فقط من أنشأ السند أو المكتب يمكنه تعديله.",
     "No connection: a new IN/OUT note needs internet to get its number. Try again when online.": "لا يوجد اتصال: السند الجديد يحتاج إلى الإنترنت للحصول على رقمه. حاول مجدداً عند الاتصال.",
     "Notes older than 3 months open from the customer's page.": "السندات الأقدم من 3 أشهر تُفتح من صفحة العميل.", "Made by": "أنشأه", "Keep it": "إبقاؤه", "Delete": "حذف",
-    "Photos of the goods": "صور البضائع", "Photos": "الصور", "Choose photos": "اختر صوراً", "No photos yet": "لا توجد صور بعد",
+    "Damaged": "تالف", "Damaged qty": "الكمية التالفة", "What is wrong": "نوع الضرر", "Damage photo": "صورة الضرر", "Choose": "اختر",
+    "Crushed / dented": "مسحوق / منبعج", "Wet / water damage": "مبلل / تلف بالماء", "Torn / open packing": "ممزق / تغليف مفتوح", "Broken": "مكسور",
+    "Missing / short": "مفقود / ناقص", "Scratched": "مخدوش", "Leaking": "يسرّب", "⚠ Damaged": "⚠ تالف", "⚠ Damage report": "⚠ تقرير الأضرار",
+    "Damage details (e.g. 3 cartons crushed at the bottom, found on arrival)": "تفاصيل الضرر (مثال: 3 كراتين مسحوقة في الأسفل، وُجدت عند الوصول)",
+    "No damage photos": "لا توجد صور للضرر", "Damage photo": "صورة الضرر", "New damage photo": "صورة ضرر جديدة",
+        "Photos of the goods": "صور البضائع", "Photos": "الصور", "Choose photos": "اختر صوراً", "No photos yet": "لا توجد صور بعد",
     "Photo": "صورة", "New photo": "صورة جديدة", "Remove photo": "إزالة الصورة", "Photo not found": "الصورة غير موجودة",
     "Up to 12 photos per note": "حتى 12 صورة لكل سند",
     "Pallets, labels, seals, damages… Up to 12 photos. They go on the PDF too.": "الطبليات، الملصقات، الأختام، الأضرار… حتى 12 صورة. تظهر في ملف PDF أيضاً.",
@@ -299,7 +304,8 @@
     [/^(\d+(?:\.\d+)?) km from (.+)$/, "$1 كم من $2"],
     [/^(\d+) m from (.+)$/, "$1 م من $2"],
     [/^At (.+)$/, "في $1"],
-    [/^Saved as (.+)$/, "تم الحفظ باسم $1"], [/^(\d+) of 12 photos$/, "$1 من 12 صورة"], [/^Uploading photo (\d+) of (\d+)…$/, "جارٍ رفع الصورة $1 من $2…"], [/^Edit (IN|OUT)-(.+)$/, "تعديل $1-$2"], [/^Delete (.+)\?$/, "حذف $1؟"],
+    [/^Saved as (.+)$/, "تم الحفظ باسم $1"], [/^⚠ Damaged: (\d+) pcs$/, "⚠ تالف: $1 قطعة"], [/^(\d+) of (\d+) damaged$/, "$1 من $2 تالفة"], [/^Line (\d+): (.+)$/, "السطر $1: $2"],
+    [/^Up to 6 damage photos per line$/, "حتى 6 صور ضرر لكل سطر"], [/^(\d+) of 12 photos$/, "$1 من 12 صورة"], [/^Uploading photo (\d+) of (\d+)…$/, "جارٍ رفع الصورة $1 من $2…"], [/^Edit (IN|OUT)-(.+)$/, "تعديل $1-$2"], [/^Delete (.+)\?$/, "حذف $1؟"],
     [/^Please add: (.+)\.$/, "يرجى إضافة: $1."], [/^(\d+) notes \(3 months\)$/, "$1 سندات (3 أشهر)"],
     [/^There is already a customer called (.+)\.$/, "يوجد عميل باسم $1."]
   ];
