@@ -274,6 +274,9 @@
     "Missing / short": "مفقود / ناقص", "Scratched": "مخدوش", "Leaking": "يسرّب", "⚠ Damaged": "⚠ تالف", "⚠ Damage report": "⚠ تقرير الأضرار",
     "Damage details (e.g. 3 cartons crushed at the bottom, found on arrival)": "تفاصيل الضرر (مثال: 3 كراتين مسحوقة في الأسفل، وُجدت عند الوصول)",
     "No damage photos": "لا توجد صور للضرر", "Damage photo": "صورة الضرر", "New damage photo": "صورة ضرر جديدة",
+        "Delivered by (optional)": "سلّمها (اختياري)", "Collected by (optional)": "استلمها (اختياري)", "— Not needed —": "— غير مطلوب —",
+    "Customer's own person / other (type name)": "شخص من طرف العميل / آخر (اكتب الاسم)", "Our staff": "موظفونا", "Name of the person": "اسم الشخص",
+    "Name (if not the person above)": "الاسم (إذا لم يكن الشخص أعلاه)",
         "Photos of the goods": "صور البضائع", "Photos": "الصور", "Choose photos": "اختر صوراً", "No photos yet": "لا توجد صور بعد",
     "Photo": "صورة", "New photo": "صورة جديدة", "Remove photo": "إزالة الصورة", "Photo not found": "الصورة غير موجودة",
     "Up to 12 photos per note": "حتى 12 صورة لكل سند",
@@ -304,7 +307,7 @@
     [/^(\d+(?:\.\d+)?) km from (.+)$/, "$1 كم من $2"],
     [/^(\d+) m from (.+)$/, "$1 م من $2"],
     [/^At (.+)$/, "في $1"],
-    [/^Saved as (.+)$/, "تم الحفظ باسم $1"], [/^⚠ Damaged: (\d+) pcs$/, "⚠ تالف: $1 قطعة"], [/^(\d+) of (\d+) damaged$/, "$1 من $2 تالفة"], [/^Line (\d+): (.+)$/, "السطر $1: $2"],
+    [/^Saved as (.+)$/, "تم الحفظ باسم $1"], [/^(.+) \(customer side\)$/, "$1 (طرف العميل)"], [/^(.+) \(EZ Storage staff\)$/, "$1 (موظف EZ Storage)"], [/^⚠ Damaged: (\d+) pcs$/, "⚠ تالف: $1 قطعة"], [/^(\d+) of (\d+) damaged$/, "$1 من $2 تالفة"], [/^Line (\d+): (.+)$/, "السطر $1: $2"],
     [/^Up to 6 damage photos per line$/, "حتى 6 صور ضرر لكل سطر"], [/^(\d+) of 12 photos$/, "$1 من 12 صورة"], [/^Uploading photo (\d+) of (\d+)…$/, "جارٍ رفع الصورة $1 من $2…"], [/^Edit (IN|OUT)-(.+)$/, "تعديل $1-$2"], [/^Delete (.+)\?$/, "حذف $1؟"],
     [/^Please add: (.+)\.$/, "يرجى إضافة: $1."], [/^(\d+) notes \(3 months\)$/, "$1 سندات (3 أشهر)"],
     [/^There is already a customer called (.+)\.$/, "يوجد عميل باسم $1."]

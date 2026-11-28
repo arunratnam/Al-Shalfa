@@ -208,7 +208,7 @@
       '<div class="grid2">' + A.field("vehicleNo", "Vehicle number", "text", m.vehicleNo || "", 'placeholder="e.g. KWT 12-34567"') +
       A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
-      A.field("driverName", isIn ? "Delivered by (driver name)" : "Collected by (driver name)", "text", m.driverName || "", "") + "</div></div>" +
+      driverField(m, isIn) + "</div></div>" +
       '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM and SQM are worked out for you</span></div>' +
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
       '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' +
@@ -220,7 +220,7 @@
       '<p class="sub" style="margin:0;font-size:12.5px">Pallets, labels, seals, damages… Up to ' + MAX_PHOTOS + ' photos. They go on the PDF too.</p></div>' +
       '<div class="card stack"><div class="field" data-f="notes"><label for="f-notes">Notes (optional)</label><textarea id="f-notes" name="notes" placeholder="Condition of goods, seal numbers, damages…">' + e(m.notes || "") + "</textarea></div>" +
       '<div class="eyebrow">' + (isIn ? "Driver / customer handing over" : "Driver / customer receiving") + "</div>" +
-      A.field("otherName", "Name (if not the driver above)", "text", m.otherName && m.otherName !== m.driverName ? m.otherName : "", "") +
+      A.field("otherName", "Name (if not the person above)", "text", m.otherName && m.otherName !== m.driverName ? m.otherName : "", "") +
       (m.otherSig ? '<div><img class="sig-img" alt="Signature" src="' + e(m.otherSig) + '"> <button type="button" class="link" data-wa="sig-redo">Sign again</button></div>' : "") +
       '<div class="sig" id="wh-sig"' + (m.otherSig ? " hidden" : "") + '><canvas></canvas><div class="base"></div><div class="ph">Driver / customer signs here (optional)</div></div>' +
       '<button type="button" class="link" data-wa="sig-clear"' + (m.otherSig ? " hidden" : "") + ">Clear signature</button>" +
@@ -229,6 +229,26 @@
       '<div id="wh-msg" class="banner bad" hidden></div>' +
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/wh/m/" + e(id) : "#/wh") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save changes" : "Save note") + "</button></div></form>";
     return h;
+  }
+
+  /** Who brought / took the goods (optional): one of our staff from the list, or the customer's own person (typed name). */
+  function driverField(m, isIn) {
+    var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; })
+      .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var cur = m.driverType === "staff" && m.driverUid ? "u:" + m.driverUid : m.driverName ? "cust" : "";
+    var label = isIn ? "Delivered by (optional)" : "Collected by (optional)";
+    return '<div class="field" data-f="driverSel"><label for="f-driverSel">' + label + '</label><select id="f-driverSel" name="driverSel">' +
+      '<option value=""' + (cur === "" ? " selected" : "") + ">— Not needed —</option>" +
+      '<option value="cust"' + (cur === "cust" ? " selected" : "") + ">Customer's own person / other (type name)</option>" +
+      (staff.length ? '<optgroup label="Our staff">' + staff.map(function (u) {
+        return '<option value="u:' + e(u.uid) + '"' + (cur === "u:" + u.uid ? " selected" : "") + ">" + e(u.name) + (u.vehicle ? " · " + e(u.vehicle) : "") + "</option>";
+      }).join("") + "</optgroup>" : "") + "</select>" +
+      '<input id="f-driverName" name="driverName" placeholder="Name of the person" aria-label="Name of the person" value="' +
+      e(m.driverType === "staff" ? "" : m.driverName || "") + '"' + (cur === "cust" ? "" : " hidden") + ' style="margin-top:8px"></div>';
+  }
+  function driverLabel(m) {
+    if (!m.driverName) return "";
+    return m.driverName + (m.driverType === "staff" ? " (" + (A.C.companyName || "our") + " staff)" : m.driverType === "customer" ? " (customer side)" : "");
   }
 
   function readItems() {
@@ -277,7 +297,7 @@
     var t = totals(items);
     var data = {
       date: v.date, time: v.time || "", warehouse: v.warehouse, warehouseName: w.name || "", customerId: v.customerId, customerName: c.name || "",
-      customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef, driverName: v.driverName,
+      customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef,
       items: items.map(function (it) {
         var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg };
         if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
@@ -288,6 +308,18 @@
       hasDamage: items.some(function (it) { return it.dmg; }),
       notes: v.notes, otherName: v.otherName || v.driverName
     };
+    // delivered / collected by: our staff member, the customer's person (typed), or nobody
+    var sel = v.driverSel || "";
+    if (sel.indexOf("u:") === 0) {
+      var du = (A.st.users || []).filter(function (u) { return u.uid === sel.slice(2); })[0] || {};
+      data.driverType = "staff"; data.driverUid = du.uid || sel.slice(2); data.driverName = du.name || "";
+    } else if (sel === "cust" && v.driverName) {
+      data.driverType = "customer"; data.driverUid = ""; data.driverName = v.driverName;
+    } else {
+      data.driverType = ""; data.driverUid = ""; data.driverName = "";
+    }
+    data.driverLabel = driverLabel(data);
+    if (!v.otherName) data.otherName = data.driverName;
     var id = f.getAttribute("data-id");
     if (W.pad && !W.pad.isEmpty()) data.otherSig = W.pad.toDataURL();
     else if (!id) data.otherSig = "";
@@ -347,7 +379,7 @@
       (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
       kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
-      kv(isIn ? "Delivered by" : "Collected by", m.driverName) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
+      kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM · " + n2(t.sqm) + " SQM") + "</div></div>" +
       '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">SQM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
@@ -560,6 +592,12 @@
         return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { dp.add.push(d); drawDmgPhotos(dkey); }); });
       }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
       t.value = "";
+      return;
+    }
+    if (t.id === "f-driverSel") {
+      var dn = document.getElementById("f-driverName");
+      dn.hidden = t.value !== "cust";
+      if (t.value === "cust") dn.focus();
       return;
     }
     if (t.getAttribute && t.getAttribute("data-k") === "dmg") {

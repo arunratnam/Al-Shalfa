@@ -93,7 +93,7 @@ Ask for them before building an Android update; without the same key, phones mus
 - Access: supervisors and above, or `users/{uid}.wh == true` (People → "Warehouse IN/OUT"); rules `whStaff()`.
 - `customers/{id}` (name, contact, phone, email, crNo, address, notes, active); `whmoves/{id}` (type in/out, no IN-YYYY-NNNN /
   OUT-YYYY-NNNN from a transaction on `whcounters/{type-year}`, date, time, warehouse, customer snapshot, vehicleNo, containerNo,
-  customerRef, driverName, items [{desc, pkg, qty, l, w, h (cm), cbm, sqm}], totals, notes, staffSig, otherName, otherSig).
+  customerRef, driverType (staff|customer|""), driverUid, driverName, driverLabel (optional; staff picked from users, or a typed name), items [{desc, pkg, qty, l, w, h (cm), cbm, sqm}], totals, notes, staffSig, otherName, otherSig).
   CBM = L×W×H/1e6×qty, SQM = L×W/1e4×qty. Separate IN and OUT notes (no stock balance, no storage charges – owner's choice).
 - Photos (3.3): up to 12 per note, shrunk to ≤1280 px / ~300 KB, in `whphotos/{id}` (whStaff read; owner or admin delete); note keeps `photoIds`;
   removed ones are deleted on save; the PDF adds them 2 per page.

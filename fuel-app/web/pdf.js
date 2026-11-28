@@ -611,7 +611,7 @@
       [["Warehouse", m.warehouseName], ["Movement", isIn ? "IN (received)" : "OUT (delivered)"]],
       [["Customer", m.customerName], ["Contact", m.customerPhone]],
       [["Vehicle No.", m.vehicleNo], ["Container No.", m.containerNo]],
-      [["Customer Ref.", m.customerRef], [who, m.driverName]]].forEach(function (r) {
+      [["Customer Ref.", m.customerRef], [who, m.driverLabel || m.driverName]]].forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
       y += 8;
     });
