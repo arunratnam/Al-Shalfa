@@ -284,6 +284,7 @@
     "Monthly report PDF": "التقرير الشهري PDF", "Monthly report": "التقرير الشهري", "By customer": "حسب العميل", "No movement": "لا توجد حركة",
     "IN notes": "سندات الدخول", "IN pcs": "قطع الدخول", "IN CBM": "متر مكعب دخول", "OUT notes": "سندات الخروج", "OUT pcs": "قطع الخروج", "OUT CBM": "متر مكعب خروج",
     "All notes": "كل السندات", "Today": "اليوم",
+        "Photo proof (required)": "إثبات بالصورة (مطلوب)", "Take a photo of the receipt. No receipt? Photograph the repair, the damaged part or the place instead.": "صوّر الإيصال. لا يوجد إيصال؟ صوّر الإصلاح أو القطعة التالفة أو المكان بدلاً منه.",
         "More": "المزيد", "My time & fuel": "وقتي ووقودي", "Your own attendance, bills and claims": "حضورك وفواتيرك ومطالباتك",
     "Warehouses, shifts, overtime, holidays": "المستودعات، الورديات، العمل الإضافي، العطل", "Your details, signature, language": "بياناتك، توقيعك، اللغة",
     "Vehicles": "المركبات", "My vehicle": "مركبتي", "Expenses": "المصاريف", "Service, registration, insurance, repairs": "الصيانة، التسجيل، التأمين، الإصلاحات",

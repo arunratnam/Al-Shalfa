@@ -111,7 +111,7 @@ Ask for them before building an Android update; without the same key, phones mus
 - `vehicles/{id}` (plate, model, type, assignedUid/Name, odometer, serviceKm/Months, lastServiceKm/Date, regExpiry, insExpiry, active);
   `vmaint/{id}` (office records; `driverUid` lets the driver read his); `expenses/{id}` EXP-YYYY-NNNN via `S.nextNo("expcounters")`,
   status submitted → verified (supervisor) → approved (manager/admin) → paid, or returned / rejected; never your own (rules).
-  `vphotos/{id}` receipts (office or owner read). Odometer = max(vehicle, assigned driver's fuel bills, records).
+  `vphotos/{id}` receipts (office or owner read); at least one photo is required on an expense (app and rules). Odometer = max(vehicle, assigned driver's fuel bills, records).
   Alerts: service due ≤500 km / overdue, by months, registration/insurance ≤30 days → vehicle page, office dashboard and driver home.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - Office nav: Dashboard, Time, Fuel, Warehouse, Payroll, People, More ("Me" moved into More as "My time & fuel").

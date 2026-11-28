@@ -192,6 +192,7 @@ service cloud.firestore {
       allow read: if mine(resource.data) || isOffice();
       allow create: if mine(request.resource.data) && request.resource.data.status == 'submitted'
         && num(request.resource.data.amount) && request.resource.data.amount > 0 && request.resource.data.no is string
+        && request.resource.data.photoIds is list && request.resource.data.photoIds.size() > 0
         && !request.resource.data.keys().hasAny(decisionKeys());
       // the owner edits it while it waits or after it was returned, and sends it again; decisions stay as they were
       allow update: if (mine(resource.data) && (was('submitted') || was('returned')) && now('submitted')

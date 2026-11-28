@@ -48,8 +48,9 @@
     var ref = db().collection("vphotos").doc();
     return ref.set({ data: d, ownerUid: user().uid, createdAt: now() }).then(function () { V.photoCache[ref.id] = d; return ref.id; });
   }
-  function photoBox() {
-    return '<div class="card stack"><div class="spread"><div class="eyebrow">Receipt / bill photos</div><span class="sub" style="margin:0;font-size:12.5px" id="v-ph-count"></span></div>' +
+  function photoBox(required) {
+    return '<div class="card stack"><div class="spread"><div class="eyebrow">' + (required ? "Photo proof (required)" : "Receipt / bill photos") + '</div><span class="sub" style="margin:0;font-size:12.5px" id="v-ph-count"></span></div>' +
+      (required ? '<p class="sub" style="margin:0;font-size:12.5px">Take a photo of the receipt. No receipt? Photograph the repair, the damaged part or the place instead.</p>' : "") +
       '<div class="wh-photos" id="v-photos"></div><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-v-file="1" hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-v-file="1" hidden></label></div></div>';
   }
@@ -274,7 +275,7 @@
       A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" +
       '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", "") + "</div>" +
       '<div class="field" data-f="desc"><label for="f-desc">What happened / what was bought</label><textarea id="f-desc" name="desc" placeholder="e.g. Front tyre puncture on the 6th Ring Road, repaired at the roadside">' + e(x.desc || "") + "</textarea></div></div>" +
-      photoBox() + '<div id="v-msg" class="banner bad" hidden></div>' +
+      photoBox(true) + '<div id="v-msg" class="banner bad" hidden></div>' +
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/exp/x/" + e(id) : "#/exp") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save and send again" : "Send for approval") + "</button></div></form>";
   }
 
@@ -352,8 +353,8 @@
     if (!(Number(v.amount) > 0)) bad.push("the amount");
     if (!v.desc) bad.push("what happened / what was bought");
     if (VEH_CATS.indexOf(v.category) >= 0 && !v.vehicleId) bad.push("the vehicle");
+    if (!V.keep.length && !V.ph.length) bad.push("at least one photo as proof (receipt, or the repair / damage if there is no receipt)");
     if (bad.length) return fail("Please add " + bad.join(", ") + ".");
-    if (!V.keep.length && !V.ph.length && !confirm("No receipt photo. Send without a receipt?")) return;
     var veh = findV(v.vehicleId), u = user();
     btn.disabled = true;
     uploadAll(btn).then(function (ids) {
