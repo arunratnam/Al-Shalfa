@@ -723,6 +723,18 @@
           throw friendly(e);
         });
       },
+      /** Warehouse photos (shrunk JPEG data URLs), readable by warehouse staff. */
+      saveWhPhoto: function (dataUrl) {
+        var ref = db.collection("whphotos").doc();
+        return ref.set({ data: dataUrl, ownerUid: current.uid, createdAt: now() }).then(function () { return ref.id; })
+          .catch(function (e) { throw friendly(e); });
+      },
+      getWhPhoto: function (id) {
+        return db.collection("whphotos").doc(id).get().then(function (s) { return s.exists ? s.data().data : null; }).catch(function () { return null; });
+      },
+      deleteWhPhoto: function (id) {
+        return db.collection("whphotos").doc(id).delete().catch(function () {});
+      },
       updateMove: function (id, data) {
         data = clean(data);
         data.updatedAt = now();

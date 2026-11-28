@@ -227,12 +227,15 @@
 
   // ------------------------------------------------------------------ photos & signature
 
-  function compressImage(file) {
+  /** Photo file → JPEG data URL, at most `max` px on its longest side and about `limit` characters. */
+  function compressImage(file, max, limit) {
+    max = max || 1400;
+    limit = limit || 850000;
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file);
       var img = new Image();
       img.onload = function () {
-        var max = 1400, w = img.naturalWidth, h = img.naturalHeight;
+        var w = img.naturalWidth, h = img.naturalHeight;
         var s = Math.min(1, max / Math.max(w, h));
         var cv = document.createElement("canvas");
         cv.width = Math.round(w * s);
@@ -243,7 +246,7 @@
         g.drawImage(img, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url);
         var q = 0.72, out = cv.toDataURL("image/jpeg", q);
-        while (out.length > 850000 && q > 0.3) {
+        while (out.length > limit && q > 0.3) {
           q -= 0.12;
           out = cv.toDataURL("image/jpeg", q);
         }
@@ -3238,7 +3241,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage
   };
 
   function start() {

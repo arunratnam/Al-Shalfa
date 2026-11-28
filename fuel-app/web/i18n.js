@@ -269,7 +269,11 @@
     "Only the person who made this note, or the office, can change it.": "فقط من أنشأ السند أو المكتب يمكنه تعديله.",
     "No connection: a new IN/OUT note needs internet to get its number. Try again when online.": "لا يوجد اتصال: السند الجديد يحتاج إلى الإنترنت للحصول على رقمه. حاول مجدداً عند الاتصال.",
     "Notes older than 3 months open from the customer's page.": "السندات الأقدم من 3 أشهر تُفتح من صفحة العميل.", "Made by": "أنشأه", "Keep it": "إبقاؤه", "Delete": "حذف",
-    "The note is removed for everyone. Its number is not used again.": "يُحذف السند للجميع. ولا يُستخدم رقمه مرة أخرى.", "pcs": "قطعة", "IN": "دخول", "OUT": "خروج", "Open in Google Maps": "فتح في خرائط Google", "Google Maps": "خرائط Google",
+    "Photos of the goods": "صور البضائع", "Photos": "الصور", "Choose photos": "اختر صوراً", "No photos yet": "لا توجد صور بعد",
+    "Photo": "صورة", "New photo": "صورة جديدة", "Remove photo": "إزالة الصورة", "Photo not found": "الصورة غير موجودة",
+    "Up to 12 photos per note": "حتى 12 صورة لكل سند",
+    "Pallets, labels, seals, damages… Up to 12 photos. They go on the PDF too.": "الطبليات، الملصقات، الأختام، الأضرار… حتى 12 صورة. تظهر في ملف PDF أيضاً.",
+        "The note is removed for everyone. Its number is not used again.": "يُحذف السند للجميع. ولا يُستخدم رقمه مرة أخرى.", "pcs": "قطعة", "IN": "دخول", "OUT": "خروج", "Open in Google Maps": "فتح في خرائط Google", "Google Maps": "خرائط Google",
     "Google Maps key": "مفتاح خرائط Google", "Want Google Maps? Add your Google Maps key in": "تريد خرائط Google؟ أضف مفتاح خرائط Google في",
     "Google refused the Maps key. Check it in Company settings. Showing the free map.": "رفضت Google مفتاح الخرائط. تحقق منه في إعدادات الشركة. يتم عرض الخريطة المجانية.",
     "Paste the key from Google Cloud (Keys & Credentials). With a key, the Live map uses Google Maps and shows place names. Without one, it uses the free map.":
@@ -295,7 +299,7 @@
     [/^(\d+(?:\.\d+)?) km from (.+)$/, "$1 كم من $2"],
     [/^(\d+) m from (.+)$/, "$1 م من $2"],
     [/^At (.+)$/, "في $1"],
-    [/^Saved as (.+)$/, "تم الحفظ باسم $1"], [/^Edit (IN|OUT)-(.+)$/, "تعديل $1-$2"], [/^Delete (.+)\?$/, "حذف $1؟"],
+    [/^Saved as (.+)$/, "تم الحفظ باسم $1"], [/^(\d+) of 12 photos$/, "$1 من 12 صورة"], [/^Uploading photo (\d+) of (\d+)…$/, "جارٍ رفع الصورة $1 من $2…"], [/^Edit (IN|OUT)-(.+)$/, "تعديل $1-$2"], [/^Delete (.+)\?$/, "حذف $1؟"],
     [/^Please add: (.+)\.$/, "يرجى إضافة: $1."], [/^(\d+) notes \(3 months\)$/, "$1 سندات (3 أشهر)"],
     [/^There is already a customer called (.+)\.$/, "يوجد عميل باسم $1."]
   ];

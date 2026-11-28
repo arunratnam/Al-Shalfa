@@ -584,7 +584,7 @@
 
   /** m: a whmoves note { type, no, date, time, warehouseName, customerName, customerPhone, vehicleNo, containerNo, customerRef,
    *  driverName, items: [{desc, pkg, qty, l, w, h, cbm, sqm}], totals, notes, createdBy, staffSig, otherName, otherSig } */
-  function buildWhNote(m, cfg) {
+  function buildWhNote(m, cfg, photos) {
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
     var isIn = m.type === "in";
@@ -667,6 +667,28 @@
       doc.line(x + 2, y + 25, x + bw - 2, y + 25);
       doc.setFontSize(9);
       doc.text("Name: " + (b[1] || ""), x + 2, y + 29.5);
+    });
+    // photos: two per page
+    (photos || []).forEach(function (img, i) {
+      var slot = i % 2;
+      if (slot === 0) {
+        doc.addPage();
+        section(doc, "PHOTOS – " + (m.no || ""), 16);
+      }
+      var top = slot === 0 ? 22 : 152;
+      doc.setFontSize(8.5);
+      doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      doc.text("Photo " + (i + 1) + " of " + photos.length, M, top + 3);
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+      try {
+        var props = doc.getImageProperties(img);
+        var sc = Math.min(W / props.width, 122 / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.addImage(img, "JPEG", M + (W - iw) / 2, top + 5, iw, ih);
+        doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+        doc.rect(M + (W - iw) / 2, top + 5, iw, ih);
+      } catch (x) {
+        doc.text("(photo could not be added)", M, top + 12);
+      }
     });
     footer(doc, { claimNo: m.no + "  ·  " + (cfg.companyName || "") });
     return doc;

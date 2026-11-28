@@ -8,7 +8,9 @@
 
   var A; // window.EZApp (helpers from app.js), set on first use
   var W = { customers: [], moves: [], loaded: false, err: null, extra: {}, history: {},
-    f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "" };
+    f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "",
+    ph: { keep: [], add: [] }, photoCache: {} };
+  var MAX_PHOTOS = 12;
 
   // package types, with usual sizes in cm used to fill empty boxes (all can be changed)
   var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
@@ -34,6 +36,33 @@
   function canEdit(m) { return A.isOffice() || (A.st.user && m.createdByUid === A.st.user.uid); }
   function findMove(id) { return W.moves.filter(function (m) { return m.id === id; })[0] || W.extra[id] || null; }
   function findCust(id) { return W.customers.filter(function (c) { return c.id === id; })[0] || null; }
+  /** A saved photo (cached). */
+  function photo(id) {
+    if (W.photoCache[id]) return Promise.resolve(W.photoCache[id]);
+    return A.S.getWhPhoto(id).then(function (d) { if (d) W.photoCache[id] = d; return d; });
+  }
+  function photoGrid(ids, removable) {
+    return ids.map(function (id) {
+      return '<div class="wh-ph"><img alt="Photo" data-whph="' + e(id) + '"' + (W.photoCache[id] ? ' src="' + W.photoCache[id] + '"' : "") + ">" +
+        (removable ? '<button type="button" class="wh-ph-x" data-wa="ph-del" data-id="' + e(id) + '" aria-label="Remove photo">×</button>' : "") + "</div>";
+    }).join("");
+  }
+  /** Photos on the form: saved ones (keep) and new ones (add, not uploaded yet). */
+  function drawFormPhotos() {
+    var box = document.getElementById("wh-photos");
+    if (!box) return;
+    box.innerHTML = photoGrid(W.ph.keep, true) + W.ph.add.map(function (d, i) {
+      return '<div class="wh-ph"><img alt="New photo" src="' + d + '"><button type="button" class="wh-ph-x" data-wa="ph-del-new" data-i="' + i + '" aria-label="Remove photo">×</button></div>';
+    }).join("");
+    var n = W.ph.keep.length + W.ph.add.length, cnt = document.getElementById("wh-ph-count");
+    if (cnt) cnt.textContent = n ? n + " of " + MAX_PHOTOS + " photos" : "No photos yet";
+    loadPhotos(box);
+  }
+  function loadPhotos(root) {
+    (root || document).querySelectorAll("img[data-whph]:not([src])").forEach(function (img) {
+      photo(img.getAttribute("data-whph")).then(function (d) { if (d) img.src = d; else img.alt = "Photo not found"; });
+    });
+  }
   function custList() {
     return W.customers.filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
   }
@@ -63,7 +92,7 @@
     var t = m.totals || {};
     return '<a class="item" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + badge(m) + " " + e(m.no) + " · " + e(m.customerName || "") + "</b>" +
       "<span>" + e(m.warehouseName || "") + " · " + e(A.fmtDate(m.date)) + (m.time ? " " + e(m.time) : "") +
-      (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + "</span></div>" +
+      (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + ((m.photoIds || []).length ? " · 📷 " + m.photoIds.length : "") + "</span></div>" +
       '<div class="side"><span class="amt">' + n3(t.cbm) + " CBM</span><span class=\"sub\" style=\"margin:0;font-size:12px\">" + (Number(t.qty) || 0) + " pcs · " + n2(t.sqm) + " SQM</span></div></a>";
   }
 
@@ -153,6 +182,11 @@
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
       '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' +
       '<div class="card wh-total" id="wh-total"></div>' +
+      '<div class="card stack"><div class="spread"><div class="eyebrow">Photos of the goods</div><span class="sub" style="margin:0;font-size:12.5px" id="wh-ph-count"></span></div>' +
+      '<div class="wh-photos" id="wh-photos"></div>' +
+      '<div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-wa-file="1" hidden></label>' +
+      '<label class="btn small">Choose photos<input type="file" accept="image/*" multiple data-wa-file="1" hidden></label></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">Pallets, labels, seals, damages… Up to ' + MAX_PHOTOS + ' photos. They go on the PDF too.</p></div>' +
       '<div class="card stack"><div class="field" data-f="notes"><label for="f-notes">Notes (optional)</label><textarea id="f-notes" name="notes" placeholder="Condition of goods, seal numbers, damages…">' + e(m.notes || "") + "</textarea></div>" +
       '<div class="eyebrow">' + (isIn ? "Driver / customer handing over" : "Driver / customer receiving") + "</div>" +
       A.field("otherName", "Name (if not the driver above)", "text", m.otherName && m.otherName !== m.driverName ? m.otherName : "", "") +
@@ -218,8 +252,24 @@
     if (A.st.user.signature && !id) data.staffSig = A.st.user.signature;
     btn.disabled = true;
     btn.textContent = "Saving…";
-    var p = id ? A.S.updateMove(id, data).then(function () { return { id: id }; }) : A.S.createMove(Object.assign({ type: f.getAttribute("data-type") }, data));
+    var newIds = [], adds = W.ph.add.slice(), before = id ? ((findMove(id) || {}).photoIds || []).slice() : [];
+    var up = adds.reduce(function (chain, d, i) {
+      return chain.then(function () {
+        btn.textContent = "Uploading photo " + (i + 1) + " of " + adds.length + "…";
+        return A.S.saveWhPhoto(d).then(function (pid) { W.photoCache[pid] = d; newIds.push(pid); });
+      });
+    }, Promise.resolve());
+    var p = up.then(function () {
+      btn.textContent = "Saving…";
+      data.photoIds = W.ph.keep.concat(newIds);
+      return id ? A.S.updateMove(id, data).then(function () { return { id: id }; }) : A.S.createMove(Object.assign({ type: f.getAttribute("data-type") }, data));
+    });
     p.then(function (r) {
+      // photos taken off an existing note are removed from storage
+      if (id) {
+        before.forEach(function (pid) { if (data.photoIds.indexOf(pid) < 0) A.S.deleteWhPhoto(pid); });
+      }
+      W.ph = { keep: [], add: [] };
       A.toast(id ? "Changes saved" : "Saved as " + r.no);
       location.hash = "#/wh/m/" + r.id;
     }).catch(function (x) {
@@ -254,6 +304,7 @@
           (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + n2(it.sqm) + "</td></tr>";
       }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + n2(t.sqm) + "</b></td></tr></tbody></table></div>" +
       (m.notes ? '<div class="section-title"><h2>Notes</h2></div><div class="card" style="white-space:pre-wrap">' + e(m.notes) + "</div>" : "") +
+      ((m.photoIds || []).length ? '<div class="section-title"><h2>Photos</h2><span class="sub" style="margin:0">' + m.photoIds.length + '</span></div><div class="card"><div class="wh-photos view">' + photoGrid(m.photoIds, false) + "</div></div>" : "") +
       '<div class="section-title"><h2>Signatures</h2></div><div class="card sig-row">' +
       '<div><div class="eyebrow">' + (isIn ? "Received by" : "Issued by") + " " + e(m.createdBy || "") + "</div>" + (m.staffSig ? '<img class="sig-img" alt="Staff signature" src="' + e(m.staffSig) + '">' : '<span class="sub" style="margin:0">No signature</span>') + "</div>" +
       '<div><div class="eyebrow">' + (isIn ? "Delivered by" : "Received by") + " " + e(m.otherName || "") + "</div>" + (m.otherSig ? '<img class="sig-img" alt="Driver or customer signature" src="' + e(m.otherSig) + '">' : '<span class="sub" style="margin:0">No signature</span>') + "</div></div>" +
@@ -262,7 +313,9 @@
     return h;
   }
 
-  function pdfOf(m) { return A.P.buildWhNote(m, A.C); }
+  function pdfOf(m) {
+    return Promise.all((m.photoIds || []).map(photo)).then(function (photos) { return A.P.buildWhNote(m, A.C, photos.filter(Boolean)); });
+  }
 
   // ------------------------------------------------------------------ customers
 
@@ -363,6 +416,13 @@
       if (rowsAll.length > 1) el.closest(".wh-item").remove();
       else el.closest(".wh-item").querySelectorAll("input").forEach(function (i) { i.value = ""; });
       updateTotals();
+    } else if (a === "ph-del") {
+      var pid = el.getAttribute("data-id");
+      W.ph.keep = W.ph.keep.filter(function (x) { return x !== pid; });
+      drawFormPhotos();
+    } else if (a === "ph-del-new") {
+      W.ph.add.splice(Number(el.getAttribute("data-i")), 1);
+      drawFormPhotos();
     } else if (a === "sig-clear") { if (W.pad) W.pad.clear(); }
     else if (a === "sig-redo") {
       el.parentNode.remove();
@@ -382,10 +442,11 @@
     } else if (a === "pdf" || a === "pdf-share") {
       var m = findMove(el.getAttribute("data-id"));
       if (!m) return;
-      try {
-        var blob = pdfOf(m).output("blob"), name = m.no + " " + (m.customerName || "") + ".pdf";
+      if ((m.photoIds || []).length) A.toast("Preparing PDF…");
+      pdfOf(m).then(function (doc) {
+        var blob = doc.output("blob"), name = m.no + " " + (m.customerName || "") + ".pdf";
         if (a === "pdf-share") A.shareFile(blob, name, m.no + " · " + (m.customerName || "")); else A.saveFile(blob, name);
-      } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+      }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
     } else if (a === "move-del") {
       var mid = el.getAttribute("data-id"), mv = findMove(mid);
       A.sheet('<h2 style="margin:0 0 8px">Delete ' + e(mv ? mv.no : "") + '?</h2><p class="sub">The note is removed for everyone. Its number is not used again.</p>' +
@@ -395,6 +456,12 @@
         });
       });
     }
+  });
+
+  document.addEventListener("click", function (ev) {
+    var img = ev.target.closest && ev.target.closest(".wh-photos.view img[src]");
+    if (!img || !A) return;
+    A.sheet('<img class="wh-ph-big" alt="Photo" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
   });
 
   document.addEventListener("input", function (ev) {
@@ -413,6 +480,15 @@
 
   document.addEventListener("change", function (ev) {
     var t = ev.target;
+    if (t.getAttribute && t.getAttribute("data-wa-file") && t.files && t.files.length) {
+      var files = Array.prototype.slice.call(t.files), room = MAX_PHOTOS - W.ph.keep.length - W.ph.add.length;
+      if (files.length > room) A.toast("Up to " + MAX_PHOTOS + " photos per note");
+      files.slice(0, Math.max(0, room)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { W.ph.add.push(d); drawFormPhotos(); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+      return;
+    }
     if (t.getAttribute && t.getAttribute("data-k") === "pkg" && t.closest("#wh-items")) {
       // fill the usual size for this package when the boxes are empty
       var p = PKGS.filter(function (x) { return x[0] === t.value; })[0], row = t.closest(".wh-item");
@@ -446,6 +522,13 @@
       }
     },
     afterRender: function () {
+      var form = document.getElementById("wh-form");
+      if (form) {
+        var mv = form.getAttribute("data-id") ? findMove(form.getAttribute("data-id")) : null;
+        W.ph = { keep: mv ? (mv.photoIds || []).slice() : [], add: [] };
+        drawFormPhotos();
+      }
+      loadPhotos(document.getElementById("main"));
       var host = document.getElementById("wh-sig");
       W.pad = host && !host.hidden ? A.signaturePad(host) : null;
       if (document.getElementById("wh-items")) updateTotals();
