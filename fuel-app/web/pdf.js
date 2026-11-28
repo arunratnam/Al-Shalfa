@@ -779,5 +779,104 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, PKG: PKG, date: d, kd: kd };
+  // ------------------------------------------------------------------ expenses and vehicles
+
+  /** Expense claim voucher with receipt photos (2 per page). */
+  function buildExpense(x, cfg, photos) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: (x.no || "Expense") + " " + (x.ownerName || ""), author: cfg.companyName || "" });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("EXPENSE CLAIM", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(13);
+    doc.text(x.no || "", M + W, 24, { align: "right" });
+    var st = { submitted: "WAITING", verified: "VERIFIED", approved: "APPROVED", paid: "PAID", returned: "RETURNED", rejected: "REJECTED" }[x.status] || "";
+    doc.setFontSize(10);
+    doc.setTextColor(x.status === "paid" || x.status === "approved" ? 21 : x.status === "rejected" || x.status === "returned" ? 185 : 90, x.status === "paid" || x.status === "approved" ? 128 : 40, 61);
+    doc.text(st, M + W, 30, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFont("helvetica", "normal");
+    var y = 40;
+    section(doc, "A. DETAILS", y);
+    y += 2;
+    [[["Paid by", x.ownerName], ["Employee ID", x.employeeId]], [["Date", d(x.date)], ["Category", x.category]], [["Vehicle", x.plate], ["Odometer", x.odometer ? num(x.odometer, 0) + " km" : ""]],
+      [["Where", x.place], ["Amount", kd(x.amount) + " " + (cfg.currency || "KD")]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+    if (x.desc) {
+      var lines = doc.splitTextToSize(String(x.desc), W - 4);
+      y += 8;
+      section(doc, "B. DESCRIPTION", y);
+      doc.setFontSize(9.5);
+      doc.text(lines, M + 1, y + 6);
+      y += 4 + lines.length * 4.5;
+    }
+    y += 10;
+    section(doc, (x.desc ? "C" : "B") + ". APPROVAL", y);
+    y += 2;
+    [[["Verified by", x.verifiedBy || ""], ["Approved by", x.approvedBy || ""]], [["Paid on", x.paidAt ? dt(x.paidAt) : ""], ["Paid amount", x.paidAt ? kd(x.paidAmount || x.amount) + " " + (cfg.currency || "KD") : ""]],
+      [["Payment ref.", x.paidRef || ""], ["Receipts", String((x.photoIds || []).length)]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
+      y += 8;
+    });
+    if (x.remarks) { doc.setFontSize(9); doc.text("Remarks: " + x.remarks, M, y + 6); }
+    (photos || []).forEach(function (img, i) {
+      var slot = i % 2;
+      if (slot === 0) { doc.addPage(); section(doc, "RECEIPTS – " + (x.no || ""), 16); }
+      var top = slot === 0 ? 22 : 152;
+      doc.setFontSize(8.5);
+      doc.text("Receipt " + (i + 1) + " of " + photos.length, M, top + 3);
+      try {
+        var props = doc.getImageProperties(img);
+        var sc = Math.min(W / props.width, 122 / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.addImage(img, "JPEG", M + (W - iw) / 2, top + 5, iw, ih);
+      } catch (er) { doc.text("(photo could not be added)", M, top + 12); }
+    });
+    footer(doc, { claimNo: (x.no || "Expense") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
+  /** One vehicle's service, repair and expense history. info: { odo, last, alerts } */
+  function buildVehicleHistory(v, hist, info, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("VEHICLE HISTORY", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(12);
+    doc.text(v.plate || "", M + W, 23, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    var y = 36;
+    section(doc, "A. VEHICLE", y);
+    y += 2;
+    [[["Model", [v.model, v.type, v.year].filter(Boolean).join(" · ")], ["Driver", v.assignedName || ""]],
+      [["Odometer", info.odo.km ? num(info.odo.km, 0) + " km" : ""], ["Last service", info.last ? [info.last.km ? num(info.last.km, 0) + " km" : "", info.last.date ? d(info.last.date) : ""].filter(Boolean).join(" · ") : ""]],
+      [["Registration", v.regExpiry ? "until " + d(v.regExpiry) : ""], ["Insurance", v.insExpiry ? "until " + d(v.insExpiry) : ""]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+    y += 8;
+    section(doc, "B. SERVICE, REPAIRS AND EXPENSES", y);
+    y += 2;
+    var total = hist.reduce(function (a, h) { return a + (Number(h.cost) || 0); }, 0);
+    var rows = hist.map(function (h) { return [d(h.date), h.kind || "", h.odo ? num(h.odo, 0) : "", h.place || "", h.notes || "", h.cost ? kd(h.cost) : ""]; });
+    rows.push(["", "Total", "", "", "", kd(total)]);
+    table(doc, y, [["Date", 22], ["What", 36, "left"], ["Km", 18, "right"], ["Where", 30, "left"], ["Details", 54, "left"], ["KD", 22, "right"]], rows, { boldLast: true });
+    footer(doc, { claimNo: "Vehicle " + (v.plate || "") + " history" });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

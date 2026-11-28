@@ -104,6 +104,18 @@ Ask for them before building an Android update; without the same key, phones mus
   `W.months`, cleared on new data), all customers or one, PDF `EZPdf.buildWhReport(d, cfg)`; customer page links to it.
 - PDF `EZPdf.buildWhNote(m, cfg, photos)` (Goods Received / Delivery Note); list loads 3 months, a customer's page loads their whole history; CSV per line.
 
+## Vehicles, maintenance and expenses (3.6)
+
+- `web/vehicles.js` (module, `under: "more"`): `#/veh` (office list / staff "My vehicle"), `#/veh/v/<id>`, `#/veh/new|edit/<id>`,
+  `#/veh/m/new/<vehicleId>|edit/<id>`; `#/exp`, `#/exp/new[/<vehicleId>]`, `#/exp/edit/<id>`, `#/exp/x/<id>`.
+- `vehicles/{id}` (plate, model, type, assignedUid/Name, odometer, serviceKm/Months, lastServiceKm/Date, regExpiry, insExpiry, active);
+  `vmaint/{id}` (office records; `driverUid` lets the driver read his); `expenses/{id}` EXP-YYYY-NNNN via `S.nextNo("expcounters")`,
+  status submitted → verified (supervisor) → approved (manager/admin) → paid, or returned / rejected; never your own (rules).
+  `vphotos/{id}` receipts (office or owner read). Odometer = max(vehicle, assigned driver's fuel bills, records).
+  Alerts: service due ≤500 km / overdue, by months, registration/insurance ≤30 days → vehicle page, office dashboard and driver home.
+- PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
+- Office nav: Dashboard, Time, Fuel, Warehouse, Payroll, People, More ("Me" moved into More as "My time & fuel").
+
 ## White label (3.1)
 
 - `fuel-app/whitelabel/make.py customers/<id> [--apk]` builds another company's copy into `whitelabel/dist/<id>/`
@@ -133,5 +145,5 @@ Ask for them before building an Android update; without the same key, phones mus
 
 ## Versions so far
 
-EZ Staff 3.5 (warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 3.6 (vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

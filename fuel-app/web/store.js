@@ -749,6 +749,28 @@
         return db.collection("whmoves").doc(id).delete().catch(function (e) { throw friendly(e); });
       },
 
+      // ---- general helpers for the section files (vehicles.js ...) ----
+      db: function () { return db; },
+      me: function () { return current; },
+      friendly: friendly,
+      /** Next number like EXP-2026-0001, counted in collection/doc {n} inside a transaction (needs a connection). */
+      nextNo: function (col, doc, prefix, year, ref, data) {
+        var cref = db.collection(col).doc(doc);
+        return db.runTransaction(function (tx) {
+          return tx.get(cref).then(function (c) {
+            var n = (c.exists ? c.data().n : 0) + 1;
+            tx.set(cref, { n: n });
+            data.no = prefix + "-" + year + "-" + ("000" + n).slice(-4);
+            tx.set(ref, clean(data));
+            return data.no;
+          });
+        }).catch(function (e) {
+          if (e && (e.code === "unavailable" || e.code === "failed-precondition")) throw new Error("No connection: this needs internet to get its number. Try again when online.");
+          throw friendly(e);
+        });
+      },
+      clean: clean,
+
       /** Live positions of people on duty (office only). */
       watchLive: function (cb) {
         return db.collection("live").onSnapshot(function (snap) { cb(list(snap)); }, function () { cb([]); });

@@ -1,0 +1,528 @@
+/*
+ * Vehicles, maintenance and expenses.
+ *  - vehicles/{id}: plate, model, type, assigned driver, odometer, registration and insurance expiry, service interval.
+ *  - vmaint/{id}: service and repair records entered by the office (supervisors and above).
+ *  - expenses/{id}: money staff paid themselves (emergency repair, puncture, parking...), with receipt photos;
+ *    numbered EXP-2026-0001; approved like fuel claims: supervisor verifies, manager/admin approves and pays; never your own.
+ *  - vphotos/{id}: receipt and bill photos.
+ */
+(function () {
+  "use strict";
+
+  var A;
+  var V = { vehicles: [], maint: [], exps: [], loaded: false, photoCache: {}, ph: [], keep: [], tab: "todo", month: "" };
+  var MAX_PHOTOS = 6;
+  var VTYPES = ["Car", "Pickup", "Van", "Truck", "Bus", "Forklift", "Other"];
+  var KINDS = ["Service / oil change", "Tyres", "Battery", "Brakes", "AC", "Repair", "Accident", "Registration / insurance", "Other"];
+  var CATS = ["Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
+  var VEH_CATS = ["Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash"];
+  var STATUS = { submitted: ["Waiting", "warn"], verified: ["Verified", "info"], approved: ["Approved, to pay", "good"], paid: ["Paid", "good"],
+    returned: ["Returned", "bad"], rejected: ["Rejected", "bad"] };
+
+  function e(s) { return A.esc(s); }
+  function kd(n) { return A.kd(n); }
+  function user() { return A.st.user || {}; }
+  function role() { return user().role; }
+  function isOffice() { return A.isOffice(); }
+  function canApprove() { return ["manager", "admin"].indexOf(role()) >= 0; }
+  function db() { return A.S.db(); }
+  function now() { return Date.now(); }
+  function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
+  function kv(k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v === 0 ? "0" : v || "—") + "</b></div>"; }
+  function num(v) { return v === "" || v === null || v === undefined ? "" : Number(v); }
+  function daysTo(iso) { if (!iso) return null; var p = iso.split("-"); return Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - new Date(new Date().toDateString())) / 86400000); }
+  function addMonths(iso, n) { var p = iso.split("-"), d = new Date(+p[0], +p[1] - 1 + n, +p[2]); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function findV(id) { return V.vehicles.filter(function (v) { return v.id === id; })[0] || null; }
+  function findX(id) { return V.exps.filter(function (x) { return x.id === id; })[0] || null; }
+  function myVehicle() { var u = user(); return V.vehicles.filter(function (v) { return v.active !== false && v.assignedUid === u.uid; })[0] || null; }
+  function vLabel(v) { return v ? v.plate + (v.model ? " · " + v.model : "") : ""; }
+  function badge(x) { var s = STATUS[x.status] || [x.status, "muted"]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
+
+  // ------------------------------------------------------------------ photos
+
+  function photo(id) {
+    if (V.photoCache[id]) return Promise.resolve(V.photoCache[id]);
+    return db().collection("vphotos").doc(id).get().then(function (s) { var d = s.exists ? s.data().data : null; if (d) V.photoCache[id] = d; return d; }).catch(function () { return null; });
+  }
+  function savePhoto(d) {
+    var ref = db().collection("vphotos").doc();
+    return ref.set({ data: d, ownerUid: user().uid, createdAt: now() }).then(function () { V.photoCache[ref.id] = d; return ref.id; });
+  }
+  function photoBox() {
+    return '<div class="card stack"><div class="spread"><div class="eyebrow">Receipt / bill photos</div><span class="sub" style="margin:0;font-size:12.5px" id="v-ph-count"></span></div>' +
+      '<div class="wh-photos" id="v-photos"></div><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-v-file="1" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-v-file="1" hidden></label></div></div>';
+  }
+  function drawPhotos() {
+    var box = document.getElementById("v-photos");
+    if (!box) return;
+    box.innerHTML = V.keep.map(function (id, i) {
+      return '<div class="wh-ph"><img alt="Photo" data-vph="' + e(id) + '"' + (V.photoCache[id] ? ' src="' + V.photoCache[id] + '"' : "") + '><button type="button" class="wh-ph-x" data-va="ph-del" data-i="' + i + '">×</button></div>';
+    }).join("") + V.ph.map(function (d, i) {
+      return '<div class="wh-ph"><img alt="New photo" src="' + d + '"><button type="button" class="wh-ph-x" data-va="ph-del-new" data-i="' + i + '">×</button></div>';
+    }).join("");
+    var n = V.keep.length + V.ph.length, c = document.getElementById("v-ph-count");
+    if (c) c.textContent = n ? n + " of " + MAX_PHOTOS : "No photos yet";
+    loadPhotos(box);
+  }
+  function loadPhotos(root) {
+    (root || document).querySelectorAll("img[data-vph]:not([src])").forEach(function (img) { photo(img.getAttribute("data-vph")).then(function (d) { if (d) img.src = d; }); });
+  }
+  function viewPhotos(ids) {
+    return (ids || []).length ? '<div class="wh-photos view">' + ids.map(function (id) {
+      return '<div class="wh-ph"><img alt="Photo" data-vph="' + e(id) + '"' + (V.photoCache[id] ? ' src="' + V.photoCache[id] + '"' : "") + "></div>";
+    }).join("") + "</div>" : '<span class="sub" style="margin:0;font-size:12.5px">No photos</span>';
+  }
+  function uploadAll(btn) {
+    var ids = V.keep.slice(), adds = V.ph.slice();
+    return adds.reduce(function (ch, d, i) {
+      return ch.then(function () { if (btn) btn.textContent = "Uploading photo " + (i + 1) + " of " + adds.length + "…"; return savePhoto(d).then(function (id) { ids.push(id); }); });
+    }, Promise.resolve()).then(function () { return ids; });
+  }
+
+  // ------------------------------------------------------------------ vehicles: odometer, service and alerts
+
+  function history(v) {
+    var list = V.maint.filter(function (m) { return m.vehicleId === v.id; }).map(function (m) { return { kind: m.kind, date: m.date, odo: m.odometer, cost: m.cost, place: m.workshop, notes: m.notes, src: "m", id: m.id, photoIds: m.photoIds }; });
+    V.exps.filter(function (x) { return x.vehicleId === v.id && (x.status === "approved" || x.status === "paid"); }).forEach(function (x) {
+      list.push({ kind: x.category, date: x.date, odo: x.odometer, cost: x.amount, place: x.place, notes: x.desc + " (expense " + x.no + " by " + x.ownerName + ")", src: "x", id: x.id, photoIds: x.photoIds });
+    });
+    return list.sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
+  }
+  function odometer(v) {
+    var best = { km: Number(v.odometer) || 0, date: v.odoDate || "" };
+    var bills = (isOffice() ? A.st.allBills : A.st.bills) || [];
+    bills.forEach(function (b) {
+      if (v.assignedUid && b.ownerUid === v.assignedUid && Number(b.odometer) > best.km) best = { km: Number(b.odometer), date: b.date };
+    });
+    history(v).forEach(function (h) { if (Number(h.odo) > best.km) best = { km: Number(h.odo), date: h.date }; });
+    return best;
+  }
+  function lastService(v) {
+    var s = history(v).filter(function (h) { return h.kind === "Service / oil change"; })[0];
+    if (s) return { km: Number(s.odo) || 0, date: s.date };
+    return v.lastServiceKm || v.lastServiceDate ? { km: Number(v.lastServiceKm) || 0, date: v.lastServiceDate || "" } : null;
+  }
+  function alerts(v) {
+    var out = [], odo = odometer(v).km, ls = lastService(v);
+    var everyKm = Number(v.serviceKm) || 0, everyMo = Number(v.serviceMonths) || 0;
+    if (ls && everyKm && ls.km) {
+      var left = ls.km + everyKm - odo;
+      if (left <= 0) out.push(["bad", "Service overdue by " + Math.abs(left).toLocaleString() + " km"]);
+      else if (left <= 500) out.push(["warn", "Service due in " + left.toLocaleString() + " km"]);
+    }
+    if (ls && everyMo && ls.date) {
+      var dd = daysTo(addMonths(ls.date, everyMo));
+      if (dd < 0) out.push(["bad", "Service overdue since " + A.fmtDate(addMonths(ls.date, everyMo))]);
+      else if (dd <= 14) out.push(["warn", "Service due on " + A.fmtDate(addMonths(ls.date, everyMo))]);
+    }
+    if (!ls && (everyKm || everyMo)) out.push(["warn", "No service recorded yet"]);
+    [["regExpiry", "Registration"], ["insExpiry", "Insurance"]].forEach(function (f) {
+      var d = daysTo(v[f[0]]);
+      if (d === null) return;
+      if (d < 0) out.push(["bad", f[1] + " expired on " + A.fmtDate(v[f[0]])]);
+      else if (d <= 30) out.push(["warn", f[1] + " expires in " + d + " day" + (d === 1 ? "" : "s")]);
+    });
+    return out;
+  }
+  function alertChips(list) {
+    return list.map(function (a) { return '<span class="status ' + a[0] + '">' + e(a[1]) + "</span>"; }).join(" ");
+  }
+
+  // ------------------------------------------------------------------ vehicles pages
+
+  function viewVehicles() {
+    if (!isOffice()) {
+      var mv = myVehicle();
+      return mv ? viewVehicle(mv.id) : '<h1>My vehicle</h1><div class="card empty"><b>No vehicle is assigned to you</b>The office assigns vehicles on the Vehicles page.</div>';
+    }
+    var list = V.vehicles.slice().sort(function (a, b) { return (a.active === false) - (b.active === false) || (a.plate || "").localeCompare(b.plate || ""); });
+    var withA = list.filter(function (v) { return v.active !== false && alerts(v).length; });
+    var h = back("#/more", "More") + '<div class="spread"><h1>Vehicles</h1><a class="btn small primary" href="#/veh/new">+ Add vehicle</a></div>' +
+      '<p class="sub">Service, registration and insurance reminders, and every repair and expense per vehicle.</p>' +
+      '<div class="kpis">' + A.kpi("Vehicles", list.filter(function (v) { return v.active !== false; }).length, "", "") + A.kpi("Need attention", withA.length, "", "", withA.length > 0) +
+      A.kpi("Maintenance this month", kd(A.sum(V.maint.filter(function (m) { return A.monthOf(m.date) === A.monthOf(A.today()); }), function (m) { return Number(m.cost) || 0; })), "KD", "office records") + "</div>";
+    if (!list.length) return h + '<div class="card empty"><b>' + (V.loaded ? "No vehicles yet" : "Loading…") + "</b>Tap + Add vehicle to add your first one.</div>";
+    return h + '<div class="card flush list">' + list.map(function (v) {
+      var al = alerts(v), o = odometer(v);
+      return '<a class="item" href="#/veh/v/' + e(v.id) + '"><span class="avatar">' + A.ICON.car + '</span><div class="main"><b>' + e(v.plate) + (v.active === false ? " (not in use)" : "") + "</b>" +
+        "<span>" + e([v.model, v.assignedName || "Not assigned"].filter(Boolean).join(" · ")) + "</span>" + (al.length ? '<span class="veh-al">' + alertChips(al) + "</span>" : "") + "</div>" +
+        '<div class="side"><span class="amt">' + (o.km ? o.km.toLocaleString() + " km" : "—") + "</span></div></a>";
+    }).join("") + "</div>";
+  }
+
+  function viewVehicle(id) {
+    var v = findV(id);
+    if (!v) return back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="card empty"><b>' + (V.loaded ? "Vehicle not found" : "Loading…") + "</b></div>";
+    var o = odometer(v), ls = lastService(v), al = alerts(v), hist = history(v);
+    var next = ls && (v.serviceKm || v.serviceMonths) ? [v.serviceKm && ls.km ? (ls.km + Number(v.serviceKm)).toLocaleString() + " km" : "", v.serviceMonths && ls.date ? A.fmtDate(addMonths(ls.date, Number(v.serviceMonths))) : ""].filter(Boolean).join(" or ") : "";
+    var h = back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="spread"><h1>' + e(v.plate) + "</h1>" + (isOffice() ? '<a class="btn small" href="#/veh/edit/' + e(v.id) + '">Edit</a>' : "") + "</div>" +
+      '<p class="sub">' + e([v.model, v.type, v.year].filter(Boolean).join(" · ")) + "</p>" +
+      (al.length ? '<div class="stack" style="margin-bottom:12px">' + al.map(function (a) { return '<div class="banner ' + (a[0] === "bad" ? "bad" : "warn") + '">' + e(a[1]) + "</div>"; }).join("") + "</div>" : "") +
+      '<div class="card"><div class="kv">' + kv("Driver", v.assignedName || "Not assigned") + kv("Odometer", o.km ? o.km.toLocaleString() + " km" + (o.date ? " (" + A.fmtDate(o.date) + ")" : "") : "") +
+      kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + kv("Next service", next) +
+      kv("Registration until", v.regExpiry ? A.fmtDate(v.regExpiry) : "") + kv("Insurance until", v.insExpiry ? A.fmtDate(v.insExpiry) : "") + "</div>" +
+      (v.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(v.notes) + "</p>" : "") + "</div>" +
+      '<div class="btn-row" style="margin:14px 0">' + (isOffice() ? '<a class="btn primary" href="#/veh/m/new/' + e(v.id) + '">+ Service / repair record</a>' : "") +
+      '<a class="btn' + (isOffice() ? "" : " primary") + '" href="#/exp/new/' + e(v.id) + '">' + (isOffice() ? "+ Expense" : "I paid for something") + "</a>" +
+      (isOffice() && hist.length ? '<button class="btn" data-va="veh-pdf" data-id="' + e(v.id) + '">History PDF</button>' : "") + "</div>" +
+      '<div class="section-title"><h2>Service and repair history</h2><span class="sub" style="margin:0">' + kd(A.sum(hist, function (x) { return Number(x.cost) || 0; })) + " KD in total</span></div>";
+    h += hist.length ? '<div class="card flush list">' + hist.map(function (x) {
+      return '<a class="item" href="' + (x.src === "m" ? "#/veh/m/edit/" + e(x.id) : "#/exp/x/" + e(x.id)) + '"><div class="main"><b>' + e(x.kind) + "</b><span>" +
+        e([A.fmtDate(x.date), x.odo ? Number(x.odo).toLocaleString() + " km" : "", x.place].filter(Boolean).join(" · ")) + "</span>" +
+        (x.notes ? '<span>' + e(x.notes) + "</span>" : "") + '</div><div class="side"><span class="amt">' + (x.cost ? kd(x.cost) + " KD" : "") + "</span></div></a>";
+    }).join("") + "</div>" : '<div class="card empty"><b>Nothing recorded yet</b></div>';
+    return h;
+  }
+
+  function viewVehicleForm(id) {
+    if (!isOffice()) return '<div class="card empty"><b>Only supervisors and above can change vehicles.</b></div>';
+    var v = id ? findV(id) : { type: "Car", serviceKm: 5000, serviceMonths: 6, active: true };
+    if (!v) return '<div class="card empty"><b>Vehicle not found</b></div>';
+    var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    return back(id ? "#/veh/v/" + e(id) : "#/veh", id ? v.plate : "Vehicles") + "<h1>" + (id ? "Edit vehicle" : "Add vehicle") + "</h1>" +
+      '<form id="veh-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
+      '<div class="grid2">' + A.field("plate", "Plate number", "text", v.plate || "", 'required placeholder="e.g. KWT 12-34567"') + A.field("model", "Make / model", "text", v.model || "", 'placeholder="e.g. Toyota Hilux"') + "</div>" +
+      '<div class="grid2">' + A.selectField("type", "Type", VTYPES, v.type || "") + A.field("year", "Year (optional)", "number", v.year || "", 'inputmode="numeric"') + "</div>" +
+      '<div class="field" data-f="assignedUid"><label for="f-assignedUid">Driver / user</label><select id="f-assignedUid" name="assignedUid"><option value="">Not assigned</option>' +
+      staff.map(function (u) { return '<option value="' + e(u.uid) + '"' + (v.assignedUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="grid2">' + A.field("odometer", "Odometer now (km)", "number", v.odometer || "", 'inputmode="numeric"') + A.field("odoDate", "Odometer date", "date", v.odoDate || A.today(), "") + "</div></div>" +
+      '<div class="card stack"><div class="eyebrow">Service reminder</div><div class="grid2">' + A.field("serviceKm", "Service every (km)", "number", v.serviceKm || "", 'inputmode="numeric"') +
+      A.field("serviceMonths", "or every (months)", "number", v.serviceMonths || "", 'inputmode="numeric"') + "</div>" +
+      '<div class="grid2">' + A.field("lastServiceKm", "Last service at (km)", "number", v.lastServiceKm || "", 'inputmode="numeric"') + A.field("lastServiceDate", "Last service date", "date", v.lastServiceDate || "", "") + "</div>" +
+      '<p class="sub" style="margin:0;font-size:12.5px">Later services you record on the vehicle page update this automatically. The odometer also follows the driver\'s fuel bills.</p></div>' +
+      '<div class="card stack"><div class="eyebrow">Documents</div><div class="grid2">' + A.field("regExpiry", "Registration (istimara) until", "date", v.regExpiry || "", "") +
+      A.field("insExpiry", "Insurance until", "date", v.insExpiry || "", "") + '</div><p class="sub" style="margin:0;font-size:12.5px">You get a reminder 30 days before each one expires.</p></div>' +
+      '<div class="card stack"><div class="field"><label for="f-vnotes">Notes (optional)</label><textarea id="f-vnotes" name="notes">' + e(v.notes || "") + "</textarea></div>" +
+      (id ? '<label class="check"><input type="checkbox" name="active"' + (v.active === false ? "" : " checked") + "><span>In use</span></label>" : "") + "</div>" +
+      '<div id="v-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/veh/v/" + e(id) : "#/veh") + '">Cancel</a><button class="btn primary" type="submit">Save</button></div></form>';
+  }
+
+  function viewMaintForm(vid, mid) {
+    if (!isOffice()) return '<div class="card empty"><b>Only supervisors and above can add service records.</b></div>';
+    var m = mid ? V.maint.filter(function (x) { return x.id === mid; })[0] : { vehicleId: vid, date: A.today(), kind: "Service / oil change" };
+    if (!m) return '<div class="card empty"><b>Record not found</b></div>';
+    var v = findV(m.vehicleId);
+    if (!v) return '<div class="card empty"><b>Vehicle not found</b></div>';
+    return back("#/veh/v/" + e(v.id), v.plate) + "<h1>" + (mid ? "Service / repair record" : "New service / repair") + '</h1><p class="sub">' + e(vLabel(v)) + "</p>" +
+      '<form id="vm-form" class="stack" novalidate data-vid="' + e(v.id) + '"' + (mid ? ' data-id="' + e(mid) + '"' : "") + '><div class="card stack">' +
+      '<div class="grid2">' + A.field("date", "Date", "date", m.date || "", "required") + A.selectField("kind", "What was done", KINDS, m.kind || "") + "</div>" +
+      '<div class="grid2">' + A.field("odometer", "Odometer (km)", "number", m.odometer || "", 'inputmode="numeric" placeholder="' + (odometer(v).km || "") + '"') +
+      A.field("cost", "Cost (KD)", "number", m.cost || "", 'inputmode="decimal" step="0.001"') + "</div>" +
+      A.field("workshop", "Workshop / garage", "text", m.workshop || "", "") +
+      '<div class="field"><label for="f-mnotes">Details</label><textarea id="f-mnotes" name="notes" placeholder="e.g. Oil and filter changed, front brake pads">' + e(m.notes || "") + "</textarea></div></div>" +
+      photoBox() + '<div id="v-msg" class="banner bad" hidden></div>' +
+      (mid && A.isAdmin() ? '<button type="button" class="btn bad block" data-va="vm-del" data-id="' + e(mid) + '">Delete record</button>' : "") +
+      '<div class="sticky-actions"><a class="btn" href="#/veh/v/' + e(v.id) + '">Cancel</a><button class="btn primary" type="submit">Save</button></div></form>';
+  }
+
+  // ------------------------------------------------------------------ expenses
+
+  function toAct(x) {
+    var me = user().uid;
+    if (x.ownerUid === me) return false;
+    if (role() === "supervisor") return x.status === "submitted";
+    if (canApprove()) return x.status === "submitted" || x.status === "verified" || x.status === "approved";
+    return false;
+  }
+  function viewExpenses() {
+    var me = user().uid, months = A.lastMonths(3);
+    if (!V.month || months.indexOf(V.month) < 0) V.month = months[0];
+    var mine = V.exps.filter(function (x) { return x.ownerUid === me; });
+    var h = (isOffice() ? back("#/more", "More") : back("#/more", "More")) + '<div class="spread"><h1>Expenses</h1><a class="btn small primary" href="#/exp/new">+ New expense</a></div>' +
+      '<p class="sub">Money you paid yourself for work: emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>';
+    if (isOffice()) {
+      var todo = V.exps.filter(toAct), inMonth = V.exps.filter(function (x) { return A.monthOf(x.date) === V.month; });
+      h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To do" + (todo.length ? " (" + todo.length + ")" : "")], ["all", "All"], ["mine", "Mine"]].map(function (t) {
+        return '<button class="chip' + (V.tab === t[0] ? " on" : "") + '" data-va="tab" data-v="' + t[0] + '">' + e(t[1]) + "</button>";
+      }).join("") + (V.tab === "all" ? months.map(function (k) { return '<button class="chip' + (V.month === k ? " on" : "") + '" data-va="month" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>"; }).join("") : "") + "</div>";
+      if (V.tab === "all") {
+        h += '<div class="kpis">' + A.kpi("Claimed", kd(A.sum(inMonth, function (x) { return x.status === "rejected" ? 0 : Number(x.amount) || 0; })), "KD", A.plural(inMonth.length, "expense")) +
+          A.kpi("Paid", kd(A.sum(inMonth.filter(function (x) { return x.status === "paid"; }), function (x) { return Number(x.paidAmount || x.amount) || 0; })), "KD", "") +
+          A.kpi("To pay", kd(A.sum(V.exps.filter(function (x) { return x.status === "approved"; }), function (x) { return Number(x.amount) || 0; })), "KD", "approved, all months") + "</div>";
+      }
+      var list = V.tab === "todo" ? todo : V.tab === "mine" ? mine : inMonth;
+      return h + expList(list, V.tab === "todo" ? "Nothing waiting for you" : "No expenses");
+    }
+    var waiting = mine.filter(function (x) { return ["submitted", "verified", "approved"].indexOf(x.status) >= 0; });
+    h += '<div class="kpis">' + A.kpi("Waiting", kd(A.sum(waiting, function (x) { return Number(x.amount) || 0; })), "KD", A.plural(waiting.length, "expense")) +
+      A.kpi("Paid this month", kd(A.sum(mine.filter(function (x) { return x.status === "paid" && A.monthOf(new Date(x.paidAt || 0).toISOString()) === A.monthOf(A.today()); }), function (x) { return Number(x.paidAmount || x.amount) || 0; })), "KD", "") + "</div>";
+    return h + expList(mine, "No expenses yet");
+  }
+  function expList(list, empty) {
+    list = list.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0); });
+    return list.length ? '<div class="card flush list">' + list.map(function (x) {
+      return '<a class="item" href="#/exp/x/' + e(x.id) + '"><div class="main"><b>' + e(x.category) + (isOffice() && x.ownerUid !== user().uid ? " · " + e(x.ownerName) : "") + "</b><span>" +
+        e([x.no, A.fmtDate(x.date), x.plate].filter(Boolean).join(" · ")) + "</span></div>" +
+        '<div class="side"><span class="amt">' + kd(x.amount) + " KD</span>" + badge(x) + "</div></a>";
+    }).join("") + "</div>" : '<div class="card empty"><b>' + (V.loaded ? empty : "Loading…") + "</b></div>";
+  }
+
+  function viewExpForm(vid, id) {
+    var x = id ? findX(id) : null;
+    if (id && !x) return '<div class="card empty"><b>Expense not found</b></div>';
+    if (x && (x.ownerUid !== user().uid || ["submitted", "returned"].indexOf(x.status) < 0)) return '<div class="card empty"><b>This expense can no longer be changed.</b></div>';
+    var mv = myVehicle();
+    x = x || { date: A.today(), category: vid ? "Vehicle emergency repair" : "", vehicleId: vid || (mv ? mv.id : "") };
+    var vehicles = V.vehicles.filter(function (v) { return v.active !== false; });
+    return back(id ? "#/exp/x/" + e(id) : "#/exp", id ? x.no : "Expenses") + "<h1>" + (id ? "Edit expense" : "New expense") + "</h1>" +
+      (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
+      '<form id="exp-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
+      '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" +
+      '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
+      vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
+      A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" +
+      '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", "") + "</div>" +
+      '<div class="field" data-f="desc"><label for="f-desc">What happened / what was bought</label><textarea id="f-desc" name="desc" placeholder="e.g. Front tyre puncture on the 6th Ring Road, repaired at the roadside">' + e(x.desc || "") + "</textarea></div></div>" +
+      photoBox() + '<div id="v-msg" class="banner bad" hidden></div>' +
+      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/exp/x/" + e(id) : "#/exp") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save and send again" : "Send for approval") + "</button></div></form>";
+  }
+
+  function viewExp(id) {
+    var x = findX(id);
+    if (!x) return back("#/exp", "Expenses") + '<div class="card empty"><b>' + (V.loaded ? "Expense not found" : "Loading…") + "</b></div>";
+    var own = x.ownerUid === user().uid, act = toAct(x);
+    var h = back("#/exp", "Expenses") + '<div class="spread"><h1>' + e(x.no || "Expense") + "</h1>" + badge(x) + "</div>" +
+      '<p class="sub">' + e(x.category) + " · " + e(A.fmtDate(x.date)) + "</p>" +
+      (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
+      (x.status === "rejected" && x.remarks ? '<div class="banner bad">Rejected: ' + e(x.remarks) + "</div>" : "") +
+      '<div class="card"><div class="kv">' + kv("Paid by", x.ownerName) + kv("Amount", kd(x.amount) + " KD") + kv("Vehicle", x.plate) + kv("Odometer", x.odometer ? Number(x.odometer).toLocaleString() + " km" : "") +
+      kv("Where", x.place) + kv("Verified by", x.verifiedBy) + kv("Approved by", x.approvedBy) + kv("Paid", x.paidAt ? A.fmtDate(new Date(x.paidAt).toISOString()) + (x.paidRef ? " · " + x.paidRef : "") : "") + "</div>" +
+      (x.desc ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.desc) + "</p>" : "") + "</div>" +
+      '<div class="section-title"><h2>Receipts</h2></div><div class="card">' + viewPhotos(x.photoIds) + "</div>" +
+      '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-va="exp-share" data-id="' + e(x.id) + '">Share PDF</button>' : "") +
+      '<button class="btn" data-va="exp-pdf" data-id="' + e(x.id) + '">Download PDF</button>' +
+      (own && ["submitted", "returned"].indexOf(x.status) >= 0 ? '<a class="btn" href="#/exp/edit/' + e(x.id) + '">' + (x.status === "returned" ? "Fix and send again" : "Edit") + "</a>" : "") + "</div>";
+    if (act) {
+      var btns = [];
+      if (x.status === "submitted" && role() === "supervisor") btns = [["verify", "Verify", "primary"], ["return", "Return", ""]];
+      else if ((x.status === "submitted" || x.status === "verified") && canApprove()) btns = [["approve", "Approve", "primary"], ["return", "Return", ""], ["reject", "Reject", "bad"]];
+      else if (x.status === "approved" && canApprove()) btns = [["pay", "Mark as paid", "primary"]];
+      h += '<div class="section-title"><h2>Your decision</h2></div><div class="card stack"><p class="sub" style="margin:0">Check the receipt photos match the amount and date before deciding.</p><div class="btn-row">' +
+        btns.map(function (b) { return '<button class="btn ' + b[2] + '" data-va="decide" data-d="' + b[0] + '" data-id="' + e(x.id) + '">' + b[1] + "</button>"; }).join("") + "</div></div>";
+    } else if (own && isOffice() && ["submitted", "verified", "approved"].indexOf(x.status) >= 0) {
+      h += '<p class="sub">This is your own expense, so someone else must approve it.</p>';
+    }
+    if ((own && ["submitted", "returned"].indexOf(x.status) >= 0) || A.isAdmin()) h += '<button class="btn bad block" style="margin-top:14px" data-va="exp-del" data-id="' + e(x.id) + '">Delete expense</button>';
+    if ((x.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + x.history.map(function (hh) {
+      return "<div><b>" + e(hh.what) + "</b> · " + e(hh.by) + " · " + e(new Date(hh.at).toLocaleString()) + (hh.note ? "<br><span class=\"sub\" style=\"margin:0\">" + e(hh.note) + "</span>" : "") + "</div>";
+    }).join("") + "</div>";
+    return h;
+  }
+
+  // ------------------------------------------------------------------ saving
+
+  function readForm(f) { var v = {}; new FormData(f).forEach(function (val, k) { v[k] = String(val).trim(); }); return v; }
+  function fail(msg) { var m = document.getElementById("v-msg"); m.hidden = false; m.textContent = msg; }
+
+  function saveVehicle(f) {
+    var v = readForm(f), id = f.getAttribute("data-id");
+    if (!v.plate) return fail("Please enter the plate number.");
+    var dup = V.vehicles.filter(function (x) { return x.id !== id && (x.plate || "").replace(/\s/g, "").toLowerCase() === v.plate.replace(/\s/g, "").toLowerCase(); })[0];
+    if (dup) return fail("There is already a vehicle " + dup.plate + ".");
+    var u = (A.st.users || []).filter(function (x) { return x.uid === v.assignedUid; })[0];
+    var data = { plate: v.plate.toUpperCase(), model: v.model, type: v.type, year: num(v.year), assignedUid: v.assignedUid || "", assignedName: u ? u.name : "",
+      odometer: num(v.odometer), odoDate: v.odoDate, serviceKm: num(v.serviceKm), serviceMonths: num(v.serviceMonths), lastServiceKm: num(v.lastServiceKm),
+      lastServiceDate: v.lastServiceDate, regExpiry: v.regExpiry, insExpiry: v.insExpiry, notes: v.notes, active: id ? !!f.querySelector('[name="active"]').checked : true, updatedAt: now() };
+    var ref = id ? db().collection("vehicles").doc(id) : db().collection("vehicles").doc();
+    if (!id) { data.createdAt = now(); data.createdBy = user().name; }
+    f.querySelector("button[type=submit]").disabled = true;
+    (id ? ref.update(A.S.clean(data)) : ref.set(A.S.clean(data))).then(function () { A.toast("Vehicle saved"); location.hash = "#/veh/v/" + ref.id; })
+      .catch(function (x) { f.querySelector("button[type=submit]").disabled = false; fail(A.S.friendly(x).message); });
+  }
+
+  function saveMaint(f) {
+    var v = readForm(f), id = f.getAttribute("data-id"), vid = f.getAttribute("data-vid"), veh = findV(vid), btn = f.querySelector("button[type=submit]");
+    if (!v.date) return fail("Please enter the date.");
+    btn.disabled = true;
+    uploadAll(btn).then(function (ids) {
+      var data = { vehicleId: vid, plate: veh ? veh.plate : "", driverUid: veh ? veh.assignedUid || "" : "", date: v.date, kind: v.kind, odometer: num(v.odometer), cost: num(v.cost),
+        workshop: v.workshop, notes: v.notes, photoIds: ids, updatedAt: now(), updatedBy: user().name };
+      if (id) return db().collection("vmaint").doc(id).update(A.S.clean(data));
+      data.createdAt = now(); data.createdBy = user().name; data.createdByUid = user().uid;
+      return db().collection("vmaint").add(A.S.clean(data));
+    }).then(function () { A.toast("Record saved"); V.ph = []; location.hash = "#/veh/v/" + vid; })
+      .catch(function (x) { btn.disabled = false; btn.textContent = "Save"; fail(A.S.friendly(x).message); });
+  }
+
+  function saveExp(f) {
+    var v = readForm(f), id = f.getAttribute("data-id"), btn = f.querySelector("button[type=submit]");
+    var bad = [];
+    if (!v.date) bad.push("the date");
+    if (!(Number(v.amount) > 0)) bad.push("the amount");
+    if (!v.desc) bad.push("what happened / what was bought");
+    if (VEH_CATS.indexOf(v.category) >= 0 && !v.vehicleId) bad.push("the vehicle");
+    if (bad.length) return fail("Please add " + bad.join(", ") + ".");
+    if (!V.keep.length && !V.ph.length && !confirm("No receipt photo. Send without a receipt?")) return;
+    var veh = findV(v.vehicleId), u = user();
+    btn.disabled = true;
+    uploadAll(btn).then(function (ids) {
+      btn.textContent = "Sending…";
+      var data = { date: v.date, category: v.category, vehicleId: v.vehicleId || "", plate: veh ? veh.plate : "", odometer: num(v.odometer), amount: Math.round(Number(v.amount) * 1000) / 1000,
+        place: v.place, desc: v.desc, photoIds: ids, updatedAt: now() };
+      if (id) {
+        var x = findX(id);
+        data.status = "submitted";
+        data.history = (x.history || []).concat([{ what: x.status === "returned" ? "Sent again" : "Changed", by: u.name, at: now() }]);
+        return db().collection("expenses").doc(id).update(A.S.clean(data)).then(function () { return id; });
+      }
+      var ref = db().collection("expenses").doc();
+      Object.assign(data, { ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", status: "submitted", createdAt: now(), history: [{ what: "Sent for approval", by: u.name, at: now() }] });
+      return A.S.nextNo("expcounters", v.date.slice(0, 4), "EXP", v.date.slice(0, 4), ref, data).then(function () { return ref.id; });
+    }).then(function (xid) { A.toast("Sent for approval"); V.ph = []; location.hash = "#/exp/x/" + xid; })
+      .catch(function (x) { btn.disabled = false; btn.textContent = id ? "Save and send again" : "Send for approval"; fail(A.S.friendly(x).message || x.message); });
+  }
+
+  function decide(x, d) {
+    var u = user(), labels = { verify: "Verified", approve: "Approved", "return": "Returned", reject: "Rejected", pay: "Marked paid" };
+    var needNote = d === "return" || d === "reject", isPay = d === "pay";
+    A.sheet('<h2 style="margin:0 0 10px">' + e(labels[d]) + " · " + e(x.no) + "</h2>" +
+      (isPay ? A.field("paidAmount", "Amount paid (KD)", "number", x.amount, 'step="0.001"') + A.field("paidRef", "Payment reference (optional)", "text", "", "") : "") +
+      '<div class="field"><label for="f-dnote">' + (needNote ? "Reason (the staff member sees this)" : "Note (optional)") + '</label><textarea id="f-dnote"></textarea></div>' +
+      '<div id="d-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="d-go">' + e(labels[d]) + "</button></div>", function (box, close) {
+      box.querySelector("#d-go").addEventListener("click", function () {
+        var note = box.querySelector("#f-dnote").value.trim();
+        if (needNote && !note) { var m = box.querySelector("#d-msg"); m.hidden = false; m.textContent = "Please write the reason."; return; }
+        var upd = { updatedAt: now(), history: (x.history || []).concat([{ what: labels[d], by: u.name, at: now(), note: note }]) };
+        if (d === "verify") Object.assign(upd, { status: "verified", verifiedBy: u.name, verifiedByUid: u.uid, verifiedAt: now() });
+        if (d === "approve") Object.assign(upd, { status: "approved", approvedBy: u.name, approvedByUid: u.uid, approvedAt: now() });
+        if (d === "return") Object.assign(upd, { status: "returned", remarks: note });
+        if (d === "reject") Object.assign(upd, { status: "rejected", remarks: note });
+        if (isPay) Object.assign(upd, { status: "paid", paidAt: now(), paidBy: u.name, paidAmount: Number(box.querySelector("#f-paidAmount").value) || x.amount, paidRef: box.querySelector("#f-paidRef").value.trim() });
+        db().collection("expenses").doc(x.id).update(upd).then(function () { close(); A.toast(labels[d]); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+      });
+    });
+  }
+
+  function expPdf(x, share) {
+    Promise.all((x.photoIds || []).map(photo)).then(function (ph) {
+      var blob = A.P.buildExpense(x, A.C, ph.filter(Boolean)).output("blob"), name = (x.no || "Expense") + " " + (x.ownerName || "") + ".pdf";
+      if (share) A.shareFile(blob, name, (x.no || "Expense") + " · " + kd(x.amount) + " KD"); else A.saveFile(blob, name);
+    }).catch(function (er) { A.toast("Couldn't make the PDF: " + er.message); });
+  }
+
+  // ------------------------------------------------------------------ events
+
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-va]");
+    if (!el || !A) return;
+    var a = el.getAttribute("data-va"), id = el.getAttribute("data-id");
+    if (a === "tab") { V.tab = el.getAttribute("data-v"); A.route(); }
+    else if (a === "month") { V.month = el.getAttribute("data-v"); A.route(); }
+    else if (a === "ph-del") { V.keep.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
+    else if (a === "ph-del-new") { V.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
+    else if (a === "decide") decide(findX(id), el.getAttribute("data-d"));
+    else if (a === "exp-pdf" || a === "exp-share") expPdf(findX(id), a === "exp-share");
+    else if (a === "veh-pdf") {
+      var v = findV(id);
+      try {
+        var blob = A.P.buildVehicleHistory(v, history(v), { odo: odometer(v), last: lastService(v), alerts: alerts(v) }, A.C).output("blob");
+        A.saveFile(blob, "Vehicle " + v.plate + " history.pdf");
+      } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+    } else if (a === "exp-del" || a === "vm-del") {
+      var col = a === "exp-del" ? "expenses" : "vmaint";
+      A.sheet('<h2 style="margin:0 0 8px">Delete?</h2><p class="sub">This is removed for everyone.</p><div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="v-del-go">Delete</button></div>', function (box, close) {
+        box.querySelector("#v-del-go").addEventListener("click", function () {
+          db().collection(col).doc(id).delete().then(function () { close(); A.toast("Deleted"); window.history.back(); }).catch(function (x) { A.toast(A.S.friendly(x).message); });
+        });
+      });
+    }
+  });
+  document.addEventListener("click", function (ev) {
+    var img = ev.target.closest && ev.target.closest(".wh-photos.view img[data-vph][src]");
+    if (!img || !A) return;
+    A.sheet('<img class="wh-ph-big" alt="Photo" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.getAttribute && t.getAttribute("data-v-file") && t.files && t.files.length) {
+      var files = Array.prototype.slice.call(t.files), room = MAX_PHOTOS - V.keep.length - V.ph.length;
+      if (files.length > room) A.toast("Up to " + MAX_PHOTOS + " photos");
+      files.slice(0, Math.max(0, room)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { V.ph.push(d); drawPhotos(); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+    }
+  });
+  document.addEventListener("submit", function (ev) {
+    var id = ev.target.id;
+    if (id === "veh-form") { ev.preventDefault(); saveVehicle(ev.target); }
+    else if (id === "vm-form") { ev.preventDefault(); saveMaint(ev.target); }
+    else if (id === "exp-form") { ev.preventDefault(); saveExp(ev.target); }
+  });
+
+  // ------------------------------------------------------------------ registration
+
+  function needAttention() { return V.vehicles.filter(function (v) { return v.active !== false && alerts(v).length; }); }
+
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: {
+      veh: function (parts) {
+        A = window.EZApp;
+        if (parts[1] === "v") return viewVehicle(parts[2]);
+        if (parts[1] === "new") return viewVehicleForm(null);
+        if (parts[1] === "edit") return viewVehicleForm(parts[2]);
+        if (parts[1] === "m") return parts[2] === "new" ? viewMaintForm(parts[3], null) : viewMaintForm(null, parts[3]);
+        return viewVehicles();
+      },
+      exp: function (parts) {
+        A = window.EZApp;
+        if (parts[1] === "new") return viewExpForm(parts[2], null);
+        if (parts[1] === "edit") return viewExpForm(null, parts[2]);
+        if (parts[1] === "x") return viewExp(parts[2]);
+        return viewExpenses();
+      }
+    },
+    menu: function () {
+      A = window.EZApp;
+      var t = [], todo = V.exps.filter(toAct).length, ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; }).length;
+      if (isOffice()) t.push({ href: "#/veh", label: "Vehicles", icon: A.ICON.car, note: "Service, registration, insurance, repairs", badge: needAttention().length || "" });
+      else if (myVehicle()) t.push({ href: "#/veh", label: "My vehicle", icon: A.ICON.car, note: myVehicle().plate });
+      t.push({ href: "#/exp", label: "Expenses", icon: A.ICON.receipt, note: isOffice() ? "Staff expenses to approve and pay" : "Paid for something? Claim it back", badge: (isOffice() ? todo : ret) || "" });
+      return t;
+    },
+    banners: function () {
+      A = window.EZApp;
+      var h = "";
+      if (isOffice()) {
+        var na = needAttention(), todo = V.exps.filter(toAct);
+        if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + " need attention (service, registration or insurance) →</a>";
+        if (todo.length) h += '<a class="banner info banner-link" href="#/exp">🧾 ' + A.plural(todo.length, "expense") + " waiting for you →</a>";
+      } else {
+        var ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; });
+        if (ret.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(ret[0].id) + '">🧾 Your expense ' + e(ret[0].no) + " was returned: please check →</a>";
+        var mv = myVehicle(), al = mv ? alerts(mv) : [];
+        if (al.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + e(mv.plate) + ": " + e(al[0][1]) + " →</a>";
+      }
+      return h;
+    },
+    afterRender: function () {
+      A = window.EZApp;
+      var f = document.getElementById("vm-form") || document.getElementById("exp-form");
+      if (f) {
+        var cur = f.id === "vm-form" ? V.maint.filter(function (m) { return m.id === f.getAttribute("data-id"); })[0] : findX(f.getAttribute("data-id"));
+        V.keep = cur ? (cur.photoIds || []).slice() : [];
+        V.ph = [];
+        drawPhotos();
+      }
+      loadPhotos(document.getElementById("main"));
+    },
+    holdRefresh: function (hash) { return /^#\/(veh\/(new|edit|m)|exp\/(new|edit))\b/.test(hash); },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      V.loaded = false;
+      V.vehicles = []; V.maint = []; V.exps = [];
+      var list = function (snap) { return snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
+      var done = function () { V.loaded = true; A.refresh(); };
+      add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); }, function () { done(); }));
+      if (isOffice()) {
+        add(db().collection("vmaint").onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
+        add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s); done(); }, function () { done(); }));
+      } else {
+        add(db().collection("vmaint").where("driverUid", "==", user().uid).onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
+        add(db().collection("expenses").where("ownerUid", "==", user().uid).onSnapshot(function (s) { V.exps = list(s); done(); }, function () { done(); }));
+      }
+    }
+  });
+})();

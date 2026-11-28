@@ -510,3 +510,16 @@ html[dir="rtl"] .item .main b .status { margin-right: 0; margin-left: 6px; }
 .wh-day .kpis { margin: 0; }
 .fuel-tog input:disabled { opacity: .6; }
 .fuel-tog:has(input:disabled) { color: var(--muted); }
+/* "More" tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.tile { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; text-decoration: none; color: var(--fg); }
+.tile:active { background: var(--surface-2); }
+.tile-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; margin-bottom: 6px; }
+.tile-ic svg { width: 22px; height: 22px; }
+.tile span:not(.tile-ic):not(.tile-badge) { font-size: 12.5px; color: var(--muted); }
+.tile-badge { position: absolute; top: 10px; right: 10px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--bad); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+html[dir="rtl"] .tile-badge { right: auto; left: 10px; }
+.banner-link { display: block; text-decoration: none; margin-bottom: 10px; font-weight: 600; }
+.veh-al { display: flex !important; flex-wrap: wrap; gap: 4px; margin-top: 4px; white-space: normal !important; }
+.veh-al .status { font-size: 11.5px; padding: 1px 8px; }
+.item .avatar svg { width: 20px; height: 20px; }

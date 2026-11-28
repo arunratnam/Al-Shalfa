@@ -103,6 +103,9 @@
   }
 
   var ICON = {
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+    car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/></svg>',
+    receipt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
     box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
@@ -367,19 +370,20 @@
       items = [["home", "Dashboard", ICON.office], ["time", "Time", ICON.clock], ["claims", "Fuel", ICON.fuel]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
       if (isAdmin()) items.push(["payroll", "Payroll", ICON.money]);
-      items.push(["mine", "Me", ICON.user]);
       if (isAdmin()) items.push(["users", "People", ICON.users]);
+      items.push(["more", "More", ICON.grid]);
     } else if (LOCAL) {
       items = [["home", "Home", ICON.home], ["bills", "Bills", ICON.fuel], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
         ["claims", "Claims", ICON.list], ["reports", "Monthly", ICON.office]];
     } else if (!hasFuel(st.user)) {
       items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
-      items.push(["profile", "Profile", ICON.user]);
+      items.push(["more", "More", ICON.grid]);
     } else if (true) {
       items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
         ["bills", "Bills", ICON.fuel], ["claims", "Claims", ICON.list]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
+      items.push(["more", "More", ICON.grid]);
     } else {
       items = [["home", "Home", ICON.home], ["claims", "My claims", ICON.list], ["new", "New claim", '<span class="plus">' + ICON.plus + "</span>"]];
       if (isStaff()) items.push(["office", "Office", ICON.office]);
@@ -393,6 +397,7 @@
       if (it[0] === "mine" && ["bills", "make-claim", "my-claims", "my-reports", "my-time"].indexOf(r) >= 0) on = true;
       if (it[0] === "claims" && isOffice() && ["all-bills", "reports", "review", "claim"].indexOf(r) >= 0) on = true;
       if (it[0] === "users" && r === "settings") on = true;
+      if (it[0] === "more" && (["mine", "profile", "my-time", "my-claims", "my-reports"].indexOf(r) >= 0 || mods().some(function (md) { return md.under === "more" && md.pages && md.pages[r]; }))) on = true;
       return '<a href="#/' + it[0] + '" class="' + (on ? "on " : "") + (it[0] === "new" || it[0] === "add" ? "new" : "") + '">' + it[2] + "<span>" + it[1] + "</span></a>";
     }).join("");
   }
@@ -407,6 +412,26 @@
     top.innerHTML = '<img class="logo" src="img/logo.png" alt="' + esc(CO) + '">' +
       '<div class="title"><b>' + esc(APP) + '</b><span>' + esc(st.user.name) + (function (x) { return x ? " · " + esc(x) : ""; })(isOffice() ? S.ROLE_LABELS[role()] || role() : st.user.vehicle || "") + "</span></div>" +
       '<a class="avatar" href="#/profile" aria-label="Your profile">' + esc(initials(st.user.name)) + "</a>";
+  }
+
+  // ------------------------------------------------------------------ "More": sections that don't fit the bottom bar
+
+  function viewMore() {
+    var tiles = [];
+    mods().forEach(function (md) { if (md.menu) (md.menu() || []).forEach(function (t) { tiles.push(t); }); });
+    if (isOffice()) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
+    if (isAdmin()) tiles.push({ href: "#/settings", label: "Company settings", icon: ICON.office, note: "Warehouses, shifts, overtime, holidays" });
+    tiles.push({ href: "#/profile", label: "Profile", icon: ICON.user, note: "Your details, signature, language" });
+    return "<h1>More</h1>" + '<div class="tiles">' + tiles.map(function (t) {
+      return '<a class="tile" href="' + t.href + '">' + (t.badge ? '<span class="tile-badge">' + esc(t.badge) + "</span>" : "") + '<span class="tile-ic">' + t.icon + "</span><b>" + esc(t.label) + "</b>" +
+        (t.note ? "<span>" + esc(t.note) + "</span>" : "") + "</a>";
+    }).join("") + "</div>";
+  }
+  /** Alerts from the sections (vehicle service due, expenses to approve...) shown on the home screen. */
+  function banners() {
+    var h = "";
+    mods().forEach(function (md) { if (md.banners) { try { h += md.banners() || ""; } catch (x) {} } });
+    return h;
   }
 
   // ------------------------------------------------------------------ language
@@ -540,7 +565,7 @@
     var cur = open.slice(0, need), m = mileageOf(cur);
     var curAmount = sum(cur, function (b) { return Number(b.amount) || 0; }), curLitres = sum(cur, function (b) { return Number(b.litres) || 0; });
     var last = mine.filter(function (c) { return c.status !== "draft"; }).sort(function (x, y) { return (y.submittedAt || 0) - (x.submittedAt || 0); })[0];
-    var h = "<h1>Hello, " + esc(first) + '</h1><p class="sub">' + now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) + "</p>" + uploadBanner() + attendanceCard();
+    var h = "<h1>Hello, " + esc(first) + '</h1><p class="sub">' + now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) + "</p>" + (LOCAL || isOffice() ? "" : banners()) + uploadBanner() + attendanceCard();
     if (!hasFuel(st.user)) {
       var mk = monthOf(today()), myAtt = st.att.filter(function (e) { return monthOf(e.date) === mk; }), dset = {};
       myAtt.forEach(function (e) { dset[e.date] = 1; });
@@ -1679,7 +1704,7 @@
     var pending = isAdmin() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
     var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(new Date(c.paidAt).toISOString()) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
-    var h = "<h1>" + esc(S.ROLE_LABELS[role()] || "Office") + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>";
+    var h = "<h1>" + esc(S.ROLE_LABELS[role()] || "Office") + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners();
     var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return o.status === "pending" && o.ownerUid !== st.user.uid; });
     h += '<div class="kpis" style="margin-bottom:10px">' + kpi("At work now", inNow.length, "", tcfg().warehouses.map(function (w) {
       return w.name + " " + inNow.filter(function (e) { return e.warehouse === w.id; }).length; }).join(" · ")) +
@@ -2542,6 +2567,7 @@
       case "office": html = viewOffice(); break;
       case "users": html = viewUsers(); break;
       case "profile": html = viewProfile(); break;
+      case "more": html = viewMore(); break;
       default:
         var mp = null;
         mods().forEach(function (md) { if (!mp && md.pages && md.pages[page]) mp = md.pages[page]; });
@@ -3244,7 +3270,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel
   };
 
   function start() {

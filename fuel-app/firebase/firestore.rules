@@ -175,6 +175,48 @@ service cloud.firestore {
       allow write: if whStaff() && request.resource.data.n is int;
     }
 
+    // ---- vehicles and their service / repair records (supervisors and above; everyone can see the vehicle list) ----
+    match /vehicles/{id} {
+      allow read: if active();
+      allow create, update: if isOffice() && request.resource.data.plate is string;
+      allow delete: if isAdmin();
+    }
+    match /vmaint/{id} {
+      allow read: if isOffice() || (active() && resource.data.driverUid == request.auth.uid);
+      allow create, update: if isOffice() && request.resource.data.vehicleId is string;
+      allow delete: if isAdmin();
+    }
+    // ---- expenses staff paid themselves; approved like fuel claims, never by the person who paid ----
+    match /expenses/{id} {
+      function decisionKeys() { return ['verifiedBy', 'verifiedByUid', 'verifiedAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'paidAt', 'paidBy', 'paidAmount', 'paidRef']; }
+      allow read: if mine(resource.data) || isOffice();
+      allow create: if mine(request.resource.data) && request.resource.data.status == 'submitted'
+        && num(request.resource.data.amount) && request.resource.data.amount > 0 && request.resource.data.no is string
+        && !request.resource.data.keys().hasAny(decisionKeys());
+      // the owner edits it while it waits or after it was returned, and sends it again; decisions stay as they were
+      allow update: if (mine(resource.data) && (was('submitted') || was('returned')) && now('submitted')
+          && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.no == resource.data.no
+          && !changes().hasAny(decisionKeys()))
+        || (isOffice() && resource.data.ownerUid != request.auth.uid
+          && !changes().hasAny(['ownerUid', 'no', 'amount', 'photoIds', 'date', 'category', 'vehicleId'])
+          && ((role() == 'supervisor' && was('submitted') && (now('verified') || now('returned')))
+            || (canApprove() && (was('submitted') || was('verified')) && (now('approved') || now('returned') || now('rejected')))
+            || (canApprove() && was('approved') && now('paid'))
+            || isAdmin()));
+      allow delete: if (mine(resource.data) && resource.data.status in ['submitted', 'returned']) || isAdmin();
+    }
+    match /expcounters/{id} {
+      allow read: if active();
+      allow write: if active() && request.resource.data.n is int;
+    }
+    // receipt and bill photos for expenses and vehicle records
+    match /vphotos/{id} {
+      allow read: if isOffice() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if active() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+    }
+
     // ---- claim numbers ----
     match /counters/{uid} {
       allow read, write: if active() && request.auth.uid == uid;
