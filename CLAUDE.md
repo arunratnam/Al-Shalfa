@@ -98,7 +98,7 @@ Ask for them before building an Android update; without the same key, phones mus
 - Photos (3.3): up to 12 per note, shrunk to ≤1280 px / ~300 KB, in `whphotos/{id}` (whStaff read; owner or admin delete); note keeps `photoIds`;
   removed ones are deleted on save; the PDF adds them 2 per page.
 - Damage (3.4): per line `dmg`, `dmgQty` (≤ qty), `dmgType`, `dmgNote`, `dmgPhotoIds` (≤ 6, in `whphotos`); note `hasDamage`,
-  `totals.dmgQty`; list filter "⚠ Damaged"; damage report on the note; PDF damage section + captioned damage photos first.
+  `totals.dmgQty`; the PDF shows qty, CBM, SQM and damaged (no L × W × H: sizes only work out the volume); list filter "⚠ Damaged"; damage report on the note; PDF damage section + captioned damage photos first.
 - PDF `EZPdf.buildWhNote(m, cfg, photos)` (Goods Received / Delivery Note); list loads 3 months, a customer's page loads their whole history; CSV per line.
 
 ## White label (3.1)

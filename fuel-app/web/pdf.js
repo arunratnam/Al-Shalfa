@@ -621,17 +621,13 @@
     y += 2;
     var items = m.items || [], t = m.totals || {};
     var rows = items.map(function (it, i) {
-      var dims = it.l || it.w || it.h ? [it.l || 0, it.w || 0, it.h || 0].join(" × ") : "";
-      return [i + 1, it.desc || "", PKG[it.pkg] || it.pkg || "", num(it.qty, 0), dims, num(it.cbm, 3), num(it.sqm, 2), it.dmg ? num(it.dmgQty, 0) : "-"];
+      // sizes (L × W × H) are only used to work out the volume; the note shows the volume
+      return [i + 1, it.desc || "", PKG[it.pkg] || it.pkg || "", num(it.qty, 0), num(it.cbm, 3), num(it.sqm, 2), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
-    rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), "", num(t.cbm, 3), num(t.sqm, 2), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
-    y = table(doc, y, [["No.", 9], ["Description", 47, "left"], ["Package", 27], ["Qty", 13, "right"], ["L × W × H (cm)", 30], ["CBM", 19, "right"], ["SQM", 19, "right"], ["Dmg", 18, "right"]],
+    rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), num(t.sqm, 2), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
+    y = table(doc, y, [["No.", 9], ["Description", 68, "left"], ["Package", 30], ["Qty", 15, "right"], ["CBM", 22, "right"], ["SQM", 20, "right"], ["Damaged", 18, "right"]],
       rows, { boldLast: true });
-    doc.setFontSize(7.5);
-    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-    doc.text("CBM = L × W × H (cm) ÷ 1,000,000 × qty   ·   SQM = L × W (cm) ÷ 10,000 × qty", M, y + 4);
-    doc.setTextColor(INK[0], INK[1], INK[2]);
-    y += 6;
+    y += 2;
 
     var dmgs = items.filter(function (it) { return it.dmg; });
     var letter = 67; // "C"
