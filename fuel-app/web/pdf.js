@@ -933,5 +933,68 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  /** Leave approval form. extra: { department, balance: {ent, used, left, sick} } */
+  function buildLeave(x, extra, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("LEAVE APPLICATION", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(11);
+    doc.text((x.type || "").toUpperCase() + " LEAVE", M + W, 23, { align: "right" });
+    doc.setFontSize(10);
+    doc.setTextColor(x.status === "approved" ? 21 : 185, x.status === "approved" ? 128 : 28, x.status === "approved" ? 61 : 28);
+    doc.text((x.status || "").toUpperCase(), M + W, 29, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFont("helvetica", "normal");
+    var y = 40, b = extra.balance || {};
+    section(doc, "A. EMPLOYEE", y);
+    y += 2;
+    pairRow(doc, y, 8, [["Name", x.ownerName, 30, 61], ["Employee ID", x.employeeId, 30, 61]]);
+    y += 8;
+    pairRow(doc, y, 8, [["Department", extra.department || "", 30, 61], ["Requested on", dt(x.createdAt), 30, 61]]);
+    y += 16;
+    section(doc, "B. LEAVE", y);
+    y += 2;
+    pairRow(doc, y, 8, [["From", d(x.from), 30, 61], ["To", d(x.to), 30, 61]]);
+    y += 8;
+    pairRow(doc, y, 8, [["Working days", String(x.days), 30, 61], ["Calendar days", String(x.calDays), 30, 61]]);
+    y += 8;
+    if (x.reason) {
+      var lines = doc.splitTextToSize("Reason: " + x.reason, W - 4);
+      doc.setFontSize(9.5);
+      doc.text(lines, M + 1, y + 6);
+      y += 4 + lines.length * 4.5;
+    }
+    y += 10;
+    section(doc, "C. ANNUAL LEAVE BALANCE " + String(x.from || "").slice(0, 4), y);
+    y += 2;
+    pairRow(doc, y, 8, [["Per year", String(b.ent), 30, 61], ["Used (approved)", String(b.used), 30, 61]]);
+    y += 8;
+    pairRow(doc, y, 8, [["Left", String(b.left), 30, 61], ["Sick days", String(b.sick), 30, 61]]);
+    y += 16;
+    section(doc, "D. DECISION", y);
+    y += 2;
+    pairRow(doc, y, 8, [[x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy || "", 30, 61], ["Date", x.decidedAt ? dt(x.decidedAt) : "", 30, 61]]);
+    y += 8;
+    if (x.decisionNote) { doc.setFontSize(9.5); doc.text(doc.splitTextToSize("Note: " + x.decisionNote, W - 4), M + 1, y + 6); y += 10; }
+    y += 18;
+    doc.setFontSize(9.5);
+    [["Employee", x.ownerName], ["Approved by", x.decidedBy || ""], ["HR / Admin", ""]].forEach(function (f, i) {
+      var xx = M + i * 62;
+      doc.text(f[0] + ":", xx, y);
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      doc.line(xx, y + 12, xx + 54, y + 12);
+      if (f[1]) doc.text(f[1], xx, y + 17);
+    });
+    footer(doc, { claimNo: "Leave · " + (x.ownerName || "") + " · " + d(x.from) });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

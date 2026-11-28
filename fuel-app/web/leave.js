@@ -1,0 +1,316 @@
+/*
+ * Leave requests. leaves/{id}: ownerUid, ownerName, employeeId, type, from, to, days (working days: without the weekly rest day
+ * and public holidays), calDays, reason, photoIds (medical certificate, in vphotos), status pending|approved|rejected|cancelled,
+ * decidedBy/Uid/At, decisionNote, history, createdAt.
+ * Annual entitlement per person: users/{uid}.leaveDays (default 30, set by the admin). Approved by supervisors and above, never their own.
+ */
+(function () {
+  "use strict";
+
+  var A;
+  var L = { list: [], loaded: false, tab: "todo", ph: [], photoCache: {} };
+  var TYPES = ["Annual", "Sick", "Emergency", "Unpaid", "Hajj", "Maternity", "Other"];
+  var DEFAULT_DAYS = 30;
+
+  function e(s) { return A.esc(s); }
+  function user() { return A.st.user || {}; }
+  function isOffice() { return A.isOffice(); }
+  function db() { return A.S.db(); }
+  function now() { return Date.now(); }
+  function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
+  function findL(id) { return L.list.filter(function (x) { return x.id === id; })[0] || null; }
+  var STS = { pending: ["Waiting", "warn"], approved: ["Approved", "good"], rejected: ["Rejected", "bad"], cancelled: ["Cancelled", "muted"] };
+  function badge(x) { var s = STS[x.status] || [x.status, "muted"]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
+  function iso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function parse(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function range(x) { return A.fmtDate(x.from) + (x.to !== x.from ? " – " + A.fmtDate(x.to) : ""); }
+
+  /** Working days between two dates: without the weekly rest day and public holidays. */
+  function countDays(from, to) {
+    if (!from || !to || to < from) return { work: 0, cal: 0 };
+    var c = A.tcfg(), rest = Number(c.ot.restDay), hol = {}, work = 0, cal = 0;
+    (c.holidays || []).forEach(function (h) { hol[h.date] = 1; });
+    for (var d = parse(from), end = parse(to); d <= end; d.setDate(d.getDate() + 1)) {
+      cal++;
+      if (d.getDay() !== rest && !hol[iso(d)]) work++;
+    }
+    return { work: work, cal: cal };
+  }
+  function yearOf(x) { return String(x.from || "").slice(0, 4); }
+  function balance(u, year) {
+    year = year || A.today().slice(0, 4);
+    var mine = L.list.filter(function (x) { return x.ownerUid === u.uid && x.status === "approved" && yearOf(x) === year; });
+    var sum = function (t) { return A.sum(mine.filter(function (x) { return x.type === t; }), function (x) { return x.days || 0; }); };
+    var ent = u.leaveDays !== undefined && u.leaveDays !== "" ? Number(u.leaveDays) : DEFAULT_DAYS, used = sum("Annual");
+    var waiting = A.sum(L.list.filter(function (x) { return x.ownerUid === u.uid && x.status === "pending" && x.type === "Annual" && yearOf(x) === year; }), function (x) { return x.days || 0; });
+    return { ent: ent, used: used, left: ent - used, waiting: waiting, sick: sum("Sick"), unpaid: sum("Unpaid"), other: A.sum(mine.filter(function (x) { return ["Annual", "Sick", "Unpaid"].indexOf(x.type) < 0; }), function (x) { return x.days || 0; }) };
+  }
+  function onLeave(day) {
+    return L.list.filter(function (x) { return x.status === "approved" && x.from <= day && x.to >= day; });
+  }
+  function toDecide() { var me = user().uid; return L.list.filter(function (x) { return x.status === "pending" && x.ownerUid !== me; }); }
+
+  // ------------------------------------------------------------------ pages
+
+  function row(x, showName) {
+    return '<a class="item" href="#/leave/x/' + e(x.id) + '"><div class="main"><b>' + (showName ? e(x.ownerName) + " · " : "") + e(x.type) + " leave</b><span>" +
+      e(range(x)) + " · " + x.days + " working day" + (x.days === 1 ? "" : "s") + "</span>" + (x.reason ? "<span>" + e(x.reason) + "</span>" : "") + "</div>" +
+      '<div class="side">' + badge(x) + "</div></a>";
+  }
+  function viewLeave() {
+    var u = user(), b = balance(u), me = u.uid;
+    var mine = L.list.filter(function (x) { return x.ownerUid === me; }).sort(function (a, c) { return (c.from || "").localeCompare(a.from || ""); });
+    var h = back("#/more", "More") + '<div class="spread"><h1>Leave</h1><a class="btn small primary" href="#/leave/new">+ Request leave</a></div>';
+    var myPart = '<div class="kpis">' + A.kpi("Annual leave left", b.left, "days", "of " + b.ent + " this year" + (b.waiting ? " · " + b.waiting + " waiting" : ""), b.left < 0) +
+      A.kpi("Annual used", b.used, "days", A.today().slice(0, 4)) + A.kpi("Sick leave", b.sick, "days", "this year") + A.kpi("Unpaid / other", b.unpaid + b.other, "days", "this year") + "</div>" +
+      '<div class="section-title"><h2>My requests</h2></div>' + (mine.length ? '<div class="card flush list">' + mine.map(function (x) { return row(x, false); }).join("") + "</div>" :
+        '<div class="card empty"><b>' + (L.loaded ? "No leave requests yet" : "Loading…") + "</b></div>");
+    if (!isOffice()) return h + '<p class="sub">Ask for leave here. Your supervisor or manager approves it, and you see the answer in the bell.</p>' + myPart;
+    var todo = toDecide(), today = A.today(), soon = iso(new Date(Date.now() + 30 * 864e5));
+    var upcoming = L.list.filter(function (x) { return x.status === "approved" && x.to >= today && x.from <= soon; }).sort(function (a, c) { return a.from.localeCompare(c.from); });
+    h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To approve" + (todo.length ? " (" + todo.length + ")" : "")], ["away", "On leave"], ["bal", "Balances"], ["all", "All requests"], ["mine", "Mine"]].map(function (t) {
+      return '<button class="chip' + (L.tab === t[0] ? " on" : "") + '" data-la="tab" data-v="' + t[0] + '">' + e(t[1]) + "</button>";
+    }).join("") + "</div>";
+    if (L.tab === "todo") return h + (todo.length ? '<div class="card flush list">' + todo.sort(function (a, c) { return a.from.localeCompare(c.from); }).map(function (x) { return row(x, true); }).join("") + "</div>" :
+      '<div class="card empty"><b>' + (L.loaded ? "No requests waiting" : "Loading…") + "</b></div>");
+    if (L.tab === "away") {
+      var tod = onLeave(today);
+      return h + '<div class="section-title"><h2>On leave today</h2><span class="sub" style="margin:0">' + tod.length + "</span></div>" +
+        (tod.length ? '<div class="card flush list">' + tod.map(function (x) { return row(x, true); }).join("") + "</div>" : '<div class="card empty"><b>Nobody is on leave today</b></div>') +
+        '<div class="section-title"><h2>Next 30 days</h2></div>' + (upcoming.length ? '<div class="card flush list">' + upcoming.map(function (x) { return row(x, true); }).join("") + "</div>" : '<div class="card empty"><b>No leave planned</b></div>');
+    }
+    if (L.tab === "bal") {
+      var staff = (A.st.users || []).filter(function (x) { return !x.pending && x.active !== false; }).sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
+      return h + '<p class="sub" style="font-size:13px">Annual leave for ' + A.today().slice(0, 4) + ". " + (A.isAdmin() ? "Tap Set to change someone's yearly entitlement." : "") + "</p>" +
+        '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th><th class="r">Per year</th><th class="r">Used</th><th class="r">Waiting</th><th class="r">Left</th><th class="r">Sick</th><th class="r">Unpaid</th><th></th></tr></thead><tbody>' +
+        staff.map(function (s) {
+          var bb = balance(s);
+          return "<tr><td><b>" + e(s.name) + '</b></td><td class="r">' + bb.ent + '</td><td class="r">' + bb.used + '</td><td class="r">' + (bb.waiting || "—") + '</td><td class="r"><b' + (bb.left < 0 ? ' class="warnline"' : "") + ">" + bb.left +
+            '</b></td><td class="r">' + (bb.sick || "—") + '</td><td class="r">' + (bb.unpaid || "—") + "</td><td>" + (A.isAdmin() ? '<button class="btn small" data-la="ent" data-uid="' + e(s.uid) + '">Set</button>' : "") + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    }
+    if (L.tab === "mine") return h + myPart;
+    var all = L.list.slice().sort(function (a, c) { return (c.from || "").localeCompare(a.from || ""); });
+    return h + (all.length ? '<div class="card flush list">' + all.map(function (x) { return row(x, true); }).join("") + "</div>" : '<div class="card empty"><b>No leave requests</b></div>') +
+      (all.length ? '<div class="btn-row" style="margin-top:14px"><button class="btn" data-la="csv">Excel (CSV)</button></div>' : "");
+  }
+
+  function viewForm() {
+    var b = balance(user());
+    return back("#/leave", "Leave") + "<h1>Request leave</h1>" +
+      '<p class="sub">Annual leave left this year: <b>' + b.left + " days</b>" + (b.waiting ? " (" + b.waiting + " days waiting for approval)" : "") + "</p>" +
+      '<form id="leave-form" class="stack" novalidate><div class="card stack">' + A.selectField("type", "Type of leave", TYPES, "Annual") +
+      '<div class="grid2">' + A.field("from", "From (first day off)", "date", "", "required") + A.field("to", "To (last day off)", "date", "", "required") + "</div>" +
+      '<div class="leave-count sub" id="l-count" style="margin:0"></div>' +
+      '<div class="field"><label for="f-lreason">Reason / details</label><textarea id="f-lreason" name="reason" placeholder="e.g. Travel to home country, return on the 20th"></textarea></div></div>' +
+      '<div class="card stack" id="l-ph-card"><div class="eyebrow" id="l-ph-title">Document (optional)</div><p class="sub" style="margin:0;font-size:12.5px" id="l-ph-hint">For sick leave, add a photo of the medical certificate.</p>' +
+      '<div class="wh-photos" id="l-photos"></div><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-l-file="1" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-l-file="1" hidden></label></div></div>' +
+      '<div id="l-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="#/leave">Cancel</a><button class="btn primary" type="submit">Send request</button></div></form>';
+  }
+  function updateCount() {
+    var f = document.getElementById("leave-form");
+    if (!f) return;
+    var c = countDays(f.from.value, f.to.value), box = document.getElementById("l-count"), sick = f.type.value === "Sick";
+    box.innerHTML = f.from.value && f.to.value ? (c.cal ? "<b>" + c.work + " working day" + (c.work === 1 ? "" : "s") + "</b> (" + c.cal + " calendar day" + (c.cal === 1 ? "" : "s") + ", without Fridays and public holidays)" : '<span class="warnline">The last day must be on or after the first day.</span>') : "";
+    document.getElementById("l-ph-title").textContent = sick ? "Medical certificate (required)" : "Document (optional)";
+  }
+  function drawPhotos() {
+    var box = document.getElementById("l-photos");
+    if (box) box.innerHTML = L.ph.map(function (d, i) { return '<div class="wh-ph"><img alt="Document" src="' + d + '"><button type="button" class="wh-ph-x" data-la="ph-del" data-i="' + i + '">×</button></div>'; }).join("");
+  }
+  function saveForm(f) {
+    var v = { type: f.type.value, from: f.from.value, to: f.to.value, reason: f.reason.value.trim() }, msg = document.getElementById("l-msg"), u = user();
+    var c = countDays(v.from, v.to), bad = [];
+    if (!v.from || !v.to) bad.push("the dates");
+    else if (!c.cal) bad.push("a last day on or after the first day");
+    if (v.type === "Sick" && !L.ph.length) bad.push("a photo of the medical certificate");
+    if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(", ") + "."; return; }
+    var clash = L.list.filter(function (x) { return x.ownerUid === u.uid && (x.status === "pending" || x.status === "approved") && x.from <= v.to && x.to >= v.from; })[0];
+    if (clash) { msg.hidden = false; msg.textContent = "You already have " + clash.type.toLowerCase() + " leave " + range(clash) + " in these dates."; return; }
+    var btn = f.querySelector("button[type=submit]"), ids = [];
+    btn.disabled = true;
+    L.ph.reduce(function (ch, d, i) {
+      return ch.then(function () {
+        btn.textContent = "Uploading photo " + (i + 1) + " of " + L.ph.length + "…";
+        var ref = db().collection("vphotos").doc();
+        return ref.set({ data: d, ownerUid: u.uid, createdAt: now() }).then(function () { L.photoCache[ref.id] = d; ids.push(ref.id); });
+      });
+    }, Promise.resolve()).then(function () {
+      var ref = db().collection("leaves").doc();
+      return ref.set(A.S.clean({ ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", type: v.type, from: v.from, to: v.to, days: c.work, calDays: c.cal,
+        reason: v.reason, photoIds: ids, status: "pending", createdAt: now(), history: [{ what: "Requested", by: u.name, at: now() }] })).then(function () { return ref.id; });
+    }).then(function (id) { L.ph = []; A.toast("Leave request sent"); location.hash = "#/leave/x/" + id; })
+      .catch(function (x) { btn.disabled = false; btn.textContent = "Send request"; msg.hidden = false; msg.textContent = A.S.friendly(x).message; });
+  }
+
+  function viewOne(id) {
+    var x = findL(id);
+    if (!x) return back("#/leave", "Leave") + '<div class="card empty"><b>' + (L.loaded ? "Request not found" : "Loading…") + "</b></div>";
+    var own = x.ownerUid === user().uid, owner = (A.st.users || []).filter(function (u) { return u.uid === x.ownerUid; })[0] || (own ? user() : null);
+    var kv = function (k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v === 0 ? "0" : v || "—") + "</b></div>"; };
+    var h = back("#/leave", "Leave") + '<div class="spread"><h1>' + e(x.type) + " leave</h1>" + badge(x) + "</div>" + '<p class="sub">' + e(x.ownerName) + "</p>" +
+      (x.decisionNote ? '<div class="banner ' + (x.status === "rejected" ? "bad" : "info") + '">' + e(x.decidedBy || "") + ": " + e(x.decisionNote) + "</div>" : "") +
+      '<div class="card"><div class="kv">' + kv("From", A.fmtDate(x.from)) + kv("To", A.fmtDate(x.to)) + kv("Working days", x.days) + kv("Calendar days", x.calDays) +
+      kv("Asked on", new Date(x.createdAt).toLocaleDateString()) + kv(x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy) + "</div>" +
+      (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + "</div>";
+    if ((x.photoIds || []).length) h += '<div class="section-title"><h2>Documents</h2></div><div class="card"><div class="wh-photos view">' + x.photoIds.map(function (p) { return '<div class="wh-ph"><img alt="Document" data-lph="' + e(p) + '"></div>'; }).join("") + "</div></div>";
+    if (isOffice() && !own && owner) {
+      var b = balance(owner, yearOf(x));
+      h += '<div class="card" style="margin-top:12px"><div class="eyebrow">' + e(x.ownerName) + "'s annual leave " + e(yearOf(x)) + '</div><div class="kv">' + kv("Per year", b.ent) + kv("Used", b.used) + kv("Left", b.left) + kv("Sick days", b.sick) + "</div></div>";
+      var away = L.list.filter(function (o) { return o.id !== x.id && o.status === "approved" && o.from <= x.to && o.to >= x.from; });
+      if (away.length) h += '<div class="banner warn" style="margin-top:12px">Also on leave in these dates: ' + e(away.map(function (o) { return o.ownerName + " (" + range(o) + ")"; }).join(", ")) + "</div>";
+    }
+    var btns = [];
+    if (isOffice() && !own && x.status === "pending") btns.push('<button class="btn primary" data-la="decide" data-d="approved" data-id="' + e(x.id) + '">Approve</button>', '<button class="btn bad" data-la="decide" data-d="rejected" data-id="' + e(x.id) + '">Reject</button>');
+    if (own && x.status === "pending") btns.push('<button class="btn" data-la="cancel" data-id="' + e(x.id) + '">Cancel request</button>');
+    if (isOffice() && !own && x.status === "approved" && ["manager", "admin"].indexOf(user().role) >= 0) btns.push('<button class="btn" data-la="cancel" data-id="' + e(x.id) + '">Cancel approved leave</button>');
+    if (x.status === "approved") btns.push((A.canShare() ? '<button class="btn" data-la="pdf-share" data-id="' + e(x.id) + '">Share PDF</button>' : "") + '<button class="btn" data-la="pdf" data-id="' + e(x.id) + '">Leave PDF</button>');
+    if (btns.length) h += '<div class="btn-row" style="margin-top:14px">' + btns.join("") + "</div>";
+    if (own && isOffice() && x.status === "pending") h += '<p class="sub" style="margin-top:10px">This is your own request, so someone else must approve it.</p>';
+    if ((x.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + x.history.map(function (y) {
+      return "<div><b>" + e(y.what) + "</b> · " + e(y.by) + " · " + e(new Date(y.at).toLocaleString()) + (y.note ? '<br><span class="sub" style="margin:0">' + e(y.note) + "</span>" : "") + "</div>";
+    }).join("") + "</div>";
+    if (A.isAdmin()) h += '<button class="btn bad block" style="margin-top:14px" data-la="del" data-id="' + e(x.id) + '">Delete request</button>';
+    return h;
+  }
+
+  // ------------------------------------------------------------------ actions
+
+  function decide(x, d) {
+    var u = user();
+    A.sheet('<h2 style="margin:0 0 10px">' + (d === "approved" ? "Approve" : "Reject") + " " + e(x.ownerName) + "'s " + e(x.type.toLowerCase()) + " leave</h2>" +
+      '<p class="sub">' + e(range(x)) + " · " + x.days + " working days</p>" +
+      '<div class="field"><label for="f-lnote">' + (d === "rejected" ? "Reason (the staff member sees this)" : "Note (optional)") + '</label><textarea id="f-lnote"></textarea></div>' +
+      '<div id="ld-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (d === "approved" ? "primary" : "bad") + '" id="ld-go">' + (d === "approved" ? "Approve" : "Reject") + "</button></div>", function (box, close) {
+      box.querySelector("#ld-go").addEventListener("click", function () {
+        var note = box.querySelector("#f-lnote").value.trim();
+        if (d === "rejected" && !note) { var m = box.querySelector("#ld-msg"); m.hidden = false; m.textContent = "Please write the reason."; return; }
+        db().collection("leaves").doc(x.id).update({ status: d, decidedBy: u.name, decidedByUid: u.uid, decidedAt: now(), decisionNote: note, updatedAt: now(),
+          history: (x.history || []).concat([{ what: d === "approved" ? "Approved" : "Rejected", by: u.name, at: now(), note: note }]) })
+          .then(function () { close(); A.toast(d === "approved" ? "Leave approved" : "Leave rejected"); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+      });
+    });
+  }
+  function pdf(x, share) {
+    var owner = (A.st.users || []).filter(function (u) { return u.uid === x.ownerUid; })[0] || user();
+    var b = balance(owner, yearOf(x));
+    try {
+      var blob = A.P.buildLeave(x, { department: owner.department, balance: b }, A.C).output("blob"), name = "Leave " + x.ownerName + " " + x.from + ".pdf";
+      if (share) A.shareFile(blob, name, "Leave · " + x.ownerName); else A.saveFile(blob, name);
+    } catch (er) { A.toast("Couldn't make the PDF: " + er.message); }
+  }
+  function csv() {
+    var rows = [["Name", "Employee ID", "Type", "From", "To", "Working days", "Calendar days", "Status", "Decided by", "Reason", "Note"]];
+    L.list.slice().sort(function (a, c) { return a.from.localeCompare(c.from); }).forEach(function (x) {
+      rows.push([x.ownerName, x.employeeId || "", x.type, x.from, x.to, x.days, x.calDays, x.status, x.decidedBy || "", x.reason || "", x.decisionNote || ""]);
+    });
+    A.saveFile(new Blob(["﻿" + rows.map(A.csvLine).join("\r\n")], { type: "text/csv" }), "Leave " + A.today() + ".csv");
+  }
+
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-la]");
+    if (!el || !A) return;
+    var a = el.getAttribute("data-la"), x = findL(el.getAttribute("data-id"));
+    if (a === "tab") { L.tab = el.getAttribute("data-v"); A.route(); }
+    else if (a === "ph-del") { L.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
+    else if (a === "decide" && x) decide(x, el.getAttribute("data-d"));
+    else if ((a === "pdf" || a === "pdf-share") && x) pdf(x, a === "pdf-share");
+    else if (a === "csv") csv();
+    else if (a === "cancel" && x) {
+      db().collection("leaves").doc(x.id).update({ status: "cancelled", updatedAt: now(), history: (x.history || []).concat([{ what: "Cancelled", by: user().name, at: now() }]) })
+        .then(function () { A.toast("Cancelled"); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+    } else if (a === "del" && x) {
+      db().collection("leaves").doc(x.id).delete().then(function () { A.toast("Deleted"); location.hash = "#/leave"; }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+    } else if (a === "ent") {
+      var s = (A.st.users || []).filter(function (u) { return u.uid === el.getAttribute("data-uid"); })[0];
+      if (!s) return;
+      A.sheet('<h2 style="margin:0 0 10px">Annual leave: ' + e(s.name) + "</h2>" + A.field("ent", "Days per year", "number", s.leaveDays !== undefined ? s.leaveDays : DEFAULT_DAYS, 'inputmode="numeric" min="0"') +
+        '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ent-go">Save</button></div>', function (box, close) {
+        box.querySelector("#ent-go").addEventListener("click", function () {
+          var n = Number(box.querySelector("#f-ent").value);
+          if (!(n >= 0)) return;
+          A.S.setUser(s.uid, { leaveDays: n }).then(function () { close(); A.toast("Saved"); }).catch(function (er) { A.toast(er.message); });
+        });
+      });
+    }
+  });
+  document.addEventListener("click", function (ev) {
+    var img = ev.target.closest && ev.target.closest(".wh-photos.view img[data-lph][src]");
+    if (img && A) A.sheet('<img class="wh-ph-big" alt="Document" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.closest && t.closest("#leave-form") && ["type", "from", "to"].indexOf(t.name) >= 0) {
+      if (t.name === "from") { var to = t.form.to; if (!to.value || to.value < t.value) to.value = t.value; }
+      updateCount();
+    }
+    if (t.getAttribute && t.getAttribute("data-l-file") && t.files && t.files.length) {
+      Array.prototype.slice.call(t.files).slice(0, Math.max(0, 4 - L.ph.length)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1600, 450000).then(function (d) { L.ph.push(d); drawPhotos(); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+    }
+  });
+  document.addEventListener("submit", function (ev) {
+    if (ev.target.id === "leave-form") { ev.preventDefault(); saveForm(ev.target); }
+  });
+
+  // ------------------------------------------------------------------ registration
+
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: {
+      leave: function (parts) {
+        A = window.EZApp;
+        if (parts[1] === "new") return viewForm();
+        if (parts[1] === "x") return viewOne(parts[2]);
+        return viewLeave();
+      }
+    },
+    menu: function () {
+      A = window.EZApp;
+      var n = isOffice() ? toDecide().length : 0;
+      return [{ href: "#/leave", label: "Leave", icon: A.ICON.calendar || A.ICON.clock, note: isOffice() ? "Requests, who is away, balances" : "Ask for leave, see your balance", badge: n || "" }];
+    },
+    banners: function () {
+      A = window.EZApp;
+      if (!isOffice()) return "";
+      var tod = onLeave(A.today()), todo = toDecide(), h = "";
+      if (todo.length) h += '<a class="banner info banner-link" href="#/leave">📅 ' + A.plural(todo.length, "leave request") + " to approve →</a>";
+      if (tod.length) h += '<a class="banner banner-link leave-today" href="#/leave">🌴 On leave today: ' + e(tod.map(function (x) { return x.ownerName; }).join(", ")) + "</a>";
+      return h;
+    },
+    notify: function () {
+      A = window.EZApp;
+      var todo = [], events = [], me = user().uid;
+      var n = isOffice() ? toDecide().length : 0;
+      if (n) todo.push({ n: n, text: n > 1 ? "leave requests to approve" : "leave request to approve", href: "#/leave" });
+      L.list.forEach(function (x) {
+        if (x.ownerUid === me && x.decidedAt && x.decidedByUid !== me) events.push({ at: x.decidedAt, icon: x.status === "approved" ? "🌴" : "📅", text: "Your " + x.type.toLowerCase() + " leave " + range(x) + " was " + x.status + " by " + (x.decidedBy || "") + (x.decisionNote ? ": " + x.decisionNote : ""), href: "#/leave/x/" + x.id });
+      });
+      return { todo: todo, events: events };
+    },
+    afterRender: function () {
+      A = window.EZApp;
+      if (document.getElementById("leave-form")) { L.ph = []; drawPhotos(); updateCount(); }
+      document.querySelectorAll("img[data-lph]:not([src])").forEach(function (img) {
+        var id = img.getAttribute("data-lph");
+        (L.photoCache[id] ? Promise.resolve(L.photoCache[id]) : db().collection("vphotos").doc(id).get().then(function (s) { var d = s.exists ? s.data().data : null; if (d) L.photoCache[id] = d; return d; }))
+          .then(function (d) { if (d) img.src = d; }).catch(function () {});
+      });
+    },
+    holdRefresh: function (hash) { return /^#\/leave\/new\b/.test(hash); },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      L.list = [];
+      L.loaded = false;
+      var q = isOffice() ? db().collection("leaves") : db().collection("leaves").where("ownerUid", "==", user().uid);
+      add(q.onSnapshot(function (s) {
+        L.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        L.loaded = true;
+        A.refresh();
+      }, function () { L.loaded = true; A.refresh(); }));
+    }
+  });
+})();

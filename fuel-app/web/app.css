@@ -554,3 +554,5 @@ html[dir="rtl"] .bell { margin-left: 0; margin-right: auto; }
 .pick input { width: 20px; height: 20px; accent-color: var(--brand); flex: none; }
 .pick > span { display: flex; flex-direction: column; }
 .pick > span span { font-size: 12.5px; color: var(--muted); }
+.leave-today { background: var(--good-bg); color: var(--good); }
+.leave-count b { color: var(--fg); }

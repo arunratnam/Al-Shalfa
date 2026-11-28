@@ -29,7 +29,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'email', 'allowedAt', 'allowedBy'])) || isAdmin();
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'leaveDays', 'email', 'allowedAt', 'allowedBy'])) || isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -228,6 +228,20 @@ service cloud.firestore {
           && resource.data.status in ['open', 'started']
           && changes().hasOnly(['status', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'doneByUid', 'doneNote', 'donePhotoIds', 'history', 'updatedAt']));
       allow delete: if isAdmin() || (isOffice() && resource.data.createdByUid == request.auth.uid);
+    }
+
+    // ---- leave requests: approved by supervisors and above, never their own ----
+    match /leaves/{id} {
+      allow read: if mine(resource.data) || isOffice();
+      allow create: if mine(request.resource.data) && request.resource.data.status == 'pending'
+        && request.resource.data.from is string && request.resource.data.to is string && request.resource.data.from <= request.resource.data.to
+        && !request.resource.data.keys().hasAny(['decidedBy', 'decidedByUid', 'decidedAt']);
+      // the person cancels while it waits; the office decides (not on their own), and managers / the admin can cancel approved leave
+      allow update: if (mine(resource.data) && was('pending') && now('cancelled') && changes().hasOnly(['status', 'history', 'updatedAt']))
+        || (isOffice() && resource.data.ownerUid != request.auth.uid
+          && !changes().hasAny(['ownerUid', 'from', 'to', 'days', 'type'])
+          && ((was('pending') && (now('approved') || now('rejected'))) || (canApprove() && was('approved') && now('cancelled'))));
+      allow delete: if isAdmin();
     }
 
     // ---- announcements from the office; "office" ones are only for supervisors and above ----
