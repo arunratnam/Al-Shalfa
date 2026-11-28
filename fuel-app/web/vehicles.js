@@ -488,7 +488,7 @@
       var h = "";
       if (isOffice()) {
         var na = needAttention(), todo = V.exps.filter(toAct);
-        if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + " need attention (service, registration or insurance) →</a>";
+        if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + (na.length === 1 ? " needs" : " need") + " attention (service, registration or insurance) →</a>";
         if (todo.length) h += '<a class="banner info banner-link" href="#/exp">🧾 ' + A.plural(todo.length, "expense") + " waiting for you →</a>";
       } else {
         var ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; });
@@ -497,6 +497,28 @@
         if (al.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + e(mv.plate) + ": " + e(al[0][1]) + " →</a>";
       }
       return h;
+    },
+    // for the bell: what is waiting, and what happened to my expenses
+    notify: function () {
+      A = window.EZApp;
+      var todo = [], events = [], me = user().uid;
+      var act = V.exps.filter(toAct).length;
+      if (act) todo.push({ n: act, text: "expense" + (act > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "verify" : "approve or pay"), href: "#/exp" });
+      V.exps.filter(function (x) { return x.ownerUid === me && x.status === "returned"; }).forEach(function (x) { todo.push({ n: 1, text: "expense " + x.no + " was returned to you", href: "#/exp/x/" + x.id }); });
+      if (isOffice()) {
+        var na = needAttention().length;
+        if (na) todo.push({ n: na, text: na > 1 ? "vehicles need attention" : "vehicle needs attention", href: "#/veh" });
+      } else {
+        var mv = myVehicle();
+        if (mv && alerts(mv).length) todo.push({ n: 1, text: mv.plate + ": " + alerts(mv)[0][1], href: "#/veh" });
+      }
+      V.exps.filter(function (x) { return x.ownerUid === me; }).forEach(function (x) {
+        (x.history || []).forEach(function (h) {
+          if (h.by === user().name || !h.at || /Sent|Changed/.test(h.what)) return;
+          events.push({ at: h.at, icon: "🧾", text: "Expense " + x.no + " " + h.what.toLowerCase() + " by " + h.by + (h.note ? ": " + h.note : ""), href: "#/exp/x/" + x.id });
+        });
+      });
+      return { todo: todo, events: events };
     },
     afterRender: function () {
       A = window.EZApp;

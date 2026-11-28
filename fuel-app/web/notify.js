@@ -1,0 +1,218 @@
+/*
+ * Notification bell and announcements.
+ *  - The bell lists "To do" (things waiting for you) and "Updates" (what happened to your overtime, claims, expenses,
+ *    new announcements). It is worked out from the data the app already has, so nothing extra is stored except the
+ *    time you last opened the bell (users/{uid}.notifSeen).
+ *  - announcements/{id}: title, body, audience (all | staff | office), pinned, until (date), by. Written by the office.
+ * Other sections add to the bell with notify(): { todo: [{text, href, n}], events: [{at, text, href, icon}] }.
+ */
+(function () {
+  "use strict";
+
+  var A;
+  var N = { news: [], loaded: false };
+
+  function e(s) { return A.esc(s); }
+  function user() { return A.st.user || {}; }
+  function isOffice() { return A.isOffice(); }
+  function canApprove() { return ["manager", "admin"].indexOf(user().role) >= 0; }
+  function db() { return A.S.db(); }
+  function mods() { return window.EZModules || []; }
+  function hm(min) { min = Math.round(min || 0); var h = Math.floor(min / 60), m = min % 60; return h ? h + "h " + ("0" + m).slice(-2) + "m" : m + "m"; }
+  function ago(t) {
+    var s = Math.round((Date.now() - t) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return A.fmtDate(new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10));
+  }
+  function seen() {
+    var u = user();
+    return u.notifSeen || (u.createdAt ? Math.max(u.createdAt, Date.now() - 7 * 864e5) : Date.now() - 7 * 864e5);
+  }
+  function liveNews() {
+    var t = A.today();
+    return N.news.filter(function (n) { return !n.until || n.until >= t; }).sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.at - a.at; });
+  }
+
+  // ------------------------------------------------------------------ what the bell shows
+
+  function collect() {
+    var st = A.st, me = user().uid, todo = [], events = [];
+    var CLAIM = { verify: "verified", approve: "approved", pay: "marked paid", "return": "returned", reject: "rejected", unpay: "set back to approved" };
+    if (isOffice()) {
+      var ot = (st.allOt || []).filter(function (o) { return o.status === "pending" && o.ownerUid !== me; }).length;
+      if (ot) todo.push({ n: ot, text: "overtime day" + (ot > 1 ? "s" : "") + " to approve", href: "#/time/ot" });
+      var cl = (st.all || []).filter(function (c) {
+        if (c.ownerUid === me) return false;
+        if (user().role === "supervisor") return c.status === "submitted";
+        return c.status === "submitted" || c.status === "verified";
+      }).length;
+      if (cl) todo.push({ n: cl, text: "fuel claim" + (cl > 1 ? "s" : "") + " to " + (user().role === "supervisor" ? "verify" : "approve"), href: "#/claims" });
+      if (canApprove()) {
+        var pay = (st.all || []).filter(function (c) { return c.status === "approved" && c.ownerUid !== me; }).length;
+        if (pay) todo.push({ n: pay, text: "approved fuel claim" + (pay > 1 ? "s" : "") + " to pay", href: "#/claims" });
+      }
+      if (A.isAdmin()) {
+        var wait = (st.users || []).filter(function (u) { return u.pending; }).length;
+        if (wait) todo.push({ n: wait, text: "new account" + (wait > 1 ? "s" : "") + " waiting to be allowed", href: "#/users" });
+      }
+    }
+    (st.mine || []).forEach(function (c) {
+      if (c.status === "returned" && c.ownerUid === me) todo.push({ n: 1, text: "fuel claim " + (c.claimNo || "") + " was returned to you", href: "#/claim/" + c.id });
+      (c.history || []).forEach(function (h) {
+        if (!h.at || h.byUid === me || h.byUid === "me" || !CLAIM[h.action]) return;
+        events.push({ at: h.at, icon: "⛽", text: "Fuel claim " + (c.claimNo || "") + " " + CLAIM[h.action] + (h.byName ? " by " + h.byName : "") + (h.note ? ": " + h.note : ""), href: "#/claim/" + c.id });
+      });
+    });
+    (st.ot || []).forEach(function (o) {
+      if (!o.decidedAt || o.decidedByUid === me) return;
+      var what = o.status === "approved" ? "approved" + (o.approvedMin !== undefined && o.approvedMin !== o.otMin ? " (changed to " + hm(o.approvedMin) + ")" : "") : o.status === "rejected" ? "rejected" : o.status;
+      events.push({ at: o.decidedAt, icon: "⏱", text: "Overtime on " + A.fmtDate(o.date) + " " + what + (o.decidedBy ? " by " + o.decidedBy : "") + (o.note ? ": " + o.note : ""), href: "#/time" });
+    });
+    liveNews().forEach(function (n) {
+      if (n.byUid === me) return;
+      events.push({ at: n.at, icon: "📢", text: n.title, href: "#/news" });
+    });
+    mods().forEach(function (md) {
+      if (!md.notify) return;
+      try {
+        var r = md.notify() || {};
+        (r.todo || []).forEach(function (t) { todo.push(t); });
+        (r.events || []).forEach(function (x) { events.push(x); });
+      } catch (x) {}
+    });
+    var since = Date.now() - 30 * 864e5;
+    events = events.filter(function (x) { return x.at > since; }).sort(function (a, b) { return b.at - a.at; });
+    return { todo: todo, events: events, unread: events.filter(function (x) { return x.at > seen(); }).length };
+  }
+
+  function count() {
+    var c = collect();
+    return c.unread + c.todo.reduce(function (a, t) { return a + (t.n || 1); }, 0);
+  }
+
+  function viewBell() {
+    var c = collect(), s = seen();
+    var h = "<h1>Notifications</h1>";
+    h += '<div class="section-title"><h2>To do</h2></div>' + (c.todo.length ? '<div class="card flush list">' + c.todo.map(function (t) {
+      return '<a class="item" href="' + t.href + '"><span class="n-badge">' + (t.n || "!") + '</span><div class="main"><b>' + e(t.text) + "</b></div><span class=\"link\">Open</span></a>";
+    }).join("") + "</div>" : '<div class="card empty"><b>Nothing waiting for you</b></div>');
+    h += '<div class="section-title"><h2>Updates</h2><span class="sub" style="margin:0">last 30 days</span></div>' + (c.events.length ? '<div class="card flush list">' + c.events.map(function (x) {
+      return '<a class="item' + (x.at > s ? " unread" : "") + '" href="' + x.href + '"><span class="n-ic">' + x.icon + '</span><div class="main"><b>' + e(x.text) + "</b><span>" + e(ago(x.at)) + "</span></div></a>";
+    }).join("") + "</div>" : '<div class="card empty"><b>No updates yet</b></div>');
+    return h;
+  }
+
+  // ------------------------------------------------------------------ announcements
+
+  function canPost() { return isOffice(); }
+  function canEditNews(n) { return A.isAdmin() || n.byUid === user().uid; }
+
+  function viewNews() {
+    var list = liveNews(), old = N.news.filter(function (n) { return list.indexOf(n) < 0; });
+    var h = '<a class="link back-link" href="#/more">← More</a><div class="spread"><h1>Announcements</h1>' + (canPost() ? '<button class="btn small primary" data-na="new">+ New</button>' : "") + "</div>" +
+      '<p class="sub">Messages from the office to staff.</p>';
+    if (!list.length) h += '<div class="card empty"><b>' + (N.loaded ? "No announcements" : "Loading…") + "</b></div>";
+    h += list.map(newsCard).join("");
+    if (canPost() && old.length) h += '<div class="section-title"><h2>Ended</h2></div>' + old.sort(function (a, b) { return b.at - a.at; }).map(newsCard).join("");
+    return h;
+  }
+  function newsCard(n) {
+    var aud = { all: "Everyone", staff: "Staff and drivers", office: "Office only" }[n.audience || "all"];
+    return '<div class="card stack news' + (n.pinned ? " pinned" : "") + '"><div class="spread"><b class="news-t">' + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" +
+      (canEditNews(n) ? '<span class="row"><button class="link" data-na="edit" data-id="' + e(n.id) + '">Edit</button><button class="link" data-na="del" data-id="' + e(n.id) + '">Delete</button></span>' : "") + "</div>" +
+      (n.body ? '<div class="news-b">' + e(n.body) + "</div>" : "") +
+      '<div class="sub" style="margin:0;font-size:12.5px">' + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div></div>";
+  }
+  function newsSheet(n) {
+    n = n || { audience: "all" };
+    A.sheet('<h2 style="margin:0 0 12px">' + (n.id ? "Edit announcement" : "New announcement") + '</h2><form id="news-form" class="stack" novalidate>' +
+      A.field("title", "Title", "text", n.title || "", 'required placeholder="e.g. Friday 5 Dec: holiday"') +
+      '<div class="field"><label for="f-nbody">Message</label><textarea id="f-nbody" name="body" rows="5">' + e(n.body || "") + "</textarea></div>" +
+      '<div class="grid2"><div class="field"><label for="f-aud">Who sees it</label><select id="f-aud" name="audience">' +
+      [["all", "Everyone"], ["staff", "Staff and drivers"], ["office", "Office only"]].map(function (o) { return '<option value="' + o[0] + '"' + (n.audience === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
+      "</select></div>" + A.field("until", "Show until (optional)", "date", n.until || "", "") + "</div>" +
+      '<label class="check"><input type="checkbox" name="pinned"' + (n.pinned ? " checked" : "") + "><span>Pin at the top of everyone's Home screen</span></label>" +
+      '<div id="n-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">' + (n.id ? "Save" : "Send") + "</button></div></form>", function (box, close) {
+      box.querySelector("#news-form").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var f = ev.target, title = f.title.value.trim();
+        if (!title) { var m = f.querySelector("#n-msg"); m.hidden = false; m.textContent = "Please write a title."; return; }
+        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, updatedAt: Date.now() };
+        var p;
+        if (n.id) p = db().collection("announcements").doc(n.id).update(data);
+        else {
+          data.at = Date.now(); data.byUid = user().uid; data.byName = user().name;
+          p = db().collection("announcements").add(data);
+        }
+        f.querySelector("button[type=submit]").disabled = true;
+        p.then(function () { close(); A.toast(n.id ? "Saved" : "Announcement sent"); }).catch(function (x) { f.querySelector("button[type=submit]").disabled = false; A.toast(A.S.friendly(x).message); });
+      });
+    });
+  }
+
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-na]");
+    if (!el || !A) return;
+    var a = el.getAttribute("data-na"), id = el.getAttribute("data-id"), n = N.news.filter(function (x) { return x.id === id; })[0];
+    if (a === "new") newsSheet(null);
+    else if (a === "edit" && n) newsSheet(n);
+    else if (a === "del" && n) {
+      A.sheet('<h2 style="margin:0 0 8px">Delete this announcement?</h2><p class="sub">' + e(n.title) + '</p><div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="n-del-go">Delete</button></div>', function (box, close) {
+        box.querySelector("#n-del-go").addEventListener("click", function () {
+          db().collection("announcements").doc(id).delete().then(function () { close(); A.toast("Deleted"); }).catch(function (x) { A.toast(A.S.friendly(x).message); });
+        });
+      });
+    }
+  });
+
+  // ------------------------------------------------------------------ registration
+
+  var markTimer;
+  window.EZBell = { count: function () { A = window.EZApp; try { return count(); } catch (x) { return 0; } } };
+
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: {
+      notif: function () { A = window.EZApp; return viewBell(); },
+      news: function () { A = window.EZApp; return viewNews(); }
+    },
+    menu: function () {
+      A = window.EZApp;
+      var s = seen(), unread = liveNews().filter(function (n) { return n.at > s && n.byUid !== user().uid; }).length;
+      return [{ href: "#/news", label: "Announcements", icon: A.ICON.bell, note: canPost() ? "Send a message to staff" : "Messages from the office", badge: unread || "" }];
+    },
+    banners: function () {
+      A = window.EZApp;
+      // pinned announcements, and any announcement you have not seen yet
+      var s = seen();
+      return liveNews().filter(function (n) { return n.pinned || (n.at > s && n.byUid !== user().uid); }).slice(0, 3).map(function (n) {
+        return '<a class="banner info banner-link news-banner" href="#/news"><b>' + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" + (n.body ? "<span>" + e(n.body.length > 140 ? n.body.slice(0, 140) + "…" : n.body) + "</span>" : "") + "</a>";
+      }).join("");
+    },
+    afterRender: function (page) {
+      A = window.EZApp;
+      // opening the bell or the announcements marks everything as seen (after a moment, so the "new" marks are visible first)
+      clearTimeout(markTimer);
+      if (page === "notif" || page === "news") {
+        markTimer = setTimeout(function () {
+          if (["notif", "news"].indexOf((location.hash.split("/")[1] || "")) < 0) return;
+          A.S.updateProfile({ notifSeen: Date.now() }).catch(function () {});
+        }, 2500);
+      }
+    },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      N.news = [];
+      N.loaded = false;
+      var q = isOffice() ? db().collection("announcements") : db().collection("announcements").where("audience", "in", ["all", "staff"]);
+      add(q.onSnapshot(function (s) {
+        N.news = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        N.loaded = true;
+        A.refresh();
+      }, function () { N.loaded = true; }));
+    }
+  });
+})();

@@ -218,6 +218,16 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
+    // ---- announcements from the office; "office" ones are only for supervisors and above ----
+    match /announcements/{id} {
+      allow read: if active() && (resource.data.audience != 'office' || isOffice());
+      allow create: if isOffice() && request.resource.data.byUid == request.auth.uid && request.resource.data.title is string
+        && request.resource.data.audience in ['all', 'staff', 'office'];
+      allow update: if isOffice() && (resource.data.byUid == request.auth.uid || isAdmin())
+        && request.resource.data.byUid == resource.data.byUid && request.resource.data.audience in ['all', 'staff', 'office'];
+      allow delete: if isAdmin() || (isOffice() && resource.data.byUid == request.auth.uid);
+    }
+
     // ---- claim numbers ----
     match /counters/{uid} {
       allow read, write: if active() && request.auth.uid == uid;
