@@ -85,6 +85,18 @@ Ask for them before building an Android update; without the same key, phones mus
 - Rules: only tracked, active people write their own `live`/`route`; office reads. iPhone/PC can't track in the background.
 - `TrackSender` has no Android dependencies: test it on the JVM with the android-all jar against the emulator.
 
+## Warehouse IN / OUT (3.2)
+
+- `web/warehouse.js` (first section in its own file; registers in `window.EZModules` with `pages`, `subscribe`, `afterRender`,
+  `holdRefresh`; uses helpers from `window.EZApp`). Route `#/wh`, `#/wh/new/in|out[/customerId]`, `#/wh/edit/<id>`, `#/wh/m/<id>`,
+  `#/wh/customers`, `#/wh/customer/<id>`.
+- Access: supervisors and above, or `users/{uid}.wh == true` (People → "Warehouse IN/OUT"); rules `whStaff()`.
+- `customers/{id}` (name, contact, phone, email, crNo, address, notes, active); `whmoves/{id}` (type in/out, no IN-YYYY-NNNN /
+  OUT-YYYY-NNNN from a transaction on `whcounters/{type-year}`, date, time, warehouse, customer snapshot, vehicleNo, containerNo,
+  customerRef, driverName, items [{desc, pkg, qty, l, w, h (cm), cbm, sqm}], totals, notes, staffSig, otherName, otherSig).
+  CBM = L×W×H/1e6×qty, SQM = L×W/1e4×qty. Separate IN and OUT notes (no stock balance, no storage charges – owner's choice).
+- PDF `EZPdf.buildWhNote` (Goods Received / Delivery Note); list loads 3 months, a customer's page loads their whole history; CSV per line.
+
 ## White label (3.1)
 
 - `fuel-app/whitelabel/make.py customers/<id> [--apk]` builds another company's copy into `whitelabel/dist/<id>/`
@@ -114,5 +126,5 @@ Ask for them before building an Android update; without the same key, phones mus
 
 ## Versions so far
 
-EZ Staff 3.1 (white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 3.2 (warehouse goods IN/OUT, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

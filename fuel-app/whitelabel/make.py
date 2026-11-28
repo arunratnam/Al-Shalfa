@@ -112,7 +112,7 @@ def main():
     sh = shades(cust["brandColor"])
 
     # settings file
-    conf = {k: cust[k] for k in ("firebase", "mapsKey", "appName", "companyName", "formTitle", "docNo", "docVersion",
+    conf = {k: cust[k] for k in ("firebase", "mapsKey", "appName", "companyName", "brandColor", "formTitle", "docNo", "docVersion",
                                   "currency", "departments", "maxReceipts")}
     for k in ("warehouses", "shifts", "ot", "useEmulators"):
         if cust.get(k):

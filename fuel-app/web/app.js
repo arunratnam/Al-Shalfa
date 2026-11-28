@@ -62,6 +62,10 @@
   function isAdmin() { return role() === "admin"; }
   /** Fuel allowance: people without it only use attendance. Accounts from before this setting keep fuel. */
   function hasFuel(u) { return LOCAL || !u || u.fuel !== false; }
+  /** Warehouse IN/OUT: supervisors and above, and people the admin ticked on the People page. */
+  function hasWh(u) { u = u || st.user; return !LOCAL && !!u && u.active !== false && (["supervisor", "manager", "admin"].indexOf(u.role) >= 0 || u.wh === true); }
+  /** Extra sections in their own files (warehouse.js ...) register here: { pages, nav, subscribe, holdRefresh }. */
+  function mods() { return window.EZModules || []; }
   /** Live location while on duty (Android app), switched on per person by the admin. */
   function hasTrack(u) { return !LOCAL && !!u && u.track === true; }
   function canTrackHere() { return !!(window.EZAndroid && window.EZAndroid.startTracking); }
@@ -99,6 +103,7 @@
   }
 
   var ICON = {
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
@@ -357,6 +362,7 @@
     var items;
     if (isOffice()) {
       items = [["home", "Dashboard", ICON.office], ["time", "Time", ICON.clock], ["claims", "Fuel", ICON.fuel]];
+      if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
       if (isAdmin()) items.push(["payroll", "Payroll", ICON.money]);
       items.push(["mine", "Me", ICON.user]);
       if (isAdmin()) items.push(["users", "People", ICON.users]);
@@ -364,16 +370,20 @@
       items = [["home", "Home", ICON.home], ["bills", "Bills", ICON.fuel], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
         ["claims", "Claims", ICON.list], ["reports", "Monthly", ICON.office]];
     } else if (!hasFuel(st.user)) {
-      items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock], ["profile", "Profile", ICON.user]];
+      items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock]];
+      if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
+      items.push(["profile", "Profile", ICON.user]);
     } else if (true) {
       items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
         ["bills", "Bills", ICON.fuel], ["claims", "Claims", ICON.list]];
+      if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
     } else {
       items = [["home", "Home", ICON.home], ["claims", "My claims", ICON.list], ["new", "New claim", '<span class="plus">' + ICON.plus + "</span>"]];
       if (isStaff()) items.push(["office", "Office", ICON.office]);
       if (st.user.role === "admin") items.push(["users", "Staff", ICON.users]);
       items.push(["profile", "Profile", ICON.user]);
     }
+    $nav.classList.toggle("many", items.length > 6);
     $nav.innerHTML = items.map(function (it) {
       var on = r === it[0] || (it[0] === "claims" && r === "claim") || (it[0] === "office" && r === "review");
       if (it[0] === "claims" && r === "make-claim" && !isOffice()) on = true;
@@ -1253,7 +1263,8 @@
       }).join("") + "</select>";
       var fuelTog = '<label class="fuel-tog"><input type="checkbox" data-fuel="' + esc(u.uid) + '"' + (hasFuel(u) ? " checked" : "") + "> Fuel allowance</label>";
       var trackTog = '<label class="fuel-tog"><input type="checkbox" data-track="' + esc(u.uid) + '"' + (hasTrack(u) ? " checked" : "") + "> Live location on duty</label>";
-      btn = pick + shiftPick + fuelTog + trackTog + btn;
+      var whTog = ["supervisor", "manager", "admin"].indexOf(u.role) < 0 ? '<label class="fuel-tog"><input type="checkbox" data-whtog="' + esc(u.uid) + '"' + (u.wh === true ? " checked" : "") + "> Warehouse IN/OUT</label>" : "";
+      btn = pick + shiftPick + fuelTog + trackTog + whTog + btn;
       return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + btn + "</div></div>";
     }).join("");
@@ -2525,10 +2536,14 @@
       case "office": html = viewOffice(); break;
       case "users": html = viewUsers(); break;
       case "profile": html = viewProfile(); break;
-      default: html = viewHome();
+      default:
+        var mp = null;
+        mods().forEach(function (md) { if (!mp && md.pages && md.pages[page]) mp = md.pages[page]; });
+        html = mp ? mp(parts) : viewHome();
     }
     if (mapState.map) closeMap();
     $main.innerHTML = html;
+    mods().forEach(function (md) { if (md.afterRender) { try { md.afterRender(page); } catch (x) {} } });
     if (document.getElementById("map")) openMap();
     var sig = document.getElementById("d-sig");
     if (sig) draftPad = signaturePad(sig);
@@ -2703,6 +2718,8 @@
       S.setUser(t.getAttribute("data-role"), { role: t.value }).then(function () { toast("Role changed to " + (S.ROLE_LABELS[t.value] || t.value)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }
+    } else if (t.hasAttribute("data-whtog")) {
+      S.setUser(t.getAttribute("data-whtog"), { wh: t.checked }).then(function () { toast(t.checked ? "Warehouse IN/OUT on" : "Warehouse IN/OUT off"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-track")) {
       S.setUser(t.getAttribute("data-track"), { track: t.checked }).then(function () { toast(t.checked ? "Live location on: shared while on duty (Android app)" : "Live location off"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-fuel")) {
@@ -3195,6 +3212,9 @@
       st.unsub.push(S.watchUsers(function (list) { st.users = list; refresh(); }));
       st.unsub.push(S.watchLive(function (list) { st.live = list; if (mapState.map) drawMap(); }));
     }
+    if (!LOCAL && st.user && st.user.active !== false) {
+      mods().forEach(function (md) { if (md.subscribe) md.subscribe(st, function (u) { st.unsub.push(u); }); });
+    }
   }
 
   var refreshTimer;
@@ -3203,6 +3223,7 @@
     var page = (location.hash || "").slice(2).split("/")[0];
     if (page === "new" || page === "edit" || page === "make-claim" || page === "settings" || document.querySelector(".scrim")) return;
     if (mapState.map && document.getElementById("map")) { drawMap(); return; }
+    if (mods().some(function (md) { return md.holdRefresh && md.holdRefresh(location.hash); })) return;
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(route, 60);
   }
@@ -3212,6 +3233,14 @@
     if (st.user && ["home", "mine", "time", "my-time"].indexOf(page) >= 0 && (openEntry(st.att, st.user.uid) || st.allAtt.some(function (e) { return !e.outAt; }))) refresh();
   }, 60000);
 
+  // helpers the section files (warehouse.js ...) use
+  window.EZApp = {
+    st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
+    signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
+    monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips
+  };
+
   function start() {
     $main = document.getElementById("main");
     $nav = document.getElementById("nav");
@@ -3219,7 +3248,7 @@
     route();
     S.init().then(function () {
       S.onAuth(function (user) {
-        var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track;
+        var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track || st.user.wh !== user.wh;
         st.user = user;
         st.ready = true;
         if (user && user.lang && window.EZ_I18N && user.lang !== EZ_I18N.lang) EZ_I18N.set(user.lang);

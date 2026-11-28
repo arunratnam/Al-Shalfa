@@ -486,7 +486,7 @@
               if (!s.exists || !current || current.uid !== user.uid) return;
               var x = s.data();
               x.uid = user.uid;
-              if (x.active !== current.active || x.role !== current.role || x.pending !== current.pending || x.fuel !== current.fuel || x.track !== current.track) {
+              if (x.active !== current.active || x.role !== current.role || x.pending !== current.pending || x.fuel !== current.fuel || x.track !== current.track || x.wh !== current.wh) {
                 current = x;
                 cb(x);
               } else {
@@ -679,6 +679,60 @@
       },
 
       // ---- salaries (admin and managers only) ----
+      // ---- warehouse: customers and goods IN / OUT notes ----
+      watchCustomers: function (cb) {
+        return db.collection("customers").onSnapshot(function (snap) { cb(list(snap)); }, function () { cb([]); });
+      },
+      saveCustomer: function (id, data) {
+        data = clean(data);
+        data.updatedAt = now();
+        if (id) return db.collection("customers").doc(id).update(data).then(function () { return id; }).catch(function (e) { throw friendly(e); });
+        data.createdAt = now();
+        data.createdByUid = current.uid;
+        var ref = db.collection("customers").doc();
+        return ref.set(data).then(function () { return ref.id; }).catch(function (e) { throw friendly(e); });
+      },
+      deleteCustomer: function (id) {
+        return db.collection("customers").doc(id).delete().catch(function (e) { throw friendly(e); });
+      },
+      /** IN/OUT notes from a date (yyyy-mm-dd) onwards. */
+      watchMoves: function (fromDate, cb) {
+        return db.collection("whmoves").where("date", ">=", fromDate).onSnapshot(function (snap) { cb(list(snap)); }, function (e) { cb([], friendly(e)); });
+      },
+      /** One customer's whole history. */
+      customerMoves: function (customerId) {
+        return db.collection("whmoves").where("customerId", "==", customerId).get().then(list).catch(function (e) { throw friendly(e); });
+      },
+      /** New note: numbered IN-2026-0001 / OUT-2026-0001 (needs a connection, so two people never get the same number). */
+      createMove: function (data) {
+        var year = String(data.date || "").slice(0, 4), cref = db.collection("whcounters").doc(data.type + "-" + year), ref = db.collection("whmoves").doc();
+        return db.runTransaction(function (tx) {
+          return tx.get(cref).then(function (c) {
+            var n = (c.exists ? c.data().n : 0) + 1;
+            tx.set(cref, { n: n });
+            data = clean(data);
+            data.no = (data.type === "in" ? "IN-" : "OUT-") + year + "-" + ("000" + n).slice(-4);
+            data.createdAt = now();
+            data.createdByUid = current.uid;
+            data.createdBy = current.name || "";
+            tx.set(ref, data);
+            return { id: ref.id, no: data.no };
+          });
+        }).catch(function (e) {
+          if (e && (e.code === "unavailable" || e.code === "failed-precondition")) throw new Error("No connection: a new IN/OUT note needs internet to get its number. Try again when online.");
+          throw friendly(e);
+        });
+      },
+      updateMove: function (id, data) {
+        data = clean(data);
+        data.updatedAt = now();
+        data.updatedBy = current.name || "";
+        return db.collection("whmoves").doc(id).update(data).catch(function (e) { throw friendly(e); });
+      },
+      deleteMove: function (id) {
+        return db.collection("whmoves").doc(id).delete().catch(function (e) { throw friendly(e); });
+      },
+
       /** Live positions of people on duty (office only). */
       watchLive: function (cb) {
         return db.collection("live").onSnapshot(function (snap) { cb(list(snap)); }, function () { cb([]); });

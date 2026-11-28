@@ -6,6 +6,9 @@
   "use strict";
 
   var RED = [200, 16, 46], INK = [25, 25, 25], LINE = [125, 125, 125], FILL = [234, 234, 234], MUTED = [95, 95, 95];
+  // other companies' builds use their own colour for headings
+  var BC = /^#?([0-9a-f]{6})$/i.exec((window.EZ_CONFIG || {}).brandColor || "");
+  if (BC) RED = [parseInt(BC[1].slice(0, 2), 16), parseInt(BC[1].slice(2, 4), 16), parseInt(BC[1].slice(4, 6), 16)];
   var M = 14, W = 182; // page margin and content width (mm)
 
   function d(iso) {
@@ -463,7 +466,7 @@
     var o = data.ot;
     doc.setProperties({ title: "Payroll " + data.label, author: cfg.companyName || "" });
     if (window.EZ_LOGO) {
-      try { doc.addImage(window.EZ_LOGO, "PNG", 105 - 22, 9, 44, 44 * 134 / 308); } catch (e) {}
+      try { doc.addImage(window.EZ_LOGO, "PNG", 105 - 22, 9, 44, 44 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
     }
     doc.setFont("helvetica", "bold");
     doc.setFontSize(15);
@@ -513,7 +516,7 @@
     function hmm(min) { min = Math.round(min || 0); return Math.floor(min / 60) + "h " + ("0" + (min % 60)).slice(-2) + "m"; }
     doc.setProperties({ title: "Payslip " + data.label + " " + (r.name || ""), author: cfg.companyName || "" });
     if (window.EZ_LOGO) {
-      try { doc.addImage(window.EZ_LOGO, "PNG", 105 - 22, 9, 44, 44 * 134 / 308); } catch (e) {}
+      try { doc.addImage(window.EZ_LOGO, "PNG", 105 - 22, 9, 44, 44 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
     }
     doc.setFont("helvetica", "bold");
     doc.setFontSize(15);
@@ -574,5 +577,100 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, date: d, kd: kd };
+  // ------------------------------------------------------------------ warehouse IN / OUT note
+
+  var PKG = { pallet: "Pallet", box: "Box", crate: "Crate", c20: "Container 20ft", c40: "Container 40ft", cs: "Carton (small)",
+    cm: "Carton (medium)", cl: "Carton (large)", other: "Other" };
+
+  /** m: a whmoves note { type, no, date, time, warehouseName, customerName, customerPhone, vehicleNo, containerNo, customerRef,
+   *  driverName, items: [{desc, pkg, qty, l, w, h, cbm, sqm}], totals, notes, createdBy, staffSig, otherName, otherSig } */
+  function buildWhNote(m, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var isIn = m.type === "in";
+    doc.setProperties({ title: m.no + " " + (m.customerName || ""), author: cfg.companyName || "" });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text(isIn ? "GOODS RECEIVED NOTE" : "GOODS DELIVERY NOTE", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(10);
+    doc.text((isIn ? "WAREHOUSE IN" : "WAREHOUSE OUT") + "   ·   " + (cfg.companyName || ""), M + W, 22, { align: "right" });
+    doc.setFontSize(13);
+    doc.text(m.no || "", M + W, 30, { align: "right" });
+    doc.setFont("helvetica", "normal");
+
+    var y = 40;
+    section(doc, "A. DETAILS", y);
+    y += 2;
+    var who = isIn ? "Delivered by" : "Collected by";
+    [[["Note No.", m.no], ["Date & Time", d(m.date) + (m.time ? "  " + m.time : "")]],
+      [["Warehouse", m.warehouseName], ["Movement", isIn ? "IN (received)" : "OUT (delivered)"]],
+      [["Customer", m.customerName], ["Contact", m.customerPhone]],
+      [["Vehicle No.", m.vehicleNo], ["Container No.", m.containerNo]],
+      [["Customer Ref.", m.customerRef], [who, m.driverName]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+
+    y += 8;
+    section(doc, "B. GOODS", y);
+    y += 2;
+    var items = m.items || [], t = m.totals || {};
+    var rows = items.map(function (it, i) {
+      var dims = it.l || it.w || it.h ? [it.l || 0, it.w || 0, it.h || 0].join(" × ") : "";
+      return [i + 1, it.desc || "", PKG[it.pkg] || it.pkg || "", num(it.qty, 0), dims, num(it.cbm, 3), num(it.sqm, 2)];
+    });
+    rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), "", num(t.cbm, 3), num(t.sqm, 2)]);
+    y = table(doc, y, [["No.", 9], ["Description", 55, "left"], ["Package", 29], ["Qty", 14, "right"], ["L × W × H (cm)", 31], ["CBM", 21, "right"], ["SQM", 23, "right"]],
+      rows, { boldLast: true });
+    doc.setFontSize(7.5);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text("CBM = L × W × H (cm) ÷ 1,000,000 × qty   ·   SQM = L × W (cm) ÷ 10,000 × qty", M, y + 4);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    y += 6;
+
+    if (m.notes) {
+      var lines = doc.splitTextToSize(String(m.notes), W - 4);
+      if (y + 12 + lines.length * 4.5 > 280) { doc.addPage(); y = 16; }
+      y += 8;
+      section(doc, "C. NOTES", y);
+      y += 3;
+      doc.setFontSize(9.5);
+      doc.text(lines, M + 1, y + 4);
+      y += lines.length * 4.5 + 2;
+    }
+
+    if (y + 46 > 282) { doc.addPage(); y = 16; } else { y += 10; }
+    section(doc, (m.notes ? "D" : "C") + ". SIGNATURES", y);
+    y += 3;
+    [[isIn ? "Received by (" + (cfg.companyName || "warehouse") + ")" : "Issued by (" + (cfg.companyName || "warehouse") + ")", m.createdBy, m.staffSig],
+      [isIn ? "Delivered by (driver / customer)" : "Received by (driver / customer)", m.otherName || m.driverName, m.otherSig]].forEach(function (b, i) {
+      var x = M + i * 93, bw = 89, bh = 32;
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      doc.rect(x, y, bw, bh);
+      doc.setFontSize(8.5);
+      doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      doc.text(b[0], x + 2, y + 4.5);
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+      if (b[2]) {
+        try {
+          var props = doc.getImageProperties(b[2]);
+          var ih = 15, iw = Math.min(bw - 6, ih * props.width / props.height);
+          ih = iw * props.height / props.width;
+          doc.addImage(b[2], "PNG", x + 3, y + 7, iw, ih);
+        } catch (e) {}
+      }
+      doc.line(x + 2, y + 25, x + bw - 2, y + 25);
+      doc.setFontSize(9);
+      doc.text("Name: " + (b[1] || ""), x + 2, y + 29.5);
+    });
+    footer(doc, { claimNo: m.no + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, PKG: PKG, date: d, kd: kd };
 })();
