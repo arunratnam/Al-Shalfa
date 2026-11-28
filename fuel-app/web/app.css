@@ -508,3 +508,5 @@ html[dir="rtl"] .item .main b .status { margin-right: 0; margin-left: 6px; }
 .item .main .warnline { color: var(--bad); font-weight: 600; }
 .wh-day { margin-bottom: 18px; border-top: 3px solid var(--brand); }
 .wh-day .kpis { margin: 0; }
+.fuel-tog input:disabled { opacity: .6; }
+.fuel-tog:has(input:disabled) { color: var(--muted); }

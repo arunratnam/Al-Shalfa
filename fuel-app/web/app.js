@@ -1266,7 +1266,10 @@
       }).join("") + "</select>";
       var fuelTog = '<label class="fuel-tog"><input type="checkbox" data-fuel="' + esc(u.uid) + '"' + (hasFuel(u) ? " checked" : "") + "> Fuel allowance</label>";
       var trackTog = '<label class="fuel-tog"><input type="checkbox" data-track="' + esc(u.uid) + '"' + (hasTrack(u) ? " checked" : "") + "> Live location on duty</label>";
-      var whTog = ["supervisor", "manager", "admin"].indexOf(u.role) < 0 ? '<label class="fuel-tog"><input type="checkbox" data-whtog="' + esc(u.uid) + '"' + (u.wh === true ? " checked" : "") + "> Warehouse IN/OUT</label>" : "";
+      // supervisors, managers and the admin always have the warehouse (IN/OUT, dashboard, reports); staff only when ticked
+      var whTog = ["supervisor", "manager", "admin"].indexOf(u.role) < 0
+        ? '<label class="fuel-tog"><input type="checkbox" data-whtog="' + esc(u.uid) + '"' + (u.wh === true ? " checked" : "") + "> Warehouse IN/OUT</label>"
+        : '<label class="fuel-tog" title="Supervisors and managers always have the warehouse"><input type="checkbox" checked disabled> Warehouse IN/OUT (included)</label>';
       btn = pick + shiftPick + fuelTog + trackTog + whTog + btn;
       return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + btn + "</div></div>";

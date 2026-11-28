@@ -236,7 +236,7 @@
       "العمل الإضافي = ساعات العمل في اليوم بعد الساعات العادية، أينما عمل الشخص. في يوم الراحة والعطل الرسمية كل ساعة عمل تعتبر إضافية. أجر الساعة = الراتب ÷ أيام الشهر ÷ ساعات اليوم.",
     "without a salary. Tap": "بدون راتب. اضغط",
     // ---- warehouse ----
-    "Warehouse IN/OUT": "المستودع دخول/خروج", "Warehouse IN/OUT on": "تم تفعيل المستودع دخول/خروج", "Warehouse IN/OUT off": "تم إيقاف المستودع دخول/خروج",
+    "Warehouse IN/OUT": "المستودع دخول/خروج", "Warehouse IN/OUT (included)": "المستودع دخول/خروج (مشمول)", "Supervisors and managers always have the warehouse": "المشرفون والمدراء لديهم المستودع دائماً", "Warehouse IN/OUT on": "تم تفعيل المستودع دخول/خروج", "Warehouse IN/OUT off": "تم إيقاف المستودع دخول/خروج",
     "Goods IN and OUT notes for every warehouse.": "سندات دخول وخروج البضائع لكل المستودعات.", "+ Goods IN": "+ دخول بضائع", "+ Goods OUT": "+ خروج بضائع",
     "Customers": "العملاء", "Goods IN": "دخول بضائع", "Goods OUT": "خروج بضائع", "IN volume": "حجم الدخول", "OUT volume": "حجم الخروج", "notes": "سندات",
     "Notes": "السندات", "No notes": "لا توجد سندات", "Loading…": "جارٍ التحميل…", "All warehouses": "كل المستودعات", "All customers": "كل العملاء",
