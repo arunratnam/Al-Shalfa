@@ -717,5 +717,67 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, PKG: PKG, date: d, kd: kd };
+  /** Daily or monthly warehouse movement. d: { title, label, sub, rows (per customer), total, notes (moves), by } */
+  function buildWhReport(d, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: d.title + " " + d.label, author: cfg.companyName || "" });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text(d.title, M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(11);
+    doc.text(d.label.toUpperCase(), M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text((cfg.companyName || "") + "  ·  " + d.sub, M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var t = d.total;
+    var y = 38;
+    section(doc, "A. SUMMARY", y);
+    y += 2;
+    pairRow(doc, y, 8, [["Goods IN", t.inN + " notes · " + num(t.inQty, 0) + " pcs · " + num(t.inCbm, 3) + " CBM", 26, 65], ["Goods OUT", t.outN + " notes · " + num(t.outQty, 0) + " pcs · " + num(t.outCbm, 3) + " CBM", 26, 65]]);
+    y += 8;
+    pairRow(doc, y, 8, [["Net volume", num(t.inCbm - t.outCbm, 3) + " CBM (IN minus OUT)", 26, 65], ["Damaged", t.dmg ? num(t.dmg, 0) + " pcs" : "None", 26, 65]]);
+    y += 8;
+    var letter = 66;
+    if (!d.customer) {
+      y += 8;
+      section(doc, String.fromCharCode(letter++) + ". BY CUSTOMER", y);
+      y += 2;
+      var rows = d.rows.map(function (r) {
+        return [r.name, r.inN || "-", r.inQty || "-", r.inN ? num(r.inCbm, 3) : "-", r.outN || "-", r.outQty || "-", r.outN ? num(r.outCbm, 3) : "-", r.dmg || "-"];
+      });
+      rows.push(["Total", t.inN, num(t.inQty, 0), num(t.inCbm, 3), t.outN, num(t.outQty, 0), num(t.outCbm, 3), t.dmg || "-"]);
+      y = table(doc, y, [["Customer", 48, "left"], ["IN notes", 17, "right"], ["IN pcs", 17, "right"], ["IN CBM", 22, "right"], ["OUT notes", 19, "right"],
+        ["OUT pcs", 18, "right"], ["OUT CBM", 21, "right"], ["Damaged", 20, "right"]], rows, { boldLast: true });
+    }
+    if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }
+    section(doc, String.fromCharCode(letter++) + ". GOODS IN AND OUT", y);
+    y += 2;
+    var nrows = d.notes.map(function (m) {
+      var mt = m.totals || {};
+      return [String(m.date || "").slice(8, 10) + "/" + String(m.date || "").slice(5, 7) + (m.time ? " " + m.time : ""), m.no || "", m.type === "in" ? "IN" : "OUT",
+        m.customerName || "", m.warehouseName || "", num(mt.qty, 0), num(mt.cbm, 3), mt.dmgQty ? num(mt.dmgQty, 0) : "-"];
+    });
+    y = table(doc, y, [["Date", 22], ["Note No.", 28], ["Type", 12], ["Customer", 44, "left"], ["Warehouse", 26, "left"], ["Pcs", 14, "right"], ["CBM", 20, "right"], ["Dmg", 16, "right"]], nrows, {});
+    if (y + 24 > 282) { doc.addPage(); y = 20; } else { y += 14; }
+    doc.setFontSize(9.5);
+    [["Prepared by", d.by || ""], ["Checked by", ""], ["Date", ""]].forEach(function (f, i) {
+      var x = M + i * 62;
+      doc.text(f[0] + ":", x, y);
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      doc.line(x, y + 9, x + 54, y + 9);
+      if (f[1]) doc.text(f[1], x, y + 7);
+    });
+    footer(doc, { claimNo: d.title.charAt(0) + d.title.slice(1).toLowerCase() + " · " + d.label });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, PKG: PKG, date: d, kd: kd };
 })();

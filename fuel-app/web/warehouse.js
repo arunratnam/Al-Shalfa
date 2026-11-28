@@ -9,7 +9,7 @@
   var A; // window.EZApp (helpers from app.js), set on first use
   var W = { customers: [], moves: [], loaded: false, err: null, extra: {}, history: {},
     f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "",
-    ph: { keep: [], add: [] }, dph: {}, photoCache: {} };
+    ph: { keep: [], add: [] }, dph: {}, photoCache: {}, day: "", months: {}, rwh: "all" };
   var MAX_PHOTOS = 12, MAX_DMG_PHOTOS = 6;
   var DAMAGES = ["Crushed / dented", "Wet / water damage", "Torn / open packing", "Broken", "Missing / short", "Scratched", "Leaking", "Other"];
 
@@ -104,14 +104,129 @@
       '<div class="side"><span class="amt">' + n3(t.cbm) + " CBM</span><span class=\"sub\" style=\"margin:0;font-size:12px\">" + (Number(t.qty) || 0) + " pcs · " + n2(t.sqm) + " SQM</span></div></a>";
   }
 
+  // ------------------------------------------------------------------ dashboard and reports
+
+  /** Per customer: IN and OUT notes, pieces, CBM, SQM, damaged pieces. */
+  function agg(list) {
+    var by = {};
+    list.forEach(function (m) {
+      var k = m.customerId || m.customerName || "?", t = m.totals || {};
+      var r = by[k] = by[k] || { id: m.customerId, name: m.customerName || "", inN: 0, inQty: 0, inCbm: 0, inSqm: 0, outN: 0, outQty: 0, outCbm: 0, outSqm: 0, dmg: 0 };
+      var p = m.type === "in" ? "in" : "out";
+      r[p + "N"]++; r[p + "Qty"] += Number(t.qty) || 0; r[p + "Cbm"] += Number(t.cbm) || 0; r[p + "Sqm"] += Number(t.sqm) || 0;
+      r.dmg += Number(t.dmgQty) || 0;
+    });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+  function aggTotal(rows) {
+    var t = { name: "Total", inN: 0, inQty: 0, inCbm: 0, inSqm: 0, outN: 0, outQty: 0, outCbm: 0, outSqm: 0, dmg: 0 };
+    rows.forEach(function (r) { Object.keys(t).forEach(function (k) { if (k !== "name") t[k] += r[k]; }); });
+    return t;
+  }
+  function aggTable(rows) {
+    var t = aggTotal(rows);
+    var tr = function (r, cls) {
+      return "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + (cls ? "<b>" + e(r.name) + "</b>" : e(r.name)) + '</td><td class="r">' + (r.inN || "—") + '</td><td class="r">' + (r.inQty || "—") +
+        '</td><td class="r">' + (r.inN ? n3(r.inCbm) : "—") + '</td><td class="r">' + (r.outN || "—") + '</td><td class="r">' + (r.outQty || "—") + '</td><td class="r">' + (r.outN ? n3(r.outCbm) : "—") +
+        '</td><td class="r">' + (r.dmg ? '<b class="warnline">' + r.dmg + "</b>" : "—") + "</td></tr>";
+    };
+    return '<div class="card flush table-wrap"><table><thead><tr><th>Customer</th><th class="r">IN notes</th><th class="r">IN pcs</th><th class="r">IN CBM</th>' +
+      '<th class="r">OUT notes</th><th class="r">OUT pcs</th><th class="r">OUT CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
+      rows.map(function (r) { return tr(r); }).join("") + (rows.length > 1 ? tr(t, "tot") : "") + "</tbody></table></div>";
+  }
+  function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : "All warehouses"; }
+  function dayMoves() {
+    var day = W.day || A.today();
+    return W.moves.filter(function (m) { return m.date === day && (W.f.wh === "all" || m.warehouse === W.f.wh); })
+      .sort(function (a, b) { return (a.time || "").localeCompare(b.time || ""); });
+  }
+
+  /** Today (or a chosen day): IN and OUT per customer, with a PDF for WhatsApp. */
+  function dayBoard() {
+    var day = W.day || A.today(), list = dayMoves(), rows = agg(list), t = aggTotal(rows);
+    return '<div class="card stack wh-day"><div class="spread"><div><div class="eyebrow">Daily movement</div><b>' + e(A.fmtDate(day)) + (day === A.today() ? " · Today" : "") +
+      (W.f.wh !== "all" ? " · " + e(whName(W.f.wh)) : "") + "</b></div>" +
+      '<input type="date" class="mini-date" data-wa-day="1" value="' + e(day) + '" max="' + e(A.today()) + '" aria-label="Day"></div>' +
+      '<div class="kpis">' + A.kpi("IN", t.inN, "notes", t.inQty + " pcs · " + n3(t.inCbm) + " CBM") + A.kpi("OUT", t.outN, "notes", t.outQty + " pcs · " + n3(t.outCbm) + " CBM") +
+      A.kpi("Customers", rows.length, "", "") + A.kpi("Damaged", t.dmg, "pcs", "", t.dmg > 0) + "</div>" +
+      (rows.length ? aggTable(rows) : '<div class="sub" style="margin:0">No goods IN or OUT on this day.</div>') +
+      (rows.length ? '<div class="btn-row">' + (A.canShare() ? '<button class="btn primary" data-wa="rep-day-share">Share daily report</button>' : "") +
+        '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="rep-day-pdf">Daily report PDF</button></div>' : "") + "</div>";
+  }
+  function dayReportData() {
+    var day = W.day || A.today(), list = dayMoves(), rows = agg(list);
+    return { title: "DAILY WAREHOUSE REPORT", label: A.fmtDate(day), sub: W.f.wh === "all" ? "All warehouses" : whName(W.f.wh), rows: rows, total: aggTotal(rows),
+      notes: list, by: A.st.user.name, file: "Warehouse daily " + day };
+  }
+
+  /** Monthly movement: all customers or one, any of the last 12 months (read from the database when needed). */
+  function monthMoves(mk) {
+    var c = W.months[mk];
+    if (c && c !== "loading") return c;
+    if (!c) {
+      W.months[mk] = "loading";
+      var p = mk.split("-"), last = new Date(+p[0], +p[1], 0).getDate();
+      A.S.movesBetween(mk + "-01", mk + "-" + ("0" + last).slice(-2)).then(function (l) { W.months[mk] = l; A.refresh(); })
+        .catch(function (x) { W.months[mk] = { err: x.message }; A.refresh(); });
+    }
+    return null;
+  }
+  function viewReports(mk, cid) {
+    var months = A.lastMonths(12);
+    if (!mk || months.indexOf(mk) < 0) mk = months[0];
+    cid = cid && cid !== "all" ? cid : "";
+    var data = monthMoves(mk), cust = cid ? findCust(cid) : null;
+    var h = back("#/wh", "Warehouse") + "<h1>Movement reports</h1>" +
+      '<p class="sub">Every Goods IN and OUT in a month, for all customers or one customer. Share the PDF on WhatsApp.</p>' +
+      '<div class="grid3 wh-filters" style="margin-bottom:14px">' +
+      '<select data-wr="month" aria-label="Month">' + months.map(function (k) { return '<option value="' + k + '"' + (k === mk ? " selected" : "") + ">" + e(A.monthLabel(k)) + "</option>"; }).join("") + "</select>" +
+      '<select data-wr="cust" aria-label="Customer"><option value="all">All customers</option>' + custList().map(function (c) {
+        return '<option value="' + e(c.id) + '"' + (c.id === cid ? " selected" : "") + ">" + e(c.name) + "</option>";
+      }).join("") + "</select>" +
+      '<select data-wr="wh" aria-label="Warehouse"><option value="all">All warehouses</option>' + whList().map(function (w) {
+        return '<option value="' + e(w.id) + '"' + (W.rwh === w.id ? " selected" : "") + ">" + e(w.name) + "</option>";
+      }).join("") + "</select></div>";
+    if (!data) return h + '<div class="card empty"><b>Loading…</b></div>';
+    if (data.err) return h + '<div class="banner bad">' + e(data.err) + "</div>";
+    var list = repList(data, cid), rows = agg(list), t = aggTotal(rows);
+    list.forEach(function (m) { W.extra[m.id] = m; }); // so older notes open from here
+    h += '<div class="kpis">' + A.kpi("Goods IN", t.inN, "notes", t.inQty + " pcs · " + n3(t.inCbm) + " CBM") + A.kpi("Goods OUT", t.outN, "notes", t.outQty + " pcs · " + n3(t.outCbm) + " CBM") +
+      A.kpi("Net volume", n3(t.inCbm - t.outCbm), "CBM", "IN minus OUT this month") + A.kpi("Damaged", t.dmg, "pcs", "", t.dmg > 0) + "</div>" +
+      (list.length ? '<div class="btn-row" style="margin-bottom:14px">' + (A.canShare() ? '<button class="btn primary" data-wa="rep-month-share" data-m="' + mk + '" data-c="' + e(cid) + '">Share report on WhatsApp</button>' : "") +
+        '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="rep-month-pdf" data-m="' + mk + '" data-c="' + e(cid) + '">Monthly report PDF</button></div>' : "");
+    if (!list.length) return h + '<div class="card empty"><b>No movement</b>' + (cust ? e(cust.name) + " had no goods IN or OUT in " : "Nothing came in or went out in ") + e(A.monthLabel(mk)) + ".</div>";
+    if (!cid) h += '<div class="section-title"><h2>By customer</h2></div>' + aggTable(rows);
+    h += '<div class="section-title"><h2>All notes</h2></div><div class="card flush list">' + list.map(moveRow).join("") + "</div>";
+    return h;
+  }
+  function repList(data, cid) {
+    return data.filter(function (m) { return (!cid || m.customerId === cid) && (W.rwh === "all" || m.warehouse === W.rwh); })
+      .sort(function (a, b) { return (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")) || (a.no || "").localeCompare(b.no || ""); });
+  }
+  function monthReportData(mk, cid) {
+    var list = repList(monthMoves(mk) || [], cid), rows = agg(list), cust = cid ? findCust(cid) : null;
+    list.forEach(function (m) { W.extra[m.id] = m; });
+    return { title: "MONTHLY MOVEMENT REPORT", label: A.monthLabel(mk), sub: (cust ? cust.name : "All customers") + " · " + (W.rwh === "all" ? "All warehouses" : whName(W.rwh)),
+      customer: cust, rows: rows, total: aggTotal(rows), notes: list, by: A.st.user.name,
+      file: "Warehouse " + A.monthLabel(mk) + (cust ? " " + cust.name : " all customers") };
+  }
+  function sendReport(d, share) {
+    try {
+      var blob = A.P.buildWhReport(d, A.C).output("blob"), name = d.file + ".pdf";
+      if (share) A.shareFile(blob, name, d.title.charAt(0) + d.title.slice(1).toLowerCase() + " · " + d.label); else A.saveFile(blob, name);
+    } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+  }
+
   function viewList() {
     var f = W.f, months = A.lastMonths(3);
     if (!f.month || months.indexOf(f.month) < 0) f.month = months[0];
     var all = filtered(), ins = all.filter(function (m) { return m.type === "in"; }), outs = all.filter(function (m) { return m.type === "out"; });
     var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
-    var h = '<div class="spread"><h1>Warehouse</h1><a class="btn small" href="#/wh/customers">Customers</a></div>' +
+    var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
       '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a></div>' +
+      dayBoard() +
+      '<div class="section-title"><h2>All notes</h2></div>' +
       '<div class="chips" style="margin-bottom:10px">' + [["all", "All"], ["in", "IN"], ["out", "OUT"], ["dmg", "⚠ Damaged"]].map(function (t) {
         return '<button class="chip' + (f.type === t[0] ? " on" : "") + '" data-wa="f-type" data-v="' + t[0] + '">' + t[1] + "</button>";
       }).join("") + months.map(function (k) {
@@ -455,7 +570,8 @@
       '<div class="card"><div class="kv">' + kv("Contact person", c.contact) + kv("Phone", c.phone) + kv("Email", c.email) + kv("Address", c.address) +
       kv("CR / Civil ID", c.crNo) + kv("Status", c.active === false ? "Inactive" : "Active") + "</div>" +
       (c.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(c.notes) + "</p>" : "") + "</div>" +
-      '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a></div>' +
+      '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a>' +
+      '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a></div>' +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
       '<div class="section-title"><h2>All notes</h2></div>' +
       (hist === "loading" || !hist ? '<div class="card empty"><b>Loading…</b></div>' : hist.err ? '<div class="banner bad">' + e(hist.err) + "</div>" :
@@ -505,6 +621,8 @@
     if (a === "f-type") { W.f.type = el.getAttribute("data-v"); A.route(); }
     else if (a === "f-month") { W.f.month = el.getAttribute("data-v"); A.route(); }
     else if (a === "csv") csv();
+    else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
+    else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
     else if (a === "item-add") {
       var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
       box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
@@ -594,6 +712,13 @@
       t.value = "";
       return;
     }
+    if (t.getAttribute && t.getAttribute("data-wa-day")) { W.day = t.value || A.today(); A.route(); return; }
+    if (t.getAttribute && t.getAttribute("data-wr")) {
+      var parts = (location.hash.split("/").slice(2)), mk = parts[1] || A.lastMonths(1)[0], cc = parts[2] || "all", wr = t.getAttribute("data-wr");
+      if (wr === "month") mk = t.value; else if (wr === "cust") cc = t.value; else { W.rwh = t.value; A.route(); return; }
+      location.hash = "#/wh/reports/" + mk + "/" + cc;
+      return;
+    }
     if (t.id === "f-driverSel") {
       var dn = document.getElementById("f-driverName");
       dn.hidden = t.value !== "cust";
@@ -649,6 +774,7 @@
         if (sub === "m") return viewMove(parts[2]);
         if (sub === "customers") return viewCustomers();
         if (sub === "customer") return viewCustomer(parts[2]);
+        if (sub === "reports") return viewReports(parts[2], parts[3]);
         return viewList();
       }
     },
@@ -677,7 +803,7 @@
       var now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       var fromIso = from.getFullYear() + "-" + ("0" + (from.getMonth() + 1)).slice(-2) + "-01";
       add(A.S.watchCustomers(function (list) { W.customers = list; A.refresh(); }));
-      add(A.S.watchMoves(fromIso, function (list, err) { W.moves = list; W.err = err ? err.message : null; W.loaded = true; W.history = {}; A.refresh(); }));
+      add(A.S.watchMoves(fromIso, function (list, err) { W.moves = list; W.err = err ? err.message : null; W.loaded = true; W.history = {}; W.months = {}; A.refresh(); }));
     }
   });
 })();

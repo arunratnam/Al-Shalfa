@@ -99,6 +99,9 @@ Ask for them before building an Android update; without the same key, phones mus
   removed ones are deleted on save; the PDF adds them 2 per page.
 - Damage (3.4): per line `dmg`, `dmgQty` (≤ qty), `dmgType`, `dmgNote`, `dmgPhotoIds` (≤ 6, in `whphotos`); note `hasDamage`,
   `totals.dmgQty`; the PDF shows qty, CBM, SQM and damaged (no L × W × H: sizes only work out the volume); list filter "⚠ Damaged"; damage report on the note; PDF damage section + captioned damage photos first.
+- Dashboard and reports (3.5): `#/wh` starts with the daily movement per customer (any day, warehouse filter) and a daily PDF;
+  `#/wh/reports/<yyyy-mm>/<customerId|all>` = monthly movement for the last 12 months (read with `S.movesBetween`, cached in
+  `W.months`, cleared on new data), all customers or one, PDF `EZPdf.buildWhReport(d, cfg)`; customer page links to it.
 - PDF `EZPdf.buildWhNote(m, cfg, photos)` (Goods Received / Delivery Note); list loads 3 months, a customer's page loads their whole history; CSV per line.
 
 ## White label (3.1)
@@ -130,5 +133,5 @@ Ask for them before building an Android update; without the same key, phones mus
 
 ## Versions so far
 
-EZ Staff 3.4 (warehouse goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 3.5 (warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

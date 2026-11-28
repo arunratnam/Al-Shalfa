@@ -699,6 +699,10 @@
       watchMoves: function (fromDate, cb) {
         return db.collection("whmoves").where("date", ">=", fromDate).onSnapshot(function (snap) { cb(list(snap)); }, function (e) { cb([], friendly(e)); });
       },
+      /** Notes between two dates (yyyy-mm-dd, both included), read once: for monthly reports. */
+      movesBetween: function (from, to) {
+        return db.collection("whmoves").where("date", ">=", from).where("date", "<=", to).get().then(list).catch(function (e) { throw friendly(e); });
+      },
       /** One customer's whole history. */
       customerMoves: function (customerId) {
         return db.collection("whmoves").where("customerId", "==", customerId).get().then(list).catch(function (e) { throw friendly(e); });
