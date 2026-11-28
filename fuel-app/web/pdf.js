@@ -878,5 +878,60 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  /** A day's tasks. d: { label, tasks: [{time, title, who, where, urgent, status, done, note}], by } */
+  function buildTasks(d, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("TASKS OF THE DAY", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(11);
+    doc.text(d.label.toUpperCase(), M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    var done = d.tasks.filter(function (t) { return t.status === "Done"; }).length;
+    doc.setFontSize(9);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text((cfg.companyName || "") + "  ·  " + d.tasks.length + " tasks  ·  " + done + " done", M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    // each task in full (titles and notes are never cut off)
+    var y = 38;
+    d.tasks.forEach(function (t, i) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      var head = doc.splitTextToSize((i + 1) + ".  " + (t.time ? t.time + "  " : "") + (t.urgent ? "URGENT: " : "") + t.title, W - 30);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      var info = doc.splitTextToSize("Who: " + (t.who || "-") + (t.where ? "   ·   Where: " + t.where : ""), W - 6);
+      var res = t.done || t.note ? doc.splitTextToSize((t.done ? "Done by " + t.done : "") + (t.note ? (t.done ? "   ·   " : "") + t.note : ""), W - 6) : [];
+      var h = head.length * 4.6 + info.length * 4.2 + res.length * 4.2 + 5;
+      if (y + h > 282) { doc.addPage(); y = 16; }
+      var c = t.status === "Done" ? [21, 128, 61] : t.status === "Overdue" || t.urgent ? [185, 28, 28] : [120, 120, 120];
+      doc.setDrawColor(c[0], c[1], c[2]);
+      doc.setLineWidth(0.8);
+      doc.line(M, y, M, y + h - 2);
+      doc.setLineWidth(0.25);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(head, M + 3, y + 4);
+      doc.setTextColor(c[0], c[1], c[2]);
+      doc.text(t.status.toUpperCase(), M + W, y + 4, { align: "right" });
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      var yy = y + 4 + head.length * 4.6;
+      doc.text(info, M + 3, yy);
+      yy += info.length * 4.2;
+      if (res.length) { doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text(res, M + 3, yy); doc.setTextColor(INK[0], INK[1], INK[2]); }
+      y += h + 2;
+    });
+    footer(doc, { claimNo: "Tasks · " + d.label + (d.by ? " · by " + d.by : "") });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

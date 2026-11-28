@@ -119,7 +119,7 @@
     return h;
   }
   function newsCard(n) {
-    var aud = { all: "Everyone", staff: "Staff and drivers", office: "Office only" }[n.audience || "all"];
+    var aud = n.audience === "people" ? "To: " + (n.toNames || []).join(", ") : { all: "Everyone", staff: "Staff and drivers", office: "Office only" }[n.audience || "all"];
     return '<div class="card stack news' + (n.pinned ? " pinned" : "") + '"><div class="spread"><b class="news-t">' + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" +
       (canEditNews(n) ? '<span class="row"><button class="link" data-na="edit" data-id="' + e(n.id) + '">Edit</button><button class="link" data-na="del" data-id="' + e(n.id) + '">Delete</button></span>' : "") + "</div>" +
       (n.body ? '<div class="news-b">' + e(n.body) + "</div>" : "") +
@@ -131,16 +131,30 @@
       A.field("title", "Title", "text", n.title || "", 'required placeholder="e.g. Friday 5 Dec: holiday"') +
       '<div class="field"><label for="f-nbody">Message</label><textarea id="f-nbody" name="body" rows="5">' + e(n.body || "") + "</textarea></div>" +
       '<div class="grid2"><div class="field"><label for="f-aud">Who sees it</label><select id="f-aud" name="audience">' +
-      [["all", "Everyone"], ["staff", "Staff and drivers"], ["office", "Office only"]].map(function (o) { return '<option value="' + o[0] + '"' + (n.audience === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
-      "</select></div>" + A.field("until", "Show until (optional)", "date", n.until || "", "") + "</div>" +
+      [["all", "Everyone"], ["staff", "Staff and drivers"], ["office", "Office only"], ["people", "Chosen people"]].map(function (o) { return '<option value="' + o[0] + '"' + (n.audience === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
+      "</select></div>" + '<div class="field"><label for="f-until">Show until (optional)</label><input id="f-until" name="until" type="date" value="' + e(n.until || "") + '">' +
+      '<button type="button" class="link" data-na="today" style="align-self:flex-start;margin-top:4px">Today only</button></div></div>' +
+      '<div class="pick-list" id="n-people"' + (n.audience === "people" ? "" : " hidden") + ">" + (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false && u.uid !== user().uid; })
+        .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }).map(function (u) {
+          return '<label class="pick"><input type="checkbox" name="to" value="' + e(u.uid) + '"' + ((n.toUids || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.S.ROLE_LABELS[u.role] || u.role) + "</span></span></label>";
+        }).join("") + "</div>" +
       '<label class="check"><input type="checkbox" name="pinned"' + (n.pinned ? " checked" : "") + "><span>Pin at the top of everyone's Home screen</span></label>" +
       '<div id="n-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">' + (n.id ? "Save" : "Send") + "</button></div></form>", function (box, close) {
+      box.querySelector("#f-aud").addEventListener("change", function () { box.querySelector("#n-people").hidden = this.value !== "people"; });
       box.querySelector("#news-form").addEventListener("submit", function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
         var f = ev.target, title = f.title.value.trim();
         if (!title) { var m = f.querySelector("#n-msg"); m.hidden = false; m.textContent = "Please write a title."; return; }
-        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, updatedAt: Date.now() };
+        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, updatedAt: Date.now(), toUids: [], toNames: [] };
+        if (data.audience === "people") {
+          f.querySelectorAll('[name="to"]:checked').forEach(function (i) {
+            data.toUids.push(i.value);
+            var u = (A.st.users || []).filter(function (x) { return x.uid === i.value; })[0];
+            data.toNames.push(u ? u.name : "");
+          });
+          if (!data.toUids.length) { var m2 = f.querySelector("#n-msg"); m2.hidden = false; m2.textContent = "Please choose who gets it."; return; }
+        }
         var p;
         if (n.id) p = db().collection("announcements").doc(n.id).update(data);
         else {
@@ -157,7 +171,8 @@
     var el = ev.target.closest("[data-na]");
     if (!el || !A) return;
     var a = el.getAttribute("data-na"), id = el.getAttribute("data-id"), n = N.news.filter(function (x) { return x.id === id; })[0];
-    if (a === "new") newsSheet(null);
+    if (a === "today") { var u = document.getElementById("f-until"); if (u) u.value = A.today(); }
+    else if (a === "new") newsSheet(null);
     else if (a === "edit" && n) newsSheet(n);
     else if (a === "del" && n) {
       A.sheet('<h2 style="margin:0 0 8px">Delete this announcement?</h2><p class="sub">' + e(n.title) + '</p><div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="n-del-go">Delete</button></div>', function (box, close) {
@@ -207,12 +222,19 @@
       A = window.EZApp;
       N.news = [];
       N.loaded = false;
-      var q = isOffice() ? db().collection("announcements") : db().collection("announcements").where("audience", "in", ["all", "staff"]);
-      add(q.onSnapshot(function (s) {
-        N.news = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      // staff: messages for everyone / staff, plus those sent to them by name
+      var parts = { a: [], b: [] }, merge = function () {
+        var seen = {};
+        N.news = parts.a.concat(parts.b).filter(function (x) { if (seen[x.id]) return false; seen[x.id] = 1; return true; });
         N.loaded = true;
         A.refresh();
-      }, function () { N.loaded = true; }));
+      };
+      var docs = function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
+      if (isOffice()) add(db().collection("announcements").onSnapshot(function (s) { parts.a = docs(s); merge(); }, function () { N.loaded = true; }));
+      else {
+        add(db().collection("announcements").where("audience", "in", ["all", "staff"]).onSnapshot(function (s) { parts.a = docs(s); merge(); }, function () { N.loaded = true; }));
+        add(db().collection("announcements").where("toUids", "array-contains", user().uid).onSnapshot(function (s) { parts.b = docs(s); merge(); }, function () {}));
+      }
     }
   });
 })();

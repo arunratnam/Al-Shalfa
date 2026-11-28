@@ -125,6 +125,16 @@ Ask for them before building an Android update; without the same key, phones mus
 - `announcements/{id}` (title, body, audience all|staff|office, pinned, until, byUid/byName, at): office writes; staff query
   `audience in [all, staff]` (rules hide "office" ones). Pinned and unseen ones show on the home screens; tile under More.
 
+## Tasks / jobs (3.8)
+
+- `web/tasks.js`: `#/task` (office: day view with filters, overdue, day PDF `buildTasks`; staff: "My tasks"), `#/task/t/<id>`,
+  `#/task/new[/<copyFromId>]`, `#/task/edit/<id>`. `tasks/{id}`: title, details, date, time, priority (normal|urgent), assignees [uid],
+  assigneeNames, warehouse, place, needPhoto, status open|started|done|cancelled, start/done fields, donePhotoIds (in `vphotos`), history.
+- Office writes; assignees may only start / finish (rules `changes().hasOnly`). Staff query `assignees array-contains uid`;
+  office loads the last 60 days. Staff Home shows "My tasks today" (Start / Done, done sheet with note and photos).
+- Bell: new task for you, task done (for whoever gave it, and the admin), overdue. Announcements can go to chosen people
+  (`audience: "people"`, `toUids`) and have a "Today only" button.
+
 ## White label (3.1)
 
 - `fuel-app/whitelabel/make.py customers/<id> [--apk]` builds another company's copy into `whitelabel/dist/<id>/`
@@ -154,5 +164,5 @@ Ask for them before building an Android update; without the same key, phones mus
 
 ## Versions so far
 
-EZ Staff 3.7 (notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 3.8 (tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).
