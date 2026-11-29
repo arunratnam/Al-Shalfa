@@ -2,6 +2,7 @@
   "appName": "Company Staff",
   "shortName": "Staff",
   "companyName": "Company Name W.L.L.",
+  "contactEmail": "",
   "appId": "com.companyname.staff",
   "versionCode": 1,
   "versionName": "1.0",
