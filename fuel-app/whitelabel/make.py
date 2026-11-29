@@ -114,7 +114,7 @@ def main():
     # settings file
     conf = {k: cust[k] for k in ("firebase", "mapsKey", "appName", "companyName", "brandColor", "formTitle", "docNo", "docVersion",
                                   "currency", "departments", "maxReceipts")}
-    for k in ("warehouses", "shifts", "ot", "useEmulators"):
+    for k in ("warehouses", "shifts", "ot", "useEmulators", "contactEmail"):
         if cust.get(k):
             conf[k] = cust[k]
     with open(os.path.join(web, "config.js"), "w") as f:
