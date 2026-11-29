@@ -153,6 +153,21 @@ Ask for them before building an Android update; without the same key, phones mus
   number: Proposal settings (`salesconfig/main`, managers/admin).
 - Pings: new inquiry → `_managers`; job confirmed → `_office`. Bell/home: follow-ups due.
 
+## Job links, invoices and backup (4.4)
+
+- `jobs/{inquiryId}` (written by `syncJob` in sales.js on every job change): jobNo, company, contact, phone, customerId, storageType,
+  warehouse, jobStatus, startDate – no prices; read by whStaff and salesStaff. Confirming a job links (or creates) the warehouse customer.
+- IN/OUT notes: optional "Job order" select (open jobs of the chosen customer) → `whmoves.jobId/jobNo`; shown on the note and its PDF.
+  The job page lists its notes (`whmoves where jobId ==`, salesStaff may read whmoves) with IN, OUT and IN − OUT totals.
+- `invoices/{id}`: INV-YYYY-NNNN (`salescounters/inv-YYYY`), jobId/jobNo, customer snapshot, month, from/to, date, dueDate (payDays from
+  settings, default 30), lines [{desc, qty, unit, rate, amount}] prefilled from the job's rates, total, notes, status unpaid|paid|cancelled,
+  paid fields, history. Routes `#/sales/inv/new/<jobId>`, `#/sales/inv/edit/<id>`, `#/sales/inv/<id>`; "Invoices" tab (unpaid, overdue,
+  who owes money, CSV). PDF `EZPdf.buildInvoice` (letterhead helper `letterhead()`, amount in words `kdWords`). Bank details and
+  payment days in Proposal & invoice settings. Overdue invoices: banner and bell for managers/admin.
+- `web/backup.js` (admin, More → "Backup to Excel", `#/backup`): reads every collection and writes an .xlsx (own zip + SpreadsheetML
+  writer, `EZBackup.xlsx(sheets)`), one sheet per collection plus warehouse lines, claim receipts, invoice lines; no photos/signatures/routes.
+  Reminder banner after 35 days (last backup kept in localStorage `ezstaff-last-backup`).
+
 ## Tasks / jobs (3.8)
 
 - `web/tasks.js`: `#/task` (office: day view with filters, overdue, day PDF `buildTasks`; staff: "My tasks"), `#/task/t/<id>`,
@@ -219,5 +234,5 @@ Ask for them before building an Android update; without the same key, phones mus
 
 ## Versions so far
 
-EZ Staff 4.3 (customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 4.4 (job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

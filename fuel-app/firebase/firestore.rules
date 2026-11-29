@@ -149,12 +149,12 @@ service cloud.firestore {
 
     // ---- warehouse: customers, goods IN / OUT notes and their numbers ----
     match /customers/{id} {
-      allow read: if whStaff();
-      allow create, update: if whStaff() && request.resource.data.name is string;
+      allow read: if whStaff() || salesStaff();
+      allow create, update: if (whStaff() || salesStaff()) && request.resource.data.name is string;
       allow delete: if isAdmin();
     }
     match /whmoves/{id} {
-      allow read: if whStaff();
+      allow read: if whStaff() || salesStaff();
       allow create: if whStaff() && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.type in ['in', 'out'] && request.resource.data.no is string && request.resource.data.items is list;
       // the person who made it, or the office, can correct it; its number and IN/OUT never change
@@ -267,6 +267,20 @@ service cloud.firestore {
         && request.resource.data.company is string && request.resource.data.company.size() > 0;
       // the inquiry number never changes; the reference / job order number can be edited
       allow update: if salesStaff() && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.no == resource.data.no;
+      allow delete: if isAdmin();
+    }
+    // what the warehouse sees of a confirmed job (no prices), to link IN / OUT notes
+    match /jobs/{id} {
+      allow read: if whStaff() || salesStaff();
+      allow write: if salesStaff();
+    }
+    // monthly storage invoices: the number and the job never change; only the admin deletes (cancel instead)
+    match /invoices/{id} {
+      allow read: if salesStaff();
+      allow create: if salesStaff() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.no is string
+        && request.resource.data.status == 'unpaid' && request.resource.data.total is number;
+      allow update: if salesStaff() && request.resource.data.no == resource.data.no && request.resource.data.jobId == resource.data.jobId
+        && request.resource.data.createdByUid == resource.data.createdByUid && request.resource.data.status in ['unpaid', 'paid', 'cancelled'];
       allow delete: if isAdmin();
     }
     match /salescounters/{id} {

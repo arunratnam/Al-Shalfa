@@ -611,7 +611,7 @@
       [["Warehouse", m.warehouseName], ["Movement", isIn ? "IN (received)" : "OUT (delivered)"]],
       [["Customer", m.customerName], ["Contact", m.customerPhone]],
       [["Vehicle No.", m.vehicleNo], ["Container No.", m.containerNo]],
-      [["Customer Ref.", m.customerRef], [who, m.driverLabel || m.driverName]]].forEach(function (r) {
+      [["Customer Ref.", m.customerRef], [who, m.driverLabel || m.driverName]]].concat(m.jobNo ? [[["Job Order No.", m.jobNo], ["", ""]]] : []).forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
       y += 8;
     });
@@ -1272,5 +1272,146 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildProposal: buildProposal, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  /** "One Thousand Two Hundred" for 1200 (whole numbers up to millions). */
+  function words(n) {
+    var ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+    var tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+    function under1000(x) {
+      var h = Math.floor(x / 100), r = x % 100, o = [];
+      if (h) o.push(ones[h] + " Hundred");
+      if (r) o.push(r < 20 ? ones[r] : tens[Math.floor(r / 10)] + (r % 10 ? "-" + ones[r % 10] : ""));
+      return o.join(" ");
+    }
+    n = Math.floor(n);
+    if (!n) return "Zero";
+    var parts = [], units = [["Million", 1e6], ["Thousand", 1e3]];
+    units.forEach(function (u) { var q = Math.floor(n / u[1]); if (q) { parts.push(under1000(q) + " " + u[0]); n -= q * u[1]; } });
+    if (n) parts.push(under1000(n));
+    return parts.join(" ");
+  }
+  /** Kuwaiti Dinars One Thousand Two Hundred and Fils 500 Only */
+  function kdWords(v) {
+    v = Math.round((Number(v) || 0) * 1000);
+    var kd = Math.floor(v / 1000), fils = v % 1000;
+    return "Kuwaiti Dinars " + words(kd) + (fils ? " and Fils " + fils : "") + " Only";
+  }
+
+  /** Company letterhead (logo, name, line) at the top and contact footer at the bottom of a page. */
+  function letterhead(doc, co, art, cfg) {
+    var logo = art.logo || window.EZ_LOGO;
+    if (logo) { try { var pr = doc.getImageProperties(logo); doc.addImage(logo, /^data:image\/png/.test(logo) ? "PNG" : "JPEG", 4, 8, 42, 42 * pr.height / pr.width); } catch (e) {} }
+    doc.setFont("times", "normal"); doc.setFontSize(23); doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text(String(co.brandTitle || cfg.companyName || "").toUpperCase(), 187, 17.5, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    if (co.brandSub) { doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.text(String(co.brandSub).toUpperCase(), 201, 24, { align: "right" }); }
+    doc.setDrawColor(INK[0], INK[1], INK[2]); doc.setLineWidth(0.3); doc.line(0, 31, 204, 31);
+    doc.setDrawColor(RED[0], RED[1], RED[2]); doc.setLineWidth(0.35); doc.line(6.5, 268, 204, 268);
+    if (art.qr) { try { doc.addImage(art.qr, "JPEG", 10.5, 271, 15, 15); } catch (e) {} }
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(RED[0], RED[1], RED[2]);
+    (co.office || []).forEach(function (l, i) { doc.text(String(l).replace(/[–—]/g, "-"), 31, 278 + i * 4.2); });
+    [co.phone ? "T: " + co.phone : "", co.email, co.web].filter(Boolean).forEach(function (l, i) { doc.text(l, 159, 278 + i * 4.2); });
+    if (art.badges) { try { var bp = doc.getImageProperties(art.badges); doc.addImage(art.badges, "JPEG", 95, 275.5, 30, 30 * bp.height / bp.width); } catch (e) {} }
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("times", "normal");
+  }
+
+  /**
+   * Monthly storage invoice on the company letterhead.
+   * p: { no, date, dueDate, from, to, month, jobNo, company, contact, phone, email, address, lines: [{desc, qty, unit, rate, amount}], total,
+   *      notes, bank: [..], status, paidDate, paidRef, co: {...}, art: {...} }
+   */
+  function buildInvoice(p, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var co = p.co || {}, art = p.art || {}, PINK = [230, 184, 183];
+    var T = function (t) { return String(t === undefined || t === null ? "" : t).replace(/[−–—]/g, "-").replace(/[‘’]/g, "'"); };
+    var money = function (n) { n = Number(n) || 0; return n.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); };
+    doc.setProperties({ title: "Invoice " + p.no + " " + T(p.company), author: co.legalName || cfg.companyName || "" });
+    letterhead(doc, co, art, cfg);
+    doc.setFontSize(16);
+    doc.setFont("times", "bold");
+    doc.text("INVOICE", 105, 44, { align: "center" });
+    doc.setLineWidth(0.3); doc.setDrawColor(0, 0, 0);
+    doc.line(105 - doc.getTextWidth("INVOICE") / 2, 45, 105 + doc.getTextWidth("INVOICE") / 2, 45);
+    if (p.status === "paid" || p.status === "cancelled") {
+      doc.setFontSize(20);
+      doc.setTextColor(p.status === "paid" ? 21 : 185, p.status === "paid" ? 128 : 40, p.status === "paid" ? 61 : 40);
+      doc.text(p.status === "paid" ? "PAID" : "CANCELLED", 196, 44, { align: "right" });
+      doc.setTextColor(0, 0, 0);
+    }
+    // bill to / invoice details
+    var L = 14, y = 52;
+    doc.setLineWidth(0.25);
+    doc.rect(L, y, 96, 38); doc.rect(L + 98, y, 84, 38);
+    doc.setFont("times", "bold"); doc.setFontSize(10);
+    doc.text("BILL TO", L + 3, y + 6);
+    doc.setFontSize(11.5);
+    doc.text(doc.splitTextToSize(T(p.company).toUpperCase(), 90).slice(0, 2), L + 3, y + 12);
+    doc.setFont("times", "normal"); doc.setFontSize(10);
+    var by = y + (doc.splitTextToSize(T(p.company).toUpperCase(), 90).length > 1 ? 23 : 18.5);
+    [p.contact ? "Attn: " + T(p.contact) : "", T(p.address), [p.phone ? "Tel: " + T(p.phone) : "", T(p.email)].filter(Boolean).join("  ·  ")].filter(Boolean).forEach(function (t) { doc.text(doc.splitTextToSize(t, 90)[0], L + 3, by); by += 5; });
+    [["Invoice No.", p.no], ["Invoice date", d(p.date)], ["Due date", d(p.dueDate)], ["Job order", T(p.jobNo)], ["Period", d(p.from) + " - " + d(p.to)]].forEach(function (r, i) {
+      doc.setFont("times", "bold"); doc.text(r[0], L + 101, y + 7 + i * 6.8);
+      doc.setFont("times", "normal"); doc.text(String(r[1] || ""), L + 128, y + 7 + i * 6.8);
+    });
+    // charges
+    y += 46;
+    var cols = [["No", 12], ["Description", 82], ["Qty", 18], ["Unit", 22], ["Rate (KWD)", 22], ["Amount (KWD)", 26]], x = L;
+    cols.forEach(function (c) {
+      doc.setFillColor(PINK[0], PINK[1], PINK[2]);
+      doc.rect(x, y, c[1], 8, "FD");
+      doc.setFont("times", "bold"); doc.setFontSize(10);
+      doc.text(c[0], x + c[1] / 2, y + 5.3, { align: "center" });
+      x += c[1];
+    });
+    y += 8;
+    doc.setFont("times", "normal");
+    (p.lines || []).forEach(function (l, i) {
+      var dl = doc.splitTextToSize(T(l.desc), 78), h = Math.max(7.5, dl.length * 4.4 + 3);
+      if (y + h > 225) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
+      x = L;
+      var vals = [String(i + 1), dl, l.qty === "" || l.qty === undefined ? "" : String(l.qty), T(l.unit), l.rate === "" ? "" : money(l.rate), money(l.amount)];
+      cols.forEach(function (c, k) {
+        doc.rect(x, y, c[1], h);
+        if (k === 1) doc.text(vals[k], x + 2, y + 5);
+        else if (k >= 4) doc.text(vals[k], x + c[1] - 2, y + 5, { align: "right" });
+        else doc.text(vals[k], x + c[1] / 2, y + 5, { align: "center" });
+        x += c[1];
+      });
+      y += h;
+    });
+    doc.setFont("times", "bold");
+    doc.rect(L, y, 156, 8); doc.rect(L + 156, y, 26, 8);
+    doc.text("TOTAL (KWD)", L + 154, y + 5.3, { align: "right" });
+    doc.text(money(p.total), L + 180, y + 5.3, { align: "right" });
+    y += 13;
+    doc.setFontSize(10);
+    doc.setFont("times", "italic");
+    doc.text(doc.splitTextToSize("Amount in words: " + kdWords(p.total), 182), L, y);
+    doc.setFont("times", "normal");
+    y += 10;
+    if (p.notes) {
+      var nl = doc.splitTextToSize(T(p.notes), 182);
+      doc.text(nl, L, y);
+      y += nl.length * 4.6 + 5;
+    }
+    if ((p.bank || []).length) {
+      if (y + 8 + p.bank.length * 5 > 232) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
+      doc.setFont("times", "bold"); doc.text("PAYMENT DETAILS", L, y);
+      doc.line(L, y + 0.8, L + doc.getTextWidth("PAYMENT DETAILS"), y + 0.8);
+      doc.setFont("times", "normal");
+      p.bank.forEach(function (b, i) { doc.text(T(b), L, y + 6 + i * 5); });
+      y += 8 + p.bank.length * 5;
+    }
+    if (p.status === "paid") { doc.setFont("times", "italic"); doc.text("Received with thanks on " + d(p.paidDate) + (p.paidRef ? " (" + T(p.paidRef) + ")" : "") + ".", L, y + 2); doc.setFont("times", "normal"); }
+    var sy = Math.max(y + 12, 236);
+    if (sy + 24 > 264) { doc.addPage(); letterhead(doc, co, art, cfg); sy = 50; }
+    doc.setFontSize(11);
+    [[L + 6, "for " + (cfg.companyName || ""), "Authorized signature: ____________________"], [120, "Received by (customer)", "Name & signature: ____________________"]].forEach(function (c) {
+      doc.text(c[1], c[0], sy);
+      doc.text(c[2], c[0], sy + 16);
+    });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildProposal: buildProposal, buildInvoice: buildInvoice, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

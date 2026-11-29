@@ -7,7 +7,7 @@
   "use strict";
 
   var A; // window.EZApp (helpers from app.js), set on first use
-  var W = { customers: [], moves: [], loaded: false, err: null, extra: {}, history: {},
+  var W = { customers: [], moves: [], jobs: [], loaded: false, err: null, extra: {}, history: {},
     f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "",
     ph: { keep: [], add: [] }, dph: {}, photoCache: {}, day: "", months: {}, rwh: "all" };
   var MAX_PHOTOS = 12, MAX_DMG_PHOTOS = 6;
@@ -302,6 +302,19 @@
     loadPhotos(box);
   }
 
+  /** Confirmed job orders of a customer (and the one already on the note), for linking the note to the job. */
+  function jobOptions(custId, cur) {
+    var c = findCust(custId), low = c ? String(c.name || "").trim().toLowerCase() : "";
+    var list = W.jobs.filter(function (j) {
+      if (j.id === cur) return true;
+      if (j.jobStatus === "completed" || j.jobStatus === "cancelled") return false;
+      return custId && (j.customerId === custId || (!j.customerId && String(j.company || "").trim().toLowerCase() === low));
+    }).sort(function (a, b) { return (b.jobNo || "").localeCompare(a.jobNo || ""); });
+    return '<option value="">' + (list.length ? "No job order" : custId ? "No open job order for this customer" : "Choose the customer first") + "</option>" + list.map(function (j) {
+      return '<option value="' + e(j.id) + '"' + (j.id === cur ? " selected" : "") + ">" + e(j.jobNo) + " · " + e(j.company) + "</option>";
+    }).join("");
+  }
+
   function viewForm(type, id, custId) {
     var m = id ? findMove(id) : null;
     if (id && !m) return '<div class="card empty"><b>Note not found</b></div>';
@@ -320,6 +333,7 @@
       '<div class="field" data-f="customerId"><label for="f-customerId">Customer</label><div class="wh-cust"><select id="f-customerId" name="customerId"><option value="">Choose…</option>' +
       custList().map(function (c) { return '<option value="' + e(c.id) + '"' + (m.customerId === c.id ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") +
       '</select><button type="button" class="btn small" data-wa="cust-new-inline">+ New customer</button></div></div>' +
+      '<div class="field" data-f="jobId"><label for="f-jobId">Job order (optional)</label><select id="f-jobId" name="jobId">' + jobOptions(m.customerId, m.jobId) + "</select></div>" +
       '<div class="grid2">' + A.field("vehicleNo", "Vehicle number", "text", m.vehicleNo || "", 'placeholder="e.g. KWT 12-34567"') +
       A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
@@ -412,6 +426,7 @@
     var t = totals(items);
     var data = {
       date: v.date, time: v.time || "", warehouse: v.warehouse, warehouseName: w.name || "", customerId: v.customerId, customerName: c.name || "",
+      jobId: v.jobId || "", jobNo: v.jobId ? ((W.jobs.filter(function (j) { return j.id === v.jobId; })[0] || {}).jobNo || "") : "",
       customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef,
       items: items.map(function (it) {
         var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg };
@@ -493,7 +508,7 @@
       '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="pdf" data-id="' + e(m.id) + '">Download PDF</button>' +
       (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
-      kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
+      (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM · " + n2(t.sqm) + " SQM") + "</div></div>" +
       '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">SQM</th><th class="r">Damaged</th></tr></thead><tbody>' +
@@ -701,6 +716,7 @@
   });
 
   document.addEventListener("change", function (ev) {
+    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); }
     var t = ev.target;
     if (t.getAttribute && t.getAttribute("data-wa-file") === "dmg" && t.files && t.files.length) {
       var dkey = t.closest(".wh-item").getAttribute("data-key"), dp = W.dph[dkey], dfiles = Array.prototype.slice.call(t.files);
@@ -803,6 +819,7 @@
       var now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       var fromIso = from.getFullYear() + "-" + ("0" + (from.getMonth() + 1)).slice(-2) + "-01";
       add(A.S.watchCustomers(function (list) { W.customers = list; A.refresh(); }));
+      add(A.S.db().collection("jobs").onSnapshot(function (s) { W.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); }, function () {}));
       add(A.S.watchMoves(fromIso, function (list, err) { W.moves = list; W.err = err ? err.message : null; W.loaded = true; W.history = {}; W.months = {}; A.refresh(); }));
     }
   });
