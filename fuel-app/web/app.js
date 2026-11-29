@@ -1316,6 +1316,19 @@
 
   // ------------------------------------------------------------------ profile
 
+  function popupSetting() {
+    if (window.EZAndroid) {
+      return window.EZAndroid.startNotify ? "<div>New tasks, approvals, decisions and announcements pop up on this phone, also when the app is closed (checked about every 15 minutes).</div>" +
+        '<button class="btn small" data-act="notif-test" style="align-self:flex-start">Check now</button>'
+        : "<div>Update the " + esc(APP) + " app to get pop-ups on this phone.</div>";
+    }
+    if (!canPopup()) return "<div>Pop-ups show inside the app while it is open. On iPhone, add the app to the Home Screen.</div>";
+    if (Notification.permission === "granted") return "<div>✓ Pop-ups are on for this computer while " + esc(APP) + " is open (also in a background tab).</div>";
+    if (Notification.permission === "denied") return "<div>Pop-ups are blocked in this browser. Allow notifications for this site in the browser settings (padlock next to the address).</div>";
+    return "<div>Get a pop-up on this computer when something new comes in, while " + esc(APP) + " is open in a tab.</div>" +
+      '<button class="btn small primary" data-act="notif-on" style="align-self:flex-start">Turn on pop-ups</button>';
+  }
+
   function viewProfile() {
     var u = st.user;
     var h = '<h1>Profile</h1><p class="sub">' + (LOCAL ? "These details go on every claim form." : esc(u.email || "") + " · " + esc(S.ROLE_LABELS[u.role] || u.role)) + "</p>" +
@@ -1327,6 +1340,7 @@
       (true ? '<div class="section-title"><h2>Signature</h2></div><div class="card spread">' +
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
         '<button class="btn small" data-act="change-sig">' + (u.signature ? "Change" : "Add signature") + "</button></div>" : "") +
+      (LOCAL ? "" : '<div class="section-title"><h2>Notifications</h2></div><div class="card stack" style="font-size:14px">' + popupSetting() + "</div>") +
       '<div class="section-title"><h2>Install on your phone</h2></div><div class="card stack" style="font-size:14px">' +
       "<div><b>iPhone:</b> open this page in Safari → tap Share → <b>Add to Home Screen</b>.</div>" +
       "<div><b>Android:</b> install the " + esc(APP) + " app, or in Chrome tap ⋮ → <b>Add to Home screen</b>.</div></div>" +
@@ -1990,7 +2004,9 @@
     var doc = { ownerUid: uid, staffName: u.name || "", date: date, workedMin: c.worked, scheduledMin: c.scheduled, otMin: c.ot,
       dayType: c.type, shift: c.shift, status: "pending" };
     if (ex && ex.status !== "pending") doc.note = "Hours changed after the decision; please check again.";
-    return S.saveOtDay(doc);
+    return S.saveOtDay(doc).then(function () {
+      if (!ex && uid === st.user.uid) ping(["_office"], { title: "Overtime to approve: " + (u.name || ""), body: fmtDate(date) + " · " + hm(c.ot), href: "#/time/ot" });
+    });
   }
 
   // ---- staff: clock in / out card ----
@@ -2656,6 +2672,12 @@
         });
         break;
       case "signout": S.signOut(); location.hash = "#/home"; break;
+      case "notif-on":
+        if (canPopup()) Notification.requestPermission().then(function () { route(); });
+        break;
+      case "notif-test":
+        try { window.EZAndroid.checkNotify(); toast("Checking for new notifications…"); } catch (e) {}
+        break;
       case "reset-demo": S.resetDemo(); toast("Demo data reset"); break;
       case "theme": localStorage.setItem("ezfuel-theme", el.getAttribute("data-v")); applyTheme(); route(); break;
       case "filter-status": st.filter.status = el.getAttribute("data-v"); route(); break;
@@ -2884,6 +2906,37 @@
 
   // ------------------------------------------------------------------ start
 
+
+  /* ---------- pop-up notifications ---------- */
+
+  /** Tells people (uids, or groups "_all", "_staff", "_office", "_managers", "_admin") about something. */
+  function ping(to, item) {
+    if (LOCAL || !S.ping) return Promise.resolve();
+    return S.ping(to, item);
+  }
+  function canPopup() { return !window.EZAndroid && "Notification" in window; }
+
+  /** Starts the background check on Android and the in-app pop-ups everywhere. */
+  function syncNotify() {
+    if (st.unPing) { try { st.unPing(); } catch (e) {} st.unPing = null; }
+    if (LOCAL || !st.user || !S.watchPings) return;
+    st.unPing = S.watchPings(function (it) {
+      toast("🔔 " + it.title);
+      if (canPopup() && Notification.permission === "granted" && document.hidden) {
+        try {
+          var n = new Notification(it.title, { body: it.body || "", icon: "img/icon-192.png", tag: it.at + "_" + it.byUid });
+          n.onclick = function () { window.focus(); if (it.href) location.hash = it.href; n.close(); };
+        } catch (e) {}
+      }
+      if (window.EZBell) refresh();
+    });
+    if (window.EZAndroid && window.EZAndroid.startNotify) {
+      try {
+        var info = S.notifyInfo && S.notifyInfo();
+        if (info) window.EZAndroid.startNotify(JSON.stringify(info));
+      } catch (e) {}
+    }
+  }
 
   /* ---------- live location (Android) ---------- */
 
@@ -3278,6 +3331,7 @@
     st.pay = {};
     st.all = [];
     st.users = [];
+    syncNotify();
     if (!st.user || st.user.active === false) { syncTracking(); return; }
     st.unsub.push(S.watchClaims("mine", function (list) { st.mine = list; refresh(); }));
     st.unsub.push(S.watchBills(function (list) { st.bills = list; refresh(); }));
@@ -3322,7 +3376,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping
   };
 
   function start() {

@@ -177,7 +177,13 @@
       var ref = db().collection("tasks").doc();
       p = ref.set(A.S.clean(data)).then(function () { return ref.id; });
     }
-    p.then(function (tid) { A.toast(id ? "Task saved" : "Task given to " + names.join(", ")); location.hash = "#/task/t/" + tid; })
+    var before = id ? (findT(id).assignees || []) : [];
+    p.then(function (tid) {
+      var fresh = who.filter(function (x) { return before.indexOf(x) < 0; });
+      if (fresh.length && A.ping) A.ping(fresh, { title: (data.priority === "urgent" ? "Urgent task: " : "New task: ") + data.title,
+        body: A.fmtDate(data.date) + (data.time ? " " + data.time : "") + (data.place ? " · " + data.place : ""), href: "#/task/t/" + tid });
+      A.toast(id ? "Task saved" : "Task given to " + names.join(", ")); location.hash = "#/task/t/" + tid;
+    })
       .catch(function (x) { btn.disabled = false; msg.hidden = false; msg.textContent = A.S.friendly(x).message; });
   }
 
@@ -214,7 +220,10 @@
           var note = box.querySelector("#f-dnote").value.trim();
           return update(t, { status: "done", doneAt: now(), doneBy: user().name, doneByUid: user().uid, doneNote: note, donePhotoIds: ids,
             startedAt: t.startedAt || now(), startedBy: t.startedBy || user().name }, "Done", note);
-        }).then(function () { close(); A.toast("Well done ✓"); T.ph = []; })
+        }).then(function () {
+          if (A.ping && t.createdByUid) A.ping([t.createdByUid], { title: "Task done: " + t.title, body: "by " + user().name, href: "#/task/t/" + t.id });
+          close(); A.toast("Well done ✓"); T.ph = [];
+        })
           .catch(function (x) { b.disabled = false; b.textContent = "Mark as done"; m.hidden = false; m.textContent = A.S.friendly(x).message; });
       });
     });

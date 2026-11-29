@@ -140,7 +140,9 @@
       var ref = db().collection("leaves").doc();
       return ref.set(A.S.clean({ ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", type: v.type, from: v.from, to: v.to, days: c.work, calDays: c.cal,
         reason: v.reason, photoIds: ids, status: "pending", createdAt: now(), history: [{ what: "Requested", by: u.name, at: now() }] })).then(function () { return ref.id; });
-    }).then(function (id) { L.ph = []; A.toast("Leave request sent"); location.hash = "#/leave/x/" + id; })
+    }).then(function (id) {
+      if (A.ping) A.ping(["_office"], { title: "Leave to approve: " + u.name, body: v.type + " · " + A.fmtDate(v.from) + " to " + A.fmtDate(v.to) + " · " + c.work + " days", href: "#/leave/x/" + id });
+      L.ph = []; A.toast("Leave request sent"); location.hash = "#/leave/x/" + id; })
       .catch(function (x) { btn.disabled = false; btn.textContent = "Send request"; msg.hidden = false; msg.textContent = A.S.friendly(x).message; });
   }
 
@@ -188,7 +190,10 @@
         if (d === "rejected" && !note) { var m = box.querySelector("#ld-msg"); m.hidden = false; m.textContent = "Please write the reason."; return; }
         db().collection("leaves").doc(x.id).update({ status: d, decidedBy: u.name, decidedByUid: u.uid, decidedAt: now(), decisionNote: note, updatedAt: now(),
           history: (x.history || []).concat([{ what: d === "approved" ? "Approved" : "Rejected", by: u.name, at: now(), note: note }]) })
-          .then(function () { close(); A.toast(d === "approved" ? "Leave approved" : "Leave rejected"); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+          .then(function () {
+            if (A.ping) A.ping([x.ownerUid], { title: "Your " + x.type.toLowerCase() + " leave was " + d, body: (A.fmtDate(x.from) + " to " + A.fmtDate(x.to)) + (note ? " · " + note : ""), href: "#/leave/x/" + x.id });
+            close(); A.toast(d === "approved" ? "Leave approved" : "Leave rejected");
+          }).catch(function (er) { A.toast(A.S.friendly(er).message); });
       });
     });
   }

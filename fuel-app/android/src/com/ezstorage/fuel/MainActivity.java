@@ -203,9 +203,24 @@ public class MainActivity extends Activity {
             }
         });
 
+        String href = hrefOf(getIntent());
         if (b != null) web.restoreState(b);
-        else web.loadUrl(START);
+        else web.loadUrl(href == null ? START : START + href);
         showLastCrash();
+    }
+
+    /** A page of the app from a tapped notification, e.g. "#/task/t/abc"; null if none or not a page link. */
+    private static String hrefOf(Intent i) {
+        String h = i == null ? null : i.getStringExtra("href");
+        return h != null && h.startsWith("#/") && h.length() < 120 ? h : null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        String h = hrefOf(i);
+        if (h != null && web != null) web.evaluateJavascript("location.hash=" + org.json.JSONObject.quote(h), null);
     }
 
     /** After a crash, offer to send the saved error details (e.g. on WhatsApp) so it can be fixed. */
@@ -370,6 +385,34 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "error: " + e.getMessage();
             }
+        }
+
+        /** Pop-up notifications: the background check as the signed-in person (JSON from the web app). */
+        @JavascriptInterface
+        public String startNotify(String json) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
+                        }
+                    });
+                }
+                NotifyJob.setup(MainActivity.this, json);
+                return "ok";
+            } catch (Exception e) {
+                return "error: " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public void stopNotify() {
+            NotifyJob.stop(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void checkNotify() {
+            NotifyJob.now(MainActivity.this);
         }
 
         @JavascriptInterface

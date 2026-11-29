@@ -441,6 +441,7 @@
         };
         return db.collection("users").doc(user.uid).set(p2).then(function () {
           sessionStorage.removeItem("ezfuel-signup");
+          store.ping(["_admin"], { title: "New account waiting: " + p2.name, body: p2.email, href: "#/users" }, { uid: user.uid, name: p2.name });
           p2.uid = user.uid;
           return p2;
         });
@@ -511,6 +512,7 @@
       },
       signOut: function () {
         try { if (window.EZAndroid && window.EZAndroid.stopTracking) window.EZAndroid.stopTracking(); } catch (e) {}
+        try { if (window.EZAndroid && window.EZAndroid.stopNotify) window.EZAndroid.stopNotify(); } catch (e) {}
         if (store.unwatchMe) store.unwatchMe();
         store.unwatchMe = null;
         return auth.signOut();
@@ -611,7 +613,11 @@
           var batch = db.batch();
           batch.set(ref, clean(c));
           chosen.forEach(function (b) { batch.update(db.collection("bills").doc(b.id), { claimId: ref.id, updatedAt: t }); });
-          return batch.commit().then(function () { c.id = ref.id; return c; });
+          return batch.commit().then(function () {
+            c.id = ref.id;
+            store.ping(["_office"], { title: "Fuel claim to verify: " + c.driverName, body: no + " · KD " + (c.totals && c.totals.amount != null ? Number(c.totals.amount).toFixed(3) : ""), href: "#/claim/" + c.id });
+            return c;
+          });
         }).catch(function (e) { throw e.code ? friendly(e) : e; });
       },
       /** Deleting a claim puts its bills back. */
@@ -671,7 +677,13 @@
         c.history = c.history || [];
         c.history.push({ status: c.status, action: action, byUid: current.uid, byName: current.name, at: now(), note: data.note || "" });
         delete c.id;
-        return db.collection("claims").doc(id).set(c).then(function () { c.id = id; return c; }).catch(function (e) { throw friendly(e); });
+        return db.collection("claims").doc(id).set(c).then(function () {
+          c.id = id;
+          var word = { verify: "verified", approve: "approved", "return": "returned to you", reject: "rejected", markPaid: "paid" }[action];
+          if (word) store.ping([c.ownerUid], { title: "Fuel claim " + (c.claimNo || "") + " " + word, body: (data.note ? data.note : "") , href: "#/claim/" + id });
+          if (action === "verify") store.ping(["_managers"], { title: "Fuel claim to approve: " + (c.driverName || ""), body: (c.claimNo || "") + " · verified by " + current.name, href: "#/claim/" + id });
+          return c;
+        }).catch(function (e) { throw friendly(e); });
       },
 
       // ---- company settings (warehouses, shifts, overtime rules, holidays) ----
@@ -790,6 +802,57 @@
         var u = auth.currentUser;
         return u && current ? { apiKey: cfg.apiKey, projectId: cfg.projectId, uid: u.uid, name: current.name || "", refreshToken: u.refreshToken, intervalSec: 120 } : null;
       },
+      // ---- phone pop-ups: ping/{uid} for one person, ping/_all|_staff|_office|_managers|_admin for groups ----
+      /** The ping documents this person reads. */
+      pingDocs: function (p) {
+        p = p || current;
+        if (!p || !p.uid) return [];
+        var d = [p.uid, "_all"], r = p.role;
+        if (p.active === false) return [p.uid];
+        d.push(r === "driver" ? "_staff" : "_office");
+        if (r === "manager" || r === "admin") d.push("_managers");
+        if (r === "admin") d.push("_admin");
+        return d;
+      },
+      /** Tells people (uids or groups) about something: {title, body, href}. Never fails the caller. */
+      ping: function (to, item, by) {
+        by = by || current;
+        if (!by || !by.uid) return Promise.resolve();
+        var t = now(), it = { at: t, byUid: by.uid, byName: String(by.name || "").slice(0, 80), title: String(item.title || "").slice(0, 150),
+          body: String(item.body || "").slice(0, 300), href: String(item.href || "#/notif").slice(0, 100) };
+        var seen = {};
+        return Promise.all((to || []).filter(function (id) {
+          if (!id || id === by.uid || seen[id]) return false;
+          return (seen[id] = true);
+        }).map(function (id) {
+          return db.collection("ping").doc(id).set({ items: firebase.firestore.FieldValue.arrayUnion(it), at: t }, { merge: true }).catch(function () {});
+        })).catch(function () {});
+      },
+      /** Calls cb(item) for each new ping while the app is open (not the ones already there, not your own). Trims long lists. */
+      watchPings: function (cb) {
+        var me = current, offs = [];
+        this.pingDocs().forEach(function (id) {
+          var first = true, known = {};
+          offs.push(db.collection("ping").doc(id).onSnapshot(function (snap) {
+            var items = snap.exists ? snap.data().items || [] : [];
+            items.forEach(function (it) {
+              var k = it.at + "_" + it.byUid;
+              if (known[k]) return;
+              known[k] = true;
+              if (!first && it.byUid !== me.uid && it.at > now() - 864e5) cb(it);
+            });
+            first = false;
+            if (items.length > 40) snap.ref.update({ items: items.slice(-30), at: now() }).catch(function () {});
+          }, function () {}));
+        });
+        return function () { offs.forEach(function (f) { f(); }); };
+      },
+      /** What the Android app needs to check for new pings in the background as this person. */
+      notifyInfo: function () {
+        var u = auth.currentUser;
+        return u && current ? { apiKey: cfg.apiKey, projectId: cfg.projectId, uid: u.uid, refreshToken: u.refreshToken, docs: this.pingDocs(),
+          emulator: !!(window.EZ_CONFIG || {}).useEmulators } : null;
+      },
       watchPay: function (cb) {
         return db.collection("pay").onSnapshot(function (snap) {
           var m = {};
@@ -861,7 +924,10 @@
         fields.decidedBy = current.name;
         fields.decidedByUid = current.uid;
         fields.decidedAt = now();
-        return db.collection("ot").doc(id).update(fields).catch(function (e) { throw friendly(e); });
+        return db.collection("ot").doc(id).update(fields).then(function () {
+          var owner = id.split("_")[0], date = id.slice(owner.length + 1);
+          store.ping([owner], { title: "Overtime on " + date + " " + (fields.status === "approved" ? "approved" : fields.status), body: fields.note || "", href: "#/time" });
+        }).catch(function (e) { throw friendly(e); });
       },
 
       // ---- photos ----

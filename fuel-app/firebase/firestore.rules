@@ -259,6 +259,30 @@ service cloud.firestore {
     }
 
     // ---- announcements from the office; "office" ones are only for supervisors and above ----
+    // ---- phone pop-ups: ping/{uid} (one person) and ping/_all, _staff, _office, _managers, _admin (groups) ----
+    // items: [{at, byUid, byName, title, body, href}]; anyone allowed adds one item signed with their own uid;
+    // the people who read a list may shorten a long one (the app keeps the newest 30 once it has more than 40).
+    function pingReader(id) {
+      return signedIn() && (id == request.auth.uid || (active() && (id in ['_all', '_staff']
+        || (id == '_office' && isOffice()) || (id == '_managers' && canApprove()) || (id == '_admin' && isAdmin()))));
+    }
+    function pingItem(it) {
+      return it.keys().hasOnly(['at', 'byUid', 'byName', 'title', 'body', 'href']) && it.byUid == request.auth.uid
+        && it.title is string && it.title.size() <= 200 && it.body is string && it.body.size() <= 400;
+    }
+    function pingAdd(id) {
+      return signedIn() && (active() || id == '_admin') && request.resource.data.keys().hasOnly(['items', 'at'])
+        && request.resource.data.items is list;
+    }
+    match /ping/{id} {
+      allow read: if pingReader(id);
+      allow create: if pingAdd(id) && request.resource.data.items.size() == 1 && pingItem(request.resource.data.items[0]);
+      allow update: if (pingAdd(id) && request.resource.data.items.size() == resource.data.items.size() + 1
+          && pingItem(request.resource.data.items[request.resource.data.items.size() - 1]))
+        || (pingReader(id) && request.resource.data.keys().hasOnly(['items', 'at']) && request.resource.data.items is list
+          && request.resource.data.items.size() < resource.data.items.size() && request.resource.data.items.size() >= 20);
+    }
+
     match /announcements/{id} {
       allow read: if active() && (resource.data.audience in ['all', 'staff'] || isOffice() || request.auth.uid in resource.data.get('toUids', []));
       allow create: if isOffice() && request.resource.data.byUid == request.auth.uid && request.resource.data.title is string

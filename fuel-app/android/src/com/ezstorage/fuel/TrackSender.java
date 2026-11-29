@@ -138,6 +138,25 @@ public class TrackSender {
         }
     }
 
+    /** Reads one document as Firestore JSON; null if it doesn't exist or this account may not read it. */
+    public JSONObject getDoc(String path) throws Exception {
+        String url = firestoreBase + "/v1/projects/" + projectId + "/databases/(default)/documents/" + path;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection c = open(url, "GET", "application/json", token());
+            c.setDoOutput(false);
+            int code = c.getResponseCode();
+            String res = read(c, code);
+            if (code == 200) return new JSONObject(res);
+            if (code == 401 && attempt == 0) {
+                idToken = null;
+                continue;
+            }
+            if (code == 404 || code == 403) return null;
+            throw new Exception("get " + code + " " + res);
+        }
+        return null;
+    }
+
     private static HttpURLConnection open(String url, String method, String type, String bearer) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod(method);

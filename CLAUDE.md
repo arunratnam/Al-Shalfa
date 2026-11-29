@@ -125,6 +125,19 @@ Ask for them before building an Android update; without the same key, phones mus
 - `announcements/{id}` (title, body, audience all|staff|office, pinned, until, byUid/byName, at): office writes; staff query
   `audience in [all, staff]` (rules hide "office" ones). Pinned and unseen ones show on the home screens; tile under More.
 
+## Pop-up notifications (4.2, free plan, no server)
+
+- `ping/{uid}` (one person) and group docs `ping/_all`, `_staff` (drivers), `_office` (supervisor+), `_managers`, `_admin`:
+  `{items: [{at, byUid, byName, title, body, href}], at}`. Senders append with `arrayUnion` via `S.ping(to, item)` / `EZApp.ping`;
+  rules: the newest item must carry your own uid; readers may trim a list (web keeps the newest 30 once >40; rules allow ≥20).
+  Pending users may ping `_admin` (new account). `S.pingDocs()` = which docs a role reads.
+- Sent on: new account; fuel claim submitted/verified/approved/returned/rejected/paid; new OT day (from the owner's device);
+  OT decision; new task (new assignees) / task done (to giver); leave request / decision; expense sent / verified / decided; new announcement.
+- Web (all devices): `S.watchPings` → toast while open; on PC/browser a system pop-up when the tab is hidden if allowed (Profile → Notifications).
+- Android: `NotifyJob` (JobScheduler, every 15 min, persisted across restarts) reads the docs with `NotifyCheck` (Firestore REST via
+  `TrackSender.getDoc`, user's refresh token; JVM-testable) and shows notifications; tapping opens the `href` page.
+  Bridge `startNotify(json)` (from `S.notifyInfo()` on sign in), `stopNotify()` (sign out), `checkNotify()` (Profile → Check now).
+
 ## Tasks / jobs (3.8)
 
 - `web/tasks.js`: `#/task` (office: day view with filters, overdue, day PDF `buildTasks`; staff: "My tasks"), `#/task/t/<id>`,
@@ -191,5 +204,5 @@ Ask for them before building an Android update; without the same key, phones mus
 
 ## Versions so far
 
-EZ Staff 4.1 (Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 4.2 (phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

@@ -285,6 +285,8 @@
     "IN notes": "سندات الدخول", "IN pcs": "قطع الدخول", "IN CBM": "متر مكعب دخول", "OUT notes": "سندات الخروج", "OUT pcs": "قطع الخروج", "OUT CBM": "متر مكعب خروج",
     "All notes": "كل السندات", "Today": "اليوم",
         "Photo proof (required)": "إثبات بالصورة (مطلوب)", "Take a photo of the receipt. No receipt? Photograph the repair, the damaged part or the place instead.": "صوّر الإيصال. لا يوجد إيصال؟ صوّر الإصلاح أو القطعة التالفة أو المكان بدلاً منه.",
+        "New tasks, approvals, decisions and announcements pop up on this phone, also when the app is closed (checked about every 15 minutes).": "تظهر المهام الجديدة والموافقات والقرارات والإعلانات كإشعار على هذا الهاتف، حتى عندما يكون التطبيق مغلقاً (يتم التحقق كل 15 دقيقة تقريباً).",
+        "Check now": "تحقق الآن", "Checking for new notifications…": "جارٍ التحقق من الإشعارات الجديدة…",
         "Notifications": "الإشعارات", "To do": "للإنجاز", "Updates": "التحديثات", "last 30 days": "آخر 30 يوماً", "Open": "فتح",
     "Nothing waiting for you": "لا يوجد شيء بانتظارك", "No updates yet": "لا توجد تحديثات بعد", "Announcements": "الإعلانات", "+ New": "+ جديد",
     "Messages from the office to staff.": "رسائل من المكتب إلى الموظفين.", "No announcements": "لا توجد إعلانات", "Ended": "منتهية",

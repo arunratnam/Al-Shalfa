@@ -370,7 +370,10 @@
       var ref = db().collection("expenses").doc();
       Object.assign(data, { ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", status: "submitted", createdAt: now(), history: [{ what: "Sent for approval", by: u.name, at: now() }] });
       return A.S.nextNo("expcounters", v.date.slice(0, 4), "EXP", v.date.slice(0, 4), ref, data).then(function () { return ref.id; });
-    }).then(function (xid) { A.toast("Sent for approval"); V.ph = []; location.hash = "#/exp/x/" + xid; })
+    }).then(function (xid) {
+      if (A.ping) A.ping(["_office"], { title: "Expense to verify: " + u.name, body: v.category + " · KD " + Number(v.amount).toFixed(3), href: "#/exp/x/" + xid });
+      A.toast("Sent for approval"); V.ph = []; location.hash = "#/exp/x/" + xid;
+    })
       .catch(function (x) { btn.disabled = false; btn.textContent = id ? "Save and send again" : "Send for approval"; fail(A.S.friendly(x).message || x.message); });
   }
 
@@ -390,7 +393,13 @@
         if (d === "return") Object.assign(upd, { status: "returned", remarks: note });
         if (d === "reject") Object.assign(upd, { status: "rejected", remarks: note });
         if (isPay) Object.assign(upd, { status: "paid", paidAt: now(), paidBy: u.name, paidAmount: Number(box.querySelector("#f-paidAmount").value) || x.amount, paidRef: box.querySelector("#f-paidRef").value.trim() });
-        db().collection("expenses").doc(x.id).update(upd).then(function () { close(); A.toast(labels[d]); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+        db().collection("expenses").doc(x.id).update(upd).then(function () {
+          if (A.ping) {
+            A.ping([x.ownerUid], { title: "Expense " + (x.no || "") + ": " + labels[d].toLowerCase(), body: note, href: "#/exp/x/" + x.id });
+            if (d === "verify") A.ping(["_managers"], { title: "Expense to approve: " + (x.ownerName || ""), body: (x.no || "") + " · KD " + Number(x.amount || 0).toFixed(3), href: "#/exp/x/" + x.id });
+          }
+          close(); A.toast(labels[d]);
+        }).catch(function (er) { A.toast(A.S.friendly(er).message); });
       });
     });
   }

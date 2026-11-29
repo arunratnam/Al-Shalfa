@@ -164,7 +164,13 @@
           p = db().collection("announcements").add(data);
         }
         f.querySelector("button[type=submit]").disabled = true;
-        p.then(function () { close(); A.toast(n.id ? "Saved" : "Announcement sent"); }).catch(function (x) { f.querySelector("button[type=submit]").disabled = false; A.toast(A.S.friendly(x).message); });
+        p.then(function () {
+          if (!n.id && A.ping) {
+            var to = data.audience === "people" ? data.toUids : [{ all: "_all", staff: "_staff", office: "_office" }[data.audience]];
+            A.ping(to, { title: "📢 " + data.title, body: data.body, href: "#/news" });
+          }
+          close(); A.toast(n.id ? "Saved" : "Announcement sent");
+        }).catch(function (x) { f.querySelector("button[type=submit]").disabled = false; A.toast(A.S.friendly(x).message); });
       });
     });
   }
