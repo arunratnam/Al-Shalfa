@@ -2,6 +2,7 @@
   "appName": "EZ Staff",
   "shortName": "EZ Staff",
   "companyName": "EZ Storage",
+  "contactEmail": "sales@ezstorages.com",
   "appId": "com.ezstorage.fuel",
   "brandColor": "#c8102e",
   "firebase": {

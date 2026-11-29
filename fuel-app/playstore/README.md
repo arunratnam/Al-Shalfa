@@ -33,7 +33,7 @@ EZ Staff is the work app for EZ Storage employees in Kuwait. Only staff allowed 
 • English and Arabic.
 
 **Images:** app icon `icon-512.png` · feature graphic `feature-graphic.png` · phone screenshots `phone-1-home.png` … `phone-7-arabic.png`.
-**Category:** Business · **Contact email:** (the company email) · **Privacy policy:** https://arunratnam.github.io/Al-Shalfa/fuel-app/web/privacy.html
+**Category:** Business · **Contact email:** sales@ezstorages.com · **Privacy policy:** https://arunratnam.github.io/Al-Shalfa/fuel-app/web/privacy.html
 
 ## 4. App content (Policy → App content)
 - **Privacy policy:** the link above.

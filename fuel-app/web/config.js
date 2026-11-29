@@ -20,6 +20,7 @@ window.EZ_CONFIG = {
 
   appName: "EZ Staff",
   companyName: "EZ Storage",
+  contactEmail: "sales@ezstorages.com",
   formTitle: "Fuel Expense Submission Form",
   docNo: "EZ-OPS-FUEL-002",
   docVersion: "01",
