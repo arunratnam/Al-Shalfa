@@ -1287,6 +1287,7 @@
     h += users.map(function (u) {
       var me = u.uid === st.user.uid, state = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>'
         : u.active === false ? '<span class="status bad">Turned off</span>' : '<span class="status good">Allowed</span>';
+      if (u.deleteRequested && !me) state += ' <span class="status bad">Asked to delete account</span> <button class="btn small bad" data-act="delete-user" data-uid="' + esc(u.uid) + '">Delete account</button>';
       var pick = me ? "" : '<select aria-label="Role for ' + esc(u.name) + '" data-role="' + esc(u.uid) + '">' + S.ROLES.map(function (r) {
         return '<option value="' + r + '"' + ((u.role || "driver") === r ? " selected" : "") + ">" + esc(S.ROLE_LABELS[r]) + "</option>";
       }).join("") + "</select>";
@@ -1332,7 +1333,11 @@
       '<div class="section-title"><h2>Appearance</h2></div><div class="chips">' +
       ["system", "light", "dark"].map(function (t) { return '<button class="chip' + ((localStorage.getItem("ezfuel-theme") || "system") === t ? " on" : "") + '" data-act="theme" data-v="' + t + '">' + t[0].toUpperCase() + t.slice(1) + "</button>"; }).join("") + "</div>" +
       (LOCAL ? '<div class="banner info" style="margin-top:24px">Your claims and receipt photos are saved on this phone only. Uninstalling the app or clearing its data deletes them, so keep the PDFs you send on WhatsApp.</div>'
-        : '<div style="margin-top:24px" class="stack"><button class="btn block" data-act="signout">Sign out</button></div>') +
+        : '<div style="margin-top:24px" class="stack"><button class="btn block" data-act="signout">Sign out</button>' +
+          (st.user.deleteRequested ? '<div class="banner warn">You asked for your account to be deleted on ' + esc(new Date(st.user.deleteRequested).toLocaleDateString()) +
+            '. The admin will delete it within 30 days. <button class="link" data-act="delete-cancel">Cancel the request</button></div>'
+            : '<button class="link" data-act="delete-me" style="color:var(--bad)">Delete my account</button>') +
+          '<a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div>') +
       '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">Form ' + esc(C.docNo) + " · Version " + esc(C.docVersion) + "</p>";
     return h;
   }
@@ -2017,7 +2022,28 @@
     return h + '<a class="link" href="' + myHref("time") + '" style="text-align:left">My time and overtime →</a></div>';
   }
 
+  /** Google Play: tell people clearly how location is used before the app first asks for it (once per phone). */
+  function withLocationNotice(go) {
+    var ok = false;
+    try { ok = localStorage.getItem("ezstaff-loc-notice") === "1"; } catch (e) {}
+    if (ok) return go();
+    sheet('<h2 style="margin:0 0 10px">📍 How ' + esc(APP) + " uses your location</h2>" +
+      '<div class="stack" style="font-size:14.5px;line-height:1.5"><p style="margin:0">When you <b>clock in or out</b>, the app saves where you are, so the office can see you were at the warehouse.</p>' +
+      (hasTrack(st.user) ? "<p style=\"margin:0\">Your company also turned on <b>live location on duty</b> for you: while you are clocked in, the app shares your location with the office about every 2 minutes, <b>even when the app is closed</b>. A notification shows while this is on. It stops when you clock out.</p>" : "") +
+      '<p style="margin:0">Location is never collected when you are not clocked in. Only supervisors, managers and the admin of ' + esc(CO) + ' can see it. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div>' +
+      '<div class="btn-row" style="margin-top:14px"><button class="btn" data-close>Not now</button><button class="btn primary" id="loc-ok">I understand</button></div>', function (box, close) {
+      box.querySelector("#loc-ok").addEventListener("click", function () {
+        try { localStorage.setItem("ezstaff-loc-notice", "1"); } catch (e) {}
+        close();
+        go();
+      });
+    });
+  }
+
   function attIn(wh, btn) {
+    if (!btn.getAttribute("data-noticed")) {
+      return withLocationNotice(function () { btn.setAttribute("data-noticed", "1"); attIn(wh, btn); });
+    }
     btn.disabled = true;
     toast("Getting your location…");
     getLocation().then(function (loc) {
@@ -2609,6 +2635,26 @@
         break;
       case "map-sel": selectOnMap(el.getAttribute("data-uid")); break;
       case "lang": setLang(el.getAttribute("data-v"), true); break;
+      case "delete-me":
+        sheet('<h2 style="margin:0 0 10px">Delete your account?</h2><p class="sub">The admin of ' + esc(CO) + " deletes your account and your personal details within 30 days. " +
+          "Work records the company must keep by law (attendance, payroll, claims) are kept for the legal period.</p>" +
+          '<div class="btn-row"><button class="btn" data-close>Keep my account</button><button class="btn bad" id="del-me-go">Ask to delete</button></div>', function (box, close) {
+          box.querySelector("#del-me-go").addEventListener("click", function () {
+            S.updateProfile({ deleteRequested: Date.now() }).then(function () { close(); toast("Request sent to the admin"); }).catch(function (x) { toast(x.message); });
+          });
+        });
+        break;
+      case "delete-cancel": S.updateProfile({ deleteRequested: 0 }).then(function () { toast("Request cancelled"); }); break;
+      case "delete-user":
+        var du = st.users.filter(function (x) { return x.uid === el.getAttribute("data-uid"); })[0];
+        if (!du) break;
+        sheet('<h2 style="margin:0 0 10px">Delete ' + esc(du.name) + "'s account?</h2><p class=\"sub\">Their profile, salary and sign-in access are removed. Attendance, payroll, claims and other work records stay for the company's records.</p>" +
+          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="del-user-go">Delete account</button></div>', function (box, close) {
+          box.querySelector("#del-user-go").addEventListener("click", function () {
+            S.deleteUser(du.uid).then(function () { close(); toast("Account deleted"); }).catch(function (x) { toast(x.message); });
+          });
+        });
+        break;
       case "signout": S.signOut(); location.hash = "#/home"; break;
       case "reset-demo": S.resetDemo(); toast("Demo data reset"); break;
       case "theme": localStorage.setItem("ezfuel-theme", el.getAttribute("data-v")); applyTheme(); route(); break;

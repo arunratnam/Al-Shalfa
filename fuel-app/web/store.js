@@ -221,7 +221,7 @@
         return Promise.resolve(profile);
       },
       updateProfile: function (f) {
-        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
+        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
         write(PROFILE, profile);
         tellAuth();
         return Promise.resolve(profile);
@@ -517,7 +517,7 @@
       },
       updateProfile: function (f) {
         var allowed = {};
-        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
+        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
         return db.collection("users").doc(current.uid).update(allowed).then(function () {
           for (var k in allowed) current[k] = allowed[k];
           tellAuth();
@@ -543,6 +543,12 @@
       },
       setUser: function (uid, fields) {
         return db.collection("users").doc(uid).update(fields).catch(function (e) { throw friendly(e); });
+      },
+      /** Admin: removes a person's profile and salary (their sign-in then has no access). Work records stay. */
+      deleteUser: function (uid) {
+        return db.collection("pay").doc(uid).delete().catch(function () {}).then(function () {
+          return db.collection("users").doc(uid).delete();
+        }).catch(function (e) { throw friendly(e); });
       },
 
       // ---- bills ----

@@ -54,6 +54,8 @@
         if (pay) todo.push({ n: pay, text: "approved fuel claim" + (pay > 1 ? "s" : "") + " to pay", href: "#/claims" });
       }
       if (A.isAdmin()) {
+        var gone = (st.users || []).filter(function (u) { return u.deleteRequested; }).length;
+        if (gone) todo.push({ n: gone, text: gone > 1 ? "people asked to delete their account" : "person asked to delete their account", href: "#/users" });
         var wait = (st.users || []).filter(function (u) { return u.pending; }).length;
         if (wait) todo.push({ n: wait, text: "new account" + (wait > 1 ? "s" : "") + " waiting to be allowed", href: "#/users" });
       }
