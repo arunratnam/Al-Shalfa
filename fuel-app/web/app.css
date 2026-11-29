@@ -574,3 +574,4 @@ html[dir="rtl"] .bell { margin-left: 0; margin-right: auto; }
 .job-step.cur { background: var(--good); color: #fff; border-color: var(--good); }
 tr.total td { border-top: 2px solid var(--line); }
 #q-types { flex-wrap: wrap; overflow: visible; }
+.my-fuel { margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }

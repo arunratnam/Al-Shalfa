@@ -1723,6 +1723,21 @@
     };
   }
 
+  /** The office person's own clock in / out and fuel bills, at the top of the dashboard (same as staff have on Home). */
+  function myCorner() {
+    var h = attendanceCard();
+    if (hasFuel(st.user)) {
+      var open = st.bills.filter(function (b) { return !b.claimId; }).length;
+      h += '<div class="card spread my-fuel"><div><div class="eyebrow">My fuel bills</div><b>' + Math.min(open, CLAIM_SIZE) + " / " + CLAIM_SIZE + "</b> " +
+        '<span class="sub" style="margin:0">for the next claim</span></div><div class="row">' +
+        (open >= CLAIM_SIZE ? '<a class="btn small primary" href="#/make-claim">Create claim</a>' : "") +
+        '<button class="btn small' + (open >= CLAIM_SIZE ? "" : " primary") + '" data-act="add-bill">' + ICON.camera + 'Add fuel bill</button><a class="btn small" href="#/mine">My fuel</a></div></div>';
+    } else if (isAdmin()) {
+      h += '<p class="sub" style="font-size:13px">Want to add your own fuel bills? Tick <b>Fuel allowance</b> for yourself on <a href="#/users">People</a>.</p>';
+    }
+    return h;
+  }
+
   function viewOfficeOnline() {
     var month = monthOf(today()), ds = drivers();
     var waiting = st.all.filter(function (c) { return c.status === "submitted"; });
@@ -1732,7 +1747,7 @@
     var pending = isAdmin() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
     var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(new Date(c.paidAt).toISOString()) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
-    var h = "<h1>" + esc(S.ROLE_LABELS[role()] || "Office") + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners();
+    var h = "<h1>" + esc(S.ROLE_LABELS[role()] || "Office") + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners() + myCorner();
     var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return o.status === "pending" && o.ownerUid !== st.user.uid; });
     h += '<div class="kpis" style="margin-bottom:10px">' + kpi("At work now", inNow.length, "", tcfg().warehouses.map(function (w) {
       return w.name + " " + inNow.filter(function (e) { return e.warehouse === w.id; }).length; }).join(" · ")) +
