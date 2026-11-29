@@ -556,3 +556,8 @@ html[dir="rtl"] .bell { margin-left: 0; margin-right: auto; }
 .pick > span span { font-size: 12.5px; color: var(--muted); }
 .leave-today { background: var(--good-bg); color: var(--good); }
 .leave-count b { color: var(--fg); }
+.doc-cell { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 600; text-decoration: none; margin: 1px 0; }
+.doc-cell.good { background: var(--good-bg); color: var(--good); }
+.doc-cell.warn { background: var(--warn-bg); color: var(--warn); }
+.doc-cell.bad { background: var(--bad-bg); color: var(--bad); }
+.doc-cell.muted { background: var(--surface-2); color: var(--muted); }

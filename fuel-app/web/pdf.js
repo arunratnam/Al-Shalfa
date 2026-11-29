@@ -996,5 +996,31 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  /** Documents expiring soon or expired. d: { label, rows: [{who, type, number, expiry, status, expired}], days } */
+  function buildDocs(d, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("DOCUMENT EXPIRY REPORT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(10);
+    doc.text(d.label.toUpperCase(), M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text((cfg.companyName || "") + "  ·  expired, or expiring within " + d.days + " days", M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var rows = d.rows.map(function (r, i) { return [i + 1, r.who, r.type, r.number, r.expiry ? (r.expiry.slice(8, 10) + "/" + r.expiry.slice(5, 7) + "/" + r.expiry.slice(0, 4)) : "", (r.expired ? "EXPIRED: " : "") + r.status]; });
+    if (!rows.length) rows.push(["", "Nothing expires soon", "", "", "", ""]);
+    table(doc, 38, [["No.", 9], ["Who", 44, "left"], ["Document", 36, "left"], ["Number", 30, "left"], ["Expires", 22], ["Status", 41, "left"]], rows, {});
+    footer(doc, { claimNo: "Document expiry · " + d.label });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

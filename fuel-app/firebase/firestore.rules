@@ -244,6 +244,20 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---- documents and their expiry: private to the person, managers and the admin ("_company" = company documents) ----
+    match /staffdocs/{id} {
+      allow read: if canApprove() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if canApprove() || (active() && request.resource.data.ownerUid == request.auth.uid);
+      allow update: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == request.auth.uid);
+      allow delete: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid);
+    }
+    match /docphotos/{id} {
+      allow read: if canApprove() || (signedIn() && (resource.data.ownerUid == request.auth.uid || resource.data.forUid == request.auth.uid));
+      allow create: if active() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      allow delete: if canApprove() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+    }
+
     // ---- announcements from the office; "office" ones are only for supervisors and above ----
     match /announcements/{id} {
       allow read: if active() && (resource.data.audience in ['all', 'staff'] || isOffice() || request.auth.uid in resource.data.get('toUids', []));

@@ -1,0 +1,266 @@
+/*
+ * Documents and expiry alerts. staffdocs/{id}: ownerUid ("_company" for company documents), ownerName, type, number, expiry,
+ * issued, notes, photoIds (in docphotos, private: the person and managers/admin), updatedAt, updatedBy.
+ * Staff keep their own; managers and the admin see and keep everyone's, and the company's. Reminder 60 days before expiry.
+ */
+(function () {
+  "use strict";
+
+  var A;
+  var D = { list: [], loaded: false, tab: "soon", ph: [], keep: [], photoCache: {} };
+  var STAFF_TYPES = ["Civil ID", "Residency (iqama)", "Passport", "Driving licence", "Health card", "Visa / work permit", "Other"];
+  var CO_TYPES = ["Trade licence", "Civil defence certificate", "Municipality licence", "Warehouse lease", "Insurance policy", "Chamber of commerce", "Other"];
+  var WARN_DAYS = 60, COMPANY = "_company";
+
+  function e(s) { return A.esc(s); }
+  function user() { return A.st.user || {}; }
+  function hr() { return ["manager", "admin"].indexOf(user().role) >= 0; }
+  function db() { return A.S.db(); }
+  function now() { return Date.now(); }
+  function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
+  function findD(id) { return D.list.filter(function (x) { return x.id === id; })[0] || null; }
+  function daysTo(iso) { if (!iso) return null; var p = iso.split("-"); return Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - new Date(new Date().toDateString())) / 864e5); }
+  function state(x) {
+    var d = daysTo(x.expiry);
+    if (d === null) return { cls: "muted", text: "No expiry date", d: null };
+    if (d < 0) return { cls: "bad", text: "Expired " + Math.abs(d) + " day" + (Math.abs(d) === 1 ? "" : "s") + " ago", d: d };
+    if (d === 0) return { cls: "bad", text: "Expires today", d: d };
+    if (d <= WARN_DAYS) return { cls: "warn", text: "Expires in " + d + " day" + (d === 1 ? "" : "s"), d: d };
+    return { cls: "good", text: "Valid until " + A.fmtDate(x.expiry), d: d };
+  }
+  function soon(list) { return list.filter(function (x) { var s = state(x); return s.d !== null && s.d <= WARN_DAYS; }).sort(function (a, b) { return (a.expiry || "").localeCompare(b.expiry || ""); }); }
+  function mine() { var me = user().uid; return D.list.filter(function (x) { return x.ownerUid === me; }); }
+
+  // ------------------------------------------------------------------ pages
+
+  function row(x, showWho) {
+    var s = state(x);
+    return '<a class="item" href="#/docs/d/' + e(x.id) + '"><span class="avatar">' + (x.ownerUid === COMPANY ? A.ICON.office : A.ICON.file) + '</span><div class="main"><b>' +
+      (showWho ? e(x.ownerUid === COMPANY ? "Company" : x.ownerName) + " · " : "") + e(x.type) + "</b><span>" + e([x.number, x.expiry ? "until " + A.fmtDate(x.expiry) : ""].filter(Boolean).join(" · ")) +
+      '</span></div><div class="side"><span class="status ' + s.cls + '">' + e(s.text) + "</span></div></a>";
+  }
+  function viewList() {
+    var h = back("#/more", "More") + '<div class="spread"><h1>Documents</h1><a class="btn small primary" href="#/docs/new">+ Add document</a></div>';
+    var my = mine().sort(function (a, b) { return (a.expiry || "9").localeCompare(b.expiry || "9"); });
+    var myPart = (my.length ? '<div class="card flush list">' + my.map(function (x) { return row(x, false); }).join("") + "</div>" :
+      '<div class="card empty"><b>' + (D.loaded ? "No documents yet" : "Loading…") + "</b>Add your Civil ID, residency, passport and driving licence with their expiry dates. You get a reminder " + WARN_DAYS + " days before they expire.</div>");
+    if (!hr()) return h + '<p class="sub">Your documents and their expiry dates. Only you and the managers can see them.</p>' + myPart;
+    var s = soon(D.list), staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    h += '<p class="sub">Staff and company documents. Reminders start ' + WARN_DAYS + " days before expiry.</p>" +
+      '<div class="kpis">' + A.kpi("Expired", s.filter(function (x) { return state(x).d < 0; }).length, "", "", s.some(function (x) { return state(x).d < 0; })) +
+      A.kpi("Expire in 30 days", s.filter(function (x) { var d = state(x).d; return d >= 0 && d <= 30; }).length, "", "") + A.kpi("Expire in 60 days", s.filter(function (x) { return state(x).d >= 0; }).length, "", "") +
+      A.kpi("Documents", D.list.length, "", "") + "</div>" +
+      '<div class="chips" style="margin-bottom:12px">' + [["soon", "Expiring" + (s.length ? " (" + s.length + ")" : "")], ["staff", "By staff"], ["company", "Company"], ["mine", "Mine"]].map(function (t) {
+        return '<button class="chip' + (D.tab === t[0] ? " on" : "") + '" data-da="tab" data-v="' + t[0] + '">' + e(t[1]) + "</button>";
+      }).join("") + "</div>";
+    if (D.tab === "soon") return h + (s.length ? '<div class="card flush list">' + s.map(function (x) { return row(x, true); }).join("") + "</div>" : '<div class="card empty"><b>Nothing expires in the next ' + WARN_DAYS + " days</b></div>") +
+      '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-da="pdf-share">Share expiry report</button>' : "") + '<button class="btn" data-da="pdf">Expiry report PDF</button><button class="btn" data-da="csv">Excel (CSV)</button></div>';
+    if (D.tab === "company") {
+      var co = D.list.filter(function (x) { return x.ownerUid === COMPANY; }).sort(function (a, b) { return (a.expiry || "9").localeCompare(b.expiry || "9"); });
+      return h + '<div class="btn-row" style="margin-bottom:12px"><a class="btn" href="#/docs/new/' + COMPANY + '">+ Company document</a></div>' +
+        (co.length ? '<div class="card flush list">' + co.map(function (x) { return row(x, false); }).join("") + "</div>" : '<div class="card empty"><b>No company documents yet</b>Trade licence, civil defence, lease, insurance…</div>');
+    }
+    if (D.tab === "mine") return h + myPart;
+    var main = ["Civil ID", "Residency (iqama)", "Passport", "Driving licence"];
+    return h + '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th>' + main.map(function (t) { return "<th>" + e(t) + "</th>"; }).join("") + "<th>Other</th><th></th></tr></thead><tbody>" +
+      staff.map(function (u) {
+        var docs = D.list.filter(function (x) { return x.ownerUid === u.uid; });
+        var cell = function (x) { if (!x) return '<td class="sub">—</td>'; var s = state(x); return '<td><a href="#/docs/d/' + e(x.id) + '" class="doc-cell ' + s.cls + '">' + (x.expiry ? e(A.fmtDate(x.expiry)) : "no date") + "</a></td>"; };
+        var others = docs.filter(function (x) { return main.indexOf(x.type) < 0; });
+        return "<tr><td><b>" + e(u.name) + "</b></td>" + main.map(function (t) { return cell(docs.filter(function (x) { return x.type === t; })[0]); }).join("") +
+          "<td>" + (others.length ? others.map(function (x) { return '<a href="#/docs/d/' + e(x.id) + '" class="doc-cell ' + state(x).cls + '">' + e(x.type) + "</a>"; }).join(" ") : '<span class="sub">—</span>') + "</td>" +
+          '<td><a class="btn small" href="#/docs/new/' + e(u.uid) + '">+ Add</a></td></tr>';
+      }).join("") + "</tbody></table></div>";
+  }
+
+  function viewDoc(id) {
+    var x = findD(id);
+    if (!x) return back("#/docs", "Documents") + '<div class="card empty"><b>' + (D.loaded ? "Document not found" : "Loading…") + "</b></div>";
+    var s = state(x), kv = function (k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v || "—") + "</b></div>"; };
+    return back("#/docs", "Documents") + '<div class="spread"><h1>' + e(x.type) + '</h1><a class="btn small" href="#/docs/edit/' + e(x.id) + '">Edit</a></div>' +
+      '<p class="sub">' + e(x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName) + "</p>" +
+      '<div class="banner ' + (s.cls === "good" ? "info" : s.cls === "muted" ? "info" : s.cls) + '">' + e(s.text) + (s.d !== null && s.d <= WARN_DAYS ? ". Please renew it and update the date here." : "") + "</div>" +
+      '<div class="card"><div class="kv">' + kv("Number", x.number) + kv("Issued", x.issued ? A.fmtDate(x.issued) : "") + kv("Expires", x.expiry ? A.fmtDate(x.expiry) : "") + kv("Last updated by", x.updatedBy) + "</div>" +
+      (x.notes ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.notes) + "</p>" : "") + "</div>" +
+      '<div class="section-title"><h2>Photos</h2></div><div class="card">' + ((x.photoIds || []).length ? '<div class="wh-photos view">' + x.photoIds.map(function (p) {
+        return '<div class="wh-ph"><img alt="Document" data-dph="' + e(p) + '"' + (D.photoCache[p] ? ' src="' + D.photoCache[p] + '"' : "") + "></div>";
+      }).join("") + "</div>" : '<span class="sub" style="margin:0">No photos</span>') + "</div>" +
+      '<button class="btn bad block" style="margin-top:14px" data-da="del" data-id="' + e(x.id) + '">Delete document</button>';
+  }
+
+  function viewForm(id, forUid) {
+    var x = id ? findD(id) : null;
+    if (id && !x) return '<div class="card empty"><b>Document not found</b></div>';
+    var owner = x ? x.ownerUid : forUid && hr() ? forUid : user().uid;
+    var isCo = owner === COMPANY;
+    if (isCo && !hr()) return '<div class="card empty"><b>Only managers and the admin keep company documents.</b></div>';
+    var who = isCo ? (A.C.companyName || "Company") : owner === user().uid ? user().name : ((A.st.users || []).filter(function (u) { return u.uid === owner; })[0] || {}).name || "";
+    x = x || { type: isCo ? CO_TYPES[0] : STAFF_TYPES[0] };
+    return back(id ? "#/docs/d/" + e(id) : "#/docs", id ? x.type : "Documents") + "<h1>" + (id ? "Edit document" : "Add document") + '</h1><p class="sub">' + e(who) + "</p>" +
+      '<form id="doc-form" class="stack" novalidate data-owner="' + e(owner) + '" data-owner-name="' + e(who) + '"' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
+      A.selectField("type", "Document", isCo ? CO_TYPES : STAFF_TYPES, x.type) + A.field("number", "Number (optional)", "text", x.number || "", 'autocomplete="off"') +
+      '<div class="grid2">' + A.field("issued", "Issued (optional)", "date", x.issued || "", "") + A.field("expiry", "Expires", "date", x.expiry || "", "required") + "</div>" +
+      '<div class="field"><label for="f-dnotes">Notes (optional)</label><textarea id="f-dnotes" name="notes" placeholder="e.g. Renewal in progress, papers with the PRO">' + e(x.notes || "") + "</textarea></div></div>" +
+      '<div class="card stack"><div class="eyebrow">Photos (front and back)</div><div class="wh-photos" id="d-photos"></div>' +
+      '<div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-d-file="1" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-d-file="1" hidden></label></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">Only ' + (isCo ? "managers and the admin" : "this person, the managers and the admin") + " can see these photos.</p></div>" +
+      '<div id="d-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/docs/d/" + e(id) : "#/docs") + '">Cancel</a><button class="btn primary" type="submit">Save</button></div></form>';
+  }
+  function drawPhotos() {
+    var box = document.getElementById("d-photos");
+    if (!box) return;
+    box.innerHTML = D.keep.map(function (p, i) {
+      return '<div class="wh-ph"><img alt="Document" data-dph="' + e(p) + '"' + (D.photoCache[p] ? ' src="' + D.photoCache[p] + '"' : "") + '><button type="button" class="wh-ph-x" data-da="ph-del" data-i="' + i + '">×</button></div>';
+    }).join("") + D.ph.map(function (d, i) { return '<div class="wh-ph"><img alt="New photo" src="' + d + '"><button type="button" class="wh-ph-x" data-da="ph-del-new" data-i="' + i + '">×</button></div>'; }).join("");
+    loadPhotos(box);
+  }
+  function loadPhotos(root) {
+    (root || document).querySelectorAll("img[data-dph]:not([src])").forEach(function (img) {
+      var id = img.getAttribute("data-dph");
+      db().collection("docphotos").doc(id).get().then(function (s) { var d = s.exists ? s.data().data : null; if (d) { D.photoCache[id] = d; img.src = d; } }).catch(function () {});
+    });
+  }
+  function save(f) {
+    var v = { type: f.type.value, number: f.number.value.trim(), issued: f.issued.value, expiry: f.expiry.value, notes: f.notes.value.trim() };
+    var msg = document.getElementById("d-msg"), id = f.getAttribute("data-id"), owner = f.getAttribute("data-owner"), u = user();
+    if (!v.expiry) { msg.hidden = false; msg.textContent = "Please enter the expiry date."; return; }
+    var btn = f.querySelector("button[type=submit]"), ids = D.keep.slice(), before = id ? ((findD(id) || {}).photoIds || []).slice() : [];
+    btn.disabled = true;
+    D.ph.reduce(function (ch, d, i) {
+      return ch.then(function () {
+        btn.textContent = "Uploading photo " + (i + 1) + " of " + D.ph.length + "…";
+        var ref = db().collection("docphotos").doc();
+        return ref.set({ data: d, ownerUid: u.uid, forUid: owner, createdAt: now() }).then(function () { D.photoCache[ref.id] = d; ids.push(ref.id); });
+      });
+    }, Promise.resolve()).then(function () {
+      var data = Object.assign(v, { ownerUid: owner, ownerName: f.getAttribute("data-owner-name"), photoIds: ids, updatedAt: now(), updatedBy: u.name });
+      if (id) return db().collection("staffdocs").doc(id).update(A.S.clean(data)).then(function () { return id; });
+      data.createdAt = now();
+      var ref = db().collection("staffdocs").doc();
+      return ref.set(A.S.clean(data)).then(function () { return ref.id; });
+    }).then(function (did) {
+      before.forEach(function (p) { if (ids.indexOf(p) < 0) db().collection("docphotos").doc(p).delete().catch(function () {}); });
+      D.ph = [];
+      A.toast("Document saved");
+      location.hash = "#/docs/d/" + did;
+    }).catch(function (x) { btn.disabled = false; btn.textContent = "Save"; msg.hidden = false; msg.textContent = A.S.friendly(x).message; });
+  }
+  function report(share) {
+    var list = soon(D.list);
+    try {
+      var blob = A.P.buildDocs({ label: A.fmtDate(A.today()), rows: list.map(function (x) {
+        var s = state(x);
+        return { who: x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName, type: x.type, number: x.number || "", expiry: x.expiry, status: s.text, expired: s.d < 0 };
+      }), days: WARN_DAYS }, A.C).output("blob");
+      if (share) A.shareFile(blob, "Document expiry " + A.today() + ".pdf", "Documents expiring"); else A.saveFile(blob, "Document expiry " + A.today() + ".pdf");
+    } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+  }
+  function csv() {
+    var rows = [["Who", "Document", "Number", "Issued", "Expires", "Status"]];
+    D.list.slice().sort(function (a, b) { return (a.expiry || "").localeCompare(b.expiry || ""); }).forEach(function (x) {
+      rows.push([x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName, x.type, x.number || "", x.issued || "", x.expiry || "", state(x).text]);
+    });
+    A.saveFile(new Blob(["﻿" + rows.map(A.csvLine).join("\r\n")], { type: "text/csv" }), "Documents " + A.today() + ".csv");
+  }
+
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-da]");
+    if (!el || !A) return;
+    var a = el.getAttribute("data-da");
+    if (a === "tab") { D.tab = el.getAttribute("data-v"); A.route(); }
+    else if (a === "ph-del") { D.keep.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
+    else if (a === "ph-del-new") { D.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
+    else if (a === "pdf" || a === "pdf-share") report(a === "pdf-share");
+    else if (a === "csv") csv();
+    else if (a === "del") {
+      var x = findD(el.getAttribute("data-id"));
+      if (!x) return;
+      A.sheet('<h2 style="margin:0 0 8px">Delete this document?</h2><p class="sub">' + e(x.type) + " · " + e(x.ownerName || "") + '</p><div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="d-del-go">Delete</button></div>', function (box, close) {
+        box.querySelector("#d-del-go").addEventListener("click", function () {
+          db().collection("staffdocs").doc(x.id).delete().then(function () {
+            (x.photoIds || []).forEach(function (p) { db().collection("docphotos").doc(p).delete().catch(function () {}); });
+            close(); A.toast("Deleted"); location.hash = "#/docs";
+          }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+        });
+      });
+    }
+  });
+  document.addEventListener("click", function (ev) {
+    var img = ev.target.closest && ev.target.closest(".wh-photos.view img[data-dph][src]");
+    if (img && A) A.sheet('<img class="wh-ph-big" alt="Document" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.getAttribute && t.getAttribute("data-d-file") && t.files && t.files.length) {
+      Array.prototype.slice.call(t.files).slice(0, Math.max(0, 4 - D.keep.length - D.ph.length)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1600, 450000).then(function (d) { D.ph.push(d); drawPhotos(); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+    }
+  });
+  document.addEventListener("submit", function (ev) {
+    if (ev.target.id === "doc-form") { ev.preventDefault(); save(ev.target); }
+  });
+
+  // ------------------------------------------------------------------ registration
+
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: {
+      docs: function (parts) {
+        A = window.EZApp;
+        if (parts[1] === "d") return viewDoc(parts[2]);
+        if (parts[1] === "new") return viewForm(null, parts[2]);
+        if (parts[1] === "edit") return viewForm(parts[2]);
+        return viewList();
+      }
+    },
+    menu: function () {
+      A = window.EZApp;
+      var n = soon(hr() ? D.list : mine()).length;
+      return [{ href: "#/docs", label: "Documents", icon: A.ICON.file, note: hr() ? "Staff and company expiry dates" : "Civil ID, residency, passport, licence", badge: n || "" }];
+    },
+    banners: function () {
+      A = window.EZApp;
+      var h = "";
+      soon(mine()).slice(0, 2).forEach(function (x) {
+        var s = state(x);
+        h += '<a class="banner ' + (s.d < 0 ? "bad" : "warn") + ' banner-link" href="#/docs/d/' + e(x.id) + '">🪪 Your ' + e(x.type) + ": " + e(s.text.toLowerCase()) + " →</a>";
+      });
+      if (hr()) {
+        var all = soon(D.list.filter(function (x) { return x.ownerUid !== user().uid; })), exp = all.filter(function (x) { return state(x).d < 0; }).length;
+        if (all.length) h += '<a class="banner ' + (exp ? "bad" : "warn") + ' banner-link" href="#/docs">🪪 ' + A.plural(all.length, "document") + " expiring or expired" + (exp ? " (" + exp + " expired)" : "") + " →</a>";
+      }
+      return h;
+    },
+    notify: function () {
+      A = window.EZApp;
+      var todo = [];
+      soon(mine()).forEach(function (x) { todo.push({ n: 1, text: "Your " + x.type + ": " + state(x).text.toLowerCase(), href: "#/docs/d/" + x.id }); });
+      if (hr()) {
+        var n = soon(D.list.filter(function (x) { return x.ownerUid !== user().uid; })).length;
+        if (n) todo.push({ n: n, text: n > 1 ? "documents expiring or expired" : "document expiring or expired", href: "#/docs" });
+      }
+      return { todo: todo, events: [] };
+    },
+    afterRender: function () {
+      A = window.EZApp;
+      var f = document.getElementById("doc-form");
+      if (f) { var x = findD(f.getAttribute("data-id")); D.keep = x ? (x.photoIds || []).slice() : []; D.ph = []; drawPhotos(); }
+      loadPhotos(document.getElementById("main"));
+    },
+    holdRefresh: function (hash) { return /^#\/docs\/(new|edit)\b/.test(hash); },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      D.list = [];
+      D.loaded = false;
+      var q = hr() ? db().collection("staffdocs") : db().collection("staffdocs").where("ownerUid", "==", user().uid);
+      add(q.onSnapshot(function (s) {
+        D.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        D.loaded = true;
+        A.refresh();
+      }, function () { D.loaded = true; A.refresh(); }));
+    }
+  });
+})();
