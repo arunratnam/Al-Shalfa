@@ -29,7 +29,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'leaveDays', 'email', 'allowedAt', 'allowedBy'])) || isAdmin();
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy'])) || isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -259,6 +259,25 @@ service cloud.firestore {
     }
 
     // ---- announcements from the office; "office" ones are only for supervisors and above ----
+    // ---- customer inquiries, proposals and job orders: managers, admin and staff ticked "Sales / inquiries" ----
+    function salesStaff() { return active() && (role() in ['manager', 'admin'] || me().get('sales', false) == true); }
+    match /inquiries/{id} {
+      allow read: if salesStaff();
+      allow create: if salesStaff() && request.resource.data.ownerUid == request.auth.uid && request.resource.data.status == 'new'
+        && request.resource.data.company is string && request.resource.data.company.size() > 0;
+      // the inquiry number never changes; the reference / job order number can be edited
+      allow update: if salesStaff() && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.no == resource.data.no;
+      allow delete: if isAdmin();
+    }
+    match /salescounters/{id} {
+      allow read: if salesStaff();
+      allow write: if salesStaff() && request.resource.data.n is int;
+    }
+    match /salesconfig/{id} {
+      allow read: if salesStaff();
+      allow write: if canApprove();
+    }
+
     // ---- phone pop-ups: ping/{uid} (one person) and ping/_all, _staff, _office, _managers, _admin (groups) ----
     // items: [{at, byUid, byName, title, body, href}]; anyone allowed adds one item signed with their own uid;
     // the people who read a list may shorten a long one (the app keeps the newest 30 once it has more than 40).

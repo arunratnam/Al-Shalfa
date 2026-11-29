@@ -561,3 +561,16 @@ html[dir="rtl"] .bell { margin-left: 0; margin-right: auto; }
 .doc-cell.warn { background: var(--warn-bg); color: var(--warn); }
 .doc-cell.bad { background: var(--bad-bg); color: var(--bad); }
 .doc-cell.muted { background: var(--surface-2); color: var(--muted); }
+
+/* inquiries, proposals and job orders */
+.q-grid { display: grid; grid-template-columns: .8fr 1.3fr 1.1fr .9fr; gap: 8px; align-items: end; }
+.q-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; min-width: 0; }
+.q-grid .wh-calc { grid-column: auto; }
+@media (max-width: 560px) { .q-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .q-grid .wh-calc { grid-column: span 2; } }
+.job-card { border-color: var(--good); }
+.job-steps { display: flex; gap: 6px; flex-wrap: wrap; }
+.job-step { flex: 1 1 auto; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+.job-step.done { background: color-mix(in srgb, var(--good) 14%, var(--surface)); color: var(--fg); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.job-step.cur { background: var(--good); color: #fff; border-color: var(--good); }
+tr.total td { border-top: 2px solid var(--line); }
+#q-types { flex-wrap: wrap; overflow: visible; }

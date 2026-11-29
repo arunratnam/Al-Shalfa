@@ -1302,7 +1302,10 @@
       var whTog = ["supervisor", "manager", "admin"].indexOf(u.role) < 0
         ? '<label class="fuel-tog"><input type="checkbox" data-whtog="' + esc(u.uid) + '"' + (u.wh === true ? " checked" : "") + "> Warehouse IN/OUT</label>"
         : '<label class="fuel-tog" title="Supervisors and managers always have the warehouse"><input type="checkbox" checked disabled> Warehouse IN/OUT (included)</label>';
-      btn = pick + shiftPick + fuelTog + trackTog + whTog + btn;
+      var salesTog = ["manager", "admin"].indexOf(u.role) < 0
+        ? '<label class="fuel-tog"><input type="checkbox" data-salestog="' + esc(u.uid) + '"' + (u.sales === true ? " checked" : "") + "> Sales / inquiries</label>"
+        : '<label class="fuel-tog" title="Managers and the admin always have inquiries"><input type="checkbox" checked disabled> Sales / inquiries (included)</label>';
+      btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + btn;
       return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + btn + "</div></div>";
     }).join("");
@@ -2824,6 +2827,8 @@
       S.setUser(t.getAttribute("data-role"), { role: t.value }).then(function () { toast("Role changed to " + (S.ROLE_LABELS[t.value] || t.value)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }
+    } else if (t.hasAttribute("data-salestog")) {
+      S.setUser(t.getAttribute("data-salestog"), { sales: t.checked }).then(function () { toast(t.checked ? "Sales / inquiries on" : "Sales / inquiries off"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-whtog")) {
       S.setUser(t.getAttribute("data-whtog"), { wh: t.checked }).then(function () { toast(t.checked ? "Warehouse IN/OUT on" : "Warehouse IN/OUT off"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-track")) {
@@ -3386,7 +3391,7 @@
     route();
     S.init().then(function () {
       S.onAuth(function (user) {
-        var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track || st.user.wh !== user.wh;
+        var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track || st.user.wh !== user.wh || st.user.sales !== user.sales;
         st.user = user;
         st.ready = true;
         if (user && user.lang && window.EZ_I18N && user.lang !== EZ_I18N.lang) EZ_I18N.set(user.lang);

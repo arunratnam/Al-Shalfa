@@ -138,6 +138,21 @@ Ask for them before building an Android update; without the same key, phones mus
   `TrackSender.getDoc`, user's refresh token; JVM-testable) and shows notifications; tapping opens the `href` page.
   Bridge `startNotify(json)` (from `S.notifyInfo()` on sign in), `stopNotify()` (sign out), `checkNotify()` (Profile → Check now).
 
+## Inquiries, proposals and job orders (4.3)
+
+- `web/sales.js` (module, More → "Inquiries & jobs"): `#/sales` (tabs Follow-ups, Open, Jobs, Lost, All; search; KPIs; CSV),
+  `#/sales/new`, `#/sales/edit/<id>`, `#/sales/i/<id>`. Access: managers, admin, or `users/{uid}.sales == true` (People → "Sales / inquiries"); rules `salesStaff()`.
+- `inquiries/{id}`: no INQ-YYYY-NNNN (`salescounters/inq-YYYY`), `ref` = proposal reference = job order number `EZ-JO-00079-YM`
+  (`salescounters/ref`, prefix `C.proposal.refPrefix`, 2 initials of the company; editable, unique in the app), customer fields, source,
+  storageType general|food|frozen|container (food/frozen → Ardiya only, containers → Open Yard only, container units 20/40/40HC/45HC),
+  warehouse, commodity, lines [{desc, qty, unit cbm|sqm|pallet|c20|c40|c40hc|c45hc|lump, rate KD/unit/month}], monthly, notes,
+  status new → sent (PDF shared) → follow → won | lost; followups [{at, by, how, note}], nextDate; job: jobNo, jobStatus confirmed|receiving|storing|completed|cancelled.
+- Proposal PDF `EZPdf.buildProposal` copies EZ's Word proposal (cover page with address panel/QR, page 2 letterhead, commodity/volume/location
+  table, charges, notes, required documents, signatures, footer with ISO badges). Letterhead text in `config.js` `proposal`; artwork
+  `web/img/proposal/{logo,watermark,qr,badges}.jpg` (removed for white-label copies). Notes / required documents / next reference
+  number: Proposal settings (`salesconfig/main`, managers/admin).
+- Pings: new inquiry → `_managers`; job confirmed → `_office`. Bell/home: follow-ups due.
+
 ## Tasks / jobs (3.8)
 
 - `web/tasks.js`: `#/task` (office: day view with filters, overdue, day PDF `buildTasks`; staff: "My tasks"), `#/task/t/<id>`,
@@ -204,5 +219,5 @@ Ask for them before building an Android update; without the same key, phones mus
 
 ## Versions so far
 
-EZ Staff 4.2 (phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 4.3 (customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

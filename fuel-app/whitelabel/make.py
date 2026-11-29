@@ -109,12 +109,14 @@ def main():
     if os.path.exists(out):
         shutil.rmtree(out)
     shutil.copytree(os.path.join(APP, "web"), web)
+    # EZ Storage's own proposal artwork (logo, QR code, certificates) is not for other companies
+    shutil.rmtree(os.path.join(web, "img", "proposal"), ignore_errors=True)
     sh = shades(cust["brandColor"])
 
     # settings file
     conf = {k: cust[k] for k in ("firebase", "mapsKey", "appName", "companyName", "brandColor", "formTitle", "docNo", "docVersion",
                                   "currency", "departments", "maxReceipts")}
-    for k in ("warehouses", "shifts", "ot", "useEmulators", "contactEmail"):
+    for k in ("warehouses", "shifts", "ot", "useEmulators", "contactEmail", "proposal"):
         if cust.get(k):
             conf[k] = cust[k]
     with open(os.path.join(web, "config.js"), "w") as f:
