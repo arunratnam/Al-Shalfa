@@ -1934,7 +1934,7 @@
   var TIME_DEFAULTS = {
     // each company's starting values come from config.js; the admin changes them later in Company settings
     warehouses: C.warehouses || [{ id: "ardiya", name: "Ardiya" }, { id: "shuaiba", name: "Shuaiba" }, { id: "mina", name: "Mina Abdulla" }, { id: "yard", name: "Open Yard" }],
-    shifts: C.shifts || [{ id: "morning", name: "Morning", start: "06:00", end: "15:00", otFrom: "16:00" }, { id: "day", name: "Day", start: "08:00", end: "18:00", otFrom: "19:00" }],
+    shifts: C.shifts || [{ id: "morning", name: "Morning", start: "06:00", end: "15:00", otFrom: "15:00" }, { id: "day", name: "Day", start: "08:00", end: "18:00", otFrom: "19:00" }],
     // calc 1 = overtime is the time worked after the shift's "OT from" time, paid hourKD per hour (Friday / holidays: every hour),
     // rounded down to roundTo minutes; calc 0 = the older rule (hours beyond standardHours, salary-based rates ×normal/rest/holiday)
     ot: Object.assign({ calc: 1, hourKD: 1.5, roundTo: 30, standardHours: 10, daysPerMonth: 26, hoursPerDay: 8, normal: 1.25, rest: 1.5, holiday: 2, restDay: 5, roundMin: 15 }, C.ot || {}),
@@ -1972,12 +1972,8 @@
   function shiftOf(u) { var sh = tcfg().shifts; return sh.filter(function (x) { return x.id === (u && u.shiftId); })[0] || sh[0]; }
   function shiftMin(sh) { var m = minsOf(sh.end) - minsOf(sh.start); return m <= 0 ? m + 1440 : m; }
   function shiftLabel(sh) { return sh.name + " " + sh.start + "–" + sh.end; }
-  /** When overtime starts for a shift: its "OT from" time, or one hour after it ends. */
-  function otFromOf(sh) {
-    if (sh && sh.otFrom) return sh.otFrom;
-    var m = (minsOf(sh && sh.end || "18:00") + 60) % 1440;
-    return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2);
-  }
+  /** When overtime starts for a shift: its "Overtime from" time, or when the shift ends. */
+  function otFromOf(sh) { return sh && sh.otFrom ? sh.otFrom : sh && sh.end ? sh.end : "18:00"; }
   function fixedOt() { return Number(tcfg().ot.calc) === 1; }
   function dayType(date) {
     var c = tcfg();

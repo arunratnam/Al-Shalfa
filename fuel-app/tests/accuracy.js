@@ -29,7 +29,7 @@ function check(what, got, want) { const ok = String(got).includes(want); results
   await put('settings/company', { holidays: [{ date: '2026-11-18', name: 'Test Holiday' }] });
   const att = [['2026-11-03', 6, 0, 18, 37], ['2026-11-04', 6, 0, 15, 0], ['2026-11-06', 8, 0, 12, 10], ['2026-11-18', 6, 0, 14, 0]];
   for (const [d, h1, m1, h2, m2] of att) await put('attendance/' + dan + '_' + d, { ownerUid: dan, staffName: 'Dan Driver', date: d, warehouse: 'ardiya', inAt: kw(d, h1, m1), outAt: kw(d, h2, m2), source: 'app', createdAt: kw(d, h1, m1) });
-  const ot = [['2026-11-03', 757, 600, 150, 'normal'], ['2026-11-06', 250, 0, 240, 'rest'], ['2026-11-18', 480, 0, 480, 'holiday']];
+  const ot = [['2026-11-03', 757, 0, 210, 'normal'], ['2026-11-06', 250, 0, 240, 'rest'], ['2026-11-18', 480, 0, 480, 'holiday']];
   for (const [d, w, s, o, t] of ot) await put('ot/' + dan + '_' + d, { ownerUid: dan, staffName: 'Dan Driver', date: d, workedMin: w, scheduledMin: s, otMin: o, dayType: t, shift: 'Morning', status: 'approved', approvedMin: o, decidedBy: 'Main Admin', decidedByUid: admin, decidedAt: Date.now() });
   const bills = [['b1', '2026-11-02', 50000, 40, 3.4], ['b2', '2026-11-09', 50480, 41, 3.485], ['b3', '2026-11-16', 50950, 39.5, 3.358]];
   for (const [id, d, odo, l, kd] of bills) await put('bills/' + id, { ownerUid: dan, date: d, station: 'KNPC', odometer: odo, litres: l, amount: kd, claimId: null, createdAt: kw(d, 9, 0) });
@@ -50,13 +50,13 @@ function check(what, got, want) { const ok = String(got).includes(want); results
   }
   const A = await login('admin@ez.test');
   const text = async (p, hash) => { await p.goto(URL + hash); await p.waitForTimeout(1800); return (await p.locator('#main').innerText()).replace(/\s+/g, ' '); };
-  // payroll (fixed rate, Morning shift OT from 16:00, 30-min rounding): 3 Nov 18:37 -> 2h30 = 3.750; Fri 4h10 -> 4h = 6.000;
-  // holiday 8h = 12.000; total OT 21.750; salary 520 -> 541.750 (hourly wage column still 520/26/8 = 2.500)
+  // payroll (fixed rate, Morning shift 06:00-15:00, OT from 15:00, 30-min rounding): 3 Nov 18:37 -> 3h37 -> 3h30 = 5.250;
+  // Fri 4h10 -> 4h = 6.000; holiday 8h = 12.000; total OT 23.250; salary 520 -> 543.250 (hourly wage column still 520/26/8 = 2.500)
   let t = await text(A, '#/payroll/2026-11');
-  check('Payroll hourly wage', t, '2.500'); check('Payroll OT amount (14.5 h × 1.500)', t, '21.750'); check('Payroll total', t, '541.750');
+  check('Payroll hourly wage', t, '2.500'); check('Payroll OT amount (15.5 h × 1.500)', t, '23.250'); check('Payroll total', t, '543.250');
   t = await text(A, '#/payroll/2026-11/' + dan);
-  check('Payslip normal OT day 3 Nov (2h 30m)', t, '2h 30m'); check('Payslip normal OT amount (2.5 h × 1.500)', t, '3.750'); check('Payslip Friday amount (4 h × 1.500)', t, '6.000');
-  check('Payslip holiday amount (8 h × 1.500)', t, '12.000'); check('Payslip total', t, '541.750'); check('Payslip days worked', t, '4');
+  check('Payslip normal OT day 3 Nov (3h 30m)', t, '3h 30m'); check('Payslip normal OT amount (3.5 h × 1.500)', t, '5.250'); check('Payslip Friday amount (4 h × 1.500)', t, '6.000');
+  check('Payslip holiday amount (8 h × 1.500)', t, '12.000'); check('Payslip total', t, '543.250'); check('Payslip days worked', t, '4');
   // attendance: 757 + 540 + 250 + 480 = 2027 min = 33h 47m
   t = await text(A, '#/time');
   results.push('INFO time page: ' + t.slice(0, 300));
@@ -82,7 +82,7 @@ function check(what, got, want) { const ok = String(got).includes(want); results
   results.push('INFO my-time: ' + t.slice(0, 300));
   await A.goto(URL + '#/payroll/2026-11'); await A.waitForTimeout(1500);
   t = await text(A, '#/payroll/2026-11');
-  check('Payroll unchanged after the office viewed Time (OT not reset)', t, '541.750');
+  check('Payroll unchanged after the office viewed Time (OT not reset)', t, '543.250');
   results.push('errors: ' + JSON.stringify(errs));
   console.log(results.join('\n'));
   await b.close();
