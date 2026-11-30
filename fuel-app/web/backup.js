@@ -155,6 +155,68 @@
     }).catch(function (x) { B.busy = false; A.toast("Backup failed: " + (x.message || x)); A.route(); });
   }
 
+  // ------------------------------------------------------------------ start fresh: delete training IN / OUT notes
+
+  var F = { before: "2026-12-01", list: null, busy: false, msg: "" };
+  function photoIdsOf(m) {
+    var ids = (m.photoIds || []).slice();
+    (m.items || []).forEach(function (it) { (it.dmgPhotoIds || []).forEach(function (p) { ids.push(p); }); });
+    return ids;
+  }
+  function countTraining() {
+    F.list = null; F.msg = ""; A.route();
+    db().collection("whmoves").where("date", "<", F.before).get().then(function (s) {
+      F.list = s.docs.map(function (d) { var m = d.data(); m.id = d.id; return m; });
+      A.route();
+    }).catch(function (x) { F.msg = "Couldn't read the notes: " + (x.message || x); A.route(); });
+  }
+  /** Deletes the notes (and their photos) dated before F.before, then restarts IN / OUT numbering if no note of that year is left. */
+  function deleteTraining() {
+    var list = F.list || [], refs = [];
+    list.forEach(function (m) {
+      refs.push(db().collection("whmoves").doc(m.id));
+      photoIdsOf(m).forEach(function (p) { refs.push(db().collection("whphotos").doc(p)); });
+    });
+    F.busy = true; A.route();
+    var chunks = [];
+    for (var i = 0; i < refs.length; i += 400) chunks.push(refs.slice(i, i + 400));
+    chunks.reduce(function (ch, part) {
+      return ch.then(function () { var b = db().batch(); part.forEach(function (r) { b.delete(r); }); return b.commit(); });
+    }, Promise.resolve()).then(function () {
+      return db().collection("whmoves").get();
+    }).then(function (rest) {
+      var left = {};
+      rest.docs.forEach(function (d) { var m = d.data(); left[m.type + "-" + String(m.date || "").slice(0, 4)] = 1; });
+      var years = {};
+      list.forEach(function (m) { years[String(m.date || "").slice(0, 4)] = 1; });
+      years[F.before.slice(0, 4)] = 1;
+      var resets = [];
+      Object.keys(years).forEach(function (y) { ["in", "out"].forEach(function (t) { if (!left[t + "-" + y]) resets.push(db().collection("whcounters").doc(t + "-" + y).set({ n: 0 })); }); });
+      return Promise.all(resets).then(function () { return resets.length; });
+    }).then(function (nReset) {
+      F.busy = false;
+      F.msg = "✓ Deleted " + list.length + " training note" + (list.length === 1 ? "" : "s") + (nReset ? ". The next notes start again at IN-" + F.before.slice(0, 4) + "-0001 and OUT-" + F.before.slice(0, 4) + "-0001." : ".");
+      F.list = [];
+      A.route();
+    }).catch(function (x) { F.busy = false; F.msg = "Stopped: " + (x.message || x) + ". Tap Count again and repeat to finish."; A.route(); });
+  }
+  function freshPart() {
+    var h = '<div class="section-title" style="margin-top:28px"><h2>Start fresh: delete training IN / OUT notes</h2></div><div class="card stack">' +
+      '<p class="sub" style="margin:0">Deletes only warehouse <b>Goods IN / OUT notes</b> (and their photos) dated <b>before</b> the date below. Everything else stays: staff, attendance, overtime, payroll, fuel bills and claims, customers, vehicles, inquiries. If no note is left for the year, numbering starts again at IN-0001 / OUT-0001.</p>' +
+      '<div class="grid2"><div class="field"><label for="f-fbefore">Delete notes dated before</label><input type="date" id="f-fbefore" value="' + e(F.before) + '"></div>' +
+      '<div class="field"><label>&nbsp;</label><button class="btn" data-fr="count">Count notes</button></div></div>';
+    if (F.list && F.list.length) {
+      var ins = F.list.filter(function (m) { return m.type === "in"; }).length, photos = A.sum(F.list, function (m) { return photoIdsOf(m).length; });
+      var recent = lastBackup() && Date.now() - lastBackup() < 864e5;
+      h += '<div class="banner warn"><b>' + F.list.length + " notes</b> dated before " + e(A.fmtDate(F.before)) + ": " + ins + " IN, " + (F.list.length - ins) + " OUT, " + photos + " photos. First " + e(F.list[0].no) + "…</div>" +
+        (recent ? "" : '<div class="banner bad">Make a backup first (button above), so you still have a copy of the training notes.</div>') +
+        '<div class="field"><label for="f-fconfirm">Type DELETE to confirm</label><input id="f-fconfirm" autocomplete="off" autocapitalize="characters"></div>' +
+        '<button class="btn bad" data-fr="go"' + (F.busy ? " disabled" : "") + ">" + (F.busy ? "Deleting…" : "Delete " + F.list.length + " notes") + "</button>";
+    } else if (F.list) h += '<div class="banner info">No IN / OUT notes dated before ' + e(A.fmtDate(F.before)) + ".</div>";
+    if (F.msg) h += '<div class="banner ' + (F.msg.charAt(0) === "✓" ? "good" : "bad") + '">' + e(F.msg) + "</div>";
+    return h + "</div>";
+  }
+
   function view() {
     if (!A.isAdmin()) return '<div class="card empty"><b>Only the admin can make a backup</b></div>';
     var last = lastBackup();
@@ -166,12 +228,22 @@
     if (B.log.length) h += '<div class="card flush table-wrap" style="margin-top:12px"><table><thead><tr><th>Sheet</th><th class="r">Rows</th></tr></thead><tbody>' +
       B.log.map(function (l) { return "<tr><td>" + e(l[0]) + '</td><td class="r">' + e(l[1]) + "</td></tr>"; }).join("") + "</tbody></table></div>";
     if (B.done && !B.busy) h += '<div class="banner good" style="margin-top:12px">✓ Backup downloaded. Open it in Excel or Google Sheets.</div>';
-    return h;
+    return h + freshPart();
   }
 
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest("[data-bk]");
     if (el && A) run();
+    var fr = ev.target.closest("[data-fr]");
+    if (!fr || !A || !A.isAdmin()) return;
+    var bf = document.getElementById("f-fbefore");
+    if (bf && bf.value) F.before = bf.value;
+    if (fr.getAttribute("data-fr") === "count") countTraining();
+    else if (fr.getAttribute("data-fr") === "go") {
+      var c = document.getElementById("f-fconfirm");
+      if (!c || c.value.trim().toUpperCase() !== "DELETE") { A.toast("Type DELETE to confirm"); return; }
+      deleteTraining();
+    }
   });
 
   window.EZBackup = { xlsx: xlsx };
@@ -182,7 +254,7 @@
       A = window.EZApp;
       if (!A.isAdmin()) return [];
       var days = lastBackup() ? Math.floor((Date.now() - lastBackup()) / 864e5) : null;
-      return [{ href: "#/backup", label: "Backup to Excel", icon: A.ICON.share || A.ICON.file, note: days === null ? "No backup yet" : "Last backup " + (days ? days + " days ago" : "today"), badge: days === null || days > 31 ? "!" : "" }];
+      return [{ href: "#/backup", label: "Backup to Excel", icon: A.ICON.share || A.ICON.file, note: (days === null ? "No backup yet" : "Last backup " + (days ? days + " days ago" : "today")) + " · start fresh", badge: days === null || days > 31 ? "!" : "" }];
     },
     banners: function () {
       A = window.EZApp;
