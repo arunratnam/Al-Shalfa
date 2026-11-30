@@ -61,6 +61,8 @@
   function role() { return !LOCAL && st.user ? st.user.role || "driver" : "driver"; }
   function isAdmin() { return role() === "admin"; }
   /** Fuel allowance: people without it only use attendance. Accounts from before this setting keep fuel. */
+  /** Only the owner (one admin) changes people's access and settings; before an owner is set, every admin can. */
+  function canPeople() { return isAdmin() && (!st.owner || st.owner.uid === (st.user || {}).uid); }
   function hasFuel(u) { return LOCAL || !u || u.fuel !== false; }
   /** Warehouse IN/OUT: supervisors and above, and people the admin ticked on the People page. */
   function hasWh(u) { u = u || st.user; return !LOCAL && !!u && u.active !== false && (["supervisor", "manager", "admin"].indexOf(u.role) >= 0 || u.wh === true); }
@@ -1279,12 +1281,21 @@
 
   // ------------------------------------------------------------------ staff (admin)
 
+  /** People row for an admin who isn't the owner: everything shown, nothing changeable. */
+  function lockRow(html) {
+    return html.replace(/<(select|input)(?=\s)/g, "<$1 disabled").replace(/<button[^>]*data-act="(allow-user|toggle-active|delete-user)"[^>]*>[\s\S]*?<\/button>/g, "");
+  }
+
   function viewUsers() {
     if (!isAdmin()) return '<div class="card empty"><b>Admin only</b></div>';
     var order = function (u) { return u.pending && u.active === false ? 0 : u.active === false ? 2 : 1; };
     var users = st.users.slice().sort(function (a, b) { return order(a) - order(b) || (a.name || "").localeCompare(b.name || ""); });
-    var offCount = st.users.filter(function (x) { return x.active === false && !x.pending; }).length;
-    var h = (offCount > 1 ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
+    var offCount = st.users.filter(function (x) { return x.active === false && !x.pending; }).length, lock = !canPeople();
+    var ownerNote = !st.owner ? '<div class="banner info stack" style="margin-bottom:12px"><div><b>Who may change people\'s access?</b> Right now every admin can. Make yourself the owner and only you can change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales, shifts and leave days. Other admins can still see them.</div>' +
+        '<button class="btn small primary" data-act="claim-owner" style="align-self:flex-start">Make me the owner</button></div>'
+      : st.owner.uid === st.user.uid ? '<p class="sub" style="font-size:13px">🔒 You are the owner: only you can change people\'s access and settings.</p>'
+      : '<div class="banner warn" style="margin-bottom:12px">🔒 Only ' + esc(st.owner.name || "the owner") + " can change people's access and settings. You can see them here.</div>";
+    var h = ownerNote + (offCount > 1 && !lock ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
       '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div><p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list">';
     h += users.map(function (u) {
       var me = u.uid === st.user.uid, state = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>'
@@ -1309,7 +1320,7 @@
         : '<label class="fuel-tog" title="Managers and the admin always have inquiries"><input type="checkbox" checked disabled> Sales / inquiries (included)</label>';
       btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + btn;
       return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
-        " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + btn + "</div></div>";
+        " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + "</div></div>";
     }).join("");
     return h + "</div>" + '<div class="card" style="margin-top:14px;font-size:13.5px"><b>Roles</b><br>' +
       "<b>Driver / Staff:</b> adds their own fuel bills and claims.<br>" +
@@ -1762,7 +1773,7 @@
       h += '<div class="card stack" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person") .replace("persons", "people") + " waiting to be allowed</h2></div>" +
         pending.map(function (u) {
           return '<div class="spread"><div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.email || "") + " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + "</div></div>" +
-            '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button><a class="btn small" href="#/users">Details</a></div></div>';
+            '<div class="row">' + (canPeople() ? '<button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' : "") + '<a class="btn small" href="#/users">Details</a></div></div>';
         }).join("") + "</div>";
     }
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
@@ -2683,6 +2694,14 @@
           });
         });
         break;
+      case "claim-owner":
+        sheet('<h2 style="margin:0 0 8px">Make yourself the owner?</h2><p class="sub">Only you will be able to change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales access, shifts and leave days. This can only be undone in the Firebase console.</p>' +
+          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="own-go">Make me the owner</button></div>', function (box, close) {
+          box.querySelector("#own-go").addEventListener("click", function () {
+            S.claimOwner().then(function () { close(); toast("You are the owner now"); }).catch(function (x) { toast(x.message); });
+          });
+        });
+        break;
       case "delete-cancel": S.updateProfile({ deleteRequested: 0 }).then(function () { toast("Request cancelled"); }); break;
       case "delete-user":
         var du = st.users.filter(function (x) { return x.uid === el.getAttribute("data-uid"); })[0];
@@ -3389,6 +3408,7 @@
       st.unsub.push(S.watchAttendance("all", dateOf(from.getTime()), function (list) { st.allAtt = list; refresh(); }));
       st.unsub.push(S.watchOt("all", function (list) { st.allOt = list; refresh(); }));
       if (isAdmin()) st.unsub.push(S.watchPay(function (m) { st.pay = m; refresh(); }));
+      if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) { st.owner = o; refresh(); }));
       st.unsub.push(S.watchBills(function (list) { st.allBills = list; refresh(); }, "all"));
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
       st.unsub.push(S.watchUsers(function (list) { st.users = list; refresh(); }));
@@ -3420,7 +3440,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople
   };
 
   /** Android: a new version was downloaded in the background. */

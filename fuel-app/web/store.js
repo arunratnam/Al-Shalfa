@@ -549,6 +549,13 @@
           cb(snap.docs.map(function (d) { var u = d.data(); u.uid = d.id; return u; }));
         }, function () { cb([]); });
       },
+      /** The owner (owner/main {uid, name}): the one admin who changes people's access and settings. */
+      watchOwner: function (cb) {
+        return db.collection("owner").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () { cb(null); });
+      },
+      claimOwner: function () {
+        return db.collection("owner").doc("main").set({ uid: current.uid, name: current.name || "", at: now() }).catch(function (e) { throw friendly(e); });
+      },
       setUser: function (uid, fields) {
         return db.collection("users").doc(uid).update(fields).catch(function (e) { throw friendly(e); });
       },

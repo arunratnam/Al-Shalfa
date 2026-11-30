@@ -22,6 +22,16 @@ service cloud.firestore {
     // warehouse IN/OUT: supervisors and above, and staff the admin ticked
     function whStaff() { return active() && (role() in ['supervisor', 'manager', 'admin'] || me().get('wh', false) == true); }
 
+    // ---- the owner: one admin (set once from People) is the only one who changes people's access and settings ----
+    function ownerSet() { return exists(/databases/$(database)/documents/owner/main); }
+    function isOwner() { return isAdmin() && (!ownerSet() || get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid); }
+    match /owner/{id} {
+      allow read: if active();
+      // claimed once by an admin for themselves; to change the owner later, delete this document in the Firebase console
+      allow create: if isAdmin() && id == 'main' && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     // ---- people ----
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isOffice());
@@ -29,8 +39,11 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy'])) || isAdmin();
-      allow delete: if isAdmin();
+      // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days) only by the owner
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt']))
+        || isOwner();
+      allow delete: if isOwner();
     }
 
     // ---- fuel bills ----

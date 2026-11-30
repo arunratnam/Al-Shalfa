@@ -81,12 +81,12 @@
     }
     if (L.tab === "bal") {
       var staff = (A.st.users || []).filter(function (x) { return !x.pending && x.active !== false; }).sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
-      return h + '<p class="sub" style="font-size:13px">Annual leave for ' + A.today().slice(0, 4) + ". " + (A.isAdmin() ? "Tap Set to change someone's yearly entitlement." : "") + "</p>" +
+      return h + '<p class="sub" style="font-size:13px">Annual leave for ' + A.today().slice(0, 4) + ". " + (A.canPeople() ? "Tap Set to change someone's yearly entitlement." : "") + "</p>" +
         '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th><th class="r">Per year</th><th class="r">Used</th><th class="r">Waiting</th><th class="r">Left</th><th class="r">Sick</th><th class="r">Unpaid</th><th></th></tr></thead><tbody>' +
         staff.map(function (s) {
           var bb = balance(s);
           return "<tr><td><b>" + e(s.name) + '</b></td><td class="r">' + bb.ent + '</td><td class="r">' + bb.used + '</td><td class="r">' + (bb.waiting || "—") + '</td><td class="r"><b' + (bb.left < 0 ? ' class="warnline"' : "") + ">" + bb.left +
-            '</b></td><td class="r">' + (bb.sick || "—") + '</td><td class="r">' + (bb.unpaid || "—") + "</td><td>" + (A.isAdmin() ? '<button class="btn small" data-la="ent" data-uid="' + e(s.uid) + '">Set</button>' : "") + "</td></tr>";
+            '</b></td><td class="r">' + (bb.sick || "—") + '</td><td class="r">' + (bb.unpaid || "—") + "</td><td>" + (A.canPeople() ? '<button class="btn small" data-la="ent" data-uid="' + e(s.uid) + '">Set</button>' : "") + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     }
     if (L.tab === "mine") return h + myPart;

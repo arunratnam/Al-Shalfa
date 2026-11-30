@@ -27,6 +27,10 @@ offline on each phone.
 until the admin taps **Allow**. Nobody can verify or approve their own claim.
 5.0: "Turn off" on People asks for confirmation (it sat under the ticks and was tapped by mistake) and stores `offBy`/`offAt`;
 a "Turn everyone back on" banner appears when 2+ accounts are off.
+5.2: the **owner** (`owner/main` {uid, name, at}, claimed once by an admin on People → "Make me the owner"; only deletable in the
+Firebase console) is the only one who changes people's access and settings: rules `isOwner()` guard users fields role, active, pending,
+fuel, track, wh, sales, leaveDays, shiftId, allowedAt/By, offBy/At and user delete; other admins see People read-only (`canPeople()`,
+`lockRow`). Before an owner is set every admin can (old behaviour).
 Claim status: `submitted → verified → approved → paid`, or `returned` / `rejected`.
 
 **Security rules:** `fuel-app/firebase/firestore.rules`. They must be pasted into Firebase console → Firestore → Rules →
@@ -255,5 +259,5 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Versions so far
 
-EZ Staff 5.1 (online updates for the Android app, confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 5.2 (owner-only people settings, online updates for the Android app, confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).
