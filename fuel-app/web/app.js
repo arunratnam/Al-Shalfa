@@ -1318,7 +1318,8 @@
       var salesTog = ["manager", "admin"].indexOf(u.role) < 0
         ? '<label class="fuel-tog"><input type="checkbox" data-salestog="' + esc(u.uid) + '"' + (u.sales === true ? " checked" : "") + "> Sales / inquiries</label>"
         : '<label class="fuel-tog" title="Managers and the admin always have inquiries"><input type="checkbox" checked disabled> Sales / inquiries (included)</label>';
-      btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + btn;
+      var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
+      btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + updTog + btn;
       return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + "</div></div>";
     }).join("");
@@ -2925,6 +2926,8 @@
       S.setUser(t.getAttribute("data-role"), { role: t.value }).then(function () { toast("Role changed to " + (S.ROLE_LABELS[t.value] || t.value)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }
+    } else if (t.hasAttribute("data-updtog")) {
+      S.setUser(t.getAttribute("data-updtog"), { upd: t.checked }).then(function () { toast(t.checked ? "Gets the newest app version straight away" : "Follows the version you allow"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-salestog")) {
       S.setUser(t.getAttribute("data-salestog"), { sales: t.checked }).then(function () { toast(t.checked ? "Sales / inquiries on" : "Sales / inquiries off"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-whtog")) {
@@ -3452,7 +3455,12 @@
     st.users = [];
     syncNotify();
     if (!st.user || st.user.active === false) { syncTracking(); return; }
-    if (!LOCAL && S.watchAppUpdate) st.unsub.push(S.watchAppUpdate(function (u) { var first = !st.appUpd; st.appUpd = u; if (first) maybeUpdate(false); refresh(); }));
+    if (!LOCAL && S.watchAppUpdate) st.unsub.push(S.watchAppUpdate(function (u) {
+      var first = !st.appUpd, changed = st.appUpd && (st.appUpd.mode !== u.mode || st.appUpd.version !== u.version);
+      st.appUpd = u;
+      if (first) maybeUpdate(false); else if (changed) maybeUpdate(false, true); // the owner just allowed a version: take it now
+      refresh();
+    }));
     st.unsub.push(S.watchClaims("mine", function (list) { st.mine = list; refresh(); }));
     st.unsub.push(S.watchBills(function (list) { st.bills = list; refresh(); }));
     if (!LOCAL) {
@@ -3505,14 +3513,17 @@
     return fetch(C.updateUrl + "update.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); });
   }
   /** Android: download a newer version only if the owner allowed it (always the latest, or one chosen version). */
-  function maybeUpdate(now) {
+  /** now = the person tapped "Check for updates"; instant = the owner just allowed something (check at once, quietly). */
+  function maybeUpdate(now, instant) {
     if (!window.EZAndroid || !window.EZAndroid.checkUpdate || !C.updateUrl) return;
-    var cfg = st.appUpd;
+    var cfg = st.appUpd, early = st.user && st.user.upd === true;
+    var go = function () { st.quietUpd = !now; try { window.EZAndroid.checkUpdate(C.updateUrl, !!(now || instant)); } catch (e) {} };
+    // people the owner ticked "Early app updates" always get the newest version
+    if (early || (cfg && cfg.mode === "latest")) { go(); return; }
     if (!cfg || cfg.mode === "off") { if (now) toast(cfg && cfg.none ? "Updates wait until the owner allows a version" : "Updates are paused by the owner"); return; }
-    if (cfg.mode === "latest") { try { window.EZAndroid.checkUpdate(C.updateUrl, now); } catch (e) {} return; }
     latestWeb().then(function (j) {
       var mine = window.EZAndroid.webVersion ? window.EZAndroid.webVersion() : "";
-      if (j.version === cfg.version && j.version !== mine) window.EZAndroid.checkUpdate(C.updateUrl, now);
+      if (j.version === cfg.version && j.version !== mine) go();
       else if (now) toast(j.version === mine ? "You have the version the owner allowed" : "A newer version is waiting for the owner's approval");
     }).catch(function () { if (now) toast("Couldn't check for updates: no connection?"); });
   }
@@ -3525,7 +3536,7 @@
       "<div>Phones may download: <b>" + esc(now) + "</b>" + (u.by ? '<br><span class="sub" style="margin:0;font-size:12.5px">set by ' + esc(u.by) + "</span>" : "") + "</div>" +
       '<div>Newest version on the website: <b id="upd-latest">checking…</b></div>' +
       '<div class="btn-row"><button class="btn small primary" data-act="upd-allow">Allow this version</button><button class="btn small" data-act="upd-mode" data-v="latest">Always the latest</button><button class="btn small bad" data-act="upd-mode" data-v="off">Pause updates</button></div>' +
-      '<p class="sub" style="margin:0;font-size:12.5px">Only you see this. iPhone and PC always open the newest version from the website.</p></div>';
+      '<p class="sub" style="margin:0;font-size:12.5px">Only you see this. Phones that are open take the allowed version within seconds; the others when they next open the app. People with <b>Early app updates</b> ticked (People page) always get the newest version. iPhone and PC always open the newest version from the website.</p></div>';
   }
 
   /** Android: a new version was downloaded in the background. */
@@ -3538,7 +3549,7 @@
     bar.querySelector("button").addEventListener("click", function () { location.reload(); });
     document.body.appendChild(bar);
   };
-  window.EZUpdateNone = function (err) { toast(err ? "Couldn't check for updates: no connection?" : "You have the latest version"); };
+  window.EZUpdateNone = function (err) { if (st.quietUpd) return; toast(err ? "Couldn't check for updates: no connection?" : "You have the latest version"); };
 
   function start() {
     $main = document.getElementById("main");
@@ -3548,10 +3559,12 @@
     S.init().then(function () {
       S.onAuth(function (user) {
         var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track || st.user.wh !== user.wh || st.user.sales !== user.sales;
+        var updChanged = st.user && user && st.user.upd !== user.upd;
         st.user = user;
         st.ready = true;
         if (user && user.lang && window.EZ_I18N && user.lang !== EZ_I18N.lang) EZ_I18N.set(user.lang);
         if (roleChanged) subscribe();
+        else if (updChanged) maybeUpdate(false, true);
         route();
       });
     }).catch(function (e) {

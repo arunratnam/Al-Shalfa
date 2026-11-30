@@ -493,7 +493,7 @@
               if (!s.exists || !current || current.uid !== user.uid) return;
               var x = s.data();
               x.uid = user.uid;
-              if (x.active !== current.active || x.role !== current.role || x.pending !== current.pending || x.fuel !== current.fuel || x.track !== current.track || x.wh !== current.wh || x.sales !== current.sales || x.leaveDays !== current.leaveDays) {
+              if (x.active !== current.active || x.role !== current.role || x.pending !== current.pending || x.fuel !== current.fuel || x.track !== current.track || x.wh !== current.wh || x.sales !== current.sales || x.upd !== current.upd || x.leaveDays !== current.leaveDays) {
                 current = x;
                 cb(x);
               } else {
