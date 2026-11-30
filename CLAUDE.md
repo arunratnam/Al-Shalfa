@@ -40,7 +40,7 @@ project `demo-ezfuel`, `useEmulators: true` in a copy of config.js).
 **Where it runs**
 - iPhone and PC: GitHub Pages from branch `claude/always-on-display-task-ha76x0` at
   https://arunratnam.github.io/Al-Shalfa/fuel-app/web/ (`.nojekyll` at the root). Pushing to that branch updates it.
-- Android: `fuel-app/android/EZFuel.apk` (WebView wrapper serving `web/` from assets at
+- Android: `fuel-app/android/EZ-STORAGES.apk` (WebView wrapper serving `web/` from assets at
   `https://appassets.androidplatform.net/web/`). minSdk 21, targetSdk 36.
 
 **Code**
@@ -223,7 +223,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Google Play (4.1)
 
-- `android/build-aab.sh` (after `build.sh`) makes `EZStaff.aab` without bundletool: aapt2 `--proto-format` link, dex compiled against
+- `android/build-aab.sh` (after `build.sh`) makes `EZ-STORAGES.aab` without bundletool: aapt2 `--proto-format` link, dex compiled against
   its R, zip layout base/manifest|res|resources.pb|dex|assets + BundleConfig.pb, signed with jarsigner (upload key).
 - Play requirements in the app: one-time location notice before the first clock in (`withLocationNotice`, localStorage
   `ezstaff-loc-notice`), Profile → "Delete my account" (`users.deleteRequested`; admin deletes on People → `S.deleteUser`),
@@ -259,5 +259,5 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Versions so far
 
-EZ Staff 5.2 (owner-only people settings, online updates for the Android app, confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ-STORAGES 5.3 (renamed from EZ Staff, owner-only people settings, online updates for the Android app, confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZ-STORAGES.apk`, label "EZ-STORAGES" (5.3; was "EZ Staff"), same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

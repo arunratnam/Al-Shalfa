@@ -8,7 +8,7 @@
 #   WEB_DIR     = web app folder to pack (default ../web)
 #   APP_ID      = Android application id, e.g. com.acme.staff (default com.ezstorage.fuel)
 #   RES_DIR     = extra resources (app name, icons) laid over res/
-#   OUT         = output file (default EZFuel.apk)
+#   OUT         = output file (default EZ-STORAGES.apk)
 #   VERSION_CODE, VERSION_NAME = this company's own version (default: the ones in AndroidManifest.xml)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -17,7 +17,7 @@ KS=${KEYSTORE:-release.keystore}
 KS_PASS=${KS_PASS:-ezfuel}
 WEB_DIR=${WEB_DIR:-../web}
 APP_ID=${APP_ID:-com.ezstorage.fuel}
-OUT=${OUT:-EZFuel.apk}
+OUT=${OUT:-EZ-STORAGES.apk}
 rm -rf build && mkdir -p build/gen build/classes build/assets build/res
 
 [ -f framework/res/values/public.xml ] || python3 framework/gen.py "$ANDROID_ALL"

@@ -10,7 +10,7 @@ ANDROID_ALL=${ANDROID_ALL:?set ANDROID_ALL to the android-all jar}
 KS=${KEYSTORE:?set KEYSTORE to the upload key}
 KS_PASS=${KS_PASS:-ezfuel}
 APP_ID=${APP_ID:-com.ezstorage.fuel}
-OUT=${OUT_AAB:-EZStaff.aab}
+OUT=${OUT_AAB:-EZ-STORAGES.aab}
 [ -f build/AndroidManifest.xml ] || { echo "Run build.sh first"; exit 1; }
 rm -rf build/aab && mkdir -p build/aab/gen build/aab/classes build/aab/bundle/base/manifest build/aab/bundle/base/dex
 

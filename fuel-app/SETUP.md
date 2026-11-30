@@ -31,7 +31,7 @@ and can't approve or mark their own claim paid. Only the admin can do those thin
 7. Copy the `const firebaseConfig = { ... }` block and **send it to Claude**. These values aren't secret
    passwords; the rules from step 5 protect the data.
 
-Claude then connects the app and sends back the new **EZFuel.apk** and the **web** folder.
+Claude then connects the app and sends back the new **EZ-STORAGES.apk** and the **web** folder.
 
 ## Step 2 – Put the app online for PC and iPhone (5 minutes)
 
@@ -39,7 +39,7 @@ Claude then connects the app and sends back the new **EZFuel.apk** and the **web
 2. Drag the **web** folder onto the page. You get a link like `https://ez-fuel.netlify.app`
    (rename it under Site configuration → Change site name).
 3. **PC:** open the link in Chrome or Edge. **iPhone:** Safari → Share → **Add to Home Screen**.
-   **Android:** install EZFuel.apk, or use the link.
+   **Android:** install EZ-STORAGES.apk, or use the link.
 
 ## Step 3 – Make your account the main admin (2 minutes)
 
@@ -74,5 +74,5 @@ sent on WhatsApp. Uninstalling the app or clearing its data deletes them.
 - `web/store.js` has the offline store (`LocalStore`) and the online store (`FirebaseStore`, live Firestore listeners,
   offline persistence, one-time upload of phone data).
 - `firebase/firestore.rules` was tested with the Firebase emulator, including 9 attempts to get around the rules.
-- `android/build.sh` builds `EZFuel.apk` (WebView wrapper, Android 5.0+, targets Android 16).
+- `android/build.sh` builds `EZ-STORAGES.apk` (WebView wrapper, Android 5.0+, targets Android 16).
   Keep the signing key: updates must be signed with the same key.

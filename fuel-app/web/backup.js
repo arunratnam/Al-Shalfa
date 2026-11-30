@@ -139,7 +139,7 @@
         }).catch(function () { data[c[0]] = []; B.log.push([c[1], "not allowed"]); }).then(function () { A.route(); });
       });
     }, Promise.resolve()).then(function () {
-      var info = [["EZ Staff backup"], ["Company", A.C.companyName || ""], ["Made", when(Date.now())], ["By", (A.st.user || {}).name || ""], [""],
+      var info = [[(A.C.appName || "EZ Staff") + " backup"], ["Company", A.C.companyName || ""], ["Made", when(Date.now())], ["By", (A.st.user || {}).name || ""], [""],
         ["Sheet", "Rows"]].concat(B.log.map(function (l) { return [l[0], l[1]]; })).concat([[""], ["Photos, signatures and live-location routes are not in this file; they stay in Firebase."]]);
       sheets.push({ name: "About this backup", rows: info });
       SHEETS.forEach(function (c) { if ((data[c[0]] || []).length) sheets.push({ name: c[1], rows: table(data[c[0]]) }); });

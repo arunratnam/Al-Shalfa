@@ -30,7 +30,7 @@ public class App extends Application {
                     } catch (Exception ignored) {
                     }
                     FileWriter w = new FileWriter(crashFile(App.this));
-                    w.write("EZ Fuel " + version + " crash report\n"
+                    w.write(getString(R.string.app_name) + " " + version + " crash report\n"
                             + "Phone: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n"
                             + "Time: " + new java.util.Date() + "\nThread: " + t.getName() + "\n\n" + sw);
                     w.close();

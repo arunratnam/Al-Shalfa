@@ -18,7 +18,7 @@ window.EZ_CONFIG = {
   // The admin can replace it in Company settings.
   mapsKey: "AIzaSyAhttQVTyZn6-jDKTcUkfYNS-9nbWuh3dE",
 
-  appName: "EZ Staff",
+  appName: "EZ-STORAGES",
   companyName: "EZ Storage",
   contactEmail: "sales@ezstorages.com",
   // the Android app downloads newer app files from here (online updates, no new APK needed)

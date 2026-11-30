@@ -1,10 +1,10 @@
-# EZ Staff on Google Play – what to fill in
+# EZ-STORAGES on Google Play – what to fill in
 
-Upload file: `fuel-app/android/EZStaff.aab` (build with `android/build.sh`, then `android/build-aab.sh`; signed with the
+Upload file: `fuel-app/android/EZ-STORAGES.aab` (build with `android/build.sh`, then `android/build-aab.sh`; signed with the
 upload key = the EZ Fuel signing key). Images in this folder.
 
 ## 1. Create the app (Play Console → Create app)
-- App name: **EZ Staff** · Default language: English (United Kingdom) · App · Free
+- App name: **EZ-STORAGES** · Default language: English (United Kingdom) · App · Free
 - Declarations: tick both (developer programme policies, US export laws).
 
 ## 2. App signing
@@ -17,7 +17,7 @@ staff just sign in again).
 Staff app for EZ Storage: attendance, overtime, warehouse IN/OUT, tasks and leave.
 
 **Full description:**
-EZ Staff is the work app for EZ Storage employees in Kuwait. Only staff allowed by the company admin can use it.
+EZ-STORAGES is the work app for EZ Storage employees in Kuwait. Only staff allowed by the company admin can use it.
 
 • Attendance – clock in and out at your warehouse with GPS check; overtime worked out automatically.
 • Overtime and payroll – supervisors approve overtime; payslips for the admin.

@@ -1,6 +1,6 @@
 {
-  "name": "EZ Storage Staff",
-  "short_name": "EZ Staff",
+  "name": "EZ-STORAGES",
+  "short_name": "EZ-STORAGES",
   "description": "Attendance, overtime, fuel bills and claims for EZ Storage staff.",
   "start_url": "./index.html#/home",
   "scope": "./",
