@@ -1946,7 +1946,17 @@
   function clock(ms) { return ms ? new Date(ms).toTimeString().slice(0, 5) : "--:--"; }
   function dateOf(ms) { var d = new Date(ms); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
   function minsOf(hhmm) { var p = String(hhmm || "0:0").split(":"); return Number(p[0]) * 60 + Number(p[1] || 0); }
-  function whName(id) { var w = tcfg().warehouses.filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || "—"; }
+  function whName(id) { if (id === "other") return "Other place"; var w = tcfg().warehouses.filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || "—"; }
+  /** Where the person finished: a warehouse, or "Other place: what they typed". */
+  function outName(e) { return e.outWarehouse === "other" ? "Other place" + (e.outLoc && e.outLoc.place ? ": " + e.outLoc.place : "") : whName(e.outWarehouse); }
+  /** "2.4 km from Shuaiba" for the nearest warehouse with a location set. */
+  function nearestText(loc) {
+    if (!loc || !loc.lat) return "";
+    var best = null;
+    tcfg().warehouses.forEach(function (w) { if (w.lat) { var d = distM(loc, w); if (!best || d < best.d) best = { d: d, w: w }; } });
+    return best ? (best.d >= 1000 ? (best.d / 1000).toFixed(1) + " km" : best.d + " m") + " from " + best.w.name : "";
+  }
+  function mapLink(loc) { return loc && loc.lat ? "https://www.google.com/maps?q=" + loc.lat + "," + loc.lng : ""; }
   function userById(uid) { return uid === st.user.uid ? st.user : st.users.filter(function (u) { return u.uid === uid; })[0] || { uid: uid, name: "" }; }
   function shiftOf(u) { var sh = tcfg().shifts; return sh.filter(function (x) { return x.id === (u && u.shiftId); })[0] || sh[0]; }
   function shiftMin(sh) { var m = minsOf(sh.end) - minsOf(sh.start); return m <= 0 ? m + 1440 : m; }
@@ -2122,29 +2132,37 @@
     var h = "<h2>Clock out</h2><p class=\"sub\" style=\"margin-top:-6px\">Clocked in at " + esc(whName(open.warehouse)) + " at " + clock(open.inAt) + " · " + hm((Date.now() - open.inAt) / 60000) + " so far.</p>" +
       '<div class="stack"><div class="eyebrow">Where are you now?</div><div class="wh-grid">' + tcfg().warehouses.map(function (w) {
         return '<button class="wh-btn' + (w.id === chosen ? " sel" : "") + '" data-out="' + esc(w.id) + '"><b>' + esc(w.name) + "</b><span>" + (w.id === open.warehouse ? "Same place" : "Finishing here") + "</span></button>";
-      }).join("") + '</div><div class="hint" id="o-hint" style="font-size:12.5px;color:var(--muted)">Checking your location…</div>' +
+      }).join("") + '<button class="wh-btn wh-other" data-out="other"><b>Somewhere else</b><span>Not at a warehouse</span></button></div>' +
+      '<div class="field" id="o-place-f" hidden><label for="o-place">Where are you? (optional)</label><input id="o-place" maxlength="80" placeholder="e.g. Customer site, Shuwaikh · Ministry · Port"><span class="hint">Your phone\'s location is saved too.</span></div>' +
+      '<div class="hint" id="o-hint" style="font-size:12.5px;color:var(--muted)">Checking your location…</div>' +
       '<p class="sub" style="margin:0;font-size:12.5px">All your hours count for overtime, wherever you finish.</p>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="o-go">Clock out</button></div></div>';
     sheet(h, function (el, close) {
       function pick(id) {
         chosen = id;
         el.querySelectorAll("[data-out]").forEach(function (b) { b.classList.toggle("sel", b.getAttribute("data-out") === id); });
+        el.querySelector("#o-place-f").hidden = id !== "other";
       }
       el.querySelectorAll("[data-out]").forEach(function (b) { b.onclick = function () { pick(b.getAttribute("data-out")); }; });
       getLocation().then(function (l) {
         loc = l;
         var near = nearestWarehouse(l), hint = el.querySelector("#o-hint");
         if (!hint) return;
+        var withGps = tcfg().warehouses.some(function (w) { return w.lat; });
         if (near) { pick(near); hint.textContent = "Your location shows you at " + whName(near) + "."; }
+        else if (l && withGps) { pick("other"); hint.textContent = "You are not at a warehouse (" + nearestText(l) + "). Your location is saved."; }
         else hint.textContent = l ? "Choose where you are now." : "No location: choose where you are now.";
       });
       el.querySelector("#o-go").onclick = function () {
         var btn = this;
         btn.disabled = true;
         (loc ? Promise.resolve(loc) : getLocation()).then(function (l) {
+          var place = chosen === "other" ? (el.querySelector("#o-place").value || "").trim().slice(0, 80) : "";
+          // the typed place goes with the location (outLoc), so no new field is needed in the rules
+          if (chosen === "other") l = Object.assign({}, l || {}, { place: place });
           return S.clockOut(open.id, l, chosen !== open.warehouse ? chosen : null).then(function () {
             close();
-            toast("Clocked out" + (chosen !== open.warehouse ? " at " + whName(chosen) : ""));
+            toast("Clocked out" + (chosen === "other" ? (place ? " at " + place : " (other place)") : chosen !== open.warehouse ? " at " + whName(chosen) : ""));
             var copy = st.att.map(function (e) { return e.id === open.id ? Object.assign({}, e, { outAt: Date.now() }) : e; });
             syncOtDay(st.user.uid, open.date, copy);
           });
@@ -2213,7 +2231,7 @@
       var c = dayCalc(days[d], st.user, d, false), o = ots.filter(function (x) { return x.date === d; })[0];
       return '<div class="day-row"><div class="main"><b>' + esc(fmtDate(d)) + (c.type !== "normal" ? ' <span class="status info">' + esc(holidayName(d) || DAY_LABEL[c.type]) + "</span>" : "") + "</b>" +
         days[d].sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
-          return "<span>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(whName(e.outWarehouse)) : "") + " · " + clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "now") + (e.source === "supervisor" || e.editedBy ? " · by " + esc(e.editedBy || "supervisor") : "") + "</span>";
+          return "<span>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · " + clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "now") + (e.source === "supervisor" || e.editedBy ? " · by " + esc(e.editedBy || "supervisor") : "") + "</span>";
         }).join("") + '</div><div class="side"><b>' + hm(c.worked) + "</b>" + (o ? otChip(o) : c.ot ? '<span class="status muted">OT ' + hm(c.ot) + "</span>" : "") + "</div></div>";
     }).join("") + "</div>";
     return h;
@@ -2322,10 +2340,11 @@
         if (e.source === "supervisor") flags.push("Added by " + (e.editedBy || "supervisor"));
         else if (e.editedBy) flags.push("Edited by " + e.editedBy);
         if (li.warn) flags.push("In: " + li.text);
-        if (e.outAt && e.source !== "supervisor") { var lo = locNote(e.outWarehouse || e.warehouse, e.outLoc); if (lo.warn) flags.push("Out: " + lo.text); }
+        if (e.outAt && e.source !== "supervisor" && e.outWarehouse === "other") flags.push("Out at another place" + (nearestText(e.outLoc) ? " (" + nearestText(e.outLoc) + ")" : e.outLoc && e.outLoc.lat ? "" : " – no location"));
+        else if (e.outAt && e.source !== "supervisor") { var lo = locNote(e.outWarehouse || e.warehouse, e.outLoc); if (lo.warn) flags.push("Out: " + lo.text); }
         if (lateSync(e, "in") || lateSync(e, "out")) flags.push("Sent late (no signal?)");
-        return "<tr><td>" + esc(fmtDate(e.date)) + "</td><td>" + esc(e.staffName) + "</td><td>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(whName(e.outWarehouse)) : "") + "</td><td>" + clock(e.inAt) + "</td><td>" + (e.outAt ? clock(e.outAt) : '<span class="status good">in</span>') +
-          '</td><td class="r">' + hm(((e.outAt || Date.now()) - e.inAt) / 60000) + '</td><td style="white-space:normal;font-size:12.5px;color:' + (flags.length ? "var(--warn)" : "var(--muted)") + '">' + esc(flags.join(" · ") || "OK") + "</td><td>" +
+        return "<tr><td>" + esc(fmtDate(e.date)) + "</td><td>" + esc(e.staffName) + "</td><td>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + "</td><td>" + clock(e.inAt) + "</td><td>" + (e.outAt ? clock(e.outAt) : '<span class="status good">in</span>') +
+          '</td><td class="r">' + hm(((e.outAt || Date.now()) - e.inAt) / 60000) + '</td><td style="white-space:normal;font-size:12.5px;color:' + (flags.length ? "var(--warn)" : "var(--muted)") + '">' + esc(flags.join(" · ") || "OK") + (e.outAt && e.outLoc && e.outLoc.lat && (e.outWarehouse === "other" || locNote(e.outWarehouse || e.warehouse, e.outLoc).warn) ? ' <a href="' + esc(mapLink(e.outLoc)) + '" target="_blank" rel="noopener">Map</a>' : "") + "</td><td>" +
           (e.ownerUid !== st.user.uid ? '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button>' : "") + "</td></tr>";
       }).join("") + "</tbody></table></div>";
   }
@@ -2367,7 +2386,7 @@
       }).join("") + "</select></div></div>" +
       '<div class="field"><label for="en-owh">Finished at</label><select id="en-owh"><option value="">Same warehouse</option>' + tcfg().warehouses.map(function (w) {
         return '<option value="' + esc(w.id) + '"' + (e && e.outWarehouse === w.id ? " selected" : "") + ">" + esc(w.name) + "</option>";
-      }).join("") + "</select></div>" +
+      }).join("") + '<option value="other"' + (e && e.outWarehouse === "other" ? " selected" : "") + ">Other place (not a warehouse)</option></select></div>" +
       '<div class="grid2"><div class="field"><label for="en-in">Clock in</label><input id="en-in" type="time" value="' + (e ? clock(e.inAt) : shiftOf(userById(uid)).start) + '"></div>' +
       '<div class="field"><label for="en-out">Clock out</label><input id="en-out" type="time" value="' + (e && e.outAt ? clock(e.outAt) : e ? clock(Date.now()) : shiftOf(userById(uid)).end) + '"><span class="hint">Leave empty if still working.</span></div></div>' +
       '<div class="field"><label for="en-note">Note</label><input id="en-note" value="' + esc(e && e.note || "") + '" placeholder="e.g. forgot to clock out"></div>' +
@@ -2418,7 +2437,7 @@
     var rows = [["Date", "Staff", "Employee ID", "Warehouse (in)", "Warehouse (out)", "Clock in", "Clock out", "Hours", "In location", "Out location", "Source", "Edited by", "Note"]];
     st.allAtt.filter(function (e) { return monthOf(e.date) === m; }).sort(function (a, b) { return a.inAt - b.inAt; }).forEach(function (e) {
       var u = userById(e.ownerUid);
-      rows.push([e.date, e.staffName, u.employeeId || "", whName(e.warehouse), whName(e.outWarehouse || e.warehouse), clock(e.inAt), e.outAt ? clock(e.outAt) : "", e.outAt ? hours((e.outAt - e.inAt) / 60000) : "",
+      rows.push([e.date, e.staffName, u.employeeId || "", whName(e.warehouse), e.outWarehouse ? outName(e) : whName(e.warehouse), clock(e.inAt), e.outAt ? clock(e.outAt) : "", e.outAt ? hours((e.outAt - e.inAt) / 60000) : "",
         e.inLoc ? e.inLoc.lat + " " + e.inLoc.lng : "", e.outLoc ? e.outLoc.lat + " " + e.outLoc.lng : "", e.source, e.editedBy || "", e.note || ""]);
     });
     saveFile(new Blob(["﻿" + rows.map(csvLine).join("\r\n")], { type: "text/csv" }), "Attendance " + monthLabel(m) + ".csv");

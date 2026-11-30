@@ -162,7 +162,8 @@
   var F = { before: "2026-12-01", att: null, ot: null, busy: false, msg: "", pdf: false, xls: false };
   function hm(min) { min = Math.max(0, Math.round(min || 0)); return Math.floor(min / 60) + "h " + ("0" + min % 60).slice(-2) + "m"; }
   function clock(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
-  function whName(id) { var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
+  function whName(id) { if (id === "other") return "Other place"; var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
+  function outName(e) { return e.outWarehouse === "other" ? "Other place" + (e.outLoc && e.outLoc.place ? ": " + e.outLoc.place : "") : whName(e.outWarehouse); }
   function empId(uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? u.employeeId || "" : ""; }
   function mins(e) { return e.outAt ? Math.max(0, (e.outAt - e.inAt) / 60000) : 0; }
   function loadTraining() {
@@ -198,7 +199,7 @@
       var blob = A.P.buildAttendanceReport({
         title: "Attendance report – training period", from: pr.from, to: pr.to, by: (A.st.user || {}).name || "",
         summary: sm.map(function (r) { return [r.name, r.id, r.nDays, hm(r.min), hm(r.otOk), r.otWait ? hm(r.otWait) : "-"]; }),
-        rows: F.att.map(function (e) { return [A.fmtDate(e.date), e.staffName || "", whName(e.warehouse) + (e.outWarehouse && e.outWarehouse !== e.warehouse ? " > " + whName(e.outWarehouse) : ""), clock(e.inAt), e.outAt ? clock(e.outAt) : "open", e.outAt ? hm(mins(e)) : "-"]; })
+        rows: F.att.map(function (e) { return [A.fmtDate(e.date), e.staffName || "", whName(e.warehouse) + (e.outWarehouse && e.outWarehouse !== e.warehouse ? " > " + outName(e) : ""), clock(e.inAt), e.outAt ? clock(e.outAt) : "open", e.outAt ? hm(mins(e)) : "-"]; })
       }, A.C).output("blob");
       A.saveFile(blob, "Attendance training period " + pr.from + " to " + pr.to + ".pdf");
       F.pdf = true; A.route();
@@ -210,7 +211,7 @@
       { name: "Summary", rows: [["Staff", "Employee ID", "Days worked", "Hours worked", "Hours (decimal)", "OT approved", "OT waiting"]].concat(sm.map(function (r) {
         return [r.name, r.id, r.nDays, hm(r.min), Math.round(r.min / 60 * 100) / 100, hm(r.otOk), hm(r.otWait)]; })) },
       { name: "Attendance", rows: [["Date", "Staff", "Employee ID", "Clock-in warehouse", "Clock-out warehouse", "In", "Out", "Hours", "Hours (decimal)", "Source", "Edited by", "Note"]].concat(F.att.map(function (e) {
-        return [e.date, e.staffName || "", empId(e.ownerUid), whName(e.warehouse), whName(e.outWarehouse || e.warehouse), clock(e.inAt), e.outAt ? clock(e.outAt) : "", e.outAt ? hm(mins(e)) : "",
+        return [e.date, e.staffName || "", empId(e.ownerUid), whName(e.warehouse), e.outWarehouse ? outName(e) : whName(e.warehouse), clock(e.inAt), e.outAt ? clock(e.outAt) : "", e.outAt ? hm(mins(e)) : "",
           e.outAt ? Math.round(mins(e) / 60 * 100) / 100 : "", e.source || "", e.editedBy || "", e.note || ""]; })) },
       { name: "Overtime", rows: [["Date", "Staff", "Day type", "Worked", "OT asked", "OT approved", "Status", "Decided by"]].concat(F.ot.slice().sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); }).map(function (o) {
         return [o.date, o.staffName || "", o.dayType || "normal", hm(o.workedMin), hm(o.otMin), o.status === "approved" ? hm(o.approvedMin) : "", o.status || "", o.decidedBy || ""]; })) }
