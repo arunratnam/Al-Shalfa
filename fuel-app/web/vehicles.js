@@ -36,7 +36,13 @@
   function findX(id) { return V.exps.filter(function (x) { return x.id === id; })[0] || null; }
   function myVehicle() { var u = user(); return V.vehicles.filter(function (v) { return v.active !== false && v.assignedUid === u.uid; })[0] || null; }
   function vLabel(v) { return v ? v.plate + (v.model ? " · " + v.model : "") : ""; }
-  function badge(x) { var s = STATUS[x.status] || [x.status, "muted"]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
+  function badge(x) {
+    var s = x.status === "paid" ? (x.receivedAt ? ["Paid ✓ received", "good"] : ["Paid, to confirm", "warn"]) : STATUS[x.status] || [x.status, "muted"];
+    return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>";
+  }
+  var METHODS = ["Cash", "Link paid", "WAMD transfer"];
+  /** Paid, but the staff member hasn't signed that they received the money yet. */
+  function toConfirm(x) { return x.status === "paid" && !x.receivedAt; }
 
   // ------------------------------------------------------------------ photos
 
@@ -279,6 +285,37 @@
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/exp/x/" + e(id) : "#/exp") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save and send again" : "Send for approval") + "</button></div></form>";
   }
 
+  /** After payment: the staff member signs that they received the money. */
+  function receiptPart(x, own) {
+    if (x.status !== "paid") return "";
+    if (x.receivedAt) return '<div class="card stack received" style="margin-top:12px"><div class="eyebrow">Payment received</div><div>✓ <b>' + e(x.receivedName || x.ownerName) + "</b> confirmed receiving <b>" + kd(x.paidAmount || x.amount) + " KD</b> (" + e(x.paidMethod || "") + ") on " +
+      e(new Date(x.receivedAt).toLocaleString()) + "</div>" + (x.receivedSig ? '<img class="sig-img" alt="Signature" src="' + e(x.receivedSig) + '">' : "") + "</div>";
+    if (own) return '<div class="card stack" style="margin-top:12px;border-left:4px solid var(--warn)"><b>You were paid ' + kd(x.paidAmount || x.amount) + " KD by " + e(x.paidMethod || "") + "</b>" +
+      '<span class="sub" style="margin:0">Please confirm with your signature once you have received the money.</span><button class="btn primary" data-va="receive" data-id="' + e(x.id) + '" style="align-self:flex-start">Confirm and sign</button></div>';
+    return '<div class="banner warn" style="margin-top:12px">Waiting for ' + e(x.ownerName || "the staff member") + " to confirm receiving the money (" + e(x.paidMethod || "") + ").</div>";
+  }
+  function receiveSheet(x) {
+    A.sheet('<h2 style="margin:0 0 6px">Confirm payment received</h2><p class="sub">' + e(x.no) + " · <b>" + kd(x.paidAmount || x.amount) + " KD</b> by " + e(x.paidMethod || "") + (x.paidRef ? " · " + e(x.paidRef) : "") + "</p>" +
+      '<div class="field"><label>Your signature</label><div class="sig" id="r-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here with your finger</div></div><button type="button" class="link" id="r-clear">Clear signature</button></div>' +
+      '<label class="check"><input type="checkbox" id="r-ok"><span>I received ' + kd(x.paidAmount || x.amount) + " KD for this expense.</span></label>" +
+      '<div id="r-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Not yet</button><button class="btn primary" id="r-go">Confirm</button></div>', function (box, close) {
+      var pad = A.signaturePad(box.querySelector("#r-sig"));
+      box.querySelector("#r-clear").addEventListener("click", function () { pad.clear(); });
+      box.querySelector("#r-go").addEventListener("click", function () {
+        var m = box.querySelector("#r-msg"), b = this;
+        if (pad.isEmpty()) { m.hidden = false; m.textContent = "Please sign."; return; }
+        if (!box.querySelector("#r-ok").checked) { m.hidden = false; m.textContent = "Please tick that you received the money."; return; }
+        b.disabled = true;
+        var u = user();
+        db().collection("expenses").doc(x.id).update({ receivedAt: now(), receivedSig: pad.toDataURL(), receivedName: u.name, updatedAt: now(),
+          history: (x.history || []).concat([{ what: "Payment received (signed)", by: u.name, at: now() }]) }).then(function () {
+          if (A.ping && x.paidByUid) A.ping([x.paidByUid], { title: u.name + " confirmed receiving " + kd(x.paidAmount || x.amount) + " KD", body: (x.no || "") + " · " + (x.paidMethod || ""), href: "#/exp/x/" + x.id });
+          close(); A.toast("Thank you, payment confirmed");
+        }).catch(function (er) { b.disabled = false; m.hidden = false; m.textContent = A.S.friendly(er).message; });
+      });
+    });
+  }
+
   function viewExp(id) {
     var x = findX(id);
     if (!x) return back("#/exp", "Expenses") + '<div class="card empty"><b>' + (V.loaded ? "Expense not found" : "Loading…") + "</b></div>";
@@ -288,8 +325,9 @@
       (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
       (x.status === "rejected" && x.remarks ? '<div class="banner bad">Rejected: ' + e(x.remarks) + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Paid by", x.ownerName) + kv("Amount", kd(x.amount) + " KD") + kv("Vehicle", x.plate) + kv("Odometer", x.odometer ? Number(x.odometer).toLocaleString() + " km" : "") +
-      kv("Where", x.place) + kv("Verified by", x.verifiedBy) + kv("Approved by", x.approvedBy) + kv("Paid", x.paidAt ? A.fmtDate(A.dateOf(x.paidAt)) + (x.paidRef ? " · " + x.paidRef : "") : "") + "</div>" +
+      kv("Where", x.place) + kv("Verified by", x.verifiedBy) + kv("Approved by", x.approvedBy) + kv("Paid", x.paidAt ? kd(x.paidAmount || x.amount) + " KD · " + A.fmtDate(A.dateOf(x.paidAt)) : "") + (x.paidAt ? kv("Payment", (x.paidMethod || "—") + (x.paidRef ? " · " + x.paidRef : "")) : "") + "</div>" +
       (x.desc ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.desc) + "</p>" : "") + "</div>" +
+      receiptPart(x, own) +
       '<div class="section-title"><h2>Receipts</h2></div><div class="card">' + viewPhotos(x.photoIds) + "</div>" +
       '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-va="exp-share" data-id="' + e(x.id) + '">Share PDF</button>' : "") +
       '<button class="btn" data-va="exp-pdf" data-id="' + e(x.id) + '">Download PDF</button>' +
@@ -381,9 +419,13 @@
     var u = user(), labels = { verify: "Verified", approve: "Approved", "return": "Returned", reject: "Rejected", pay: "Marked paid" };
     var needNote = d === "return" || d === "reject", isPay = d === "pay";
     A.sheet('<h2 style="margin:0 0 10px">' + e(labels[d]) + " · " + e(x.no) + "</h2>" +
-      (isPay ? A.field("paidAmount", "Amount paid (KD)", "number", x.amount, 'step="0.001"') + A.field("paidRef", "Payment reference (optional)", "text", "", "") : "") +
+      (isPay ? '<div class="field"><label>How was it paid?</label><div class="chips" id="pay-how">' + METHODS.map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-v="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" +
+        A.field("paidAmount", "Amount paid (KD)", "number", x.amount, 'step="0.001"') + A.field("paidRef", "Payment reference (optional)", "text", "", 'placeholder="e.g. WAMD ref, link ID, cash voucher no."') +
+        '<p class="sub" style="font-size:12.5px;margin:-4px 0 8px">' + e(x.ownerName || "The staff member") + " then confirms with a signature that they received it.</p>" : "") +
       '<div class="field"><label for="f-dnote">' + (needNote ? "Reason (the staff member sees this)" : "Note (optional)") + '</label><textarea id="f-dnote"></textarea></div>' +
       '<div id="d-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="d-go">' + e(labels[d]) + "</button></div>", function (box, close) {
+      var how = METHODS[0];
+      box.querySelectorAll("#pay-how .chip").forEach(function (b) { b.addEventListener("click", function () { how = b.getAttribute("data-v"); box.querySelectorAll("#pay-how .chip").forEach(function (c) { c.classList.toggle("on", c === b); }); }); });
       box.querySelector("#d-go").addEventListener("click", function () {
         var note = box.querySelector("#f-dnote").value.trim();
         if (needNote && !note) { var m = box.querySelector("#d-msg"); m.hidden = false; m.textContent = "Please write the reason."; return; }
@@ -392,10 +434,14 @@
         if (d === "approve") Object.assign(upd, { status: "approved", approvedBy: u.name, approvedByUid: u.uid, approvedAt: now() });
         if (d === "return") Object.assign(upd, { status: "returned", remarks: note });
         if (d === "reject") Object.assign(upd, { status: "rejected", remarks: note });
-        if (isPay) Object.assign(upd, { status: "paid", paidAt: now(), paidBy: u.name, paidAmount: Number(box.querySelector("#f-paidAmount").value) || x.amount, paidRef: box.querySelector("#f-paidRef").value.trim() });
+        if (isPay) {
+          Object.assign(upd, { status: "paid", paidAt: now(), paidBy: u.name, paidByUid: u.uid, paidMethod: how, paidAmount: Number(box.querySelector("#f-paidAmount").value) || x.amount, paidRef: box.querySelector("#f-paidRef").value.trim() });
+          upd.history[upd.history.length - 1].what = "Marked paid (" + how + ")";
+        }
         db().collection("expenses").doc(x.id).update(upd).then(function () {
           if (A.ping) {
-            A.ping([x.ownerUid], { title: "Expense " + (x.no || "") + ": " + labels[d].toLowerCase(), body: note, href: "#/exp/x/" + x.id });
+            A.ping([x.ownerUid], isPay ? { title: "Expense " + (x.no || "") + " paid: KD " + kd(upd.paidAmount) + " by " + upd.paidMethod, body: "Please confirm with your signature that you received it.", href: "#/exp/x/" + x.id }
+              : { title: "Expense " + (x.no || "") + ": " + labels[d].toLowerCase(), body: note, href: "#/exp/x/" + x.id });
             if (d === "verify") A.ping(["_managers"], { title: "Expense to approve: " + (x.ownerName || ""), body: (x.no || "") + " · KD " + Number(x.amount || 0).toFixed(3), href: "#/exp/x/" + x.id });
           }
           close(); A.toast(labels[d]);
@@ -422,6 +468,7 @@
     else if (a === "ph-del") { V.keep.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "ph-del-new") { V.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "decide") decide(findX(id), el.getAttribute("data-d"));
+    else if (a === "receive" && findX(id)) receiveSheet(findX(id));
     else if (a === "exp-pdf" || a === "exp-share") expPdf(findX(id), a === "exp-share");
     else if (a === "veh-pdf") {
       var v = findV(id);
@@ -494,7 +541,8 @@
     },
     banners: function () {
       A = window.EZApp;
-      var h = "";
+      var h = "", conf = V.exps.filter(function (x) { return x.ownerUid === user().uid && toConfirm(x); });
+      if (conf.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(conf[0].id) + '">💵 You were paid ' + kd(conf[0].paidAmount || conf[0].amount) + " KD for " + e(conf[0].no) + ": confirm and sign →</a>";
       if (isOffice()) {
         var na = needAttention(), todo = V.exps.filter(toAct);
         if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + (na.length === 1 ? " needs" : " need") + " attention (service, registration or insurance) →</a>";
@@ -514,6 +562,7 @@
       var act = V.exps.filter(toAct).length;
       if (act) todo.push({ n: act, text: "expense" + (act > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "verify" : "approve or pay"), href: "#/exp" });
       V.exps.filter(function (x) { return x.ownerUid === me && x.status === "returned"; }).forEach(function (x) { todo.push({ n: 1, text: "expense " + x.no + " was returned to you", href: "#/exp/x/" + x.id }); });
+      V.exps.filter(function (x) { return x.ownerUid === me && toConfirm(x); }).forEach(function (x) { todo.push({ n: 1, text: "confirm you received the payment for " + x.no, href: "#/exp/x/" + x.id }); });
       if (isOffice()) {
         var na = needAttention().length;
         if (na) todo.push({ n: na, text: na > 1 ? "vehicles need attention" : "vehicle needs attention", href: "#/veh" });

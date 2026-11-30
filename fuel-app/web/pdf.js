@@ -822,11 +822,28 @@
     section(doc, (x.desc ? "C" : "B") + ". APPROVAL", y);
     y += 2;
     [[["Verified by", x.verifiedBy || ""], ["Approved by", x.approvedBy || ""]], [["Paid on", x.paidAt ? dt(x.paidAt) : ""], ["Paid amount", x.paidAt ? kd(x.paidAmount || x.amount) + " " + (cfg.currency || "KD") : ""]],
-      [["Payment ref.", x.paidRef || ""], ["Receipts", String((x.photoIds || []).length)]]].forEach(function (r) {
+      [["Payment method", x.paidAt ? (x.paidMethod || "") : ""], ["Payment ref.", x.paidRef || ""]], [["Paid out by", x.paidBy || ""], ["Receipts", String((x.photoIds || []).length)]]].forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
       y += 8;
     });
     if (x.remarks) { doc.setFontSize(9); doc.text("Remarks: " + x.remarks, M, y + 6); }
+    if (x.status === "paid") {
+      // the staff member's signed confirmation that the money was received
+      y += x.remarks ? 14 : 10;
+      section(doc, (x.desc ? "D" : "C") + ". PAYMENT RECEIVED", y);
+      y += 2;
+      cell(doc, M, y, W, 30, false);
+      doc.setFontSize(9.5);
+      if (x.receivedAt) {
+        doc.text("I, " + (x.receivedName || x.ownerName || "") + ", received " + kd(x.paidAmount || x.amount) + " " + (cfg.currency || "KD") + " (" + (x.paidMethod || "") + ") for this expense.", M + 3, y + 6);
+        doc.text("Signed on " + dt(x.receivedAt) + " " + new Date(x.receivedAt).toTimeString().slice(0, 5), M + 3, y + 26);
+        if (x.receivedSig) { try { doc.addImage(x.receivedSig, "PNG", M + W - 64, y + 3, 60, 24); } catch (er) {} }
+      } else {
+        doc.setTextColor(185, 40, 40);
+        doc.text("Waiting for " + (x.ownerName || "the staff member") + " to confirm receiving the payment.", M + 3, y + 6);
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+      }
+    }
     (photos || []).forEach(function (img, i) {
       var slot = i % 2;
       if (slot === 0) { doc.addPage(); section(doc, "RECEIPTS – " + (x.no || ""), 16); }

@@ -202,7 +202,7 @@ service cloud.firestore {
     }
     // ---- expenses staff paid themselves; approved like fuel claims, never by the person who paid ----
     match /expenses/{id} {
-      function decisionKeys() { return ['verifiedBy', 'verifiedByUid', 'verifiedAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'paidAt', 'paidBy', 'paidAmount', 'paidRef']; }
+      function decisionKeys() { return ['verifiedBy', 'verifiedByUid', 'verifiedAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'paidAt', 'paidBy', 'paidByUid', 'paidAmount', 'paidRef', 'paidMethod', 'receivedAt', 'receivedSig', 'receivedName']; }
       allow read: if mine(resource.data) || isOffice();
       allow create: if mine(request.resource.data) && request.resource.data.status == 'submitted'
         && num(request.resource.data.amount) && request.resource.data.amount > 0 && request.resource.data.no is string
@@ -212,8 +212,12 @@ service cloud.firestore {
       allow update: if (mine(resource.data) && (was('submitted') || was('returned')) && now('submitted')
           && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.no == resource.data.no
           && !changes().hasAny(decisionKeys()))
+        // after payment the owner signs that they received the money (only these fields, once)
+        || (mine(resource.data) && was('paid') && !('receivedAt' in resource.data)
+          && changes().hasOnly(['receivedAt', 'receivedSig', 'receivedName', 'updatedAt', 'history'])
+          && request.resource.data.receivedSig is string && request.resource.data.receivedSig.size() < 300000)
         || (isOffice() && resource.data.ownerUid != request.auth.uid
-          && !changes().hasAny(['ownerUid', 'no', 'amount', 'photoIds', 'date', 'category', 'vehicleId'])
+          && !changes().hasAny(['ownerUid', 'no', 'amount', 'photoIds', 'date', 'category', 'vehicleId', 'receivedAt', 'receivedSig', 'receivedName'])
           && ((role() == 'supervisor' && was('submitted') && (now('verified') || now('returned')))
             || (canApprove() && (was('submitted') || was('verified')) && (now('approved') || now('returned') || now('rejected')))
             || (canApprove() && was('approved') && now('paid'))
