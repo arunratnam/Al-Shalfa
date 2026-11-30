@@ -48,6 +48,12 @@
     return Date.now();
   }
 
+  /** Today's date on this phone (Kuwait time), not UTC. */
+  function localDay() {
+    var d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
   function totals(receipts) {
     var t = { count: 0, litres: 0, amount: 0 };
     (receipts || []).forEach(function (r) {
@@ -70,7 +76,7 @@
     c.history.push({ status: a.to, action: action, byUid: actor.uid, byName: actor.name, at: now(), note: data.note || "" });
     if (action === "submit") {
       c.submittedAt = now();
-      c.submissionDate = c.submissionDate || new Date().toISOString().slice(0, 10);
+      c.submissionDate = c.submissionDate || localDay();
     } else if (action === "verify") {
       c.verifiedBy = actor.name;
       c.verifiedByUid = actor.uid;
@@ -347,7 +353,7 @@
         if (action === "submit") {
           c.status = "submitted";
           c.submittedAt = now();
-          c.submissionDate = c.submissionDate || new Date().toISOString().slice(0, 10);
+          c.submissionDate = c.submissionDate || localDay();
         } else if (action === "markPaid") {
           c.status = "paid";
           c.paidAt = data.paidAt || now();

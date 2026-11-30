@@ -247,7 +247,7 @@
     }
     var waiting = mine.filter(function (x) { return ["submitted", "verified", "approved"].indexOf(x.status) >= 0; });
     h += '<div class="kpis">' + A.kpi("Waiting", kd(A.sum(waiting, function (x) { return Number(x.amount) || 0; })), "KD", A.plural(waiting.length, "expense")) +
-      A.kpi("Paid this month", kd(A.sum(mine.filter(function (x) { return x.status === "paid" && A.monthOf(new Date(x.paidAt || 0).toISOString()) === A.monthOf(A.today()); }), function (x) { return Number(x.paidAmount || x.amount) || 0; })), "KD", "") + "</div>";
+      A.kpi("Paid this month", kd(A.sum(mine.filter(function (x) { return x.status === "paid" && A.monthOf(A.dateOf(x.paidAt || 0)) === A.monthOf(A.today()); }), function (x) { return Number(x.paidAmount || x.amount) || 0; })), "KD", "") + "</div>";
     return h + expList(mine, "No expenses yet");
   }
   function expList(list, empty) {
@@ -288,7 +288,7 @@
       (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
       (x.status === "rejected" && x.remarks ? '<div class="banner bad">Rejected: ' + e(x.remarks) + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Paid by", x.ownerName) + kv("Amount", kd(x.amount) + " KD") + kv("Vehicle", x.plate) + kv("Odometer", x.odometer ? Number(x.odometer).toLocaleString() + " km" : "") +
-      kv("Where", x.place) + kv("Verified by", x.verifiedBy) + kv("Approved by", x.approvedBy) + kv("Paid", x.paidAt ? A.fmtDate(new Date(x.paidAt).toISOString()) + (x.paidRef ? " · " + x.paidRef : "") : "") + "</div>" +
+      kv("Where", x.place) + kv("Verified by", x.verifiedBy) + kv("Approved by", x.approvedBy) + kv("Paid", x.paidAt ? A.fmtDate(A.dateOf(x.paidAt)) + (x.paidRef ? " · " + x.paidRef : "") : "") + "</div>" +
       (x.desc ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.desc) + "</p>" : "") + "</div>" +
       '<div class="section-title"><h2>Receipts</h2></div><div class="card">' + viewPhotos(x.photoIds) + "</div>" +
       '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-va="exp-share" data-id="' + e(x.id) + '">Share PDF</button>' : "") +

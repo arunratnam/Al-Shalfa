@@ -39,7 +39,7 @@
     return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   }
   function monthKey(c) {
-    var iso = c.submissionDate || c.periodTo || new Date(c.createdAt || Date.now()).toISOString();
+    var iso = c.submissionDate || c.periodTo || dateOf(c.createdAt || Date.now());
     return String(iso).slice(0, 7);
   }
   function monthLabel(key) {
@@ -523,10 +523,10 @@
   function viewHome() {
     if (isOffice()) return viewOfficeOnline();
     return viewHomeLocal();
-    var mine = st.mine, now = new Date(), month = now.toISOString().slice(0, 7);
+    var mine = st.mine, now = new Date(), month = monthOf(today());
     var waiting = mine.filter(function (c) { return c.status === "submitted" || c.status === "verified"; });
     var toPay = mine.filter(function (c) { return c.status === "approved"; });
-    var paidMonth = mine.filter(function (c) { return c.status === "paid" && c.paidAt && new Date(c.paidAt).toISOString().slice(0, 7) === month; });
+    var paidMonth = mine.filter(function (c) { return c.status === "paid" && c.paidAt && dateOf(c.paidAt).slice(0, 7) === month; });
     var year = mine.filter(function (c) { return c.status !== "draft" && c.status !== "rejected" && monthKey(c).slice(0, 4) === String(now.getFullYear()); });
     var attention = mine.filter(function (c) { return c.status === "returned" || c.status === "draft"; });
     var first = (st.user.name || "").split(" ")[0];
@@ -540,7 +540,7 @@
         kpi("To verify", q.verify.length, "", kd(sum(q.verify)) + " KD", q.verify.length && st.user.role !== "approver") +
         kpi("To approve", q.approve.length, "", kd(sum(q.approve)) + " KD", q.approve.length && st.user.role !== "verifier") +
         kpi("To pay", q.pay.length, "", kd(sum(q.pay)) + " KD") +
-        kpi("Paid this month", kd(sum(st.all.filter(function (c) { return c.status === "paid" && c.paidAt && new Date(c.paidAt).toISOString().slice(0, 7) === month; }))), "KD") + "</div>";
+        kpi("Paid this month", kd(sum(st.all.filter(function (c) { return c.status === "paid" && c.paidAt && dateOf(c.paidAt).slice(0, 7) === month; }))), "KD") + "</div>";
     }
 
     h += '<div class="section-title"><h2>My reimbursements</h2></div><div class="kpis">' +
@@ -563,7 +563,7 @@
     var mine = st.mine, now = new Date(), month = monthOf(today());
     var waiting = mine.filter(function (c) { return c.status === "submitted" || c.status === "verified" || c.status === "approved"; });
     var returned = mine.filter(function (c) { return c.status === "returned"; });
-    var paidMonth = mine.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(new Date(c.paidAt).toISOString()) === month; });
+    var paidMonth = mine.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
     var all = billsWithMileage(), open = all.filter(function (b) { return !b.claimId; });
     var thisMonth = all.filter(function (b) { return monthOf(b.date) === month; });
     var first = (st.user.name || "").split(" ")[0];
@@ -767,7 +767,7 @@
     else if (c.status === "submitted") msg = '<div class="banner info">' + (admin ? (canApprove() ? "Check the bills and photos, then verify or approve, return or reject this claim." : "Check the bills and photos, then verify it for the manager, or return it to the driver.") : LOCAL ? "Send the PDF to the office. When the money arrives, tap <b>Mark as paid</b>." : "Waiting for the admin to check and approve it.") + "</div>";
     else if (c.status === "verified") msg = '<div class="banner info"><b>Verified</b> by ' + esc(c.verifiedBy || "") + " on " + esc(fmtTime(c.verifiedAt)) + (admin && canApprove() ? ". Approve it, return it or reject it." : ". Waiting for the manager to approve it.") + (c.remarks ? "<br>" + esc(c.remarks) : "") + "</div>";
     else if (c.status === "approved") msg = '<div class="banner good"><b>Approved ' + kd(c.amountApproved) + " KD</b> by " + esc(c.approvedBy || "") + " on " + esc(fmtTime(c.approvedAt)) + (admin ? ". Mark it paid when the money is sent." : ". Waiting for payment.") + (c.remarks ? "<br>" + esc(c.remarks) : "") + "</div>";
-    else if (c.status === "paid") msg = '<div class="banner good"><b>Paid ' + kd(paidAmt(c)) + " KD</b> on " + esc(fmtDate(new Date(c.paidAt).toISOString())) + (c.paidRef ? " · Ref. " + esc(c.paidRef) : "") + "</div>";
+    else if (c.status === "paid") msg = '<div class="banner good"><b>Paid ' + kd(paidAmt(c)) + " KD</b> on " + esc(fmtDate(dateOf(c.paidAt))) + (c.paidRef ? " · Ref. " + esc(c.paidRef) : "") + "</div>";
     else if (c.status === "returned") msg = '<div class="banner warn"><b>Returned by the admin:</b> ' + esc(c.remarks || "") + (own && !admin ? "<br>Delete this claim to fix the bills, then create it again." : "") + "</div>";
     else if (c.status === "rejected") msg = '<div class="banner bad"><b>Rejected:</b> ' + esc(c.remarks || "") + "</div>";
     if (msg) h += msg.replace('class="banner', 'style="margin-bottom:14px" class="banner');
@@ -1205,8 +1205,8 @@
 
   function viewOffice() {
     if (!isStaff()) return '<div class="card empty"><b>Office only</b>This page is for verifiers, approvers and administrators.</div>';
-    var q = officeQueue(), month = new Date().toISOString().slice(0, 7);
-    var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && new Date(c.paidAt).toISOString().slice(0, 7) === month; });
+    var q = officeQueue(), month = monthOf(today());
+    var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && dateOf(c.paidAt).slice(0, 7) === month; });
     var h = '<h1>Office dashboard</h1><p class="sub">All fuel claims from staff · ' + plural(st.all.length, "claim") + " in total</p>";
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
     h += '<div class="kpis">' +
@@ -1265,7 +1265,7 @@
     var rows = list.map(function (c) {
       return [c.claimNo, c.driverName, c.employeeId, c.vehicle, c.department, c.periodFrom, c.periodTo, c.submissionDate,
         c.totals.count, lit(c.totals.litres), kd(c.totals.amount), c.amountApproved !== undefined && c.amountApproved !== null ? kd(c.amountApproved) : "",
-        (S.STATUS[c.status] || {}).label, c.verifiedBy || "", c.approvedBy || "", c.paidAt ? new Date(c.paidAt).toISOString().slice(0, 10) : "", c.paidRef || "", c.remarks || ""];
+        (S.STATUS[c.status] || {}).label, c.verifiedBy || "", c.approvedBy || "", c.paidAt ? dateOf(c.paidAt) : "", c.paidRef || "", c.remarks || ""];
     });
     var csv = [head].concat(rows).map(function (r) {
       return r.map(function (v) {
@@ -1745,7 +1745,7 @@
     var toPay = st.all.filter(function (c) { return c.status === "approved"; });
     var forMe = st.all.filter(function (c) { var a = claimActions(c); return a.indexOf("verify") >= 0 || a.indexOf("approve") >= 0; });
     var pending = isAdmin() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
-    var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(new Date(c.paidAt).toISOString()) === month; });
+    var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
     var h = "<h1>" + esc(S.ROLE_LABELS[role()] || "Office") + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners() + myCorner();
     var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return o.status === "pending" && o.ownerUid !== st.user.uid; });
@@ -1767,7 +1767,8 @@
       kpi("To verify", waiting.length, "", kd(sum(waiting)) + " KD", waiting.length > 0 && !canApprove()) +
       kpi("Verified, to approve", verified.length, "", kd(sum(verified)) + " KD", verified.length > 0 && canApprove()) +
       kpi("Approved, to pay", kd(sum(toPay)), "KD", plural(toPay.length, "claim")) + "</div><div class=\"kpis\" style=\"margin-top:10px\">" +
-      kpi("Fuel this month", kd(sum(monthBills, function (b) { return Number(b.amount) || 0; })), "KD", plural(monthBills.length, "bill")) + "</div>";
+      kpi("Fuel this month", kd(sum(monthBills, function (b) { return Number(b.amount) || 0; })), "KD", plural(monthBills.length, "bill")) +
+      kpi("Claims paid this month", kd(sum(paidMonth, paidAmt)), "KD", plural(paidMonth.length, "claim")) + "</div>";
 
     h += '<div class="section-title"><h2>Drivers</h2><span class="row"><button class="btn small" data-act="bills-csv">' + ICON.pdf + 'Bills (Excel)</button><button class="btn small" data-act="claims-csv">' + ICON.pdf + "Claims (Excel)</button></span></div>";
     if (!ds.length) {
@@ -1881,7 +1882,7 @@
       rows.push([c.claimNo, c.driverName, c.employeeId, c.vehicle, c.periodFrom, c.periodTo, c.submissionDate, c.totals.count, lit(c.totals.litres), kd(c.totals.amount),
         m ? m.km : "", m && m.kmpl ? m.kmpl.toFixed(1) : "", (S.STATUS[c.status] || {}).label || c.status,
         c.verifiedBy || "", c.approvedAt ? kd(c.amountApproved) : "", c.approvedBy || "",
-        c.paidAt ? new Date(c.paidAt).toISOString().slice(0, 10) : "", c.status === "paid" ? kd(paidAmt(c)) : "", c.paidRef || "", c.remarks || ""]);
+        c.paidAt ? dateOf(c.paidAt) : "", c.status === "paid" ? kd(paidAmt(c)) : "", c.paidRef || "", c.remarks || ""]);
     });
     saveFile(new Blob(["\ufeff" + rows.map(csvLine).join("\r\n")], { type: "text/csv" }), "Fuel claims " + today() + ".csv");
   }
@@ -3396,7 +3397,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf
   };
 
   function start() {
