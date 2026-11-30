@@ -1,5 +1,5 @@
 /*
- * Warehouse: goods IN and OUT notes with customers, items (package, qty, L × W × H → CBM / SQM) and a PDF to share.
+ * Warehouse: goods IN and OUT notes with customers, items (package, qty, L × W × H → CBM; SQM is kept in the data but not shown: box footprints don't give floor space) and a PDF to share.
  * Who: supervisors and above, and staff the admin ticked "Warehouse IN/OUT" on the People page.
  * Data: customers/{id}, whmoves/{id} (numbered IN-2026-0001 / OUT-2026-0001 through whcounters/{type-year}).
  */
@@ -101,7 +101,7 @@
       "<span>" + e(m.warehouseName || "") + " · " + e(A.fmtDate(m.date)) + (m.time ? " " + e(m.time) : "") +
       (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + ((m.photoIds || []).length ? " · 📷 " + m.photoIds.length : "") + "</span>" +
       (m.hasDamage ? '<span class="warnline">⚠ Damaged: ' + ((m.totals || {}).dmgQty || 0) + " pcs</span>" : "") + "</div>" +
-      '<div class="side"><span class="amt">' + n3(t.cbm) + " CBM</span><span class=\"sub\" style=\"margin:0;font-size:12px\">" + (Number(t.qty) || 0) + " pcs · " + n2(t.sqm) + " SQM</span></div></a>";
+      '<div class="side"><span class="amt">' + n3(t.cbm) + " CBM</span><span class=\"sub\" style=\"margin:0;font-size:12px\">" + (Number(t.qty) || 0) + " pcs</span></div></a>";
   }
 
   // ------------------------------------------------------------------ dashboard and reports
@@ -241,8 +241,8 @@
       }).join("") + "</select>" +
       '<input type="search" data-wf="q" placeholder="Search note, vehicle, container, item…" value="' + e(f.q) + '"></div>' +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(sumc(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(sumc(outs)) + " CBM") +
-      A.kpi("IN volume", n3(sumc(ins)), "CBM", n2(A.sum(ins, function (m) { return (m.totals || {}).sqm || 0; })) + " SQM") +
-      A.kpi("OUT volume", n3(sumc(outs)), "CBM", n2(A.sum(outs, function (m) { return (m.totals || {}).sqm || 0; })) + " SQM") + "</div>" +
+      A.kpi("IN volume", n3(sumc(ins)), "CBM", A.sum(ins, function (m) { return (m.totals || {}).qty || 0; }) + " pcs") +
+      A.kpi("OUT volume", n3(sumc(outs)), "CBM", A.sum(outs, function (m) { return (m.totals || {}).qty || 0; }) + " pcs") + "</div>" +
       '<div class="section-title"><h2>Notes</h2>' + (all.length ? '<button class="link" data-wa="csv">Excel (CSV)</button>' : "") + "</div>";
     if (W.err) h += '<div class="banner bad">' + e(W.err) + "</div>";
     h += all.length ? '<div class="card flush list">' + all.map(moveRow).join("") + "</div>"
@@ -252,12 +252,12 @@
 
   function csv() {
     var rows = [["Note No", "IN/OUT", "Date", "Time", "Warehouse", "Customer", "Vehicle No", "Container No", "Customer Ref", "Driver",
-      "Line", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "SQM", "Damaged qty", "Damage", "Damage details", "Notes", "Created by"]];
+      "Line", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "Damaged qty", "Damage", "Damage details", "Notes", "Created by"]];
     filtered().slice().reverse().forEach(function (m) {
       (m.items && m.items.length ? m.items : [{}]).forEach(function (it, i) {
         rows.push([m.no, m.type === "in" ? "IN" : "OUT", m.date, m.time || "", m.warehouseName || "", m.customerName || "", m.vehicleNo || "", m.containerNo || "",
           m.customerRef || "", m.driverName || "", i + 1, it.desc || "", pkgName(it.pkg), it.qty || "", it.l || "", it.w || "", it.h || "",
-          it.cbm != null ? n3(it.cbm) : "", it.sqm != null ? n2(it.sqm) : "", it.dmg ? it.dmgQty || 0 : "", it.dmg ? it.dmgType || "" : "", it.dmg ? it.dmgNote || "" : "",
+          it.cbm != null ? n3(it.cbm) : "", it.dmg ? it.dmgQty || 0 : "", it.dmg ? it.dmgType || "" : "", it.dmg ? it.dmgNote || "" : "",
           i ? "" : m.notes || "", m.createdBy || ""]);
       });
     });
@@ -280,7 +280,7 @@
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
-      '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + '</b> CBM<br><b data-out="sqm">' + n2(it.sqm) + "</b> SQM</div></div>" +
+      '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + "</b> CBM</div></div>" +
       '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
       '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
       '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
@@ -338,7 +338,7 @@
       A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
       driverField(m, isIn) + "</div></div>" +
-      '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM and SQM are worked out for you</span></div>' +
+      '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you</span></div>' +
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
       '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' +
       '<div class="card wh-total" id="wh-total"></div>' +
@@ -397,11 +397,10 @@
     var items = readItems(), t = totals(items), box = document.getElementById("wh-total");
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
       row.querySelector('[data-out="cbm"]').textContent = n3(items[i].cbm);
-      row.querySelector('[data-out="sqm"]').textContent = n2(items[i].sqm);
     });
     var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
     if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty +
-      "</b></div><div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div><div><span>Total SQM</span><b>" + n2(t.sqm) + "</b></div>" +
+      "</b></div><div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div>" +
       (dq ? '<div><span>Damaged</span><b class="warnline">' + dq + "</b></div>" : "") + "</div>";
   }
 
@@ -510,12 +509,12 @@
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
       (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
-      kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM · " + n2(t.sqm) + " SQM") + "</div></div>" +
-      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">SQM</th><th class="r">Damaged</th></tr></thead><tbody>' +
+      kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM") + "</div></div>" +
+      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
         return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + "</td><td>" + e(pkgName(it.pkg)) + '</td><td class="r">' + (it.qty || 0) + "</td><td>" +
-          (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + n2(it.sqm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
-      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + n2(t.sqm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
+          (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
+      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
         var ln = (m.items || []).indexOf(it) + 1;
         return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged</span></div>" +

@@ -97,7 +97,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 - `customers/{id}` (name, contact, phone, email, crNo, address, notes, active); `whmoves/{id}` (type in/out, no IN-YYYY-NNNN /
   OUT-YYYY-NNNN from a transaction on `whcounters/{type-year}`, date, time, warehouse, customer snapshot, vehicleNo, containerNo,
   customerRef, driverType (staff|customer|""), driverUid, driverName, driverLabel (optional; staff picked from users, or a typed name), items [{desc, pkg, qty, l, w, h (cm), cbm, sqm}], totals, notes, staffSig, otherName, otherSig).
-  CBM = L×W×H/1e6×qty, SQM = L×W/1e4×qty. Separate IN and OUT notes (no stock balance, no storage charges – owner's choice).
+  CBM = L×W×H/1e6×qty, SQM = L×W/1e4×qty (4.7: SQM still stored but no longer shown on notes, PDFs, summaries or CSV –
+  box footprints laid side by side aren't real floor space; CBM only). Separate IN and OUT notes (no stock balance, no storage charges – owner's choice).
 - Photos (3.3): up to 12 per note, shrunk to ≤1280 px / ~300 KB, in `whphotos/{id}` (whStaff read; owner or admin delete); note keeps `photoIds`;
   removed ones are deleted on save; the PDF adds them 2 per page.
 - Damage (3.4): per line `dmg`, `dmgQty` (≤ qty), `dmgType`, `dmgNote`, `dmgPhotoIds` (≤ 6, in `whphotos`); note `hasDamage`,
@@ -239,5 +240,5 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Versions so far
 
-EZ Staff 4.6 (accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 4.7 (CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).
