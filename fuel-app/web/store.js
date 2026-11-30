@@ -549,6 +549,11 @@
           cb(snap.docs.map(function (d) { var u = d.data(); u.uid = d.id; return u; }));
         }, function () { cb([]); });
       },
+      /** Instant notifications: this browser's push token, kept in pushtokens/{uid} for the server function. */
+      savePushToken: function (token) {
+        if (!current || !token) return Promise.resolve();
+        return db.collection("pushtokens").doc(current.uid).set({ tokens: firebase.firestore.FieldValue.arrayUnion(token), at: now() }, { merge: true });
+      },
       /** The owner (owner/main {uid, name}): the one admin who changes people's access and settings. */
       watchOwner: function (cb) {
         return db.collection("owner").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () { cb(null); });

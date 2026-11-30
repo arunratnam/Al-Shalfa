@@ -1338,6 +1338,14 @@
         '<button class="btn small" data-act="notif-test" style="align-self:flex-start">Check now</button>'
         : "<div>Update the " + esc(APP) + " app to get pop-ups on this phone.</div>";
     }
+    if (C.vapidKey && isIOS() && !standalone()) return "<div>To get notifications on this iPhone even when the app is closed: open this page in <b>Safari</b> → Share → <b>Add to Home Screen</b>, open " + esc(APP) + " from the Home Screen, then turn notifications on here.</div>";
+    if (canPush()) {
+      if (Notification.permission === "granted") return "<div>✓ Notifications are on for this device: tasks, approvals and announcements arrive within seconds, even when " + esc(APP) + " is closed.</div>" +
+        '<button class="btn small" data-act="push-on" style="align-self:flex-start">Refresh</button>';
+      if (Notification.permission === "denied") return "<div>Notifications are blocked for this site. Allow them in the browser / phone settings, then come back here.</div>";
+      return "<div>Get notifications within seconds on this device, even when " + esc(APP) + " is closed.</div>" +
+        '<button class="btn small primary" data-act="push-on" style="align-self:flex-start">Turn on notifications</button>';
+    }
     if (!canPopup()) return "<div>Pop-ups show inside the app while it is open. On iPhone, add the app to the Home Screen.</div>";
     if (Notification.permission === "granted") return "<div>✓ Pop-ups are on for this computer while " + esc(APP) + " is open (also in a background tab).</div>";
     if (Notification.permission === "denied") return "<div>Pop-ups are blocked in this browser. Allow notifications for this site in the browser settings (padlock next to the address).</div>";
@@ -2736,6 +2744,9 @@
       case "upd-now":
         try { window.EZAndroid.checkUpdate(C.updateUrl, true); toast("Checking for updates…"); } catch (e) {}
         break;
+      case "push-on":
+        Notification.requestPermission().then(function (p) { if (p === "granted") return registerPush(true); toast("Notifications not allowed"); }).then(function () { route(); });
+        break;
       case "notif-on":
         if (canPopup()) Notification.requestPermission().then(function () { route(); });
         break;
@@ -2997,10 +3008,26 @@
     return S.ping(to, item);
   }
   function canPopup() { return !window.EZAndroid && "Notification" in window; }
+  function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  function standalone() { return window.matchMedia && matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
+  /** Instant notifications (web push): only with a VAPID key, outside the Android app, in a browser that supports it. */
+  function canPush() { return !LOCAL && !window.EZAndroid && !!C.vapidKey && !!window.firebase && !!firebase.messaging && "serviceWorker" in navigator && "PushManager" in window; }
+  /** Gets this browser's push token and saves it (after the person allowed notifications). */
+  function registerPush(show) {
+    if (!canPush() || Notification.permission !== "granted") return Promise.resolve(false);
+    return navigator.serviceWorker.register("sw.js").then(function (reg) {
+      return firebase.messaging().getToken({ vapidKey: C.vapidKey, serviceWorkerRegistration: reg });
+    }).then(function (tok) {
+      if (!tok) throw new Error("no token");
+      st.pushOn = true;
+      return S.savePushToken(tok).then(function () { if (show) toast("Instant notifications are on for this device"); return true; });
+    }).catch(function (e) { if (show) toast("Couldn't turn on instant notifications: " + (e && e.message || e)); return false; });
+  }
 
   /** Starts the background check on Android and the in-app pop-ups everywhere. */
   function syncNotify() {
     if (st.unPing) { try { st.unPing(); } catch (e) {} st.unPing = null; }
+    if (st.user && st.user.active !== false && canPush() && Notification.permission === "granted") registerPush(false);
     if (LOCAL || !st.user || !S.watchPings) return;
     st.unPing = S.watchPings(function (it) {
       toast("🔔 " + it.title);

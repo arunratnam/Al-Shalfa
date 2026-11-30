@@ -22,6 +22,13 @@ service cloud.firestore {
     // warehouse IN/OUT: supervisors and above, and staff the admin ticked
     function whStaff() { return active() && (role() in ['supervisor', 'manager', 'admin'] || me().get('wh', false) == true); }
 
+    // ---- instant notifications: each person keeps their own devices' push tokens (read only by the server function) ----
+    match /pushtokens/{uid} {
+      allow read: if false;
+      allow write: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['tokens', 'at'])
+        && request.resource.data.tokens is list && request.resource.data.tokens.size() <= 20;
+    }
+
     // ---- the owner: one admin (set once from People) is the only one who changes people's access and settings ----
     function ownerSet() { return exists(/databases/$(database)/documents/owner/main); }
     function isOwner() { return isAdmin() && (!ownerSet() || get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid); }
