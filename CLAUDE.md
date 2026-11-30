@@ -173,8 +173,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 - `web/backup.js` (admin, More → "Backup to Excel", `#/backup`): reads every collection and writes an .xlsx (own zip + SpreadsheetML
   writer, `EZBackup.xlsx(sheets)`), one sheet per collection plus warehouse lines, claim receipts, invoice lines; no photos/signatures/routes.
   Reminder banner after 35 days (last backup kept in localStorage `ezstaff-last-backup`).
-- 4.8 "Start fresh" on the same page (admin): deletes only `whmoves` dated before a chosen date (default 2026-12-01, end of the
-  training period) plus their `whphotos`, typed DELETE to confirm; resets `whcounters/{in|out}-YYYY` to 0 when no note of that year is left.
+- 4.9 "Start fresh" on the same page (admin): finds `attendance` and `ot` dated before a chosen date (default 2026-12-01, end of
+  the training period), makes the attendance report PDF (`EZPdf.buildAttendanceReport`: summary per person + every clock in/out)
+  and Excel (Summary, Attendance, Overtime sheets); the Delete button appears only after both are downloaded and needs "DELETE".
+  Warehouse notes, fuel and everything else are kept (owner's choice). Rules: the admin may delete any attendance entry.
 
 ## Tasks / jobs (3.8)
 
@@ -242,5 +244,5 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Versions so far
 
-EZ Staff 4.8 (start fresh: delete training IN/OUT notes, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 4.9 (start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

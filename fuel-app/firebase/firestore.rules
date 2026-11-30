@@ -115,7 +115,8 @@ service cloud.firestore {
       allow update: if (mine(resource.data) && resource.data.source == 'self' && resource.data.outAt == null
                         && changes().hasOnly(['outAt', 'outServer', 'outLoc', 'outWarehouse', 'updatedAt']) && freshOut())
         || (isOffice() && resource.data.ownerUid != request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid);
-      allow delete: if isOffice() && resource.data.ownerUid != request.auth.uid;
+      // the admin may also delete any entry (clearing the training period)
+      allow delete: if (isOffice() && resource.data.ownerUid != request.auth.uid) || isAdmin();
     }
 
     // ---- overtime per person per day ({uid}_{date}) ----

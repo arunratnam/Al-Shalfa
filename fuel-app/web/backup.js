@@ -155,64 +155,97 @@
     }).catch(function (x) { B.busy = false; A.toast("Backup failed: " + (x.message || x)); A.route(); });
   }
 
-  // ------------------------------------------------------------------ start fresh: delete training IN / OUT notes
+  // ------------------------------------------------------------------ start fresh: delete training attendance
+  // Deletes attendance/{id} (and overtime ot/{id}) dated before a chosen date, after the admin has downloaded the
+  // attendance report as PDF and Excel. Warehouse notes, fuel, payroll settings and everything else stay.
 
-  var F = { before: "2026-12-01", list: null, busy: false, msg: "" };
-  function photoIdsOf(m) {
-    var ids = (m.photoIds || []).slice();
-    (m.items || []).forEach(function (it) { (it.dmgPhotoIds || []).forEach(function (p) { ids.push(p); }); });
-    return ids;
-  }
-  function countTraining() {
-    F.list = null; F.msg = ""; A.route();
-    db().collection("whmoves").where("date", "<", F.before).get().then(function (s) {
-      F.list = s.docs.map(function (d) { var m = d.data(); m.id = d.id; return m; });
+  var F = { before: "2026-12-01", att: null, ot: null, busy: false, msg: "", pdf: false, xls: false };
+  function hm(min) { min = Math.max(0, Math.round(min || 0)); return Math.floor(min / 60) + "h " + ("0" + min % 60).slice(-2) + "m"; }
+  function clock(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function whName(id) { var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
+  function empId(uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? u.employeeId || "" : ""; }
+  function mins(e) { return e.outAt ? Math.max(0, (e.outAt - e.inAt) / 60000) : 0; }
+  function loadTraining() {
+    F.att = null; F.ot = null; F.msg = ""; F.pdf = false; F.xls = false; A.route();
+    Promise.all([db().collection("attendance").where("date", "<", F.before).get(), db().collection("ot").where("date", "<", F.before).get()]).then(function (r) {
+      var docs = function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
+      F.att = docs(r[0]).sort(function (a, b) { return (a.date + a.inAt).localeCompare(b.date + b.inAt) || (a.staffName || "").localeCompare(b.staffName || ""); });
+      F.ot = docs(r[1]);
       A.route();
-    }).catch(function (x) { F.msg = "Couldn't read the notes: " + (x.message || x); A.route(); });
+    }).catch(function (x) { F.msg = "Couldn't read attendance: " + (x.message || x); A.route(); });
   }
-  /** Deletes the notes (and their photos) dated before F.before, then restarts IN / OUT numbering if no note of that year is left. */
-  function deleteTraining() {
-    var list = F.list || [], refs = [];
-    list.forEach(function (m) {
-      refs.push(db().collection("whmoves").doc(m.id));
-      photoIdsOf(m).forEach(function (p) { refs.push(db().collection("whphotos").doc(p)); });
+  /** Per person: days, hours, approved and waiting overtime. */
+  function summary() {
+    var by = {};
+    F.att.forEach(function (e) {
+      var k = e.ownerUid, r = by[k] = by[k] || { name: e.staffName || "", id: empId(k), days: {}, min: 0, otOk: 0, otWait: 0 };
+      r.days[e.date] = 1; r.min += mins(e);
     });
-    F.busy = true; A.route();
-    var chunks = [];
+    F.ot.forEach(function (o) {
+      var r = by[o.ownerUid] = by[o.ownerUid] || { name: o.staffName || "", id: empId(o.ownerUid), days: {}, min: 0, otOk: 0, otWait: 0 };
+      if (o.status === "approved") r.otOk += o.approvedMin || 0; else if (o.status === "pending") r.otWait += o.otMin || 0;
+    });
+    return Object.keys(by).map(function (k) { var r = by[k]; r.nDays = Object.keys(r.days).length; return r; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+  function period() {
+    var first = F.att.length ? F.att[0].date : "", last = new Date(F.before + "T12:00:00");
+    last.setDate(last.getDate() - 1);
+    return { from: first, to: last.getFullYear() + "-" + ("0" + (last.getMonth() + 1)).slice(-2) + "-" + ("0" + last.getDate()).slice(-2) };
+  }
+  function reportPdf() {
+    var pr = period(), sm = summary();
+    try {
+      var blob = A.P.buildAttendanceReport({
+        title: "Attendance report – training period", from: pr.from, to: pr.to, by: (A.st.user || {}).name || "",
+        summary: sm.map(function (r) { return [r.name, r.id, r.nDays, hm(r.min), hm(r.otOk), r.otWait ? hm(r.otWait) : "-"]; }),
+        rows: F.att.map(function (e) { return [A.fmtDate(e.date), e.staffName || "", whName(e.warehouse) + (e.outWarehouse && e.outWarehouse !== e.warehouse ? " > " + whName(e.outWarehouse) : ""), clock(e.inAt), e.outAt ? clock(e.outAt) : "open", e.outAt ? hm(mins(e)) : "-"]; })
+      }, A.C).output("blob");
+      A.saveFile(blob, "Attendance training period " + pr.from + " to " + pr.to + ".pdf");
+      F.pdf = true; A.route();
+    } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+  }
+  function reportXls() {
+    var pr = period(), sm = summary();
+    var sheets = [
+      { name: "Summary", rows: [["Staff", "Employee ID", "Days worked", "Hours worked", "Hours (decimal)", "OT approved", "OT waiting"]].concat(sm.map(function (r) {
+        return [r.name, r.id, r.nDays, hm(r.min), Math.round(r.min / 60 * 100) / 100, hm(r.otOk), hm(r.otWait)]; })) },
+      { name: "Attendance", rows: [["Date", "Staff", "Employee ID", "Clock-in warehouse", "Clock-out warehouse", "In", "Out", "Hours", "Hours (decimal)", "Source", "Edited by", "Note"]].concat(F.att.map(function (e) {
+        return [e.date, e.staffName || "", empId(e.ownerUid), whName(e.warehouse), whName(e.outWarehouse || e.warehouse), clock(e.inAt), e.outAt ? clock(e.outAt) : "", e.outAt ? hm(mins(e)) : "",
+          e.outAt ? Math.round(mins(e) / 60 * 100) / 100 : "", e.source || "", e.editedBy || "", e.note || ""]; })) },
+      { name: "Overtime", rows: [["Date", "Staff", "Day type", "Worked", "OT asked", "OT approved", "Status", "Decided by"]].concat(F.ot.slice().sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); }).map(function (o) {
+        return [o.date, o.staffName || "", o.dayType || "normal", hm(o.workedMin), hm(o.otMin), o.status === "approved" ? hm(o.approvedMin) : "", o.status || "", o.decidedBy || ""]; })) }
+    ];
+    A.saveFile(xlsx(sheets), "Attendance training period " + pr.from + " to " + pr.to + ".xlsx");
+    F.xls = true; A.route();
+  }
+  function deleteTraining() {
+    var refs = F.att.map(function (e) { return db().collection("attendance").doc(e.id); }).concat(F.ot.map(function (o) { return db().collection("ot").doc(o.id); }));
+    var nA = F.att.length, nO = F.ot.length, chunks = [];
     for (var i = 0; i < refs.length; i += 400) chunks.push(refs.slice(i, i + 400));
+    F.busy = true; A.route();
     chunks.reduce(function (ch, part) {
       return ch.then(function () { var b = db().batch(); part.forEach(function (r) { b.delete(r); }); return b.commit(); });
     }, Promise.resolve()).then(function () {
-      return db().collection("whmoves").get();
-    }).then(function (rest) {
-      var left = {};
-      rest.docs.forEach(function (d) { var m = d.data(); left[m.type + "-" + String(m.date || "").slice(0, 4)] = 1; });
-      var years = {};
-      list.forEach(function (m) { years[String(m.date || "").slice(0, 4)] = 1; });
-      years[F.before.slice(0, 4)] = 1;
-      var resets = [];
-      Object.keys(years).forEach(function (y) { ["in", "out"].forEach(function (t) { if (!left[t + "-" + y]) resets.push(db().collection("whcounters").doc(t + "-" + y).set({ n: 0 })); }); });
-      return Promise.all(resets).then(function () { return resets.length; });
-    }).then(function (nReset) {
-      F.busy = false;
-      F.msg = "✓ Deleted " + list.length + " training note" + (list.length === 1 ? "" : "s") + (nReset ? ". The next notes start again at IN-" + F.before.slice(0, 4) + "-0001 and OUT-" + F.before.slice(0, 4) + "-0001." : ".");
-      F.list = [];
+      F.busy = false; F.att = []; F.ot = [];
+      F.msg = "✓ Deleted " + nA + " attendance entries and " + nO + " overtime days before " + A.fmtDate(F.before) + ". Attendance starts fresh.";
       A.route();
-    }).catch(function (x) { F.busy = false; F.msg = "Stopped: " + (x.message || x) + ". Tap Count again and repeat to finish."; A.route(); });
+    }).catch(function (x) { F.busy = false; F.msg = "Stopped: " + (x.message || x) + ". Check the rules are published, then tap Find again and repeat."; A.route(); });
   }
   function freshPart() {
-    var h = '<div class="section-title" style="margin-top:28px"><h2>Start fresh: delete training IN / OUT notes</h2></div><div class="card stack">' +
-      '<p class="sub" style="margin:0">Deletes only warehouse <b>Goods IN / OUT notes</b> (and their photos) dated <b>before</b> the date below. Everything else stays: staff, attendance, overtime, payroll, fuel bills and claims, customers, vehicles, inquiries. If no note is left for the year, numbering starts again at IN-0001 / OUT-0001.</p>' +
-      '<div class="grid2"><div class="field"><label for="f-fbefore">Delete notes dated before</label><input type="date" id="f-fbefore" value="' + e(F.before) + '"></div>' +
-      '<div class="field"><label>&nbsp;</label><button class="btn" data-fr="count">Count notes</button></div></div>';
-    if (F.list && F.list.length) {
-      var ins = F.list.filter(function (m) { return m.type === "in"; }).length, photos = A.sum(F.list, function (m) { return photoIdsOf(m).length; });
-      var recent = lastBackup() && Date.now() - lastBackup() < 864e5;
-      h += '<div class="banner warn"><b>' + F.list.length + " notes</b> dated before " + e(A.fmtDate(F.before)) + ": " + ins + " IN, " + (F.list.length - ins) + " OUT, " + photos + " photos. First " + e(F.list[0].no) + "…</div>" +
-        (recent ? "" : '<div class="banner bad">Make a backup first (button above), so you still have a copy of the training notes.</div>') +
-        '<div class="field"><label for="f-fconfirm">Type DELETE to confirm</label><input id="f-fconfirm" autocomplete="off" autocapitalize="characters"></div>' +
-        '<button class="btn bad" data-fr="go"' + (F.busy ? " disabled" : "") + ">" + (F.busy ? "Deleting…" : "Delete " + F.list.length + " notes") + "</button>";
-    } else if (F.list) h += '<div class="banner info">No IN / OUT notes dated before ' + e(A.fmtDate(F.before)) + ".</div>";
+    var h = '<div class="section-title" style="margin-top:28px"><h2>Start fresh: delete training attendance</h2></div><div class="card stack">' +
+      '<p class="sub" style="margin:0">Deletes only <b>staff attendance</b> (clock in / out) and its <b>overtime</b> dated <b>before</b> the date below. Warehouse IN / OUT notes, fuel bills and claims, staff, salaries, customers and everything else stay. You must download the attendance report (PDF and Excel) first.</p>' +
+      '<div class="grid2"><div class="field"><label for="f-fbefore">Delete attendance dated before</label><input type="date" id="f-fbefore" value="' + e(F.before) + '"></div>' +
+      '<div class="field"><label>&nbsp;</label><button class="btn" data-fr="find">Find attendance</button></div></div>';
+    if (F.att && (F.att.length || F.ot.length)) {
+      var people = summary().length, pr = period();
+      h += '<div class="banner warn"><b>' + F.att.length + " attendance entries</b> and <b>" + F.ot.length + " overtime days</b> for " + people + " people, " + e(A.fmtDate(pr.from)) + " – " + e(A.fmtDate(pr.to)) + ".</div>" +
+        '<div class="eyebrow">Step 1 · Download the report</div><div class="btn-row"><button class="btn' + (F.pdf ? "" : " primary") + '" data-fr="pdf">' + (F.pdf ? "✓ " : "") + "Attendance report PDF</button>" +
+        '<button class="btn' + (F.xls ? "" : " primary") + '" data-fr="xls">' + (F.xls ? "✓ " : "") + "Attendance Excel</button></div>";
+      if (F.pdf && F.xls) {
+        h += '<div class="eyebrow">Step 2 · Confirm</div><div class="field"><label for="f-fconfirm">Type DELETE to confirm</label><input id="f-fconfirm" autocomplete="off" autocapitalize="characters"></div>' +
+          '<button class="btn bad" data-fr="go"' + (F.busy ? " disabled" : "") + ">" + (F.busy ? "Deleting…" : "Delete " + F.att.length + " entries and " + F.ot.length + " overtime days") + "</button>";
+      } else h += '<p class="sub" style="margin:0;font-size:12.5px">The delete button appears after both reports are downloaded.</p>';
+    } else if (F.att) h += '<div class="banner info">No attendance dated before ' + e(A.fmtDate(F.before)) + ".</div>";
     if (F.msg) h += '<div class="banner ' + (F.msg.charAt(0) === "✓" ? "good" : "bad") + '">' + e(F.msg) + "</div>";
     return h + "</div>";
   }
@@ -238,8 +271,11 @@
     if (!fr || !A || !A.isAdmin()) return;
     var bf = document.getElementById("f-fbefore");
     if (bf && bf.value) F.before = bf.value;
-    if (fr.getAttribute("data-fr") === "count") countTraining();
-    else if (fr.getAttribute("data-fr") === "go") {
+    var act = fr.getAttribute("data-fr");
+    if (act === "find") loadTraining();
+    else if (act === "pdf" && F.att) reportPdf();
+    else if (act === "xls" && F.att) reportXls();
+    else if (act === "go" && F.pdf && F.xls) {
       var c = document.getElementById("f-fconfirm");
       if (!c || c.value.trim().toUpperCase() !== "DELETE") { A.toast("Type DELETE to confirm"); return; }
       deleteTraining();

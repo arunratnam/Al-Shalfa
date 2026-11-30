@@ -1413,5 +1413,29 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildProposal: buildProposal, buildInvoice: buildInvoice, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  /** Attendance report: per-person summary, then every clock in / out. d: { title, from, to, by, summary: [[...]], rows: [[...]] } */
+  function buildAttendanceReport(d, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: d.title, author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("ATTENDANCE REPORT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(10);
+    doc.text(String(d.title || "").replace(/[\u2013\u2014]/g, "-"), M + W, 22, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.text(dRange(d.from, d.to) + "   ·   " + (cfg.companyName || ""), M + W, 28, { align: "right" });
+    var y = 40;
+    section(doc, "A. SUMMARY PER PERSON", y);
+    y = table(doc, y + 2, [["Staff", 62, "left"], ["Employee ID", 26], ["Days", 18, "right"], ["Hours worked", 26, "right"], ["OT approved", 25, "right"], ["OT waiting", 25, "right"]], d.summary);
+    y += 10;
+    if (y > 260) { doc.addPage(); y = 16; }
+    section(doc, "B. EVERY CLOCK IN / OUT", y);
+    table(doc, y + 2, [["Date", 26], ["Staff", 50, "left"], ["Warehouse", 46, "left"], ["In", 18], ["Out", 18], ["Hours", 24, "right"]], d.rows);
+    footer(doc, { claimNo: "Attendance " + dRange(d.from, d.to) + (d.by ? "  ·  by " + d.by : "") });
+    return doc;
+  }
+  function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
