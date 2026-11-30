@@ -557,7 +557,7 @@
     y += 2;
     var rows = data.days.map(function (x, i) {
       var ok = x.status === "approved";
-      return [i + 1, d(x.date), x.typeLabel, hmm(x.worked), hmm(x.asked), ok ? hmm(x.approved) : "—", "×" + x.rate, ok ? kd(x.amount) : "—",
+      return [i + 1, d(x.date), x.typeLabel, hmm(x.worked), hmm(x.asked), ok ? hmm(x.approved) : "—", x.rateText || "×" + x.rate, ok ? kd(x.amount) : "—",
         ok ? "Approved" : x.status === "rejected" ? "Rejected" : "Waiting"];
     });
     if (!rows.length) rows.push(["", "No overtime this month", "", "", "", "", "", "", ""]);

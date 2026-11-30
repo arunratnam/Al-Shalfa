@@ -1934,8 +1934,10 @@
   var TIME_DEFAULTS = {
     // each company's starting values come from config.js; the admin changes them later in Company settings
     warehouses: C.warehouses || [{ id: "ardiya", name: "Ardiya" }, { id: "shuaiba", name: "Shuaiba" }, { id: "mina", name: "Mina Abdulla" }, { id: "yard", name: "Open Yard" }],
-    shifts: C.shifts || [{ id: "morning", name: "Morning", start: "06:00", end: "16:00" }, { id: "day", name: "Day", start: "08:00", end: "18:00" }],
-    ot: Object.assign({ standardHours: 10, daysPerMonth: 26, hoursPerDay: 8, normal: 1.25, rest: 1.5, holiday: 2, restDay: 5, roundMin: 15 }, C.ot || {}),
+    shifts: C.shifts || [{ id: "morning", name: "Morning", start: "06:00", end: "15:00", otFrom: "16:00" }, { id: "day", name: "Day", start: "08:00", end: "18:00", otFrom: "19:00" }],
+    // calc 1 = overtime is the time worked after the shift's "OT from" time, paid hourKD per hour (Friday / holidays: every hour),
+    // rounded down to roundTo minutes; calc 0 = the older rule (hours beyond standardHours, salary-based rates ×normal/rest/holiday)
+    ot: Object.assign({ calc: 1, hourKD: 1.5, roundTo: 30, standardHours: 10, daysPerMonth: 26, hoursPerDay: 8, normal: 1.25, rest: 1.5, holiday: 2, restDay: 5, roundMin: 15 }, C.ot || {}),
     holidays: []
   };
 
@@ -1970,6 +1972,13 @@
   function shiftOf(u) { var sh = tcfg().shifts; return sh.filter(function (x) { return x.id === (u && u.shiftId); })[0] || sh[0]; }
   function shiftMin(sh) { var m = minsOf(sh.end) - minsOf(sh.start); return m <= 0 ? m + 1440 : m; }
   function shiftLabel(sh) { return sh.name + " " + sh.start + "–" + sh.end; }
+  /** When overtime starts for a shift: its "OT from" time, or one hour after it ends. */
+  function otFromOf(sh) {
+    if (sh && sh.otFrom) return sh.otFrom;
+    var m = (minsOf(sh && sh.end || "18:00") + 60) % 1440;
+    return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2);
+  }
+  function fixedOt() { return Number(tcfg().ot.calc) === 1; }
   function dayType(date) {
     var c = tcfg();
     if (c.holidays.some(function (h) { return h.date === date; })) return "holiday";
@@ -1983,13 +1992,20 @@
 
   /** Worked minutes and overtime for one person on one day. OT = time beyond the normal working hours; on rest days and holidays all of it. */
   function dayCalc(entries, u, date, closedOnly) {
-    var t = Date.now(), worked = 0;
+    var t = Date.now(), worked = 0, after = 0, sh0 = shiftOf(u);
+    var from = new Date(date + "T" + otFromOf(sh0) + ":00").getTime(); // this day's overtime start (phone's local time = Kuwait)
     entries.forEach(function (e) {
       if (e.date !== date || (closedOnly && !e.outAt)) return;
-      worked += Math.max(0, ((e.outAt || t) - e.inAt) / 60000);
+      var end = e.outAt || t;
+      worked += Math.max(0, (end - e.inAt) / 60000);
+      after += Math.max(0, (end - Math.max(e.inAt, from)) / 60000);
     });
     worked = Math.round(worked);
-    var sh = shiftOf(u), sched = standardMin(), type = dayType(date), round = Math.max(1, tcfg().ot.roundMin);
+    if (fixedOt()) {
+      var ty = dayType(date), rt = Math.max(1, Number(tcfg().ot.roundTo) || 30), rawF = ty === "normal" ? Math.round(after) : worked;
+      return { worked: worked, scheduled: 0, ot: Math.floor(rawF / rt) * rt, type: ty, shift: shiftLabel(sh0), otFrom: otFromOf(sh0) };
+    }
+    var sh = sh0, sched = standardMin(), type = dayType(date), round = Math.max(1, tcfg().ot.roundMin);
     var raw = type === "normal" ? Math.max(0, worked - sched) : worked;
     return { worked: worked, scheduled: type === "normal" ? sched : 0, ot: Math.floor(raw / round) * round, type: type, shift: shiftLabel(sh) };
   }
@@ -2072,7 +2088,7 @@
     if (open) {
       h += '<div class="att-where">At <b>' + esc(whName(open.warehouse)) + '</b> since ' + clock(open.inAt) + "</div></div>" +
         '<span class="status good">Clocked in</span></div>' +
-        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div><div><span>Normal day</span><b>" + hm(standardMin()) + "</b></div>" +
+        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (fixedOt() ? "<div><span>Overtime from</span><b>" + esc(otFromOf(sh)) + "</b></div>" : "<div><span>Normal day</span><b>" + hm(standardMin()) + "</b></div>") +
         "<div><span>Overtime</span><b>" + (dc.ot ? hm(dc.ot) : "—") + "</b></div></div>" +
         (type !== "normal" ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") +
         '<div class="btn-row"><button class="btn" data-act="att-switch">Switch warehouse</button><button class="btn bad" data-act="att-out">Clock out</button></div>';
@@ -2230,7 +2246,7 @@
     Object.keys(days).forEach(function (d) { worked += dayCalc(days[d], st.user, d, false).worked; });
     var appr = sum(ots.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; });
     var wait = sum(ots.filter(function (o) { return o.status === "pending"; }), function (o) { return o.otMin || 0; });
-    var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + " · overtime after " + hm(standardMin()) + " a day</p>" + monthChips(myHref("time") + "/", m, keys) +
+    var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + monthChips(myHref("time") + "/", m, keys) +
       '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Hours worked", hm(worked), "", "") +
       kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0) + "</div>";
     var list = Object.keys(days).sort().reverse();
@@ -2462,7 +2478,8 @@
       var mins = { normal: 0, rest: 0, holiday: 0 };
       ots.forEach(function (o) { mins[o.dayType || "normal"] += o.approvedMin || 0; });
       var pend = sum(st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m && o.status === "pending"; }), function (o) { return o.otMin || 0; });
-      var amount = (mins.normal / 60) * hourly * c.normal + (mins.rest / 60) * hourly * c.rest + (mins.holiday / 60) * hourly * c.holiday;
+      var amount = Number(c.calc) === 1 ? (mins.normal + mins.rest + mins.holiday) / 60 * Number(c.hourKD)
+        : (mins.normal / 60) * hourly * c.normal + (mins.rest / 60) * hourly * c.rest + (mins.holiday / 60) * hourly * c.holiday;
       amount = Math.round(amount * 1000) / 1000;
       return { uid: u.uid, name: u.name, employeeId: u.employeeId || "", shift: shiftOf(u).name, salary: salary, hourly: hourly, mins: mins, pending: pend,
         otAmount: amount, total: Math.round((salary + amount) * 1000) / 1000 };
@@ -2476,7 +2493,8 @@
     var rows = payrollRows(m), c = tcfg().ot;
     var tot = { salary: sum(rows, function (r) { return r.salary; }), ot: sum(rows, function (r) { return r.otAmount; }), total: sum(rows, function (r) { return r.total; }) };
     var noSalary = rows.filter(function (r) { return !r.salary; }).length, pend = sum(rows, function (r) { return r.pending; });
-    var h = '<h1>Payroll</h1><p class="sub">Salary + approved overtime · hourly wage = salary ÷ ' + c.daysPerMonth + " ÷ " + c.hoursPerDay + " · OT ×" + c.normal + ", Friday ×" + c.rest + ", holiday ×" + c.holiday + "</p>" +
+    var h = '<h1>Payroll</h1><p class="sub">Salary + approved overtime · ' + (Number(c.calc) === 1 ? "overtime " + kd(c.hourKD) + " KD per hour (after the shift's overtime time; Friday and holidays all hours)"
+      : "hourly wage = salary ÷ " + c.daysPerMonth + " ÷ " + c.hoursPerDay + " · OT ×" + c.normal + ", Friday ×" + c.rest + ", holiday ×" + c.holiday) + "</p>" +
       monthChips("#/payroll/", m, keys) +
       '<div class="kpis">' + kpi("Salaries", kd(tot.salary), "KD", plural(rows.length, "person").replace("persons", "people")) + kpi("Overtime", kd(tot.ot), "KD", "approved only") +
       kpi("Total to pay", kd(tot.total), "KD", "", true) + kpi("OT waiting", hm(pend), "", "not included yet", pend > 0) + "</div>";
@@ -2502,12 +2520,13 @@
       row = { uid: uid, name: u.name, employeeId: u.employeeId || "", shift: shiftOf(u).name, salary: sal, hourly: sal / c.daysPerMonth / c.hoursPerDay,
         mins: { normal: 0, rest: 0, holiday: 0 }, pending: 0, otAmount: 0, total: sal };
     }
-    var rate = { normal: c.normal, rest: c.rest, holiday: c.holiday };
+    var rate = { normal: c.normal, rest: c.rest, holiday: c.holiday }, fixed = Number(c.calc) === 1;
     var days = st.allOt.filter(function (o) { return o.ownerUid === uid && monthOf(o.date) === m; }).sort(function (a, b) { return a.date.localeCompare(b.date); })
       .map(function (o) {
         var t = o.dayType || "normal", ok = o.status === "approved", mins = ok ? o.approvedMin || 0 : 0;
         return { date: o.date, type: t, typeLabel: t === "normal" ? "Normal" : holidayName(o.date) || DAY_LABEL[t], worked: o.workedMin || 0, asked: o.otMin || 0,
-          approved: mins, status: o.status, rate: rate[t], amount: Math.round(mins / 60 * row.hourly * rate[t] * 1000) / 1000, by: o.decidedBy || "" };
+          approved: mins, status: o.status, rate: rate[t], rateText: fixed ? kd(c.hourKD) + "/h" : "×" + rate[t],
+          amount: Math.round(mins / 60 * (fixed ? Number(c.hourKD) : row.hourly * rate[t]) * 1000) / 1000, by: o.decidedBy || "" };
       });
     var att = st.allAtt.filter(function (e) { return e.ownerUid === uid && monthOf(e.date) === m; });
     var workedDays = {};
@@ -2533,7 +2552,7 @@
     h += '<div class="card flush table-wrap"><table><thead><tr><th>Date</th><th>Day</th><th class="r">Worked</th><th class="r">OT asked</th><th class="r">OT approved</th><th class="r">Rate</th><th class="r">Amount KD</th><th>Status</th></tr></thead><tbody>' +
       d.days.map(function (x) {
         return "<tr><td>" + esc(fmtDate(x.date)) + "</td><td>" + esc(x.typeLabel) + '</td><td class="r">' + hm(x.worked) + '</td><td class="r">' + hm(x.asked) + '</td><td class="r">' + (x.status === "approved" ? hm(x.approved) : "—") +
-          '</td><td class="r">×' + x.rate + '</td><td class="r">' + (x.status === "approved" ? kd(x.amount) : "—") + "</td><td>" + otChip({ status: x.status, approvedMin: x.approved, otMin: x.asked }) + "</td></tr>";
+          '</td><td class="r">' + esc(x.rateText) + '</td><td class="r">' + (x.status === "approved" ? kd(x.amount) : "—") + "</td><td>" + otChip({ status: x.status, approvedMin: x.approved, otMin: x.asked }) + "</td></tr>";
       }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td class="r"><b>' + hm(r.mins.normal + r.mins.rest + r.mins.holiday) + '</b></td><td></td><td class="r"><b>' + kd(r.otAmount) + "</b></td><td></td></tr></tbody></table></div>";
     return h;
   }
@@ -2551,7 +2570,7 @@
   }
 
   function exportPayrollCsv(m) {
-    var c = tcfg().ot, rows = [["Month", "Staff", "Employee ID", "Shift", "Salary (KD)", "Hourly (KD)", "OT hours ×" + c.normal, "Friday hours ×" + c.rest, "Holiday hours ×" + c.holiday, "OT amount (KD)", "Total (KD)", "OT waiting (hours)"]];
+    var c = tcfg().ot, fx = Number(c.calc) === 1, rows = [["Month", "Staff", "Employee ID", "Shift", "Salary (KD)", "Hourly (KD)", fx ? "OT hours" : "OT hours ×" + c.normal, fx ? "Friday hours" : "Friday hours ×" + c.rest, fx ? "Holiday hours" : "Holiday hours ×" + c.holiday, "OT amount (KD)", "Total (KD)", "OT waiting (hours)"]];
     payrollRows(m).forEach(function (r) {
       rows.push([monthLabel(m), r.name, r.employeeId, r.shift, kd(r.salary), r.hourly.toFixed(3), hours(r.mins.normal), hours(r.mins.rest), hours(r.mins.holiday), kd(r.otAmount), kd(r.total), hours(r.pending)]);
     });
@@ -2571,10 +2590,16 @@
           '<button type="button" class="btn small" data-act="wh-here" data-i="' + i + '">' + (w.lat ? "📍 Set ✓" : "Use my location here") + "</button></div>";
       }).join("") + "</div>" +
       '<div class="card stack"><div class="eyebrow">Shifts</div>' + c.shifts.map(function (sh, i) {
-        return '<div class="set-row" data-sh="' + i + '"><input aria-label="Shift name" data-k="name" value="' + esc(sh.name) + '"><input aria-label="Start" type="time" data-k="start" value="' + esc(sh.start) + '"><input aria-label="End" type="time" data-k="end" value="' + esc(sh.end) + '">' +
+        return '<div class="set-row" data-sh="' + i + '"><input aria-label="Shift name" data-k="name" value="' + esc(sh.name) + '"><input aria-label="Start" type="time" data-k="start" value="' + esc(sh.start) + '"><input aria-label="End" type="time" data-k="end" value="' + esc(sh.end) + '"><label class="mini-field">Overtime from<input aria-label="Overtime from" type="time" data-k="otFrom" value="' + esc(otFromOf(sh)) + '"></label>' +
           (c.shifts.length > 1 ? '<button type="button" class="btn small bad" data-act="sh-del" data-i="' + i + '">Remove</button>' : "") + "</div>";
       }).join("") + '<button type="button" class="btn small" data-act="sh-add">+ Add shift</button><p class="sub" style="margin:0;font-size:12.5px">The shift shows when each person is expected to start. Choose it on the People page.</p></div>' +
-      '<div class="card stack"><div class="eyebrow">Overtime rules (Kuwait Labour Law)</div><div class="grid3">' +
+      '<div class="card stack"><div class="eyebrow">Overtime pay</div><div class="grid3">' +
+      '<div class="field"><label for="ot-calc">How overtime is worked out</label><select id="ot-calc" data-ot="calc"><option value="1"' + (Number(c.ot.calc) === 1 ? " selected" : "") + ">After the shift's overtime time, fixed KD per hour</option>" +
+      '<option value="0"' + (Number(c.ot.calc) === 1 ? "" : " selected") + ">Hours beyond the normal day, salary × rate (Labour Law)</option></select></div>" +
+      '<div class="field"><label for="ot-hourKD">Overtime KD per hour</label><input id="ot-hourKD" data-ot="hourKD" type="number" step="0.001" min="0" value="' + c.ot.hourKD + '"></div>' +
+      '<div class="field"><label for="ot-roundTo">Round down to (minutes)</label><input id="ot-roundTo" data-ot="roundTo" type="number" step="5" min="1" value="' + c.ot.roundTo + '"></div></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">With the fixed rate: on normal days only the time after each shift\'s <b>Overtime from</b> time counts (see Shifts); on the weekly rest day and public holidays every hour counts. Rounded down, e.g. 1h 20m → 1h 00m with 30 minutes.</p></div>' +
+      '<div class="card stack"><div class="eyebrow">Labour Law rule (used only when chosen above)</div><div class="grid3">' +
       [["standardHours", "Normal hours per day (OT after)"], ["daysPerMonth", "Days per month (wage)"], ["hoursPerDay", "Hours per day (wage)"], ["roundMin", "Count OT in blocks of (min)"], ["normal", "Normal day ×"], ["rest", "Rest day ×"], ["holiday", "Public holiday ×"]].map(function (f) {
         return '<div class="field"><label for="ot-' + f[0] + '">' + f[1] + '</label><input id="ot-' + f[0] + '" data-ot="' + f[0] + '" type="number" step="0.01" min="0" value="' + c.ot[f[0]] + '"></div>';
       }).join("") + '</div><div class="field"><label for="ot-restDay">Weekly rest day</label><select id="ot-restDay" data-ot="restDay">' +
@@ -2605,6 +2630,8 @@
       sh.name = row.querySelector('[data-k="name"]').value.trim() || sh.name;
       sh.start = row.querySelector('[data-k="start"]').value || sh.start;
       sh.end = row.querySelector('[data-k="end"]').value || sh.end;
+      var of = row.querySelector('[data-k="otFrom"]');
+      if (of && of.value) sh.otFrom = of.value;
     });
     f.querySelectorAll("[data-ot]").forEach(function (i) { c.ot[i.getAttribute("data-ot")] = Number(i.value); });
     var mk = document.getElementById("maps-key");

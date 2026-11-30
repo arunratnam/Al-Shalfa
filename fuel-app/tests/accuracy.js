@@ -50,12 +50,13 @@ function check(what, got, want) { const ok = String(got).includes(want); results
   }
   const A = await login('admin@ez.test');
   const text = async (p, hash) => { await p.goto(URL + hash); await p.waitForTimeout(1800); return (await p.locator('#main').innerText()).replace(/\s+/g, ' '); };
-  // payroll: hourly 520/26/8 = 2.500; OT 2.5h x 2.5 x 1.25 = 7.8125, 4h x 2.5 x 1.5 = 15, 8h x 2.5 x 2 = 40 -> 62.813; total 582.813
+  // payroll (fixed rate, Morning shift OT from 16:00, 30-min rounding): 3 Nov 18:37 -> 2h30 = 3.750; Fri 4h10 -> 4h = 6.000;
+  // holiday 8h = 12.000; total OT 21.750; salary 520 -> 541.750 (hourly wage column still 520/26/8 = 2.500)
   let t = await text(A, '#/payroll/2026-11');
-  check('Payroll hourly wage', t, '2.500'); check('Payroll OT amount', t, '62.813'); check('Payroll total', t, '582.813');
+  check('Payroll hourly wage', t, '2.500'); check('Payroll OT amount (14.5 h × 1.500)', t, '21.750'); check('Payroll total', t, '541.750');
   t = await text(A, '#/payroll/2026-11/' + dan);
-  check('Payslip normal OT day 3 Nov (2h 30m)', t, '2h 30m'); check('Payslip normal OT amount', t, '7.813'); check('Payslip Friday amount', t, '15.000');
-  check('Payslip holiday amount', t, '40.000'); check('Payslip total', t, '582.813'); check('Payslip days worked', t, '4');
+  check('Payslip normal OT day 3 Nov (2h 30m)', t, '2h 30m'); check('Payslip normal OT amount (2.5 h × 1.500)', t, '3.750'); check('Payslip Friday amount (4 h × 1.500)', t, '6.000');
+  check('Payslip holiday amount (8 h × 1.500)', t, '12.000'); check('Payslip total', t, '541.750'); check('Payslip days worked', t, '4');
   // attendance: 757 + 540 + 250 + 480 = 2027 min = 33h 47m
   t = await text(A, '#/time');
   results.push('INFO time page: ' + t.slice(0, 300));
@@ -81,7 +82,7 @@ function check(what, got, want) { const ok = String(got).includes(want); results
   results.push('INFO my-time: ' + t.slice(0, 300));
   await A.goto(URL + '#/payroll/2026-11'); await A.waitForTimeout(1500);
   t = await text(A, '#/payroll/2026-11');
-  check('Payroll unchanged after the office viewed Time (OT not reset)', t, '582.813');
+  check('Payroll unchanged after the office viewed Time (OT not reset)', t, '541.750');
   results.push('errors: ' + JSON.stringify(errs));
   console.log(results.join('\n'));
   await b.close();
