@@ -41,8 +41,9 @@
     var st = A.st, me = user().uid, todo = [], events = [];
     var CLAIM = { verify: "verified", approve: "approved", pay: "marked paid", "return": "returned", reject: "rejected", unpay: "set back to approved" };
     if (isOffice()) {
-      var ot = (st.allOt || []).filter(function (o) { return o.status === "pending" && o.ownerUid !== me; }).length;
-      if (ot) todo.push({ n: ot, text: "overtime day" + (ot > 1 ? "s" : "") + " to approve", href: "#/time/ot" });
+      var ots = (st.allOt || []).filter(function (o) { return A.otStep && A.otStep(o); });
+      var ot = ots.length, kind = ot ? A.otStep(ots[0]) : "";
+      if (ot) todo.push({ n: ot, text: "overtime day" + (ot > 1 ? "s" : "") + (kind === "check" ? " to check" : kind === "ceo" ? " to approve (CEO)" : " to add to payroll"), href: "#/time/ot" });
       var cl = (st.all || []).filter(function (c) {
         if (c.ownerUid === me) return false;
         if (user().role === "supervisor") return c.status === "submitted";

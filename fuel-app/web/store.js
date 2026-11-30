@@ -493,7 +493,7 @@
               if (!s.exists || !current || current.uid !== user.uid) return;
               var x = s.data();
               x.uid = user.uid;
-              if (x.active !== current.active || x.role !== current.role || x.pending !== current.pending || x.fuel !== current.fuel || x.track !== current.track || x.wh !== current.wh || x.sales !== current.sales || x.upd !== current.upd || x.leaveDays !== current.leaveDays) {
+              if (x.active !== current.active || x.role !== current.role || x.pending !== current.pending || x.fuel !== current.fuel || x.track !== current.track || x.wh !== current.wh || x.sales !== current.sales || x.upd !== current.upd || x.ceo !== current.ceo || x.hr !== current.hr || x.leaveDays !== current.leaveDays) {
                 current = x;
                 cb(x);
               } else {
@@ -947,11 +947,15 @@
         d.updatedAt = now();
         return db.collection("ot").doc(id).set(d).catch(function () { /* already decided: leave it */ });
       },
-      decideOt: function (id, fields) {
-        fields.decidedBy = current.name;
-        fields.decidedByUid = current.uid;
-        fields.decidedAt = now();
+      /** step = true for the in-between steps (checked, CEO): they don't count as the final decision. */
+      decideOt: function (id, fields, step) {
+        if (!step) {
+          fields.decidedBy = current.name;
+          fields.decidedByUid = current.uid;
+          fields.decidedAt = now();
+        }
         return db.collection("ot").doc(id).update(fields).then(function () {
+          if (step) return; // the person hears about the final decision only
           var owner = id.split("_")[0], date = id.slice(owner.length + 1);
           store.ping([owner], { title: "Overtime on " + date + " " + (fields.status === "approved" ? "approved" : fields.status), body: fields.note || "", href: "#/time" });
         }).catch(function (e) { throw friendly(e); });

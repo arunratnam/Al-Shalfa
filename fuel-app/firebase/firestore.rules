@@ -29,6 +29,10 @@ service cloud.firestore {
         && request.resource.data.tokens is list && request.resource.data.tokens.size() <= 20;
     }
 
+    // ---- overtime approvers, given only by the owner on People: CEO and HR (the owner can do both steps) ----
+    function isCEO() { return isOffice() && (me().get('ceo', false) == true || (isAdmin() && ownerSet() && get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid)); }
+    function isHR() { return isOffice() && (me().get('hr', false) == true || (isAdmin() && ownerSet() && get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid)); }
+
     // ---- the owner: one admin (set once from People) is the only one who changes people's access and settings ----
     function ownerSet() { return exists(/databases/$(database)/documents/owner/main); }
     function isOwner() { return isAdmin() && (!ownerSet() || get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid); }
@@ -55,8 +59,8 @@ service cloud.firestore {
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days) only by the owner
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd']))
-        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd']))
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr']))
         || isOwner();
       allow delete: if isOwner();
     }
@@ -157,7 +161,13 @@ service cloud.firestore {
       allow update: if (mine(resource.data) && resource.data.status == 'pending' && request.resource.data.status == 'pending'
                         && request.resource.data.ownerUid == request.auth.uid
                         && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt']))
-        || (isOffice() && resource.data.ownerUid != request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid);
+        // three steps, never your own: supervisor / manager checks → CEO approves → HR / admin adds to payroll; reject at any step;
+        // the office may also set it back to waiting when the hours change
+        || (isOffice() && resource.data.ownerUid != request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid
+          && (request.resource.data.status in ['pending', 'rejected']
+            || (request.resource.data.status == 'checked' && resource.data.status in ['pending', 'checked'])
+            || (request.resource.data.status == 'ceo' && isCEO() && resource.data.status in ['checked', 'ceo'])
+            || (request.resource.data.status == 'approved' && isHR() && resource.data.status in ['ceo', 'approved'])));
       allow delete: if isAdmin();
     }
 

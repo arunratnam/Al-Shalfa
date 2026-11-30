@@ -583,7 +583,7 @@
       return h + '<div class="section-title" style="margin-top:18px"><h2>This month</h2><a href="' + myHref("time") + '">Details</a></div><div class="kpis">' +
         kpi("Days worked", Object.keys(dset).length, "", "") + kpi("Hours worked", hm(wk), "", "") +
         kpi("Overtime approved", hm(sum(myOt.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; })), "", "") +
-        kpi("Overtime waiting", hm(sum(myOt.filter(function (o) { return o.status === "pending"; }), function (o) { return o.otMin || 0; })), "", "") + "</div>";
+        kpi("Overtime waiting", hm(sum(myOt.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; })), "", "") + "</div>";
     }
     if (!LOCAL) h += '<div class="section-title" style="margin-top:18px"><h2>Fuel</h2></div>';
 
@@ -1318,8 +1318,11 @@
       var salesTog = ["manager", "admin"].indexOf(u.role) < 0
         ? '<label class="fuel-tog"><input type="checkbox" data-salestog="' + esc(u.uid) + '"' + (u.sales === true ? " checked" : "") + "> Sales / inquiries</label>"
         : '<label class="fuel-tog" title="Managers and the admin always have inquiries"><input type="checkbox" checked disabled> Sales / inquiries (included)</label>';
+      var office = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0;
+      var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime</label>" : "";
+      var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
-      btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + updTog + btn;
+      btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
       return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + "</div></div>";
     }).join("");
@@ -1772,7 +1775,7 @@
     var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
     var h = "<h1>" + esc(S.ROLE_LABELS[role()] || "Office") + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners() + myCorner();
-    var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return o.status === "pending" && o.ownerUid !== st.user.uid; });
+    var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return otStep(o) && o.ownerUid !== st.user.uid; });
     h += '<div class="kpis" style="margin-bottom:10px">' + kpi("At work now", inNow.length, "", tcfg().warehouses.map(function (w) {
       return w.name + " " + inNow.filter(function (e) { return e.warehouse === w.id; }).length; }).join(" · ")) +
       kpi("Overtime to approve", otWait.length, "", hm(sum(otWait, function (o) { return o.otMin; })), otWait.length > 0) + "</div>" +
@@ -1975,6 +1978,21 @@
   /** When overtime starts for a shift: its "Overtime from" time, or when the shift ends. */
   function otFromOf(sh) { return sh && sh.otFrom ? sh.otFrom : sh && sh.end ? sh.end : "18:00"; }
   function fixedOt() { return Number(tcfg().ot.calc) === 1; }
+
+  // ---- overtime approval in three steps: supervisor/manager checks (customer + details) → CEO approves (hours, KD) → HR/admin adds to payroll
+  var OT_WAIT = ["pending", "checked", "ceo"];
+  function isCEO() { return !LOCAL && isOffice() && (st.user.ceo === true || (canPeople() && !!st.owner)); }
+  function isHR() { return !LOCAL && isOffice() && (st.user.hr === true || (canPeople() && !!st.owner)); }
+  /** What this person should do with an overtime day now: "check", "ceo", "pay" or "". Never their own. */
+  function otStep(o) {
+    if (!o || o.ownerUid === st.user.uid) return "";
+    if (o.status === "pending" && isOffice()) return "check";
+    if (o.status === "checked" && isCEO()) return "ceo";
+    if (o.status === "ceo" && isHR()) return "pay";
+    return "";
+  }
+  function otMinOf(o) { return o.status === "approved" ? o.approvedMin : o.status === "ceo" ? o.ceoMin : o.status === "checked" ? o.checkedMin : o.otMin; }
+  function otKD(min) { return Math.round((min || 0) / 60 * Number(tcfg().ot.hourKD) * 1000) / 1000; }
   function dayType(date) {
     var c = tcfg();
     if (c.holidays.some(function (h) { return h.date === date; })) return "holiday";
@@ -2227,6 +2245,8 @@
     if (!o) return "";
     if (o.status === "approved") return '<span class="status good">OT ' + hm(o.approvedMin) + " approved</span>";
     if (o.status === "rejected") return '<span class="status bad">OT rejected</span>';
+    if (o.status === "ceo") return '<span class="status info">OT ' + hm(o.ceoMin) + " CEO approved</span>";
+    if (o.status === "checked") return '<span class="status info">OT ' + hm(o.checkedMin) + " checked</span>";
     return '<span class="status warn">OT ' + hm(o.otMin) + " waiting</span>";
   }
 
@@ -2241,7 +2261,7 @@
     var worked = 0;
     Object.keys(days).forEach(function (d) { worked += dayCalc(days[d], st.user, d, false).worked; });
     var appr = sum(ots.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; });
-    var wait = sum(ots.filter(function (o) { return o.status === "pending"; }), function (o) { return o.otMin || 0; });
+    var wait = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; });
     var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + monthChips(myHref("time") + "/", m, keys) +
       '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Hours worked", hm(worked), "", "") +
       kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0) + "</div>";
@@ -2269,7 +2289,7 @@
     var tabs = [["now", "Who's in"], ["map", "Live map"], ["ot", "Overtime to approve"], ["entries", "Time entries"], ["sites", "Warehouses"]];
     var h = '<div class="spread"><h1>Time</h1><button class="btn small primary" data-act="entry-add">+ Add entry</button></div><p class="sub">Live attendance from all warehouses · ' + esc(fmtDate(today())) + "</p>" +
       '<div class="chips" style="margin-bottom:14px">' + tabs.map(function (t) {
-        var n = t[0] === "ot" ? st.allOt.filter(function (o) { return o.status === "pending" && o.ownerUid !== st.user.uid; }).length : 0;
+        var n = t[0] === "ot" ? st.allOt.filter(function (o) { return !!otStep(o); }).length : 0;
         return '<a class="chip' + (tab === t[0] ? " on" : "") + '" href="#/time/' + t[0] + '">' + t[1] + (n ? '<span class="n">' + n + "</span>" : "") + "</a>";
       }).join("") + "</div>";
     if (tab === "now") return h + timeNow();
@@ -2304,45 +2324,99 @@
   }
 
   function timeOtQueue() {
-    var pend = st.allOt.filter(function (o) { return o.status === "pending" && o.ownerUid !== st.user.uid; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
-    var done = st.allOt.filter(function (o) { return o.status !== "pending"; }).sort(function (a, b) { return (b.decidedAt || 0) - (a.decidedAt || 0); }).slice(0, 15);
-    var h = pend.length ? '<div class="card flush">' + pend.map(function (o) {
-      return '<div class="day-row"><div class="main"><b>' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + (o.dayType !== "normal" ? ' <span class="status info">' + esc(holidayName(o.date) || DAY_LABEL[o.dayType]) + "</span>" : "") + "</b>" +
-        "<span>Worked " + hm(o.workedMin) + (o.scheduledMin ? " · normal day " + hm(o.scheduledMin) : "") + " · " + esc(o.shift || "") + "</span>" + (o.note ? '<span class="warnline">' + esc(o.note) + "</span>" : "") +
-        '<a class="link" href="#/time/entries/' + monthOf(o.date) + '" style="text-align:left;font-size:13px">See time entries</a></div>' +
-        '<div class="side"><b>OT ' + hm(o.otMin) + '</b><div class="row"><button class="btn small good" data-act="ot-ok" data-id="' + esc(o.id) + '">Approve</button>' +
-        '<button class="btn small" data-act="ot-change" data-id="' + esc(o.id) + '">Change</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button></div></div></div>';
-    }).join("") + "</div>" : '<div class="card empty"><b>No overtime waiting</b>Overtime appears here when staff clock out after their shift.</div>';
+    var mine = st.allOt.filter(function (o) { return !!otStep(o); }).sort(function (a, b) { return a.date.localeCompare(b.date) || (a.staffName || "").localeCompare(b.staffName || ""); });
+    var flow = st.allOt.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0 && !otStep(o); }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+    var done = st.allOt.filter(function (o) { return o.status === "approved" || o.status === "rejected"; }).sort(function (a, b) { return (b.decidedAt || 0) - (a.decidedAt || 0); }).slice(0, 15);
+    var showKD = isCEO() || isHR();
+    var h = '<p class="sub" style="font-size:13px">Steps: <b>1</b> supervisor / manager checks (customer and details) → <b>2</b> CEO approves → <b>3</b> HR / admin adds to payroll.</p>';
+    h += '<div class="section-title"><h2>For you</h2></div>' + (mine.length ? '<div class="card flush">' + mine.map(function (o) { return otRow(o, otStep(o), showKD); }).join("") + "</div>"
+      : '<div class="card empty"><b>Nothing waiting for you</b>' + (isCEO() ? "Checked overtime appears here for your approval." : isHR() ? "Overtime the CEO approved appears here to add to payroll." : "Overtime appears here when staff clock out after their overtime time.") + "</div>");
+    if (flow.length) h += '<div class="section-title"><h2>On the way</h2></div><div class="card flush">' + flow.map(function (o) { return otRow(o, "", showKD); }).join("") + "</div>";
     if (done.length) {
       h += '<div class="section-title"><h2>Recently decided</h2></div><div class="card flush">' + done.map(function (o) {
-        return '<div class="day-row"><div class="main"><b>' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + "</b><span>by " + esc(o.decidedBy || "") + (o.decisionNote ? " · " + esc(o.decisionNote) : "") + "</span></div>" +
-          '<div class="side">' + otChip(o) + "</div></div>";
+        return '<div class="day-row"><div class="main"><b>' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + "</b><span>" + (o.customer ? esc(o.customer) + " · " : "") + "by " + esc(o.decidedBy || "") + (o.decisionNote ? " · " + esc(o.decisionNote) : "") + "</span></div>" +
+          '<div class="side">' + otChip(o) + (showKD && o.status === "approved" ? '<span class="sub" style="margin:0;font-size:12.5px">' + kd(otKD(o.approvedMin)) + " KD</span>" : "") + "</div></div>";
       }).join("") + "</div>";
     }
     return h;
   }
+  function otRow(o, step, showKD) {
+    var min = otMinOf(o);
+    var trail = [o.checkedBy ? "Checked by " + o.checkedBy + (o.checkedMin !== undefined && o.checkedMin !== o.otMin ? " (" + hm(o.checkedMin) + ")" : "") : "", o.ceoBy ? "CEO: " + o.ceoBy + (o.ceoMin !== undefined && o.ceoMin !== o.checkedMin ? " (" + hm(o.ceoMin) + ")" : "") : ""].filter(Boolean).join(" · ");
+    var btns = step === "check" ? '<button class="btn small good" data-act="ot-check" data-id="' + esc(o.id) + '">Check</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>'
+      : step === "ceo" ? '<button class="btn small good" data-act="ot-ceo" data-id="' + esc(o.id) + '">Approve</button><button class="btn small" data-act="ot-ceo-change" data-id="' + esc(o.id) + '">Change</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>'
+      : step === "pay" ? '<button class="btn small good" data-act="ot-pay" data-id="' + esc(o.id) + '">Add to payroll</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>' : otChip(o);
+    return '<div class="day-row"><div class="main"><b>' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + (o.dayType !== "normal" ? ' <span class="status info">' + esc(holidayName(o.date) || DAY_LABEL[o.dayType]) + "</span>" : "") + "</b>" +
+      "<span>Worked " + hm(o.workedMin) + " · " + esc(o.shift || "") + "</span>" +
+      (o.customer || o.details ? "<span><b>" + esc(o.customer || "") + "</b>" + (o.details ? " · " + esc(o.details) : "") + "</span>" : "") +
+      (trail ? '<span class="sub" style="margin:0;font-size:12.5px">' + esc(trail) + "</span>" : "") + (o.note ? '<span class="warnline">' + esc(o.note) + "</span>" : "") +
+      '<a class="link" href="#/time/entries/' + monthOf(o.date) + '" style="text-align:left;font-size:13px">See time entries</a></div>' +
+      '<div class="side"><b>OT ' + hm(min) + "</b>" + (showKD ? '<span class="sub" style="margin:0;font-size:12.5px">' + kd(otKD(min)) + " KD · " + kd(tcfg().ot.hourKD) + "/h</span>" : "") + '<div class="row">' + btns + "</div></div></div>";
+  }
 
+  /** The three steps (and reject at any of them). */
   function otDecide(id, kind) {
     var o = st.allOt.filter(function (x) { return x.id === id; })[0];
     if (!o) return;
-    if (kind === "ok") {
-      S.decideOt(id, { status: "approved", approvedMin: o.otMin, note: "" }).then(function () { toast("Overtime approved: " + hm(o.otMin)); }).catch(function (e) { toast(e.message); });
+    var me = st.user, t = Date.now(), min = otMinOf(o);
+    var hoursFields = function (v) {
+      return '<div class="grid2"><div class="field"><label for="ot-h">Hours</label><input id="ot-h" type="number" min="0" max="24" inputmode="numeric" value="' + Math.floor(v / 60) + '"></div>' +
+        '<div class="field"><label for="ot-m">Minutes</label><input id="ot-m" type="number" min="0" max="59" step="5" inputmode="numeric" value="' + (v % 60) + '"></div></div>';
+    };
+    var readMin = function (el) { return (Number(el.querySelector("#ot-h").value) || 0) * 60 + (Number(el.querySelector("#ot-m").value) || 0); };
+    var head = '<p class="sub" style="margin-top:-6px">' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + " · worked " + hm(o.workedMin) + " · overtime " + hm(min) + "</p>";
+    if (kind === "check") {
+      var custs = (st.whCustomers || []).map(function (c) { return c.name; });
+      sheet("<h2>Check overtime</h2>" + head + '<div class="stack">' + hoursFields(min) +
+        '<div class="field"><label for="ot-cust">Customer / for whom</label><input id="ot-cust" list="ot-custs" placeholder="e.g. Gulf Foods, or Internal" value="' + esc(o.customer || "") + '">' +
+        '<datalist id="ot-custs">' + custs.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist></div>" +
+        '<div class="field"><label for="ot-det">Work details</label><textarea id="ot-det" rows="3" placeholder="e.g. Offloading 2 containers, late truck">' + esc(o.details || "") + "</textarea></div>" +
+        '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="ot-go">Checked – send to CEO</button></div></div>', function (el, close) {
+        el.querySelector("#ot-go").onclick = function () {
+          var cust = el.querySelector("#ot-cust").value.trim(), det = el.querySelector("#ot-det").value.trim();
+          if (!cust || !det) { toast("Please add the customer and the work details."); return; }
+          var f = { status: "checked", checkedMin: readMin(el), customer: cust, details: det, checkedBy: me.name, checkedByUid: me.uid, checkedAt: t };
+          S.decideOt(id, f, true).then(function () { close(); toast("Checked: sent to the CEO"); pingCEO(o, f.checkedMin); }).catch(function (e) { toast(e.message); });
+        };
+      });
       return;
     }
-    var change = kind === "change";
-    sheet("<h2>" + (change ? "Change overtime" : "Reject overtime") + '</h2><p class="sub" style="margin-top:-6px">' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + " · asked " + hm(o.otMin) + '</p><div class="stack">' +
-      (change ? '<div class="grid2"><div class="field"><label for="ot-h">Hours</label><input id="ot-h" type="number" min="0" max="24" inputmode="numeric" value="' + Math.floor(o.otMin / 60) + '"></div>' +
-        '<div class="field"><label for="ot-m">Minutes</label><input id="ot-m" type="number" min="0" max="59" step="5" inputmode="numeric" value="' + (o.otMin % 60) + '"></div></div>' : "") +
-      '<div class="field"><label for="ot-note">Reason' + (change ? " (optional)" : "") + '</label><input id="ot-note" placeholder="e.g. break not deducted"></div>' +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (change ? "good" : "bad") + '" id="ot-go">' + (change ? "Approve this amount" : "Reject") + "</button></div></div>", function (el, close) {
+    if (kind === "ceo") {
+      S.decideOt(id, { status: "ceo", ceoMin: min, ceoBy: me.name, ceoByUid: me.uid, ceoAt: t }, true).then(function () { toast("Approved: " + hm(min) + " · " + kd(otKD(min)) + " KD"); pingHR(o, min); }).catch(function (e) { toast(e.message); });
+      return;
+    }
+    if (kind === "ceo-change") {
+      sheet("<h2>Change overtime</h2>" + head + '<div class="stack">' + hoursFields(min) + '<div class="field"><label for="ot-note">Reason (optional)</label><input id="ot-note"></div>' +
+        '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="ot-go">Approve this amount</button></div></div>', function (el, close) {
+        el.querySelector("#ot-go").onclick = function () {
+          var v = readMin(el), f = { status: "ceo", ceoMin: v, ceoBy: me.name, ceoByUid: me.uid, ceoAt: t, ceoNote: el.querySelector("#ot-note").value.trim() };
+          S.decideOt(id, f, true).then(function () { close(); toast("Approved: " + hm(v) + " · " + kd(otKD(v)) + " KD"); pingHR(o, v); }).catch(function (e) { toast(e.message); });
+        };
+      });
+      return;
+    }
+    if (kind === "pay") {
+      S.decideOt(id, { status: "approved", approvedMin: min, note: "" }).then(function () { toast("Added to payroll: " + hm(min) + " · " + kd(otKD(min)) + " KD"); }).catch(function (e) { toast(e.message); });
+      return;
+    }
+    sheet("<h2>Reject overtime</h2>" + head + '<div class="stack"><div class="field"><label for="ot-note">Reason</label><input id="ot-note" placeholder="e.g. not approved by the customer"></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="ot-go">Reject</button></div></div>', function (el, close) {
       el.querySelector("#ot-go").onclick = function () {
         var note = el.querySelector("#ot-note").value.trim();
-        if (!change && !note) { toast("Please write the reason."); return; }
-        var f = change ? { status: "approved", approvedMin: (Number(el.querySelector("#ot-h").value) || 0) * 60 + (Number(el.querySelector("#ot-m").value) || 0), decisionNote: note }
-          : { status: "rejected", approvedMin: 0, decisionNote: note };
-        S.decideOt(id, f).then(function () { close(); toast(change ? "Overtime approved: " + hm(f.approvedMin) : "Overtime rejected"); }).catch(function (e) { toast(e.message); });
+        if (!note) { toast("Please write the reason."); return; }
+        S.decideOt(id, { status: "rejected", approvedMin: 0, decisionNote: note }).then(function () { close(); toast("Overtime rejected"); }).catch(function (e) { toast(e.message); });
       };
     });
+  }
+  function pingCEO(o, min) {
+    var to = st.users.filter(function (u) { return u.ceo === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
+    if (st.owner && st.owner.uid) to.push(st.owner.uid);
+    ping(to, { title: "Overtime to approve: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min), href: "#/time/ot" });
+  }
+  function pingHR(o, min) {
+    var to = st.users.filter(function (u) { return u.hr === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
+    if (st.owner && st.owner.uid) to.push(st.owner.uid);
+    ping(to, { title: "Overtime to add to payroll: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min), href: "#/time/ot" });
   }
 
   function timeEntries(m) {
@@ -2473,7 +2547,7 @@
       var ots = st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m && o.status === "approved"; });
       var mins = { normal: 0, rest: 0, holiday: 0 };
       ots.forEach(function (o) { mins[o.dayType || "normal"] += o.approvedMin || 0; });
-      var pend = sum(st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m && o.status === "pending"; }), function (o) { return o.otMin || 0; });
+      var pend = sum(st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m && OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || o.otMin || 0; });
       var amount = Number(c.calc) === 1 ? (mins.normal + mins.rest + mins.holiday) / 60 * Number(c.hourKD)
         : (mins.normal / 60) * hourly * c.normal + (mins.rest / 60) * hourly * c.rest + (mins.holiday / 60) * hourly * c.holiday;
       amount = Math.round(amount * 1000) / 1000;
@@ -2819,8 +2893,10 @@
       case "att-switch": attSwitch(); break;
       case "entry-add": entrySheet(null, el.getAttribute("data-uid")); break;
       case "entry-edit": entrySheet(el.getAttribute("data-id")); break;
-      case "ot-ok": otDecide(el.getAttribute("data-id"), "ok"); break;
-      case "ot-change": otDecide(el.getAttribute("data-id"), "change"); break;
+      case "ot-check": otDecide(el.getAttribute("data-id"), "check"); break;
+      case "ot-ceo": otDecide(el.getAttribute("data-id"), "ceo"); break;
+      case "ot-ceo-change": otDecide(el.getAttribute("data-id"), "ceo-change"); break;
+      case "ot-pay": otDecide(el.getAttribute("data-id"), "pay"); break;
       case "ot-no": otDecide(el.getAttribute("data-id"), "no"); break;
       case "att-csv": exportAttendanceCsv(el.getAttribute("data-m")); break;
       case "pay-csv": exportPayrollCsv(el.getAttribute("data-m")); break;
@@ -2949,6 +3025,10 @@
       S.setUser(t.getAttribute("data-role"), { role: t.value }).then(function () { toast("Role changed to " + (S.ROLE_LABELS[t.value] || t.value)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }
+    } else if (t.hasAttribute("data-flag")) {
+      var fl = t.getAttribute("data-flag"), fo = {};
+      fo[fl] = t.checked;
+      S.setUser(t.getAttribute("data-uid"), fo).then(function () { toast((fl === "ceo" ? "CEO approval " : "HR payroll step ") + (t.checked ? "on" : "off")); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-updtog")) {
       S.setUser(t.getAttribute("data-updtog"), { upd: t.checked }).then(function () { toast(t.checked ? "Gets the newest app version straight away" : "Follows the version you allow"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-salestog")) {
@@ -3500,6 +3580,7 @@
       st.unsub.push(S.watchBills(function (list) { st.allBills = list; refresh(); }, "all"));
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
       st.unsub.push(S.watchUsers(function (list) { st.users = list; refresh(); }));
+      if (S.watchCustomers) st.unsub.push(S.watchCustomers(function (list) { st.whCustomers = list; }));
       st.unsub.push(S.watchLive(function (list) { st.live = list; if (mapState.map) drawMap(); }));
     }
     if (!LOCAL && st.user && st.user.active !== false) {
@@ -3528,7 +3609,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep
   };
 
   /** The newest version published on the website (update.json). */
@@ -3581,7 +3662,7 @@
     route();
     S.init().then(function () {
       S.onAuth(function (user) {
-        var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track || st.user.wh !== user.wh || st.user.sales !== user.sales;
+        var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track || st.user.wh !== user.wh || st.user.sales !== user.sales || st.user.ceo !== user.ceo || st.user.hr !== user.hr;
         var updChanged = st.user && user && st.user.upd !== user.upd;
         st.user = user;
         st.ready = true;
