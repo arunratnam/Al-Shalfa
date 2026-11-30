@@ -33,11 +33,18 @@ service cloud.firestore {
     function ownerSet() { return exists(/databases/$(database)/documents/owner/main); }
     function isOwner() { return isAdmin() && (!ownerSet() || get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid); }
     match /owner/{id} {
-      // only admins see who the owner is (the rules themselves read it with get(), which isn't limited by this)
-      allow read: if isAdmin();
+      // only the owner sees it (other admins just find it locked); before anyone claims it, admins see that it is free.
+      // The rules themselves read it with get(), which isn't limited by this.
+      allow read: if isAdmin() && (resource == null || resource.data.uid == request.auth.uid);
       // claimed once by an admin for themselves; to change the owner later, delete this document in the Firebase console
       allow create: if isAdmin() && id == 'main' && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // ---- which app version the Android phones may download online (only the owner decides) ----
+    match /appupdate/{id} {
+      allow read: if active();
+      allow write: if isOwner() && request.resource.data.mode in ['latest', 'pin', 'off'];
     }
 
     // ---- people ----

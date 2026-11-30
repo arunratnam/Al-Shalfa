@@ -30,7 +30,11 @@ a "Turn everyone back on" banner appears when 2+ accounts are off.
 5.2: the **owner** (`owner/main` {uid, name, at}, claimed once by an admin on People → "Make me the owner"; only deletable in the
 Firebase console) is the only one who changes people's access and settings: rules `isOwner()` guard users fields role, active, pending,
 fuel, track, wh, sales, leaveDays, shiftId, allowedAt/By, offBy/At and user delete; other admins see People read-only (`canPeople()`,
-`lockRow`). Before an owner is set every admin can (old behaviour).
+`lockRow`). Before an owner is set every admin can (old behaviour). The owner doc is readable only by the owner (other admins get
+permission-denied → `{hidden:true}` → locked, no name shown).
+Update approval: `appupdate/main` {mode latest|pin|off, version} (owner writes, everyone reads). Android takes an online update only
+when allowed (`maybeUpdate`: pin = the update.json version must equal the allowed one; no doc = off). Owner card in Profile
+("Allow this version" / "Always the latest" / "Pause updates"). iPhone/PC always load the newest website.
 Claim status: `submitted → verified → approved → paid`, or `returned` / `rejected`.
 
 **Security rules:** `fuel-app/firebase/firestore.rules`. They must be pasted into Firebase console → Firestore → Rules →
@@ -63,6 +67,13 @@ changes still need a new APK. JVM test approach: `WebUpdate.assets` hook + a Con
 **Signing keys** are NOT in the repository (the repository is public). The owner keeps
 `EZFuel-signing-key.keystore` (alias `app`) and `AlwaysOnTasks-signing-key.keystore` (alias `app`) privately.
 Ask for them before building an Android update; without the same key, phones must uninstall first and lose saved data.
+
+**Instant push (5.7):** web push for iPhone (Home Screen app) and PC: `C.vapidKey` in config.js, `firebase-messaging-compat` (10.12.2),
+`sw.js` shows background messages; Profile → "Turn on notifications" saves the token in `pushtokens/{uid}` (owner-only write, no reads).
+Server: `firebase/functions` (`pingPush`, firebase-functions v1 Firestore trigger on `ping/{id}` → `sendEachForMulticast` to the
+recipients' tokens, sender excluded, dead tokens removed; `logic.js` pure + `_handle` testable against the emulator). Deployed by
+the owner from his PC (`firebase deploy --only functions,firestore:rules`, package `firebase/ez-storages-server.zip`). Blaze plan,
+$10 budget alert; Google Cloud free trial must be upgraded before ~25 Feb 2027.
 
 **Testing:** Playwright (Chromium) end-to-end scripts drove the claim flow, roles and security checks. Serve
 `fuel-app/web` with `python3 -m http.server` and test at phone size (Pixel 7) and desktop size.
@@ -261,5 +272,5 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Versions so far
 
-EZ-STORAGES 5.6 (expense payment method + staff signed receipt, LIVE clock out away from a warehouse with GPS + typed place in outLoc, renamed from EZ Staff, owner-only people settings, online updates for the Android app, confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZ-STORAGES.apk`, label "EZ-STORAGES" (5.3; was "EZ Staff"), same package
+EZ-STORAGES 5.7 (owner-approved online updates, instant web push, expense payment method + staff signed receipt, LIVE clock out away from a warehouse with GPS + typed place in outLoc, renamed from EZ Staff, owner-only people settings, online updates for the Android app, confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZ-STORAGES.apk`, label "EZ-STORAGES" (5.3; was "EZ Staff"), same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

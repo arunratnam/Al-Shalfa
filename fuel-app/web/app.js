@@ -1294,7 +1294,7 @@
     var ownerNote = !st.owner ? '<div class="banner info stack" style="margin-bottom:12px"><div><b>Who may change people\'s access?</b> Right now every admin can. Make yourself the owner and only you can change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales, shifts and leave days. Other admins can still see them.</div>' +
         '<button class="btn small primary" data-act="claim-owner" style="align-self:flex-start">Make me the owner</button></div>'
       : st.owner.uid === st.user.uid ? '<p class="sub" style="font-size:13px">🔒 You are the owner: only you can change people\'s access and settings.</p>'
-      : '<div class="banner warn" style="margin-bottom:12px">🔒 Only ' + esc(st.owner.name || "the owner") + " can change people's access and settings. You can see them here.</div>";
+      : '<div class="banner warn" style="margin-bottom:12px">🔒 Only the owner can change people\'s access and settings. You can see them here.</div>';
     var h = ownerNote + (offCount > 1 && !lock ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
       '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div><p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list">';
     h += users.map(function (u) {
@@ -1364,7 +1364,7 @@
       (true ? '<div class="section-title"><h2>Signature</h2></div><div class="card spread">' +
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
         '<button class="btn small" data-act="change-sig">' + (u.signature ? "Change" : "Add signature") + "</button></div>" : "") +
-      (LOCAL ? "" : '<div class="section-title"><h2>Notifications</h2></div><div class="card stack" style="font-size:14px">' + popupSetting() + "</div>") +
+      (LOCAL ? "" : '<div class="section-title"><h2>Notifications</h2></div><div class="card stack" style="font-size:14px">' + popupSetting() + "</div>") + updatePart() +
       '<div class="section-title"><h2>Install on your phone</h2></div><div class="card stack" style="font-size:14px">' +
       "<div><b>iPhone:</b> open this page in Safari → tap Share → <b>Add to Home Screen</b>.</div>" +
       "<div><b>Android:</b> install the " + esc(APP) + " app, or in Chrome tap ⋮ → <b>Add to Home screen</b>.</div></div>" +
@@ -2685,6 +2685,8 @@
     if (mapState.map) closeMap();
     $main.innerHTML = html;
     mods().forEach(function (md) { if (md.afterRender) { try { md.afterRender(page); } catch (x) {} } });
+    var ul = document.getElementById("upd-latest");
+    if (ul) latestWeb().then(function (j) { ul.textContent = j.version + (st.appUpd && st.appUpd.mode === "pin" && st.appUpd.version === j.version ? " ✓ allowed" : ""); }).catch(function () { ul.textContent = "couldn't check"; });
     if (document.getElementById("map")) openMap();
     var sig = document.getElementById("d-sig");
     if (sig) draftPad = signaturePad(sig);
@@ -2742,7 +2744,15 @@
         break;
       case "signout": S.signOut(); location.hash = "#/home"; break;
       case "upd-now":
-        try { window.EZAndroid.checkUpdate(C.updateUrl, true); toast("Checking for updates…"); } catch (e) {}
+        toast("Checking for updates…");
+        maybeUpdate(true);
+        break;
+      case "upd-allow":
+        latestWeb().then(function (j) { return S.setAppUpdate({ mode: "pin", version: j.version }).then(function () { toast("Phones may now update to " + j.version); }); })
+          .catch(function (x) { toast(x.message || "Couldn't read the newest version"); });
+        break;
+      case "upd-mode":
+        S.setAppUpdate({ mode: el.getAttribute("data-v"), version: "" }).then(function () { toast(el.getAttribute("data-v") === "off" ? "Online updates paused" : "Phones always take the newest version"); }).catch(function (x) { toast(x.message); });
         break;
       case "push-on":
         Notification.requestPermission().then(function (p) { if (p === "granted") return registerPush(true); toast("Notifications not allowed"); }).then(function () { route(); });
@@ -3442,6 +3452,7 @@
     st.users = [];
     syncNotify();
     if (!st.user || st.user.active === false) { syncTracking(); return; }
+    if (!LOCAL && S.watchAppUpdate) st.unsub.push(S.watchAppUpdate(function (u) { var first = !st.appUpd; st.appUpd = u; if (first) maybeUpdate(false); refresh(); }));
     st.unsub.push(S.watchClaims("mine", function (list) { st.mine = list; refresh(); }));
     st.unsub.push(S.watchBills(function (list) { st.bills = list; refresh(); }));
     if (!LOCAL) {
@@ -3489,6 +3500,34 @@
     csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople
   };
 
+  /** The newest version published on the website (update.json). */
+  function latestWeb() {
+    return fetch(C.updateUrl + "update.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); });
+  }
+  /** Android: download a newer version only if the owner allowed it (always the latest, or one chosen version). */
+  function maybeUpdate(now) {
+    if (!window.EZAndroid || !window.EZAndroid.checkUpdate || !C.updateUrl) return;
+    var cfg = st.appUpd;
+    if (!cfg || cfg.mode === "off") { if (now) toast(cfg && cfg.none ? "Updates wait until the owner allows a version" : "Updates are paused by the owner"); return; }
+    if (cfg.mode === "latest") { try { window.EZAndroid.checkUpdate(C.updateUrl, now); } catch (e) {} return; }
+    latestWeb().then(function (j) {
+      var mine = window.EZAndroid.webVersion ? window.EZAndroid.webVersion() : "";
+      if (j.version === cfg.version && j.version !== mine) window.EZAndroid.checkUpdate(C.updateUrl, now);
+      else if (now) toast(j.version === mine ? "You have the version the owner allowed" : "A newer version is waiting for the owner's approval");
+    }).catch(function () { if (now) toast("Couldn't check for updates: no connection?"); });
+  }
+  /** Owner only: which version the Android phones may download. */
+  function updatePart() {
+    if (!canPeople() || !C.updateUrl) return "";
+    var u = st.appUpd || { mode: "off" };
+    var now = u.mode === "latest" ? "Always the latest version" : u.mode === "pin" ? "Only version " + (u.version || "") : "Paused (no online updates)";
+    return '<div class="section-title"><h2>App updates (Android)</h2></div><div class="card stack" style="font-size:14px">' +
+      "<div>Phones may download: <b>" + esc(now) + "</b>" + (u.by ? '<br><span class="sub" style="margin:0;font-size:12.5px">set by ' + esc(u.by) + "</span>" : "") + "</div>" +
+      '<div>Newest version on the website: <b id="upd-latest">checking…</b></div>' +
+      '<div class="btn-row"><button class="btn small primary" data-act="upd-allow">Allow this version</button><button class="btn small" data-act="upd-mode" data-v="latest">Always the latest</button><button class="btn small bad" data-act="upd-mode" data-v="off">Pause updates</button></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">Only you see this. iPhone and PC always open the newest version from the website.</p></div>';
+  }
+
   /** Android: a new version was downloaded in the background. */
   window.EZUpdateReady = function (v) {
     if (document.getElementById("upd-bar")) return;
@@ -3519,11 +3558,9 @@
       $main.innerHTML = '<div class="card empty"><b>The app couldn\'t start</b>' + esc(e.message) + "</div>";
     });
     // Android: newer app files are downloaded from the website (see WebUpdate.java); checked on start and when reopened
+    // only the version the owner allowed (appupdate/main) is taken; checked once signed in, and when reopened
     if (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl) {
-      try { window.EZAndroid.checkUpdate(C.updateUrl, false); } catch (e) {}
-      document.addEventListener("visibilitychange", function () {
-        if (!document.hidden) { try { window.EZAndroid.checkUpdate(C.updateUrl, false); } catch (e) {} }
-      });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) maybeUpdate(false); });
     }
     if ("serviceWorker" in navigator && location.protocol === "https:" && !window.EZAndroid) {
       navigator.serviceWorker.register("sw.js").catch(function () {});

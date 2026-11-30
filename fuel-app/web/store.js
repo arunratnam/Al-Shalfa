@@ -556,7 +556,16 @@
       },
       /** The owner (owner/main {uid, name}): the one admin who changes people's access and settings. */
       watchOwner: function (cb) {
-        return db.collection("owner").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () { cb(null); });
+        // not allowed to read = someone else is the owner (their name stays hidden)
+        return db.collection("owner").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () { cb({ hidden: true }); });
+      },
+      /** appupdate/main {mode: latest | pin | off, version}: which online update the Android phones may take. */
+      watchAppUpdate: function (cb) {
+        return db.collection("appupdate").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : { mode: "off", none: true }); }, function () { cb({ mode: "off", none: true }); });
+      },
+      setAppUpdate: function (data) {
+        data.at = now(); data.by = current.name || "";
+        return db.collection("appupdate").doc("main").set(data).catch(function (e) { throw friendly(e); });
       },
       claimOwner: function () {
         return db.collection("owner").doc("main").set({ uid: current.uid, name: current.name || "", at: now() }).catch(function (e) { throw friendly(e); });
