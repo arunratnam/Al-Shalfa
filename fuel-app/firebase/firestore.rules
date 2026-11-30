@@ -33,7 +33,8 @@ service cloud.firestore {
     function ownerSet() { return exists(/databases/$(database)/documents/owner/main); }
     function isOwner() { return isAdmin() && (!ownerSet() || get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid); }
     match /owner/{id} {
-      allow read: if active();
+      // only admins see who the owner is (the rules themselves read it with get(), which isn't limited by this)
+      allow read: if isAdmin();
       // claimed once by an admin for themselves; to change the owner later, delete this document in the Firebase console
       allow create: if isAdmin() && id == 'main' && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
