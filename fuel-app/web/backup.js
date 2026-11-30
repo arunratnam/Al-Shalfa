@@ -162,8 +162,8 @@
   var F = { before: "2026-12-01", att: null, ot: null, busy: false, msg: "", pdf: false, xls: false };
   function hm(min) { min = Math.max(0, Math.round(min || 0)); return Math.floor(min / 60) + "h " + ("0" + min % 60).slice(-2) + "m"; }
   function clock(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
-  function whName(id) { if (id === "other") return "BOX LIVE"; var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
-  function outName(e) { return e.outWarehouse === "other" ? "BOX LIVE" + (e.outLoc && e.outLoc.place ? ": " + e.outLoc.place : "") : whName(e.outWarehouse); }
+  function whName(id) { if (id === "other") return "LIVE"; var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
+  function outName(e) { return e.outWarehouse === "other" ? "LIVE" + (e.outLoc && e.outLoc.place ? ": " + e.outLoc.place : "") : whName(e.outWarehouse); }
   function empId(uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? u.employeeId || "" : ""; }
   function mins(e) { return e.outAt ? Math.max(0, (e.outAt - e.inAt) / 60000) : 0; }
   function loadTraining() {
