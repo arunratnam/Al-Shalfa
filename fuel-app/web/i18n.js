@@ -379,6 +379,11 @@
     "Google refused the Maps key. Check it in Company settings. Showing the free map.": "رفضت Google مفتاح الخرائط. تحقق منه في إعدادات الشركة. يتم عرض الخريطة المجانية.",
     "Paste the key from Google Cloud (Keys & Credentials). With a key, the Live map uses Google Maps and shows place names. Without one, it uses the free map.":
       "الصق المفتاح من Google Cloud (المفاتيح وبيانات الاعتماد). مع المفتاح تستخدم الخريطة المباشرة خرائط Google وتعرض أسماء الأماكن. بدونه تُستخدم الخريطة المجانية.", "person": "شخص", "people without a salary. Tap": "أشخاص بدون راتب. اضغط",
+    "Reload": "إعادة التحميل",
+    "Check for updates": "البحث عن تحديثات",
+    "Checking for updates…": "جارٍ البحث عن تحديثات…",
+    "You have the latest version": "لديك أحدث إصدار",
+    "Couldn't check for updates: no connection?": "تعذر البحث عن تحديثات: لا يوجد اتصال؟",
     "Inquiries & jobs": "الاستفسارات والأعمال", "Inquiries": "الاستفسارات", "Warehouse customer:": "عميل المستودع:",
     "Inquiries &amp; jobs": "الاستفسارات والأعمال",
     "Customer inquiries, proposals, follow-ups and confirmed job orders.": "استفسارات العملاء والعروض والمتابعات وأوامر العمل المؤكدة.",
@@ -586,6 +591,8 @@
   };
 
   var PATTERNS = [
+    [/^New version of (.+) ready$/, "إصدار جديد من $1 جاهز"],
+    [/^App files: (.+)$/, "ملفات التطبيق: $1"],
     [/^notes with job (.+)$/, "سندات أمر العمل $1"],
     [/^storage value (.+)$/, "قيمة التخزين $1"],
     [/^(\d+) to follow up$/, "$1 للمتابعة"],

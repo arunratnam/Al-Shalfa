@@ -21,6 +21,8 @@ window.EZ_CONFIG = {
   appName: "EZ Staff",
   companyName: "EZ Storage",
   contactEmail: "sales@ezstorages.com",
+  // the Android app downloads newer app files from here (online updates, no new APK needed)
+  updateUrl: "https://arunratnam.github.io/Al-Shalfa/fuel-app/web/",
   // customer proposals (Inquiries & jobs): letterhead details; the PDF artwork is in img/proposal/
   proposal: {
     "legalName": "EASY GLOBAL STORAGE AND WAREHOUSING COMPANY W.L.L",

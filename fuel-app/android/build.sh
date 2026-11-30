@@ -21,6 +21,7 @@ OUT=${OUT:-EZFuel.apk}
 rm -rf build && mkdir -p build/gen build/classes build/assets build/res
 
 [ -f framework/res/values/public.xml ] || python3 framework/gen.py "$ANDROID_ALL"
+python3 ../tools/make-update.py "$WEB_DIR"   # web/update.json: file list for online updates
 cp -r "$WEB_DIR" build/assets/web
 cp -r res/. build/res/
 if [ -n "${RES_DIR:-}" ]; then cp -r "$RES_DIR"/. build/res/; fi

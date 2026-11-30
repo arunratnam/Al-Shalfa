@@ -47,6 +47,15 @@ project `demo-ezfuel`, `useEmulators: true` in a copy of config.js).
 - Build: `ANDROID_ALL=<android-all.jar> KEYSTORE=<EZFuel-signing-key.keystore> ./build.sh`.
   Needs `apt-get install aapt apksigner zipalign dalvik-exchange`. Bump `versionCode` in `AndroidManifest.xml` for each release.
 
+**Online updates (5.1):** the Android app updates its web files without a new APK. `web/update.json` (version + SHA-256 of
+every web file, written by `tools/make-update.py`, also run by `build.sh`) is published with GitHub Pages; `WebUpdate.java`
+(called from JS `EZAndroid.checkUpdate(C.updateUrl, now)` on start / when reopened, at most every 30 min) downloads the changed
+files into `files/webnew`, verifies every hash, then swaps them into `files/web`, which `shouldInterceptRequest` serves before
+the APK assets (same origin, so sign-in and data stay). JS shows "New version ready – Reload" (`EZUpdateReady`); Profile shows
+the version and "Check for updates". A new APK (versionCode change) clears the downloads. **After changing web/, run
+`python3 fuel-app/tools/make-update.py` and commit update.json** – that is what reaches the phones. Native (Java/manifest)
+changes still need a new APK. JVM test approach: `WebUpdate.assets` hook + a ContextWrapper with getFilesDir/getSharedPreferences.
+
 **Signing keys** are NOT in the repository (the repository is public). The owner keeps
 `EZFuel-signing-key.keystore` (alias `app`) and `AlwaysOnTasks-signing-key.keystore` (alias `app`) privately.
 Ask for them before building an Android update; without the same key, phones must uninstall first and lose saved data.
@@ -246,5 +255,5 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Versions so far
 
-EZ Staff 5.0 (confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
+EZ Staff 5.1 (online updates for the Android app, confirm before turning an account off, start fresh: delete training attendance after a PDF/Excel report, CBM only on warehouse notes, accuracy check, Kuwait-time dates, own clock-in and fuel bills on the office dashboard, job-linked IN/OUT notes, monthly storage invoices, Excel backup, customer inquiries, proposals and job orders, phone pop-up notifications, Google Play ready, document expiry alerts, leave requests, tasks/jobs, notification bell and announcements, vehicles, maintenance and expenses, "More" menu, warehouse dashboard and daily/monthly movement reports, goods IN/OUT with photos and damage records, white label for other companies, Google Maps live map with place names, map in English/Arabic/satellite, Arabic, live location map, GPS then network-location fallback with reason shown, attendance, per-person fuel allowance, overtime, payroll, payslips; APK `fuel-app/android/EZFuel.apk`, label "EZ Staff", same package
 `com.ezstorage.fuel` so it updates EZ Fuel 1.x), Always On Tasks 2.0 (Android), Always On Tasks 1.0 (Windows).

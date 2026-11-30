@@ -121,7 +121,9 @@ public class MainActivity extends Activity {
                 String path = u.getPath();
                 if (path == null || path.endsWith("/")) path = (path == null ? "/" : path) + "index.html";
                 try {
-                    InputStream in = getAssets().open(path.substring(1));
+                    // a newer copy downloaded from the website (WebUpdate), else the one inside the APK
+                    File up = WebUpdate.file(MainActivity.this, path.substring(1));
+                    InputStream in = up != null ? new java.io.FileInputStream(up) : getAssets().open(path.substring(1));
                     return new WebResourceResponse(mime(path), "utf-8", in);
                 } catch (Exception e) {
                     return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, null);
@@ -203,6 +205,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        WebUpdate.onStart(this);
         String href = hrefOf(getIntent());
         if (b != null) web.restoreState(b);
         else web.loadUrl(href == null ? START : START + href);
@@ -403,6 +406,36 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "error: " + e.getMessage();
             }
+        }
+
+        /** Online updates: checks the website for newer app files (at most every 30 minutes unless now is true). */
+        @JavascriptInterface
+        public void checkUpdate(final String base, final boolean now) {
+            if (!now && !WebUpdate.due(MainActivity.this, 30 * 60 * 1000L)) return;
+            new Thread(new Runnable() {
+                public void run() {
+                    String js;
+                    try {
+                        String v = WebUpdate.check(MainActivity.this, base);
+                        js = v != null ? "window.EZUpdateReady&&EZUpdateReady(" + org.json.JSONObject.quote(v) + ")"
+                                : now ? "window.EZUpdateNone&&EZUpdateNone()" : null;
+                    } catch (Exception e) {
+                        js = now ? "window.EZUpdateNone&&EZUpdateNone(" + org.json.JSONObject.quote(String.valueOf(e.getMessage())) + ")" : null;
+                    }
+                    if (js == null) return;
+                    final String run = js;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (web != null) web.evaluateJavascript(run, null);
+                        }
+                    });
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String webVersion() {
+            return WebUpdate.version(MainActivity.this);
         }
 
         @JavascriptInterface

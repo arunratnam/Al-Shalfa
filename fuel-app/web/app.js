@@ -1357,6 +1357,8 @@
             '. The admin will delete it within 30 days. <button class="link" data-act="delete-cancel">Cancel the request</button></div>'
             : '<button class="link" data-act="delete-me" style="color:var(--bad)">Delete my account</button>') +
           '<a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div>') +
+      (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl ? '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">App files: ' +
+        esc((window.EZAndroid.webVersion && window.EZAndroid.webVersion()) || "as installed") + ' · <button class="link" data-act="upd-now">Check for updates</button></p>' : "") +
       '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">Form ' + esc(C.docNo) + " · Version " + esc(C.docVersion) + "</p>";
     return h;
   }
@@ -2693,6 +2695,9 @@
         });
         break;
       case "signout": S.signOut(); location.hash = "#/home"; break;
+      case "upd-now":
+        try { window.EZAndroid.checkUpdate(C.updateUrl, true); toast("Checking for updates…"); } catch (e) {}
+        break;
       case "notif-on":
         if (canPopup()) Notification.requestPermission().then(function () { route(); });
         break;
@@ -3418,6 +3423,18 @@
     csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf
   };
 
+  /** Android: a new version was downloaded in the background. */
+  window.EZUpdateReady = function (v) {
+    if (document.getElementById("upd-bar")) return;
+    var bar = document.createElement("div");
+    bar.id = "upd-bar";
+    bar.className = "upd-bar";
+    bar.innerHTML = "<span>New version of " + esc(APP) + ' ready</span><button class="btn small primary" type="button">Reload</button>';
+    bar.querySelector("button").addEventListener("click", function () { location.reload(); });
+    document.body.appendChild(bar);
+  };
+  window.EZUpdateNone = function (err) { toast(err ? "Couldn't check for updates: no connection?" : "You have the latest version"); };
+
   function start() {
     $main = document.getElementById("main");
     $nav = document.getElementById("nav");
@@ -3435,6 +3452,13 @@
     }).catch(function (e) {
       $main.innerHTML = '<div class="card empty"><b>The app couldn\'t start</b>' + esc(e.message) + "</div>";
     });
+    // Android: newer app files are downloaded from the website (see WebUpdate.java); checked on start and when reopened
+    if (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl) {
+      try { window.EZAndroid.checkUpdate(C.updateUrl, false); } catch (e) {}
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) { try { window.EZAndroid.checkUpdate(C.updateUrl, false); } catch (e) {} }
+      });
+    }
     if ("serviceWorker" in navigator && location.protocol === "https:" && !window.EZAndroid) {
       navigator.serviceWorker.register("sw.js").catch(function () {});
     }
