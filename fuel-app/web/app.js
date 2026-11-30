@@ -1283,10 +1283,12 @@
     if (!isAdmin()) return '<div class="card empty"><b>Admin only</b></div>';
     var order = function (u) { return u.pending && u.active === false ? 0 : u.active === false ? 2 : 1; };
     var users = st.users.slice().sort(function (a, b) { return order(a) - order(b) || (a.name || "").localeCompare(b.name || ""); });
-    var h = '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div><p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list">';
+    var offCount = st.users.filter(function (x) { return x.active === false && !x.pending; }).length;
+    var h = (offCount > 1 ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
+      '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div><p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list">';
     h += users.map(function (u) {
       var me = u.uid === st.user.uid, state = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>'
-        : u.active === false ? '<span class="status bad">Turned off</span>' : '<span class="status good">Allowed</span>';
+        : u.active === false ? '<span class="status bad">Turned off</span>' + (u.offBy ? ' <span class="sub" style="margin:0;font-size:12px">by ' + esc(u.offBy) + (u.offAt ? ", " + esc(new Date(u.offAt).toLocaleString()) : "") + "</span>" : "") : '<span class="status good">Allowed</span>';
       if (u.deleteRequested && !me) state += ' <span class="status bad">Asked to delete account</span> <button class="btn small bad" data-act="delete-user" data-uid="' + esc(u.uid) + '">Delete account</button>';
       var pick = me ? "" : '<select aria-label="Role for ' + esc(u.name) + '" data-role="' + esc(u.uid) + '">' + S.ROLES.map(function (r) {
         return '<option value="' + r + '"' + ((u.role || "driver") === r ? " selected" : "") + ">" + esc(S.ROLE_LABELS[r]) + "</option>";
@@ -2832,7 +2834,23 @@
       case "submit-claim": submitDraft(); break;
       case "toggle-active":
         var uid = el.getAttribute("data-uid"), uu = st.users.filter(function (x) { return x.uid === uid; })[0];
-        S.setUser(uid, { active: uu.active === false, pending: false }).then(function () { toast(uu.active === false ? "Account re-activated" : "Account turned off"); }).catch(function (x) { toast(x.message); });
+        if (uu.active === false) {
+          S.setUser(uid, { active: true, pending: false }).then(function () { toast(uu.name + " can use the app again"); }).catch(function (x) { toast(x.message); });
+          break;
+        }
+        // turning off locks the person out at once, so ask first (it is easy to tap by mistake next to the ticks)
+        sheet('<h2 style="margin:0 0 8px">Turn off ' + esc(uu.name) + "?</h2>" +
+          '<p class="sub">They can\'t use the app until you turn them back on. Their records are kept.</p>' +
+          '<div class="btn-row"><button class="btn" data-close>Keep on</button><button class="btn bad" id="off-go">Turn off</button></div>', function (box, close) {
+          box.querySelector("#off-go").addEventListener("click", function () {
+            S.setUser(uid, { active: false, pending: false, offBy: st.user.name, offAt: Date.now() }).then(function () { close(); toast("Account turned off"); }).catch(function (x) { toast(x.message); });
+          });
+        });
+        break;
+      case "all-on":
+        var offs = st.users.filter(function (x) { return x.active === false && !x.pending; });
+        Promise.all(offs.map(function (x) { return S.setUser(x.uid, { active: true, pending: false }); }))
+          .then(function () { toast(plural(offs.length, "account") + " turned back on"); }).catch(function (x) { toast(x.message); });
         break;
     }
   });
