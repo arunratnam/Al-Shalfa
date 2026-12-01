@@ -8,7 +8,7 @@
   "use strict";
 
   var A;
-  var T = { tasks: [], loaded: false, day: "", filter: "all", scope: "mine", ph: [], photoCache: {} };
+  var T = { tasks: [], loaded: false, day: "", filter: "all", scope: "all", ph: [], photoCache: {} };
   var MAX_PHOTOS = 6;
 
   function e(s) { return A.esc(s); }
@@ -97,7 +97,7 @@
     });
     var cnt = function (f) { return ofDay.filter(f).length; };
     h += '<p class="sub">Give work to staff and see when it is started and done.</p>' +
-      '<div class="tabs" style="margin-bottom:12px"><button class="' + (T.scope !== "all" ? "on" : "") + '" data-ta="scope" data-v="mine">Mine (given by me / for me)</button><button class="' + (T.scope === "all" ? "on" : "") + '" data-ta="scope" data-v="all">Everyone</button></div>' +
+      '<div class="tabs" style="margin-bottom:12px"><button class="' + (T.scope === "all" ? "on" : "") + '" data-ta="scope" data-v="all">Everyone</button><button class="' + (T.scope !== "all" ? "on" : "") + '" data-ta="scope" data-v="mine">Mine (given by me / for me)</button></div>' +
       '<div class="spread" style="margin-bottom:12px"><b>' + e(A.fmtDate(day)) + (day === A.today() ? " · Today" : "") + '</b><input type="date" class="mini-date" data-ta-day="1" value="' + e(day) + '" aria-label="Day"></div>' +
       '<div class="kpis">' + A.kpi("Tasks", ofDay.length, "", "") + A.kpi("To do / started", cnt(function (t) { return t.status === "open" || t.status === "started"; }), "", "") +
       A.kpi("Done", cnt(function (t) { return t.status === "done"; }), "", "") + A.kpi("Overdue (all days)", late.length, "", "", late.length > 0) + "</div>" +
@@ -390,13 +390,24 @@
     banners: function () {
       A = window.EZApp;
       if (isOffice()) {
-        // only tasks this person gave (their own tasks are in "My tasks today" below)
-        var late = T.tasks.filter(function (t) { return overdue(t) && t.createdByUid === user().uid && !mine(t); }),
-          urgent = T.tasks.filter(function (t) { return t.priority === "urgent" && (t.status === "open" || t.status === "started") && t.date <= A.today() && t.createdByUid === user().uid && !mine(t); });
-        var h = "";
-        if (urgent.length) h += '<a class="banner bad banner-link" href="#/task">🔴 ' + A.plural(urgent.length, "urgent task") + " you gave not done yet →</a>";
-        if (late.length) h += '<a class="banner warn banner-link" href="#/task">📋 ' + A.plural(late.length, "task") + " you gave overdue →</a>";
-        return myTasksCard() + h; // supervisors and managers get tasks too
+        // every office account sees urgent / overdue tasks, each with the names of the people it was given to
+        var open = function (t) { return (t.status === "open" || t.status === "started") && t.date <= A.today() && !mine(t); };
+        var urgent = T.tasks.filter(function (t) { return open(t) && t.priority === "urgent"; }),
+          late = T.tasks.filter(function (t) { return open(t) && overdue(t) && t.priority !== "urgent"; });
+        var list = sortT(urgent).concat(sortT(late)), h = "";
+        if (list.length) {
+          h = '<div class="card t-board"><div class="spread"><b>' + (urgent.length ? "🔴 " + A.plural(urgent.length, "urgent task") : "") + (urgent.length && late.length ? " · " : "") +
+            (late.length ? "📋 " + late.length + " overdue" : "") + '</b><a href="#/task">All tasks →</a></div>' +
+            list.slice(0, 4).map(function (t) {
+              return '<a class="t-brow ' + (t.priority === "urgent" ? "urg" : "late") + '" href="#/task/t/' + e(t.id) + '"><span class="t-btl"><b>' + e(t.title) + "</b>" +
+                '<span class="t-bsub">' + e([overdue(t) ? "overdue since " + A.fmtDate(t.date) : A.fmtDate(t.date) + (t.time ? " " + t.time : ""), whName(t.warehouse)].filter(Boolean).join(" · ")) + "</span></span>" +
+                '<span class="t-bwho">' + (t.assignees || []).slice(0, 3).map(function (uid, i) {
+                  var n = (t.assigneeNames || [])[i] || "";
+                  return '<em class="t-bp' + (uid === t.leadUid ? " lead" : "") + '">' + (A.avatar ? A.avatar({ uid: uid, name: n }, "i", ' style="width:22px;height:22px;font-size:9.5px;font-style:normal"') : "") + e(n.split(" ")[0]) + (uid === t.leadUid ? " ⭐" : "") + "</em>";
+                }).join("") + ((t.assignees || []).length > 3 ? '<em class="t-bp">+' + (t.assignees.length - 3) + "</em>" : "") + "</span></a>";
+            }).join("") + (list.length > 4 ? '<a class="t-more" href="#/task">+ ' + (list.length - 4) + " more →</a>" : "") + "</div>";
+        }
+        return myTasksCard() + h; // supervisors and managers get their own tasks too
       }
       return myTasksCard();
     },

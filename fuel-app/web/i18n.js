@@ -17,7 +17,7 @@
     "Today": "اليوم", "This month": "هذا الشهر", "This year": "هذه السنة", "Month": "الشهر", "Day": "اليوم", "Days": "الأيام",
     "Hours": "الساعات", "Minutes": "الدقائق", "Saved": "تم الحفظ", "Saving…": "جارٍ الحفظ…", "Choose": "اختر", "Choose…": "اختر…",
     "Nothing here": "لا يوجد شيء هنا", "None yet": "لا يوجد بعد", "No data yet": "لا توجد بيانات بعد", "(optional)": "(اختياري)",
-    "(you)": "(أنت)", "Office": "المكتب", "Staff": "الموظفون", "Everyone": "الجميع", "Settings saved": "تم حفظ الإعدادات",
+    "(you)": "(أنت)", "Office": "المكتب", "Staff": "الموظفون", "Everyone": "الجميع", "All tasks →": "كل المهام ←", "Settings saved": "تم حفظ الإعدادات",
     "Go home": "الرئيسية", "Open dashboard": "فتح لوحة التحكم", "Reports": "التقارير", "History": "السجل", "Form": "النموذج",
     "Appearance": "المظهر", "Light": "فاتح", "Dark": "داكن", "Auto": "تلقائي", "Language": "اللغة", "Sign out": "تسجيل الخروج",
     "Upload now": "رفع الآن", "Uploaded": "تم الرفع", "Uploading": "جارٍ الرفع", "Version": "الإصدار", "Trend": "الاتجاه",
