@@ -1040,6 +1040,54 @@
   }
 
   /**
+   * One person's documents (Civil ID, passport, residency, licence …): their details, a table with numbers and expiry dates,
+   * then each document's photos (front / back) with a caption, two to a page.
+   * d: { name, employeeId, phone, nationality, department, label, docs: [{type, number, issued, expiry, status, expired, photos: [dataUrl]}] }
+   */
+  function buildStaffDocs(d, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var dmy = function (iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("STAFF DOCUMENTS", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(12);
+    doc.text(String(d.name || "").toUpperCase(), M + W, 23, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text([d.employeeId ? "Employee ID " + d.employeeId : "", d.department || "", d.nationality || "", d.phone || ""].filter(Boolean).join("  ·  "), M + W, 29, { align: "right" });
+    doc.text((cfg.companyName || "") + "  ·  made " + d.label, M + W, 34, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var rows = d.docs.map(function (r, i) { return [i + 1, r.type, r.number || "", dmy(r.issued), dmy(r.expiry), (r.expired ? "EXPIRED: " : "") + r.status]; });
+    if (!rows.length) rows.push(["", "No documents yet", "", "", "", ""]);
+    table(doc, 42, [["No.", 9], ["Document", 40, "left"], ["Number", 38, "left"], ["Issued", 22], ["Expires", 22], ["Status", 51, "left"]], rows, {});
+    // photos: two per page
+    var slots = [], ph = 0;
+    d.docs.forEach(function (r) { (r.photos || []).forEach(function (p, k) { slots.push({ img: p, cap: r.type + (r.number ? " · " + r.number : "") + ((r.photos.length > 1) ? (k === 0 ? " · front" : k === 1 ? " · back" : " · photo " + (k + 1)) : "") }); }); });
+    slots.forEach(function (s) {
+      if (ph % 2 === 0) doc.addPage();
+      var top = ph % 2 === 0 ? 16 : 152, boxH = 122;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(s.cap, M, top + 4);
+      try {
+        var pr = doc.getImageProperties(s.img), w = W, h = w * pr.height / pr.width;
+        if (h > boxH) { h = boxH; w = h * pr.width / pr.height; }
+        doc.addImage(s.img, /^data:image\/png/.test(s.img) ? "PNG" : "JPEG", M + (W - w) / 2, top + 8, w, h);
+      } catch (e) { doc.setFont("helvetica", "normal"); doc.text("(photo could not be added)", M, top + 14); }
+      ph++;
+    });
+    footer(doc, { claimNo: "Staff documents · " + d.name });
+    return doc;
+  }
+
+  /**
    * Storage proposal for a customer, in the layout of EZ Storage's Word proposal: a cover page (address panel, presented to,
    * attention, facility, reference, date, submitted by) and a page with the storage summary, charges, notes, required documents
    * and signatures, between the letterhead and the footer.
@@ -1454,5 +1502,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

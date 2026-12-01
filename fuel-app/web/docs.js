@@ -44,7 +44,8 @@
     var my = mine().sort(function (a, b) { return (a.expiry || "9").localeCompare(b.expiry || "9"); });
     var myPart = (my.length ? '<div class="card flush list">' + my.map(function (x) { return row(x, false); }).join("") + "</div>" :
       '<div class="card empty"><b>' + (D.loaded ? "No documents yet" : "Loading…") + "</b>Add your Civil ID, residency, passport and driving licence with their expiry dates. You get a reminder " + WARN_DAYS + " days before they expire.</div>");
-    if (!hr()) return h + '<p class="sub">Your documents and their expiry dates. Only you and the managers can see them.</p>' + myPart;
+    var myPdf = my.length ? '<div class="btn-row" style="margin-top:10px"><button class="btn small" data-da="ppdf" data-uid="' + e(user().uid) + '">⬇ Download my documents (PDF)</button></div>' : "";
+    if (!hr()) return h + '<p class="sub">Your documents and their expiry dates. Only you and the managers can see them.</p>' + myPart + myPdf;
     var s = soon(D.list), staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     h += '<p class="sub">Staff and company documents. Reminders start ' + WARN_DAYS + " days before expiry.</p>" +
       '<div class="kpis">' + A.kpi("Expired", s.filter(function (x) { return state(x).d < 0; }).length, "", "", s.some(function (x) { return state(x).d < 0; })) +
@@ -60,14 +61,14 @@
       return h + '<div class="btn-row" style="margin-bottom:12px"><a class="btn" href="#/docs/new/' + COMPANY + '">+ Company document</a></div>' +
         (co.length ? '<div class="card flush list">' + co.map(function (x) { return row(x, false); }).join("") + "</div>" : '<div class="card empty"><b>No company documents yet</b>Trade licence, civil defence, lease, insurance…</div>');
     }
-    if (D.tab === "mine") return h + myPart;
+    if (D.tab === "mine") return h + myPart + myPdf;
     var main = ["Civil ID", "Residency (iqama)", "Passport", "Driving licence"];
     return h + '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th>' + main.map(function (t) { return "<th>" + e(t) + "</th>"; }).join("") + "<th>Other</th><th></th></tr></thead><tbody>" +
       staff.map(function (u) {
         var docs = D.list.filter(function (x) { return x.ownerUid === u.uid; });
         var cell = function (x) { if (!x) return '<td class="sub">—</td>'; var s = state(x); return '<td><a href="#/docs/d/' + e(x.id) + '" class="doc-cell ' + s.cls + '">' + (x.expiry ? e(A.fmtDate(x.expiry)) : "no date") + "</a></td>"; };
         var others = docs.filter(function (x) { return main.indexOf(x.type) < 0; });
-        return "<tr><td><b>" + e(u.name) + "</b></td>" + main.map(function (t) { return cell(docs.filter(function (x) { return x.type === t; })[0]); }).join("") +
+        return '<tr><td><b><a href="#/staff/' + e(u.uid) + '" style="color:inherit">' + e(u.name) + "</a></b></td>" + main.map(function (t) { return cell(docs.filter(function (x) { return x.type === t; })[0]); }).join("") +
           "<td>" + (others.length ? others.map(function (x) { return '<a href="#/docs/d/' + e(x.id) + '" class="doc-cell ' + state(x).cls + '">' + e(x.type) + "</a>"; }).join(" ") : '<span class="sub">—</span>') + "</td>" +
           '<td><a class="btn small" href="#/docs/new/' + e(u.uid) + '">+ Add</a></td></tr>';
       }).join("") + "</tbody></table></div>";
@@ -77,7 +78,7 @@
     var x = findD(id);
     if (!x) return back("#/docs", "Documents") + '<div class="card empty"><b>' + (D.loaded ? "Document not found" : "Loading…") + "</b></div>";
     var s = state(x), kv = function (k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v || "—") + "</b></div>"; };
-    return back("#/docs", "Documents") + '<div class="spread"><h1>' + e(x.type) + '</h1><a class="btn small" href="#/docs/edit/' + e(x.id) + '">Edit</a></div>' +
+    return back("#/docs", "Documents") + '<div class="spread"><h1>' + e(x.type) + '</h1><span class="row"><button class="btn small" data-da="ppdf" data-uid="' + e(x.ownerUid) + '" data-only="' + e(x.id) + '">⬇ PDF</button><a class="btn small" href="#/docs/edit/' + e(x.id) + '">Edit</a></span></div>' +
       '<p class="sub">' + e(x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName) + "</p>" +
       '<div class="banner ' + (s.cls === "good" ? "info" : s.cls === "muted" ? "info" : s.cls) + '">' + e(s.text) + (s.d !== null && s.d <= WARN_DAYS ? ". Please renew it and update the date here." : "") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Number", x.number) + kv("Issued", x.issued ? A.fmtDate(x.issued) : "") + kv("Expires", x.expiry ? A.fmtDate(x.expiry) : "") + kv("Last updated by", x.updatedBy) + "</div>" +
@@ -156,6 +157,65 @@
       if (share) A.shareFile(blob, "Document expiry " + A.today() + ".pdf", "Documents expiring"); else A.saveFile(blob, "Document expiry " + A.today() + ".pdf");
     } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
   }
+  /** A document's photos as data URLs (from the cache or Firestore). */
+  function photosOf(x) {
+    return Promise.all((x.photoIds || []).map(function (p) {
+      if (D.photoCache[p]) return D.photoCache[p];
+      return db().collection("docphotos").doc(p).get().then(function (s) { var d = s.exists ? s.data().data : null; if (d) D.photoCache[p] = d; return d; }).catch(function () { return null; });
+    })).then(function (l) { return l.filter(Boolean); });
+  }
+  var ORDER = ["Civil ID", "Passport", "Residency (iqama)", "Driving licence", "Health card", "Visa / work permit"];
+  function docsOf(uid) {
+    return D.list.filter(function (x) { return x.ownerUid === uid; }).sort(function (a, b) {
+      var ia = ORDER.indexOf(a.type), ib = ORDER.indexOf(b.type);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (a.expiry || "9").localeCompare(b.expiry || "9");
+    });
+  }
+  /** PDF of one person's documents with their photos (all of them, or just one document). */
+  function personPdf(uid, share, onlyId) {
+    var list = docsOf(uid).filter(function (x) { return !onlyId || x.id === onlyId; });
+    var u = uid === user().uid ? user() : ((A.st.users || []).filter(function (x) { return x.uid === uid; })[0] || { name: (list[0] || {}).ownerName || "" });
+    A.toast("Making the PDF…");
+    Promise.all(list.map(function (x) {
+      return photosOf(x).then(function (ph) { var s = state(x); return { type: x.type, number: x.number, issued: x.issued, expiry: x.expiry, status: s.text, expired: s.d !== null && s.d < 0, photos: ph }; });
+    })).then(function (docs) {
+      var blob = A.P.buildStaffDocs({ name: u.name || "", employeeId: u.employeeId || "", phone: u.phone || "", nationality: u.nationality || "", department: u.department || "",
+        label: A.fmtDate(A.today()), docs: docs }, A.C).output("blob");
+      var name = (onlyId && list[0] ? list[0].type + " " : "Documents ") + (u.name || "") + ".pdf";
+      if (share) A.shareFile(blob, name, name.replace(/\.pdf$/, "")); else A.saveFile(blob, name);
+    }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
+  }
+  /** The documents part of an admin's staff file. */
+  function staffSection(uid) {
+    var list = docsOf(uid);
+    var has = function (t) { return list.some(function (x) { return x.type === t; }); };
+    var missing = ["Civil ID", "Passport"].filter(function (t) { return !has(t); });
+    return (list.length ? '<div class="card flush list">' + list.map(function (x) { return row(x, false); }).join("") + "</div>" : '<div class="card empty"><b>' + (D.loaded ? "No documents yet" : "Loading…") + "</b></div>") +
+      (missing.length && D.loaded ? '<div class="banner warn" style="margin-top:10px">Missing: ' + e(missing.join(", ")) + "</div>" : "") +
+      '<div class="btn-row" style="margin-top:10px">' + (list.length ? '<button class="btn small" data-da="ppdf" data-uid="' + e(uid) + '">⬇ Download PDF</button>' +
+        (A.canShare && A.canShare() ? '<button class="btn small" data-da="ppdf-share" data-uid="' + e(uid) + '">Share PDF</button>' : "") : "") +
+      '<a class="btn small primary" href="#/docs/new/' + e(uid) + '">+ Add Civil ID / passport</a></div>';
+  }
+  window.EZDocs = { staffSection: staffSection, personPdf: personPdf };
+
+  /** Phone pop-ups before documents expire: sent once per document at 60, 30 and 7 days and when expired, from a manager's / admin's app. */
+  function remindExpiry() {
+    if (D.reminding || !hr()) return;
+    D.reminding = true;
+    D.list.forEach(function (x) {
+      var s = state(x);
+      if (s.d === null || s.d > WARN_DAYS) return;
+      var level = s.d < 0 ? "expired" : s.d <= 7 ? "7" : s.d <= 30 ? "30" : "60";
+      if ((x.notified || []).indexOf(level) >= 0) return;
+      var who = x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName || "";
+      db().collection("staffdocs").doc(x.id).update({ notified: firebase.firestore.FieldValue.arrayUnion(level) }).then(function () {
+        var to = ["_managers"];
+        if (x.ownerUid && x.ownerUid !== COMPANY) to.push(x.ownerUid);
+        A.ping(to, { title: (s.d < 0 ? "Expired: " : "Expiring: ") + x.type + " · " + who, body: s.text + (x.number ? " · No. " + x.number : "") + ". Please renew it.", href: "#/docs/d/" + x.id, prio: s.d <= 7 ? "high" : "" });
+      }).catch(function () {});
+    });
+  }
+
   function csv() {
     var rows = [["Who", "Document", "Number", "Issued", "Expires", "Status"]];
     D.list.slice().sort(function (a, b) { return (a.expiry || "").localeCompare(b.expiry || ""); }).forEach(function (x) {
@@ -172,6 +232,7 @@
     else if (a === "ph-del") { D.keep.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "ph-del-new") { D.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "pdf" || a === "pdf-share") report(a === "pdf-share");
+    else if (a === "ppdf" || a === "ppdf-share") personPdf(el.getAttribute("data-uid"), a === "ppdf-share", el.getAttribute("data-only"));
     else if (a === "csv") csv();
     else if (a === "del") {
       var x = findD(el.getAttribute("data-id"));
@@ -259,6 +320,7 @@
       add(q.onSnapshot(function (s) {
         D.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         D.loaded = true;
+        if (!D.remindT) D.remindT = setTimeout(remindExpiry, 4000); // once per app start
         A.refresh();
       }, function () { D.loaded = true; A.refresh(); }));
     }

@@ -1511,8 +1511,8 @@
         (u.mgmt ? row("Signed up as", "Management / CEO") : "") + "</div></div>" +
       '<div class="section-title"><h2>Emergency contact</h2></div><div class="card">' +
         (u.emergencyPhone || u.emergencyName ? '<div class="staff-phone"><b>' + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone || "") + "</b>" + contactBtns(u.emergencyPhone) + "</div>" : '<span class="sub">Not added yet</span>') + "</div>" +
-      '<div class="section-title"><h2>Documents</h2></div><div class="card spread"><span class="sub" style="margin:0">Civil ID, residency, passport, licence</span>' +
-        '<span class="row"><a class="btn small" href="#/docs">Open documents</a><a class="btn small primary" href="#/docs/new/' + esc(uid) + '">+ Add</a></span></div>' +
+      '<div class="section-title"><h2>Civil ID, passport and documents</h2><a href="#/docs">All documents</a></div>' +
+        (window.EZDocs ? EZDocs.staffSection(uid) : '<div class="card spread"><a class="btn small primary" href="#/docs/new/' + esc(uid) + '">+ Add</a></div>') +
       (canPeople() ? '<p class="sub" style="margin-top:14px">Change role, shift and access on <a href="#/users">People</a>.</p>' : "");
   }
 
