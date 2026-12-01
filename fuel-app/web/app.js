@@ -535,7 +535,7 @@
     var opt = function (c) {
       var sel = !done && c[0] === cc;
       if (sel) done = true;
-      return '<option value="' + c[0] + '"' + (sel ? " selected" : "") + ">" + esc(c[1]) + " " + c[0] + "</option>";
+      return '<option value="' + c[0] + '"' + (sel ? " selected" : "") + ">" + c[0] + " " + esc(c[1]) + "</option>";
     };
     return '<div class="field" data-f="' + name + '"><label for="f-' + name + '">' + esc(label) + '</label><div class="phone-in"><select name="' + name + 'Cc" aria-label="Country code">' +
       CC.slice(0, CC_TOP).map(opt).join("") + '<option disabled>──────────</option>' + CC.slice(CC_TOP).map(opt).join("") +
@@ -3305,7 +3305,12 @@
       if (p.emergencyPhone && p.emergencyPhone.replace(/\D/g, "").replace(/^0+/, "").length < 7) { toast("Please check the emergency contact phone."); return; }
       if ("phoneCc" in p) { p.phone = joinPhone(p.phoneCc, p.phone); delete p.phoneCc; }
       if ("emergencyPhoneCc" in p) { p.emergencyPhone = joinPhone(p.emergencyPhoneCc, p.emergencyPhone); delete p.emergencyPhoneCc; }
-      S.updateProfile(p).then(function () { toast("Profile saved"); }).catch(function (x) { toast(x.message); });
+      var sb = f.querySelector("button[type=submit]");
+      if (sb) { sb.disabled = true; sb.textContent = "Saving…"; }
+      S.updateProfile(p).then(function () {
+        toast("Profile saved ✓");
+        location.hash = "#/home"; // done: back to the home screen
+      }).catch(function (x) { if (sb) { sb.disabled = false; sb.textContent = "Save profile"; } toast(x.message); });
     }
   });
 

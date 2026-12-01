@@ -142,7 +142,7 @@
     "Salaries and payroll are handled by the admin.": "الرواتب يديرها المسؤول.", "Enter the salary in KD.": "أدخل الراتب بالدينار الكويتي.",
     "Tap a name to see that person's month and payslip.": "اضغط على اسم لعرض شهره وقسيمة راتبه.", "← All staff": "→ كل الموظفين",
     "Hourly (KD)": "أجر الساعة (د.ك)", "OT amount (KD)": "مبلغ الإضافي (د.ك)", "Overtime days": "أيام العمل الإضافي",
-    "Admin only": "للمسؤول فقط", "Management / CEO? Skip photo and number": "الإدارة / الرئيس التنفيذي؟ تخطَّ الصورة والرقم", "Undo": "تراجع",
+    "Admin only": "للمسؤول فقط", "Profile saved ✓": "تم حفظ الملف الشخصي ✓", "Saving…": "جارٍ الحفظ…", "Management / CEO? Skip photo and number": "الإدارة / الرئيس التنفيذي؟ تخطَّ الصورة والرقم", "Undo": "تراجع",
     "Management / CEO account.": "حساب الإدارة / الرئيس التنفيذي.", "Photo and mobile number can be added later on Profile.": "يمكن إضافة الصورة ورقم الهاتف لاحقاً من الملف الشخصي.", "Mobile number (WhatsApp)": "رقم الهاتف (واتساب)", "Team contacts": "أرقام الفريق", "Call or WhatsApp anyone in the team": "اتصل أو راسل أي شخص في الفريق على واتساب",
     "📞 Call": "📞 اتصال", "Tap to call or open WhatsApp. Everyone adds their own number and photo on Profile.": "اضغط للاتصال أو لفتح واتساب. كل شخص يضيف رقمه وصورته من الملف الشخصي.",
     "Search name or number…": "ابحث بالاسم أو الرقم…", "No number yet": "لا يوجد رقم بعد", "No contacts yet": "لا توجد جهات اتصال بعد", "Nobody found": "لم يتم العثور على أحد",

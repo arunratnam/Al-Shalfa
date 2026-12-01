@@ -127,7 +127,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   `joinPhone`; older numbers without a code count as Kuwait +965 in `splitPhone`). Call + WhatsApp buttons (`contactBtns`: `tel:+…`,
   `https://wa.me/<digits>`) on People and on **More → Team contacts** (`#/team`, `viewTeam`) for everyone. The team list is the
   `avatars/{uid}` doc {name, phone, photo?, at}: written only by active people (`S.syncAvatar`, on Profile save and on login when out of date).
-  Sign-up: "Management / CEO? Skip photo and number" (`st.signupMgmt` → `users.mgmt`, shown as "says: management / CEO" to the office).
+  Profile "Save" goes back to Home. Sign-up: "Management / CEO? Skip photo and number" (`st.signupMgmt` → `users.mgmt`, shown as "says: management / CEO" to the office).
 - Payroll (admin only): hourly wage = salary ÷ 26 ÷ 8, OT ×1.25, rest day ×1.5, holiday ×2 (editable in
   `settings/company`). Salaries live in `pay/{uid}`, readable and writable by the admin only.
   Staff, supervisors and managers never see salaries or KD for time; supervisors and managers approve OT in hours.
