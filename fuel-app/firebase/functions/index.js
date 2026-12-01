@@ -7,7 +7,7 @@
  */
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
-const { newItems, recipients } = require("./logic");
+const { newItems, recipients, canSetPassword } = require("./logic");
 
 admin.initializeApp();
 
@@ -58,3 +58,22 @@ exports.pingPush = functions.firestore.document("ping/{id}").onWrite((change, ct
 });
 
 exports._handle = handle;
+
+/**
+ * An admin gives a staff member a new (temporary) password, without email: the person signs in with it and the app asks them
+ * to choose their own at once (users/{uid}.mustChangePw). Called from the app (People / staff file → "Set new password").
+ */
+async function setPassword(callerUid, data) {
+  const uid = String((data && data.uid) || ""), pw = String((data && data.password) || "");
+  if (!callerUid) throw new functions.https.HttpsError("unauthenticated", "Please sign in again.");
+  if (!uid || pw.length < 6 || pw.length > 64) throw new functions.https.HttpsError("invalid-argument", "The password needs at least 6 characters.");
+  const db = admin.firestore();
+  const [c, t, o] = await Promise.all([db.collection("users").doc(callerUid).get(), db.collection("users").doc(uid).get(), db.collection("owner").doc("main").get()]);
+  const why = canSetPassword(callerUid, c.exists ? c.data() : null, uid, t.exists ? t.data() : null, o.exists ? o.data().uid : "");
+  if (why) throw new functions.https.HttpsError("permission-denied", why);
+  await admin.auth().updateUser(uid, { password: pw });
+  await db.collection("users").doc(uid).update({ mustChangePw: true, pwSetBy: c.data().name || "", pwSetAt: Date.now() });
+  return { ok: true };
+}
+exports.setUserPassword = functions.https.onCall((data, ctx) => setPassword(ctx.auth && ctx.auth.uid, data));
+exports._setPassword = setPassword;

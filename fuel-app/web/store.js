@@ -227,7 +227,7 @@
         return Promise.resolve(profile);
       },
       updateProfile: function (f) {
-        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
+        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "mustChangePw"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
         write(PROFILE, profile);
         tellAuth();
         return Promise.resolve(profile);
@@ -524,6 +524,31 @@
       resetPassword: function (email) {
         return auth.sendPasswordResetEmail(email).catch(function (e) { throw friendly(e); });
       },
+      /** Your own new password (just after signing in, e.g. after the admin set a temporary one). */
+      changePassword: function (pw) {
+        var u = auth.currentUser;
+        if (!u) return Promise.reject(new Error("Please sign in again."));
+        return u.updatePassword(pw).catch(function (e) {
+          if (e && e.code === "auth/requires-recent-login") throw new Error("For safety, sign out and sign in again, then change your password.");
+          throw friendly(e);
+        });
+      },
+      /** Admins: a new password for someone, without email (server function setUserPassword; needs the server deployed). */
+      setUserPassword: function (uid, pw) {
+        var u = auth.currentUser;
+        if (!u) return Promise.reject(new Error("Please sign in again."));
+        var url = cfg.useEmulators || (window.EZ_CONFIG || {}).useEmulators ? "http://127.0.0.1:5001/" + cfg.projectId + "/us-central1/setUserPassword"
+          : "https://us-central1-" + cfg.projectId + ".cloudfunctions.net/setUserPassword";
+        return u.getIdToken().then(function (tok) {
+          return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ data: { uid: uid, password: pw } }) });
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.ok && j.result) return j.result;
+            if (r.status === 404) throw new Error("The password server is not set up yet (Step B). Use \"Send reset email\" for now.");
+            throw new Error((j.error && j.error.message) || "Couldn't set the password.");
+          });
+        }, function () { throw new Error("The password server is not set up yet (Step B), or there is no connection. Use \"Send reset email\" for now."); });
+      },
       signOut: function () {
         try { if (window.EZAndroid && window.EZAndroid.stopTracking) window.EZAndroid.stopTracking(); } catch (e) {}
         try { if (window.EZAndroid && window.EZAndroid.stopNotify) window.EZAndroid.stopNotify(); } catch (e) {}
@@ -533,7 +558,7 @@
       },
       updateProfile: function (f) {
         var allowed = {};
-        ["name", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
+        ["name", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "mustChangePw"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
         return db.collection("users").doc(current.uid).update(allowed).then(function () {
           for (var k in allowed) current[k] = allowed[k];
           if ("photo" in allowed || "phone" in allowed || "name" in allowed) store.syncAvatar();

@@ -76,7 +76,10 @@ Ask for them before building an Android update; without the same key, phones mus
 
 **Instant push (5.7):** web push for iPhone (Home Screen app) and PC: `C.vapidKey` in config.js, `firebase-messaging-compat` (10.12.2),
 `sw.js` shows background messages; Profile → "Turn on notifications" saves the token in `pushtokens/{uid}` (owner-only write, no reads).
-Server: `firebase/functions` (`pingPush`, firebase-functions v1 Firestore trigger on `ping/{id}` → `sendEachForMulticast` to the
+Server: `firebase/functions` (7.0: also `setUserPassword` callable – an admin sets a temporary password without email, `canSetPassword` in logic.js:
+admin role only, never yourself, the owner's / another admin's only by the owner; sets `users.mustChangePw` → the app shows "Choose your own password" at sign in;
+client `S.setUserPassword` POSTs the callable protocol with the ID token; People / staff file "🔑 Password" sheet also has "Send reset email" and shares the
+temporary password on WhatsApp; Profile → Change password for everyone (`S.changePassword`). `pingPush`, firebase-functions v1 Firestore trigger on `ping/{id}` → `sendEachForMulticast` to the
 recipients' tokens, sender excluded, dead tokens removed; `logic.js` pure + `_handle` testable against the emulator). Deployed by
 the owner from his PC (`firebase deploy --only functions,firestore:rules`, package `firebase/ez-storages-server.zip`). Blaze plan,
 $10 budget alert; Google Cloud free trial must be upgraded before ~25 Feb 2027.

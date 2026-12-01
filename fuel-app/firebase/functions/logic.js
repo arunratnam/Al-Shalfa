@@ -22,4 +22,17 @@ function recipients(id, users) {
   }).map(function (u) { return u.uid; });
 }
 
-module.exports = { newItems: newItems, recipients: recipients };
+/**
+ * May this person set a new password for someone else? Admins and above (admin role, so admin / CEO / owner), allowed and active;
+ * never for themselves (they use "Forgot password?"); another admin's password only by the owner (when an owner is set).
+ */
+function canSetPassword(callerUid, caller, targetUid, target, ownerUid) {
+  if (!caller || caller.role !== "admin" || caller.active === false || caller.pending) return "Only admins can set passwords.";
+  if (!target) return "That person was not found.";
+  if (callerUid === targetUid) return "Use Profile → Change password for your own.";
+  if (ownerUid && targetUid === ownerUid) return "Only the owner can change the owner's password.";
+  if (ownerUid && target.role === "admin" && callerUid !== ownerUid) return "Only the owner can set an admin's password.";
+  return "";
+}
+
+module.exports = { newItems: newItems, recipients: recipients, canSetPassword: canSetPassword };

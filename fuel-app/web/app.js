@@ -1423,11 +1423,12 @@
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
+      var pwBtn = canSetPw(u) ? '<button class="btn small" data-act="pw-help" data-uid="' + esc(u.uid) + '">🔑 Password</button>' : "";
       btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
       var contact = [u.phone ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
-        " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + "</div></div>";
+        " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + pwBtn + "</div></div>";
     }).join("");
     return h + "</div>" + '<div class="card" style="margin-top:14px;font-size:13.5px"><b>Roles</b><br>' +
       "<b>Driver / Staff:</b> adds their own fuel bills and claims.<br>" +
@@ -1530,6 +1531,39 @@
     } catch (x) { toast("Couldn't make the file: " + x.message); }
   }
 
+  /** Admins: help someone who forgot their password – reset email, or a temporary password shared on WhatsApp (needs the server). */
+  function canSetPw(u) { return canSeeStaff() && u && u.uid !== st.user.uid && (u.role !== "admin" || canPeople()); }
+  function pwSheet(uid) {
+    var u = userById(uid);
+    if (!canSetPw(u)) return;
+    var tmp = "EZ" + Math.floor(1000 + Math.random() * 9000) + String.fromCharCode(97 + Math.floor(Math.random() * 26)) + String.fromCharCode(97 + Math.floor(Math.random() * 26));
+    sheet('<h2 style="margin:0 0 6px">🔑 Password for ' + esc(u.name || "") + '</h2><p class="sub">' + esc(u.email || "") + "</p>" +
+      '<div class="card stack" style="box-shadow:none"><b>1. Send a reset email</b><span class="sub" style="margin:0;font-size:13px">They get a link by email and choose a new password.</span>' +
+      '<button class="btn" id="pw-mail"' + (u.email ? "" : " disabled") + '>Send reset email</button></div>' +
+      '<div class="card stack" style="box-shadow:none;margin-top:10px"><b>2. Give a new password now (no email)</b><span class="sub" style="margin:0;font-size:13px">They sign in with it and must choose their own straight away.</span>' +
+      field("tmppw", "Temporary password", "text", tmp, 'minlength="6" autocomplete="off"') + '<button class="btn primary" id="pw-set">Set password</button></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Close</button></div>', function (el, close) {
+      el.querySelector("#pw-mail").onclick = function () {
+        S.resetPassword(u.email).then(function () { close(); toast("Reset email sent to " + u.email); }).catch(function (x) { toast(x.message); });
+      };
+      el.querySelector("#pw-set").onclick = function () {
+        var pw = el.querySelector("#f-tmppw").value.trim(), b = this;
+        if (pw.length < 6) { toast("The password needs at least 6 characters."); return; }
+        b.disabled = true; b.textContent = "Setting…";
+        S.setUserPassword(uid, pw).then(function () {
+          close();
+          var msg = "Hello " + (u.name || "") + ", your " + APP + " password was reset.\nEmail: " + (u.email || "") + "\nTemporary password: " + pw + "\nPlease sign in and choose your own password.";
+          var d = intlDigits(u.phone || "");
+          sheet('<h2 style="margin:0 0 6px">✓ Password set</h2><p>Send it to ' + esc(u.name || "") + ':</p><pre class="pw-msg">' + esc(msg) + "</pre>" +
+            '<div class="btn-row">' + (d.length >= 8 ? '<a class="btn wa" href="https://wa.me/' + d + "?text=" + encodeURIComponent(msg) + '" target="_blank" rel="noopener">Send on WhatsApp</a>' : "") +
+            '<button class="btn" id="pw-copy">Copy</button><button class="btn" data-close>Done</button></div>', function (el2) {
+            el2.querySelector("#pw-copy").onclick = function () { try { navigator.clipboard.writeText(msg).then(function () { toast("Copied"); }); } catch (e) { toast("Couldn't copy"); } };
+          });
+        }).catch(function (x) { b.disabled = false; b.textContent = "Set password"; toast(x.message); });
+      };
+    });
+  }
+
   /** Admins: one person's full staff file – photo, contact, work details, documents. */
   function viewStaff(uid) {
     if (!canSeeStaff()) return '<div class="card empty"><b>Admins only</b></div>';
@@ -1557,6 +1591,7 @@
         (u.emergencyPhone || u.emergencyName ? '<div class="staff-phone"><b>' + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone || "") + "</b>" + contactBtns(u.emergencyPhone) + "</div>" : '<span class="sub">Not added yet</span>') + "</div>" +
       '<div class="section-title"><h2>Civil ID, passport and documents</h2><a href="#/docs">All documents</a></div>' +
         (window.EZDocs ? EZDocs.staffSection(uid) : '<div class="card spread"><a class="btn small primary" href="#/docs/new/' + esc(uid) + '">+ Add</a></div>') +
+      (canSetPw(u) ? '<div class="section-title"><h2>Password</h2></div><div class="card spread"><span class="sub" style="margin:0">Forgot their password?</span><button class="btn small" data-act="pw-help" data-uid="' + esc(uid) + '">🔑 Reset password</button></div>' : "") +
       (canPeople() ? '<p class="sub" style="margin-top:14px">Change role, shift and access on <a href="#/users">People</a>.</p>' : "");
   }
 
@@ -1576,6 +1611,9 @@
       '<button class="btn primary" type="submit">Save profile</button></form>' +
       (LOCAL ? "" : '<div class="section-title"><h2>Civil ID and documents</h2></div><a class="card spread" href="#/docs" style="text-decoration:none;color:inherit"><span><b>🪪 My documents</b>' +
         '<span class="sub" style="display:block;margin:0;font-size:13px">Add your Civil ID (front and back), residency, passport and licence with expiry dates. Only you and the office can see them.</span></span><span class="btn small">Open</span></a>') +
+      (LOCAL ? "" : '<div class="section-title"><h2>Change password</h2></div><form id="mypw-form" class="card stack" novalidate>' +
+        '<div class="grid2">' + field("pw1", "New password", "password", "", 'autocomplete="new-password" minlength="6"') + field("pw2", "Type it again", "password", "", 'autocomplete="new-password" minlength="6"') + "</div>" +
+        '<div class="banner bad" hidden></div><button class="btn" type="submit" style="align-self:flex-start">Change password</button></form>') +
       '<div class="section-title"><h2>Language</h2></div>' + langPicker() +
       (true ? '<div class="section-title"><h2>Signature</h2></div><div class="card spread">' +
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
@@ -2976,6 +3014,14 @@
         : '<div class="card empty"><b>Your account is turned off</b>Ask the admin to turn it back on.<div style="margin-top:14px"><button class="btn" data-act="signout">Sign out</button></div></div>';
       return;
     }
+    if (!LOCAL && st.user.mustChangePw === true) {
+      $main.innerHTML = '<div class="login"><div class="box card stack"><h1>Choose your own password</h1><p class="sub" style="margin:0">' + esc(st.user.pwSetBy || "The office") +
+        ' gave you a temporary password. Please choose your own now. Only you will know it.</p><form id="newpw-form" class="stack" novalidate>' +
+        field("pw1", "New password", "password", "", 'autocomplete="new-password" minlength="6" required') + field("pw2", "Type it again", "password", "", 'autocomplete="new-password" minlength="6" required') +
+        '<div id="newpw-msg" class="banner bad" hidden></div><button class="btn primary block" type="submit">Save my password</button></form>' +
+        '<button class="link" data-act="signout">Sign out</button></div></div>';
+      return;
+    }
     var parts = (location.hash || "#/home").slice(2).split("/");
     var page = parts[0] || "home", id = parts[1];
     var html;
@@ -3125,6 +3171,7 @@
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
       case "photo-big": sheet('<img alt="" src="' + esc(el.getAttribute("src")) + '" style="width:100%;border-radius:12px"><div class="btn-row"><button class="btn" data-close>Close</button></div>', function (sh) { sh.parentNode.classList.add("photo-view"); }); break;
       case "web-upd-now": if (st.webCheck) st.webCheck(true); break;
+      case "pw-help": pwSheet(el.getAttribute("data-uid")); break;
       case "master": staffMaster(el.getAttribute("data-kind"), !!el.getAttribute("data-share")); break;
       case "signup-mgmt": {
         // keep what was typed, then switch between staff and management sign-up
@@ -3386,6 +3433,15 @@
         msg.hidden = false;
         msg.textContent = x.message;
       });
+    } else if (f.id === "newpw-form" || f.id === "mypw-form") {
+      var p1 = f.querySelector('[name="pw1"]').value, p2 = f.querySelector('[name="pw2"]').value, m = f.querySelector(".banner");
+      var show = function (t) { if (m) { m.hidden = false; m.textContent = t; } else toast(t); };
+      if (p1.length < 6) { show("The password needs at least 6 characters."); return; }
+      if (p1 !== p2) { show("The two passwords are not the same."); return; }
+      var sbtn = f.querySelector("button[type=submit]"); sbtn.disabled = true;
+      S.changePassword(p1).then(function () { return st.user.mustChangePw ? S.updateProfile({ mustChangePw: false }) : null; })
+        .then(function () { toast("Password saved ✓"); f.reset(); if (f.id === "newpw-form") { location.hash = "#/home"; route(); } })
+        .catch(function (x) { sbtn.disabled = false; show(x.message); });
     } else if (f.id === "profile-form") {
       var p = {};
       new FormData(f).forEach(function (val, k) { p[k] = String(val).trim(); });
