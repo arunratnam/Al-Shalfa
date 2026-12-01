@@ -272,13 +272,13 @@
     if (!ms.length) return h + '<div class="card empty"><b>No IN / OUT notes for this job yet</b>When the warehouse makes a Goods IN or OUT note, they pick this job order.</div>';
     var t = function (type, k) { return A.sum(ms.filter(function (m) { return m.type === type; }), function (m) { return (m.totals || {})[k] || 0; }); };
     var r3 = function (n) { return Math.round(n * 1000) / 1000; };
-    h += '<div class="kpis">' + A.kpi("IN", t("in", "qty"), "pcs", r3(t("in", "cbm")) + " CBM · " + ms.filter(function (m) { return m.type === "in"; }).length + " notes") +
-      A.kpi("OUT", t("out", "qty"), "pcs", r3(t("out", "cbm")) + " CBM · " + ms.filter(function (m) { return m.type === "out"; }).length + " notes") +
+    h += '<div class="kpis">' + A.kpi("IN", t("in", "qty"), "pcs", r3(t("in", "cbm")) + " CBM · " + ms.filter(function (m) { return m.type === "in"; }).length + " notes").replace('class="kpi', 'class="kpi kpi-in') +
+      A.kpi("OUT", t("out", "qty"), "pcs", r3(t("out", "cbm")) + " CBM · " + ms.filter(function (m) { return m.type === "out"; }).length + " notes").replace('class="kpi', 'class="kpi kpi-out') +
       A.kpi("IN − OUT", t("in", "qty") - t("out", "qty"), "pcs", r3(t("in", "cbm") - t("out", "cbm")) + " CBM") + "</div>";
     return h + '<div class="card flush list">' + ms.slice().sort(function (a, b) { return (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")); }).map(function (m) {
       var tt = m.totals || {};
-      return '<a class="item" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + e(m.no) + " · " + e(A.fmtDate(m.date)) + "</b><span>" + e(m.warehouseName || "") + " · " + (tt.qty || 0) + " pcs · " + (tt.cbm || 0) + " CBM" +
-        (m.hasDamage ? " · ⚠ damage" : "") + '</span></div><div class="side"><span class="status ' + (m.type === "in" ? "good" : "info") + '">' + (m.type === "in" ? "IN" : "OUT") + "</span></div></a>";
+      return '<a class="item mv-' + (m.type === "in" ? "in" : "out") + '" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + e(m.no) + " · " + e(A.fmtDate(m.date)) + "</b><span>" + e(m.warehouseName || "") + " · " + (tt.qty || 0) + " pcs · " + (tt.cbm || 0) + " CBM" +
+        (m.hasDamage ? " · ⚠ damage" : "") + '</span></div><div class="side"><span class="status mv-chip ' + (m.type === "in" ? "in" : "out") + '">' + (m.type === "in" ? "▼ IN" : "▲ OUT") + "</span></div></a>";
     }).join("") + "</div>";
   }
   function loadMoves(id) {

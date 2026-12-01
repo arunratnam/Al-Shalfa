@@ -74,7 +74,9 @@
     return W.customers.filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
   }
   function whList() { return A.tcfg().warehouses; }
-  function badge(m) { return m.type === "in" ? '<span class="status good">IN</span>' : '<span class="status info">OUT</span>'; }
+  function badge(m) { return m.type === "in" ? '<span class="status mv-chip in">▼ IN</span>' : '<span class="status mv-chip out">▲ OUT</span>'; }
+  /** Light green for IN, light red for OUT (rows, chips and the KPI cards). */
+  function tint(html, type) { return html.replace('class="kpi', 'class="kpi kpi-' + type); }
   function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
 
   // ------------------------------------------------------------------ list
@@ -97,7 +99,7 @@
 
   function moveRow(m) {
     var t = m.totals || {};
-    return '<a class="item" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + badge(m) + " " + e(m.no) + " · " + e(m.customerName || "") + "</b>" +
+    return '<a class="item mv-' + (m.type === "in" ? "in" : "out") + '" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + badge(m) + " " + e(m.no) + " · " + e(m.customerName || "") + "</b>" +
       "<span>" + e(m.warehouseName || "") + " · " + e(A.fmtDate(m.date)) + (m.time ? " " + e(m.time) : "") +
       (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + ((m.photoIds || []).length ? " · 📷 " + m.photoIds.length : "") + "</span>" +
       (m.hasDamage ? '<span class="warnline">⚠ Damaged: ' + ((m.totals || {}).dmgQty || 0) + " pcs</span>" : "") + "</div>" +
@@ -130,7 +132,7 @@
         '</td><td class="r">' + (r.inN ? n3(r.inCbm) : "—") + '</td><td class="r">' + (r.outN || "—") + '</td><td class="r">' + (r.outQty || "—") + '</td><td class="r">' + (r.outN ? n3(r.outCbm) : "—") +
         '</td><td class="r">' + (r.dmg ? '<b class="warnline">' + r.dmg + "</b>" : "—") + "</td></tr>";
     };
-    return '<div class="card flush table-wrap"><table><thead><tr><th>Customer</th><th class="r">IN notes</th><th class="r">IN pcs</th><th class="r">IN CBM</th>' +
+    return '<div class="card flush table-wrap"><table class="inout"><thead><tr><th>Customer</th><th class="r">IN notes</th><th class="r">IN pcs</th><th class="r">IN CBM</th>' +
       '<th class="r">OUT notes</th><th class="r">OUT pcs</th><th class="r">OUT CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       rows.map(function (r) { return tr(r); }).join("") + (rows.length > 1 ? tr(t, "tot") : "") + "</tbody></table></div>";
   }
@@ -147,7 +149,7 @@
     return '<div class="card stack wh-day"><div class="spread"><div><div class="eyebrow">Daily movement</div><b>' + e(A.fmtDate(day)) + (day === A.today() ? " · Today" : "") +
       (W.f.wh !== "all" ? " · " + e(whName(W.f.wh)) : "") + "</b></div>" +
       '<input type="date" class="mini-date" data-wa-day="1" value="' + e(day) + '" max="' + e(A.today()) + '" aria-label="Day"></div>' +
-      '<div class="kpis">' + A.kpi("IN", t.inN, "notes", t.inQty + " pcs · " + n3(t.inCbm) + " CBM") + A.kpi("OUT", t.outN, "notes", t.outQty + " pcs · " + n3(t.outCbm) + " CBM") +
+      '<div class="kpis">' + tint(A.kpi("IN", t.inN, "notes", t.inQty + " pcs · " + n3(t.inCbm) + " CBM"), "in") + tint(A.kpi("OUT", t.outN, "notes", t.outQty + " pcs · " + n3(t.outCbm) + " CBM"), "out") +
       A.kpi("Customers", rows.length, "", "") + A.kpi("Damaged", t.dmg, "pcs", "", t.dmg > 0) + "</div>" +
       (rows.length ? aggTable(rows) : '<div class="sub" style="margin:0">No goods IN or OUT on this day.</div>') +
       (rows.length ? '<div class="btn-row">' + (A.canShare() ? '<button class="btn primary" data-wa="rep-day-share">Share daily report</button>' : "") +
@@ -240,9 +242,9 @@
         return '<option value="' + e(c.id) + '"' + (f.cust === c.id ? " selected" : "") + ">" + e(c.name) + "</option>";
       }).join("") + "</select>" +
       '<input type="search" data-wf="q" placeholder="Search note, vehicle, container, item…" value="' + e(f.q) + '"></div>' +
-      '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(sumc(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(sumc(outs)) + " CBM") +
-      A.kpi("IN volume", n3(sumc(ins)), "CBM", A.sum(ins, function (m) { return (m.totals || {}).qty || 0; }) + " pcs") +
-      A.kpi("OUT volume", n3(sumc(outs)), "CBM", A.sum(outs, function (m) { return (m.totals || {}).qty || 0; }) + " pcs") + "</div>" +
+      '<div class="kpis">' + tint(A.kpi("Goods IN", ins.length, "notes", n3(sumc(ins)) + " CBM"), "in") + tint(A.kpi("Goods OUT", outs.length, "notes", n3(sumc(outs)) + " CBM"), "out") +
+      tint(A.kpi("IN volume", n3(sumc(ins)), "CBM", A.sum(ins, function (m) { return (m.totals || {}).qty || 0; }) + " pcs"), "in") +
+      tint(A.kpi("OUT volume", n3(sumc(outs)), "CBM", A.sum(outs, function (m) { return (m.totals || {}).qty || 0; }) + " pcs"), "out") + "</div>" +
       '<div class="section-title"><h2>Notes</h2>' + (all.length ? '<button class="link" data-wa="csv">Excel (CSV)</button>' : "") + "</div>";
     if (W.err) h += '<div class="banner bad">' + e(W.err) + "</div>";
     h += all.length ? '<div class="card flush list">' + all.map(moveRow).join("") + "</div>"

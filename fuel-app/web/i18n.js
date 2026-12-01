@@ -377,7 +377,7 @@
     "Photo": "صورة", "New photo": "صورة جديدة", "Remove photo": "إزالة الصورة", "Photo not found": "الصورة غير موجودة",
     "Up to 12 photos per note": "حتى 12 صورة لكل سند",
     "Pallets, labels, seals, damages… Up to 12 photos. They go on the PDF too.": "الطبليات، الملصقات، الأختام، الأضرار… حتى 12 صورة. تظهر في ملف PDF أيضاً.",
-        "The note is removed for everyone. Its number is not used again.": "يُحذف السند للجميع. ولا يُستخدم رقمه مرة أخرى.", "pcs": "قطعة", "IN": "دخول", "OUT": "خروج", "Open in Google Maps": "فتح في خرائط Google", "Google Maps": "خرائط Google",
+        "The note is removed for everyone. Its number is not used again.": "يُحذف السند للجميع. ولا يُستخدم رقمه مرة أخرى.", "pcs": "قطعة", "IN": "دخول", "OUT": "خروج", "▼ IN": "▼ دخول", "▲ OUT": "▲ خروج", "Open in Google Maps": "فتح في خرائط Google", "Google Maps": "خرائط Google",
     "Google Maps key": "مفتاح خرائط Google", "Want Google Maps? Add your Google Maps key in": "تريد خرائط Google؟ أضف مفتاح خرائط Google في",
     "Google refused the Maps key. Check it in Company settings. Showing the free map.": "رفضت Google مفتاح الخرائط. تحقق منه في إعدادات الشركة. يتم عرض الخريطة المجانية.",
     "Paste the key from Google Cloud (Keys & Credentials). With a key, the Live map uses Google Maps and shows place names. Without one, it uses the free map.":

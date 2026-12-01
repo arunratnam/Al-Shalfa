@@ -447,7 +447,7 @@
         };
         return db.collection("users").doc(user.uid).set(p2).then(function () {
           sessionStorage.removeItem("ezfuel-signup");
-          store.ping(["_admin"], { title: "New account waiting: " + p2.name, body: p2.email, href: "#/users" }, { uid: user.uid, name: p2.name });
+          store.ping(["_admin", "_managers"], { title: "New account waiting: " + p2.name, body: p2.email, href: "#/home" }, { uid: user.uid, name: p2.name });
           p2.uid = user.uid;
           return p2;
         });

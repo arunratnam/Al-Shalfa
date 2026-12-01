@@ -590,3 +590,32 @@ html[dir="rtl"] .list.people .item .side { text-align: right; }
 .list.people .item .side select { max-width: 100%; }
 .list.people .item .side .fuel-tog { white-space: normal; }
 .list.people .avatar { flex: none; }
+
+/* Warehouse IN (light green) and OUT (light red): soft tints, never dark */
+:root { --in-fg: #16803f; --in-bg: #eafaf1; --in-bg2: #f7fdf9; --in-line: #3cc274; --in-chip: #d3f4e1;
+  --out-fg: #c42f3a; --out-bg: #fdeeee; --out-bg2: #fff8f8; --out-line: #f0646e; --out-chip: #fde0e2; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --in-fg: #6fdc9b; --in-bg: #15281d; --in-bg2: #171a1f; --in-line: #3cc274; --in-chip: #1c3a28;
+    --out-fg: #ff8a92; --out-bg: #2c1719; --out-bg2: #171a1f; --out-line: #f0646e; --out-chip: #442024; }
+}
+:root[data-theme="dark"] { --in-fg: #6fdc9b; --in-bg: #15281d; --in-bg2: #171a1f; --in-chip: #1c3a28;
+  --out-fg: #ff8a92; --out-bg: #2c1719; --out-bg2: #171a1f; --out-chip: #442024; }
+.item.mv-in { background: linear-gradient(90deg, var(--in-bg) 0%, var(--in-bg2) 70%); box-shadow: inset 4px 0 0 var(--in-line); }
+.item.mv-out { background: linear-gradient(90deg, var(--out-bg) 0%, var(--out-bg2) 70%); box-shadow: inset 4px 0 0 var(--out-line); }
+html[dir="rtl"] .item.mv-in { background: linear-gradient(270deg, var(--in-bg) 0%, var(--in-bg2) 70%); box-shadow: inset -4px 0 0 var(--in-line); }
+html[dir="rtl"] .item.mv-out { background: linear-gradient(270deg, var(--out-bg) 0%, var(--out-bg2) 70%); box-shadow: inset -4px 0 0 var(--out-line); }
+.item.mv-in .side .amt { color: var(--in-fg); }
+.item.mv-out .side .amt { color: var(--out-fg); }
+.item.mv-in + .item.mv-in, .item.mv-out + .item.mv-out { border-top-color: transparent; }
+.status.mv-chip { font-weight: 700; letter-spacing: .02em; }
+.status.mv-chip::before { display: none; }
+.status.mv-chip.in { background: var(--in-chip); color: var(--in-fg); }
+.status.mv-chip.out { background: var(--out-chip); color: var(--out-fg); }
+.kpi.kpi-in { background: linear-gradient(135deg, var(--in-bg) 0%, var(--surface) 100%); border-color: color-mix(in srgb, var(--in-line) 35%, var(--line)); box-shadow: inset 0 3px 0 var(--in-line), var(--shadow); }
+.kpi.kpi-out { background: linear-gradient(135deg, var(--out-bg) 0%, var(--surface) 100%); border-color: color-mix(in srgb, var(--out-line) 35%, var(--line)); box-shadow: inset 0 3px 0 var(--out-line), var(--shadow); }
+.kpi.kpi-in .label, .kpi.kpi-in .value { color: var(--in-fg); }
+.kpi.kpi-out .label, .kpi.kpi-out .value { color: var(--out-fg); }
+table.inout th:nth-child(2), table.inout th:nth-child(3), table.inout th:nth-child(4) { color: var(--in-fg); background: var(--in-bg); }
+table.inout td:nth-child(2), table.inout td:nth-child(3), table.inout td:nth-child(4) { background: color-mix(in srgb, var(--in-bg) 60%, transparent); }
+table.inout th:nth-child(5), table.inout th:nth-child(6), table.inout th:nth-child(7) { color: var(--out-fg); background: var(--out-bg); }
+table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-child(7) { background: color-mix(in srgb, var(--out-bg) 60%, transparent); }

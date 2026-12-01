@@ -81,6 +81,8 @@
   function canTrackHere() { return !!(window.EZAndroid && window.EZAndroid.startTracking); }
   function isOffice() { return ["supervisor", "manager", "admin"].indexOf(role()) >= 0; }
   function canApprove() { return role() === "manager" || role() === "admin"; }
+  /** New accounts: managers and admins may allow them (as staff); roles and other settings stay with the owner. */
+  function canAllow() { return !LOCAL && canApprove(); }
   /** What the signed-in person may do with a claim (never on their own claim). */
   function claimActions(c) {
     var a = [];
@@ -1291,7 +1293,7 @@
 
   /** People row for an admin who isn't the owner: everything shown, nothing changeable. */
   function lockRow(html) {
-    return html.replace(/<(select|input)(?=\s)/g, "<$1 disabled").replace(/<button[^>]*data-act="(allow-user|toggle-active|delete-user)"[^>]*>[\s\S]*?<\/button>/g, "");
+    return html.replace(/<(select|input)(?=\s)/g, "<$1 disabled").replace(canAllow() ? /<button[^>]*data-act="(toggle-active|delete-user)"[^>]*>[\s\S]*?<\/button>/g : /<button[^>]*data-act="(allow-user|toggle-active|delete-user)"[^>]*>[\s\S]*?<\/button>/g, "");
   }
 
   /** CEO and HR are managers with the CEO / HR tick; the People list shows them as their own choices. */
@@ -1792,7 +1794,7 @@
     var verified = st.all.filter(function (c) { return c.status === "verified"; });
     var toPay = st.all.filter(function (c) { return c.status === "approved"; });
     var forMe = st.all.filter(function (c) { var a = claimActions(c); return a.indexOf("verify") >= 0 || a.indexOf("approve") >= 0; });
-    var pending = isAdmin() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
+    var pending = canAllow() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
     var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
     var h = "<h1>" + esc(roleName(roleKey(st.user))) + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + payBanner() + banners() + myCorner();
@@ -1806,7 +1808,7 @@
       h += '<div class="card stack" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person") .replace("persons", "people") + " waiting to be allowed</h2></div>" +
         pending.map(function (u) {
           return '<div class="spread"><div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.email || "") + " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + "</div></div>" +
-            '<div class="row">' + (canPeople() ? '<button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' : "") + '<a class="btn small" href="#/users">Details</a></div></div>';
+            '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
         }).join("") + "</div>";
     }
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
@@ -3673,7 +3675,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep, canAllow: canAllow
   };
 
   /** The newest version published on the website (update.json). */
