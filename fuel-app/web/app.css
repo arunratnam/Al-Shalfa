@@ -760,3 +760,38 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .ops-ev .i.good { color: var(--good); } .ops-ev .i.in { color: var(--in-fg); } .ops-ev .i.out { color: var(--out-fg); }
 .ops-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-bottom: 8px; }
 .ops-q { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); color: var(--fg); text-decoration: none; font-size: 12.5px; font-weight: 600; text-align: center; }
+
+/* 7.5 iPhone-style tab bar on phones: floating frosted-glass capsule, soft pill on the open tab, press feedback */
+:root { --nav-glass: rgba(255, 255, 255, .78); --nav-edge: rgba(16, 24, 40, .08); --nav-pill: rgba(200, 16, 46, .10); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --nav-glass: rgba(28, 31, 37, .78); --nav-edge: rgba(255, 255, 255, .10); --nav-pill: rgba(229, 52, 79, .18); } }
+:root[data-theme="dark"] { --nav-glass: rgba(28, 31, 37, .78); --nav-edge: rgba(255, 255, 255, .10); --nav-pill: rgba(229, 52, 79, .18); }
+@media (max-width: 899px) {
+  :root { --nav-h: 78px; }
+  .nav {
+    left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    padding: 5px; gap: 2px; border: 1px solid var(--nav-edge); border-radius: 30px;
+    background: var(--nav-glass);
+    -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
+    box-shadow: 0 10px 34px rgba(16, 24, 40, .16), 0 1px 3px rgba(16, 24, 40, .08);
+  }
+  .nav a {
+    min-width: 0; padding: 7px 2px 6px; gap: 3px; border-radius: 24px;
+    font-size: 10.5px; font-weight: 500; letter-spacing: -.1px; color: var(--muted);
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color .25s ease, color .2s ease, transform .15s ease;
+  }
+  .nav a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav a svg { width: 24px; height: 24px; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+  .nav a { flex: 1 1 0; transition: flex-grow .3s ease, background-color .25s ease, color .2s ease, transform .15s ease; }
+  .nav a.on { flex-grow: 1.3; background: var(--nav-pill); color: var(--brand); font-weight: 650; }
+  .nav a.on svg { transform: translateY(-1px) scale(1.06); stroke-width: 2.3; }
+  .nav a:active { transform: scale(.9); }
+  .nav.many { padding: 5px 4px; gap: 0; }
+  .nav.many a span { font-size: 9.8px; letter-spacing: -.3px; }
+  .nav a.new span.plus { width: 40px; height: 28px; box-shadow: 0 3px 10px rgba(200, 16, 46, .35); }
+  .nav a.new.on { background: transparent; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nav { background: var(--surface); }
+}
