@@ -326,6 +326,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   overlapping slot; tap again to book anyway). Excel / CSV packing list import: own .xlsx reader (zip + `DecompressionStream("deflate-raw")`, sharedStrings,
   first sheet), heading row found in the first 15 rows, columns matched by heading words AND data type (text for description / package, numbers for the rest),
   TOTAL rows skipped, mapping editable in the sheet, file kept with the order.
+  7.9 (later): the packing list button takes any file – .xlsx / .csv / .txt and Word .docx (biggest table, `readDocx`) are read into lines;
+  PDF, photos (also "Photo of the list" camera button), old .xls / .doc are attached to the order (`attachOnly`) with a note to type the lines.
 - On the day: the team / warehouse staff tap 🚚 Truck arrived → ▶ Start working → "✅ Finish: make the Goods IN / OUT note" (`EZWh.prefill(...)` fills
   warehouse, customer, job, truck, containers, ref, notes, lines with `pkgKey()`); saving the note (`data-sched`, `whmoves.schedId/schedNo`) closes the
   order (done, moveId/moveNo, `actual`) and pings the booker + responsible person with expected vs actual pcs. Order page: steps with times, gate in / out,

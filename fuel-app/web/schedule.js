@@ -482,8 +482,9 @@
       '<button type="button" class="btn" data-sa="ctr-add">+ Add container / truck</button>' +
       // goods
       '<div class="section-title"><h2>Expected goods</h2><span class="sub" style="margin:0;font-size:12.5px" id="sch-tot"></span></div>' +
-      '<div class="card stack sch-imp"><b>📊 Customer packing list in Excel?</b><span class="sub" style="margin:0">Upload it and the lines below are filled from it. The file is also kept with the order.</span>' +
-      '<label class="btn small primary" style="align-self:flex-start">Upload Excel / CSV<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" data-sa-xl="1" hidden></label></div>' +
+      '<div class="card stack sch-imp"><b>📎 Customer packing list</b><span class="sub" style="margin:0">Excel, Word, PDF or a photo (JPG / PNG). Excel and Word tables fill the lines below by themselves; a PDF or photo is kept with the order so you can type the lines from it.</span>' +
+      '<div class="row" style="flex-wrap:wrap"><label class="btn small primary">📎 Upload file<input type="file" accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,.txt,image/*,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.ms-excel,text/csv" data-sa-xl="1" hidden></label>' +
+      '<label class="btn small">' + A.ICON.camera + 'Photo of the list<input type="file" accept="image/*" capture="environment" data-sa-xl="1" hidden></label></div></div>' +
       '<div id="sch-items" class="stack">' + (o.items || []).map(itemRow).join("") + "</div>" +
       '<button type="button" class="btn" data-sa="item-add">+ Add line</button></div>' +
       // team
@@ -671,7 +672,7 @@
       var method = u16(b, p + 10), csize = u32(b, p + 20), nl = u16(b, p + 28), xl = u16(b, p + 30), cl = u16(b, p + 32), lho = u32(b, p + 42);
       var name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
       p += 46 + nl + xl + cl;
-      if (!/^xl\/(sharedStrings\.xml|workbook\.xml|worksheets\/sheet\d+\.xml)$/.test(name)) continue;
+      if (!/^(xl\/(sharedStrings\.xml|workbook\.xml|worksheets\/sheet\d+\.xml)|word\/document\.xml)$/.test(name)) continue;
       var start = lho + 30 + u16(b, lho + 26) + u16(b, lho + 28), data = b.subarray(start, start + csize);
       jobs.push((function (nm, d, m) {
         if (m === 0) { out[nm] = d; return Promise.resolve(); }
@@ -706,6 +707,24 @@
         if (line.some(function (x) { return x; })) rows.push(line);
       });
       return rows;
+    });
+  }
+  /** Word (.docx): the biggest table in the document, as rows of cell text */
+  function readDocx(buf) {
+    return unzip(buf).then(function (z) {
+      if (!z["word/document.xml"]) throw new Error("This is not a Word (.docx) file.");
+      var best = [];
+      Array.prototype.forEach.call(xmlOf(z["word/document.xml"]).getElementsByTagName("w:tbl"), function (tb) {
+        var rows = [];
+        Array.prototype.forEach.call(tb.getElementsByTagName("w:tr"), function (tr) {
+          var line = Array.prototype.map.call(tr.getElementsByTagName("w:tc"), function (tc) {
+            return Array.prototype.map.call(tc.getElementsByTagName("w:t"), function (t) { return t.textContent; }).join("").trim();
+          });
+          if (line.some(function (x) { return x; })) rows.push(line);
+        });
+        if (rows.length > best.length) best = rows;
+      });
+      return best;
     });
   }
   function readCsv(text) {
@@ -795,14 +814,27 @@
       });
     });
   }
+  /** a file that can't be read line by line (PDF, photo, old .doc / .xls) is kept with the order as the packing list */
+  function attachOnly(fl, why) {
+    if (O.files.length >= MAX_FILES) { A.toast("Up to " + MAX_FILES + " documents"); return; }
+    addFiles([fl]);
+    setTimeout(function () {
+      A.sheet('<h2 style="margin:0 0 6px">📎 Packing list attached</h2><p class="sub">' + e(fl.name) + " is kept with the order under Customer documents. " + e(why) +
+        '</p><div class="btn-row"><button class="btn primary" data-close>OK, I will type the lines</button></div>');
+    }, 300);
+  }
   function loadSheet(fl) {
-    var isCsv = /\.csv$/i.test(fl.name) || fl.type === "text/csv";
-    if (/\.xls$/i.test(fl.name)) { A.toast("Old .xls file: open it in Excel and save as .xlsx (or CSV), then upload again."); return; }
+    var nm = fl.name || "", isCsv = /\.csv$/i.test(nm) || fl.type === "text/csv", isDocx = /\.docx$/i.test(nm);
+    if (/^image\//.test(fl.type) || /\.(jpe?g|png|heic|webp|gif)$/i.test(nm)) return attachOnly(fl, "A photo can't be read by the app – type the lines below from it (open it any time from the order).");
+    if (/\.pdf$/i.test(nm) || fl.type === "application/pdf") return attachOnly(fl, "A PDF can't be read line by line – type the lines below from it. Tip: ask the customer for the Excel copy and it fills in by itself.");
+    if (/\.xls$/i.test(nm)) return attachOnly(fl, "Old .xls files can't be read – save it as .xlsx in Excel and upload again to fill the lines by themselves.");
+    if (/\.doc$/i.test(nm)) return attachOnly(fl, "Old .doc files can't be read – save it as .docx in Word and upload again to fill the lines by themselves.");
+    if (!isCsv && !isDocx && !/\.xlsx$/i.test(nm) && !/\.txt$/i.test(nm)) return attachOnly(fl, "This kind of file can't be read line by line – type the lines below.");
     var rd = new FileReader();
     rd.onload = function () {
       var buf = rd.result;
-      (isCsv ? Promise.resolve(readCsv(new TextDecoder().decode(new Uint8Array(buf)))) : readXlsx(buf)).then(function (rows) {
-        if (!rows.length) throw new Error("The sheet is empty.");
+      (isCsv || /\.txt$/i.test(nm) ? Promise.resolve(readCsv(new TextDecoder().decode(new Uint8Array(buf)))) : isDocx ? readDocx(buf) : readXlsx(buf)).then(function (rows) {
+        if (!rows.length) { if (isDocx) { attachOnly(fl, "No table found in this Word file – type the lines below from it."); return; } throw new Error("The sheet is empty."); }
         var g = guess(rows);
         O.imp = { name: fl.name, mime: fl.type, rows: rows, at: g.at, map: g.map, data: null };
         if (fl.size <= FILE_LIMIT) { var r2 = new FileReader(); r2.onload = function () { O.imp.data = r2.result; }; r2.readAsDataURL(fl); }
