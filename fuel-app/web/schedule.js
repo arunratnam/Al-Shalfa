@@ -18,7 +18,7 @@
   var MAX_FILES = 5, FILE_LIMIT = 650000;
   var SIZES = ["20ft", "40ft", "40ft HC", "45ft HC", "Truck", "Pickup / van", "Other"];
   // 7.9 site visits: purpose, and the checklist filled on site for each purpose ([key, question, "num" | "text" | "A|B|C" choices])
-  var PURPOSES = [["survey", "Site survey (before a move)"], ["pickup", "Pickup / collection"], ["inspection", "Inspection / stock count"], ["meeting", "Meeting"], ["delivery", "Delivery at site"], ["other", "Other"]];
+  var PURPOSES = [["survey", "Site survey – check the goods before we quote / collect"], ["pickup", "Pickup / collection"], ["inspection", "Inspection / stock count"], ["meeting", "Meeting"], ["delivery", "Delivery at site"], ["other", "Other"]];
   var CHECKS = {
     survey: [["goods", "Type of goods", "text"], ["cbm", "Estimated volume (CBM)", "num"], ["pallets", "Estimated pallets", "num"], ["access", "Truck access", "Good|Limited – small truck only|No truck access"],
       ["dock", "Loading dock at site", "Yes|No"], ["floor", "Floor / stairs", "Ground floor|Upper floor with lift|Upper floor, stairs only"], ["parking", "Parking for the truck", "Yes|Street only|No"],
