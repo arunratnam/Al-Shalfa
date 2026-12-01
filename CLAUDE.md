@@ -66,7 +66,7 @@ files into `files/webnew`, verifies every hash, then swaps them into `files/web`
 the APK assets (same origin, so sign-in and data stay).
 7.0 (later) iPhone / PC Home Screen app auto-updates too (`webAutoUpdate`): reads `update.json` (no-store) at start, when the app comes
 back to the screen (visibilitychange / focus) and every 20 min; a new version reloads the page by itself, or shows the "New version ready"
-bar while a form / sheet is open (`busy()`: sheets, focused inputs, new/edit routes, modules' `holdRefresh`). `sw.js` (cache ezfuel-v15) fetches
+bar while a form / sheet is open (`busy()`: sheets, focused inputs, new/edit routes, modules' `holdRefresh`). `sw.js` (cache ezfuel-v16) fetches
 its own files with `cache: "no-cache"` and is registered with `updateViaCache: "none"`. Profile shows "App version … · Check now". JS shows "New version ready – Reload" (`EZUpdateReady`); Profile shows
 the version and "Check for updates". A new APK (versionCode change) clears the downloads. **After changing web/, run
 `python3 fuel-app/tools/make-update.py` and commit update.json** – that is what reaches the phones. Native (Java/manifest)

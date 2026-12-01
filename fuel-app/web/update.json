@@ -1,5 +1,5 @@
 {
- "version": "7.7-dc1fa35e",
+ "version": "7.7-abae06ce",
  "files": {
   "app.css": "f5d74fd03fefedda1b391d8d756000835f8fbea51ff36933e4ed03a3d6a41306",
   "app.js": "ba8b783d8a96fc8054b1e75024ddcdadda1318e3eb5363e8e7694def7a567f1b",
@@ -24,7 +24,7 @@
   "privacy.html": "5b9345238cf76f8dcb20963b626b6617a7746d2c12085fd6729cf91f126c029f",
   "sales.js": "359abd234f47a97ee8c370db02d8f3ee95a1db44e3e3a22612d8838a9861a8ad",
   "store.js": "4a8790b052c637d88b5f117b78d53d94a55fa1665ec4f787fd72821247f781b1",
-  "sw.js": "ee6209f3a600c1516d1e33a13804f144053bc1a2ea7232810e18171c9951328e",
+  "sw.js": "8ca8b6bbe3a5b4ce1d8d4f2f6965b55892e52eed5afc3066ece3c3833fec7557",
   "tasks.js": "ba78af9fafe700bfc5b3487befec4470630e8c099139b6e004278e9067f0afa5",
   "vehicles.js": "13c6632f3335c60ebab9e5724fc2d517fec02e7438917ca194c54f82d6fe8b7b",
   "vendor/firebase-app-compat.js": "d2d70c6fc0b754c04232629a9746c621933487ed8fd71a27a36fef52feeb73e1",
