@@ -490,10 +490,8 @@
     h += langPicker() + '<div class="card"><div class="tabs"><button data-act="login-tab" data-tab="in" class="' + (t === "in" ? "on" : "") + '">Sign in</button><button data-act="login-tab" data-tab="up" class="' + (t === "up" ? "on" : "") + '">Create account</button></div>';
     h += '<form id="auth-form" class="stack" novalidate>';
     if (t === "up") {
-      h += field("name", "Full name", "text", "", 'autocomplete="name" required') +
-        '<div class="grid2">' + field("employeeId", "Employee ID (if you know it)", "text", "", "") + selectField("department", "Department", C.departments, "") + "</div>" +
-        (LOCAL ? "" : '<div class="grid2">' + field("phone", "Mobile number", "tel", "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + field("civilId", "Civil ID number", "text", "", 'inputmode="numeric" maxlength="12"') + "</div>" +
-          '<div class="field"><label>Civil ID card photo</label><span class="sub" style="margin:0 0 6px;font-size:12.5px">Take a photo with the camera or choose one from your phone. You can also add it later on your Profile.</span>' + idPicker("su", st.signupId || {}) + "</div>") +
+      h += (LOCAL ? "" : signPhotoPicker()) + field("name", "Full name", "text", "", 'autocomplete="name" required placeholder="First and last name"') +
+        '<div class="grid2">' + field("phone", "Mobile number", "tel", "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + selectField("department", "Department", C.departments, "") + "</div>" +
         field("vehicle", "Vehicle number (optional)", "text", "", 'placeholder="e.g. KWT 12-34567"') +
         '<input type="hidden" name="lang" value="' + curLang() + '">';
     }
@@ -506,22 +504,12 @@
     return h;
   }
 
-  /** Two boxes for the Civil ID card (front / back): tap to take a photo or choose one. */
-  function idPicker(key, cur) {
-    return '<div class="id-pick">' + [["front", "Front"], ["back", "Back"]].map(function (s) {
-      var img = cur[s[0]];
-      return '<label class="id-box' + (img ? " has" : "") + '">' + (img ? '<img alt="Civil ID ' + s[1] + '" src="' + esc(img) + '">' : '<span class="id-plus">🪪</span>') +
-        "<span>" + (img ? "Change " + s[1].toLowerCase() : s[1] + (s[0] === "front" ? "" : " (optional)")) + '</span><input type="file" accept="image/*" hidden data-idfile="' + key + '" data-side="' + s[0] + '"></label>';
-    }).join("") + "</div>";
-  }
-  /** Office: shows a person's Civil ID photos. */
-  function showIdCard(uid) {
-    var u = userById(uid) || {};
-    S.getIdCard(uid).then(function (c) {
-      sheet("<h2>Civil ID · " + esc(u.name || "") + "</h2>" + '<p class="sub" style="margin:0 0 10px">' + [u.civilId ? "No. " + esc(u.civilId) : "", u.phone ? "📞 " + esc(u.phone) : "", u.nationality ? esc(u.nationality) : ""].filter(Boolean).join(" · ") + "</p>" +
-        (c ? ["front", "back"].filter(function (k) { return c[k]; }).map(function (k) { return '<img class="id-full" alt="Civil ID ' + k + '" src="' + esc(c[k]) + '">'; }).join("") : '<div class="card empty"><b>No ID photo yet</b>They can add it on their Profile.</div>') +
-        '<div class="btn-row"><button class="btn" data-close>Close</button></div>');
-    }).catch(function (x) { toast(x.message); });
+  /** Sign-up: the profile photo, taken with the camera or chosen from the phone (required). */
+  function signPhotoPicker() {
+    var ph = st.signupPhoto;
+    return '<label class="sign-photo' + (ph ? " has" : "") + '">' + (ph ? '<img alt="Your photo" src="' + esc(ph) + '">' : '<span class="sp-cam">📷</span>') +
+      "<span><b>" + (ph ? "Change photo" : "Add your photo") + '</b><span class="sub" style="display:block;margin:0;font-size:12.5px">Take a photo or choose one</span></span>' +
+      '<input type="file" accept="image/*" hidden data-signphoto="1"></label>';
   }
 
   /** A person's round picture: their photo, or their initials. */
@@ -538,9 +526,8 @@
     var m = [];
     if (!u.name || u.name.trim().length < 3 || u.name.trim().indexOf(" ") < 0) m.push("full name");
     if (!u.phone) m.push("mobile number");
-    if (!u.civilId) m.push("Civil ID number");
+    if (!u.photo && !(st.avatars || {})[u.uid]) m.push("profile photo");
     if (!u.emergencyPhone) m.push("emergency contact");
-    if (!u.idCard) m.push("Civil ID photo");
     return m;
   }
   function profileBanner() {
@@ -1386,9 +1373,8 @@
       var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, payroll and salaries</label>" : "";
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
-      var idBtn = '<button class="btn small" data-act="view-id" data-uid="' + esc(u.uid) + '">🪪 Civil ID' + (u.idCard ? "" : " (none)") + "</button>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
-      btn = idBtn + empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
+      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
       var contact = [u.phone ? '<a href="tel:' + esc(u.phone.replace(/[^0-9+]/g, "")) + '">📞 ' + esc(u.phone) + "</a>" : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
@@ -1428,15 +1414,6 @@
       '<button class="btn small primary" data-act="notif-on" style="align-self:flex-start">Turn on pop-ups</button>';
   }
 
-  /** The person's own ID photos on Profile (loaded once). */
-  function myIdPart() {
-    if (st.myId === undefined || st.myId === null) {
-      st.myId = false;
-      S.getIdCard(st.user.uid).then(function (c) { st.myId = c || {}; route(); }).catch(function () { st.myId = {}; route(); });
-    }
-    return st.myId ? idPicker("me", st.myId) : '<span class="sub">Loading…</span>';
-  }
-
   function viewProfile() {
     var u = st.user;
     var h = '<h1>Profile</h1><p class="sub">' + (LOCAL ? "These details go on every claim form." : esc(u.email || "") + " · " + esc(roleName(roleKey(u)))) + "</p>" +
@@ -1447,13 +1424,12 @@
       '<div class="grid2">' + (LOCAL ? field("employeeId", "Employee ID", "text", u.employeeId || "", "")
         : '<div class="field"><label>Employee ID</label><input value="' + esc(u.employeeId || "Not set yet") + '" disabled title="Set by the office"><span class="sub" style="margin:0;font-size:12px">Set by the office</span></div>') +
         selectField("department", "Department", C.departments, u.department || "") + "</div>" +
-      (LOCAL ? "" : '<div class="grid2">' + field("phone", "Mobile number", "tel", u.phone || "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + field("civilId", "Civil ID number", "text", u.civilId || "", 'inputmode="numeric" maxlength="12"') + "</div>" +
-        field("nationality", "Nationality", "text", u.nationality || "", 'placeholder="e.g. Indian"') +
+      (LOCAL ? "" : '<div class="grid2">' + field("phone", "Mobile number", "tel", u.phone || "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + field("nationality", "Nationality", "text", u.nationality || "", 'placeholder="e.g. Indian"') + "</div>" +
         '<div class="grid2">' + field("emergencyName", "Emergency contact name", "text", u.emergencyName || "", "") + field("emergencyPhone", "Emergency contact phone", "tel", u.emergencyPhone || "", 'inputmode="tel"') + "</div>") +
       field("vehicle", "Vehicle number (optional)", "text", u.vehicle || "", 'placeholder="e.g. KWT 12-34567"') +
       '<button class="btn primary" type="submit">Save profile</button></form>' +
-      (LOCAL ? "" : '<div class="section-title"><h2>Civil ID card</h2></div><div class="card stack"><span class="sub" style="margin:0;font-size:13px">Only you, managers and admins can see it.</span>' +
-        myIdPart() + "</div>") +
+      (LOCAL ? "" : '<div class="section-title"><h2>Civil ID and documents</h2></div><a class="card spread" href="#/docs" style="text-decoration:none;color:inherit"><span><b>🪪 My documents</b>' +
+        '<span class="sub" style="display:block;margin:0;font-size:13px">Add your Civil ID (front and back), residency, passport and licence with expiry dates. Only you and the office can see them.</span></span><span class="btn small">Open</span></a>') +
       '<div class="section-title"><h2>Language</h2></div>' + langPicker() +
       (true ? '<div class="section-title"><h2>Signature</h2></div><div class="card spread">' +
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
@@ -1874,8 +1850,8 @@
     if (pending.length) {
       h += '<div class="card stack" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person") .replace("persons", "people") + " waiting to be allowed</h2></div>" +
         pending.map(function (u) {
-          return '<div class="spread"><div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.email || "") + " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + "</div></div>" +
-            '<div class="row"><button class="btn small" data-act="view-id" data-uid="' + esc(u.uid) + '">🪪 View ID</button><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
+          return '<div class="spread"><div class="row" style="gap:10px;align-items:center">' + avatar(u, "span", ' style="width:48px;height:48px"') + '<div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.phone ? u.phone + " · " : "") + esc(u.email || "") + (u.department ? " · " + esc(u.department) : "") + "</div></div></div>" +
+            '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
         }).join("") + "</div>";
     }
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
@@ -2994,7 +2970,6 @@
       case "do": doAction(el.getAttribute("data-id"), el.getAttribute("data-a")); break;
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
-      case "view-id": showIdCard(el.getAttribute("data-uid")); break;
       case "allow-user":
         S.setUser(el.getAttribute("data-uid"), { active: true, pending: false, allowedAt: Date.now(), allowedBy: st.user.name })
           .then(function () { toast("Account allowed"); }).catch(function (x) { toast(x.message); });
@@ -3139,19 +3114,14 @@
 
   document.addEventListener("change", function (e) {
     var t = e.target;
-    if (t.hasAttribute("data-idfile") && t.files && t.files[0]) {
-      var key = t.getAttribute("data-idfile"), side = t.getAttribute("data-side");
-      compressImage(t.files[0], 1280, 300000).then(function (img) {
-        if (key === "su") {
-          st.signupId = st.signupId || {};
-          st.signupId[side] = img;
-          // redraw only the photo boxes, so nothing typed on the form is lost
-          var box = document.querySelector("#auth-form .id-pick");
-          if (box) box.outerHTML = idPicker("su", st.signupId);
-        } else {
-          var f = {}; f[side] = img;
-          return S.saveIdCard(f).then(function () { st.myId = null; toast("Civil ID photo saved"); route(); });
-        }
+    if (t.hasAttribute("data-signphoto") && t.files && t.files[0]) {
+      compressImage(t.files[0], 240, 45000).then(function (img) {
+        st.signupPhoto = img;
+        // redraw only the photo, so nothing typed on the form is lost
+        var box = document.querySelector("#auth-form .sign-photo");
+        if (box) box.outerHTML = signPhotoPicker();
+        var msg = document.getElementById("auth-msg");
+        if (msg) msg.hidden = true;
       }).catch(function (x) { toast(x.message); });
       return;
     }
@@ -3235,13 +3205,13 @@
       msg.hidden = true;
       var btn = f.querySelector("button[type=submit]");
       if (st.loginTab === "up") {
-        // phone, Civil ID and its photo are asked for but not required here (the CEO doesn't have to); staff are reminded on Home until done
-        var bad = !v.name ? "Please enter your full name." : v.phone && v.phone.replace(/\D/g, "").length < 8 ? "Please check the mobile number."
-          : v.civilId && !/^\d{12}$/.test(v.civilId) ? "The Civil ID number has 12 digits." : "";
+        // simple details only; Civil ID and other documents are added later (More → Documents)
+        var bad = !LOCAL && !st.signupPhoto ? "Please add your profile photo (take one or choose one)." : !v.name ? "Please enter your full name."
+          : v.phone && v.phone.replace(/\D/g, "").length < 8 ? "Please check the mobile number." : "";
         if (bad) { msg.hidden = false; msg.textContent = bad; return; }
       }
       btn.disabled = true;
-      (st.loginTab === "up" ? S.signUp(v, st.signupId) : S.signIn(v.email, v.password)).catch(function (x) {
+      (st.loginTab === "up" ? S.signUp(v, st.signupPhoto) : S.signIn(v.email, v.password)).catch(function (x) {
         btn.disabled = false;
         msg.hidden = false;
         msg.textContent = x.message;
@@ -3249,7 +3219,6 @@
     } else if (f.id === "profile-form") {
       var p = {};
       new FormData(f).forEach(function (val, k) { p[k] = String(val).trim(); });
-      if (p.civilId && !/^\d{12}$/.test(p.civilId)) { toast("The Civil ID number has 12 digits."); return; }
       if (p.phone && p.phone.replace(/\D/g, "").length < 8) { toast("Please check the mobile number."); return; }
       if (p.emergencyPhone && p.emergencyPhone.replace(/\D/g, "").length < 8) { toast("Please check the emergency contact phone."); return; }
       S.updateProfile(p).then(function () { toast("Profile saved"); }).catch(function (x) { toast(x.message); });

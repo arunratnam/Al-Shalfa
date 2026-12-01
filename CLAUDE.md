@@ -116,13 +116,13 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   active/pending/allowedAt/allowedBy on a pending, inactive account, not their own); roles and other settings stay owner-only. New sign-ups
   ping `_admin` and `_managers` (`pingAdd` lets pending users write both). Warehouse colours: IN light green, OUT light red
   (`.item.mv-in|mv-out`, `.mv-chip`, `tint()` → `.kpi-in|kpi-out`, `table.inout` columns; tokens `--in-*` / `--out-*` with dark variants).
-- 6.5 profiles: staff fill in phone, Civil ID no. (12 digits), nationality, emergency contact and a photo on Profile (`updateProfile` fields);
-  `profileBanner()` on home screens until done (`profileMissing`; never for the CEO or the owner). **Employee ID is owner-only** (rules protect
-  `employeeId`; People row input `data-empid`; Profile shows it read-only). Profile pictures: `users.photo` + `avatars/{uid}` {photo, name, at}
-  (≤80 KB, read by every active user, `S.watchAvatars` → `st.avatars`, `avatar(u)` helper; shown in the top bar, People, task assignees,
-  announcements). Civil ID photos `idcards/{uid}` {front, back?, at, name} (≤450 KB each; read by the person and managers/admins; written only
-  by the person, also from sign-up via sessionStorage `ezfuel-signup-id`; `users.idCard` flag); office "🪪 View ID" (`showIdCard`) on the
-  dashboard waiting list and People. Sign-up asks phone, Civil ID no. and ID photo (all optional) and no longer stores the password in sessionStorage.
+- 6.5 profiles: sign-up is simple – **profile photo (required, camera or gallery, `signPhotoPicker`, sessionStorage `ezfuel-signup-photo`)**,
+  full name, mobile, department, vehicle (optional), email, password (the password is never stored in sessionStorage). Civil ID (front/back,
+  number, expiry) is added later in Documents (`docs.js`, type "Civil ID"; Profile links to it). Profile: phone, nationality, emergency contact,
+  photo; `profileBanner()` on home screens until done (`profileMissing`: full name, mobile, profile photo, emergency contact; never for the CEO
+  or the owner). **Employee ID is owner-only** (rules protect `employeeId`; People row input `data-empid`; Profile shows it read-only).
+  Profile pictures: `users.photo` + `avatars/{uid}` {photo, name, at} (≤80 KB, read by every active user, `S.watchAvatars` → `st.avatars`,
+  `avatar(u)`; top bar, People, the waiting-to-be-allowed list, task assignees, announcements).
 - Payroll (admin only): hourly wage = salary ÷ 26 ÷ 8, OT ×1.25, rest day ×1.5, holiday ×2 (editable in
   `settings/company`). Salaries live in `pay/{uid}`, readable and writable by the admin only.
   Staff, supervisors and managers never see salaries or KD for time; supervisors and managers approve OT in hours.

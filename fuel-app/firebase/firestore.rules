@@ -304,14 +304,6 @@ service cloud.firestore {
         && request.resource.data.photo is string && request.resource.data.photo.size() < 80000;
       allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
-    // ---- Civil ID card photos (front / back), added at sign-up or on Profile; private ----
-    match /idcards/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || canApprove());
-      allow create, update: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['front', 'back', 'at', 'name'])
-        && request.resource.data.front is string && request.resource.data.front.size() < 450000
-        && (!('back' in request.resource.data) || (request.resource.data.back is string && request.resource.data.back.size() < 450000));
-      allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
-    }
     match /docphotos/{id} {
       allow read: if canApprove() || (signedIn() && (resource.data.ownerUid == request.auth.uid || resource.data.forUid == request.auth.uid));
       allow create: if active() && request.resource.data.ownerUid == request.auth.uid

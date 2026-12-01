@@ -227,7 +227,7 @@
         return Promise.resolve(profile);
       },
       updateProfile: function (f) {
-        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "idCard"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
+        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
         write(PROFILE, profile);
         tellAuth();
         return Promise.resolve(profile);
@@ -446,18 +446,12 @@
           department: f.department || "", vehicle: f.vehicle || "", lang: f.lang === "ar" ? "ar" : "en", role: "driver", active: false, pending: true, fuel: false, createdAt: now()
         };
         if (f.phone) p2.phone = f.phone;
-        if (f.civilId) p2.civilId = f.civilId;
-        var idc = null;
-        try { idc = JSON.parse(sessionStorage.getItem("ezfuel-signup-id") || "null"); } catch (e) {}
-        if (idc && idc.front) p2.idCard = true;
+        var photo = sessionStorage.getItem("ezfuel-signup-photo") || "";
+        if (photo.indexOf("data:image/") === 0 && photo.length < 80000) p2.photo = photo; else photo = "";
         return db.collection("users").doc(user.uid).set(p2).then(function () {
           sessionStorage.removeItem("ezfuel-signup");
-          sessionStorage.removeItem("ezfuel-signup-id");
-          if (idc && idc.front) {
-            var card = { front: idc.front, at: now(), name: p2.name };
-            if (idc.back) card.back = idc.back;
-            db.collection("idcards").doc(user.uid).set(card).catch(function () {});
-          }
+          sessionStorage.removeItem("ezfuel-signup-photo");
+          if (photo) db.collection("avatars").doc(user.uid).set({ photo: photo, name: p2.name, at: now() }).catch(function () {});
           store.ping(["_admin", "_managers"], { title: "New account waiting: " + p2.name, body: p2.email, href: "#/home" }, { uid: user.uid, name: p2.name });
           p2.uid = user.uid;
           return p2;
@@ -520,11 +514,11 @@
       signIn: function (email, pw) {
         return auth.signInWithEmailAndPassword(email, pw).catch(function (e) { throw friendly(e); });
       },
-      signUp: function (f, id) {
+      signUp: function (f, photo) {
         var keep = {};
-        ["name", "employeeId", "department", "vehicle", "lang", "phone", "civilId"].forEach(function (k) { if (f[k]) keep[k] = f[k]; }); // never the password
+        ["name", "department", "vehicle", "lang", "phone"].forEach(function (k) { if (f[k]) keep[k] = f[k]; }); // never the password
         sessionStorage.setItem("ezfuel-signup", JSON.stringify(keep));
-        try { if (id && id.front) sessionStorage.setItem("ezfuel-signup-id", JSON.stringify(id)); } catch (e) {}
+        try { if (photo) sessionStorage.setItem("ezfuel-signup-photo", photo); } catch (e) {}
         return auth.createUserWithEmailAndPassword(f.email, f.password).catch(function (e) { throw friendly(e); });
       },
       resetPassword: function (email) {
@@ -541,7 +535,7 @@
         // the profile picture is also kept where everyone signed in can see it (the rest of the profile stays private)
         if ("photo" in f) db.collection("avatars").doc(current.uid).set({ photo: f.photo || "", name: current.name || "", at: now() }).catch(function () {});
         var allowed = {};
-        ["name", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "idCard"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
+        ["name", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
         return db.collection("users").doc(current.uid).update(allowed).then(function () {
           for (var k in allowed) current[k] = allowed[k];
           tellAuth();
@@ -904,16 +898,6 @@
           snap.docs.forEach(function (d) { var x = d.data(); if (x.photo) m[d.id] = x.photo; });
           cb(m);
         }, function () { cb({}); });
-      },
-      /** Civil ID card photos: the person, managers, admins and the owner can see them. */
-      getIdCard: function (uid) {
-        return db.collection("idcards").doc(uid).get().then(function (d) { return d.exists ? d.data() : null; }).catch(function (e) { throw friendly(e); });
-      },
-      saveIdCard: function (fields) {
-        fields.at = now(); fields.name = current.name || "";
-        return db.collection("idcards").doc(current.uid).set(fields, { merge: true }).then(function () {
-          if (!current.idCard) return db.collection("users").doc(current.uid).update({ idCard: true }).then(function () { current.idCard = true; tellAuth(); });
-        }).catch(function (e) { throw friendly(e); });
       },
       watchPay: function (cb) {
         return db.collection("pay").onSnapshot(function (snap) {
