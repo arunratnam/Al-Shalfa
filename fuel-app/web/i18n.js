@@ -142,7 +142,7 @@
     "Salaries and payroll are handled by the admin.": "الرواتب يديرها المسؤول.", "Enter the salary in KD.": "أدخل الراتب بالدينار الكويتي.",
     "Tap a name to see that person's month and payslip.": "اضغط على اسم لعرض شهره وقسيمة راتبه.", "← All staff": "→ كل الموظفين",
     "Hourly (KD)": "أجر الساعة (د.ك)", "OT amount (KD)": "مبلغ الإضافي (د.ك)", "Overtime days": "أيام العمل الإضافي",
-    "Admin only": "للمسؤول فقط", "Choose your own password": "اختر كلمة المرور الخاصة بك", "New password": "كلمة المرور الجديدة", "Type it again": "اكتبها مرة أخرى",
+    "Admin only": "للمسؤول فقط", "← Swipe the table to see all columns →": "← اسحب الجدول لرؤية كل الأعمدة →", "Choose your own password": "اختر كلمة المرور الخاصة بك", "New password": "كلمة المرور الجديدة", "Type it again": "اكتبها مرة أخرى",
     "Save my password": "حفظ كلمة المرور", "Change password": "تغيير كلمة المرور", "Password saved ✓": "تم حفظ كلمة المرور ✓", "The two passwords are not the same.": "كلمتا المرور غير متطابقتين.",
     "The password needs at least 6 characters.": "كلمة المرور تحتاج 6 أحرف على الأقل.", "🔑 Reset password": "🔑 إعادة تعيين كلمة المرور", "🔑 Password": "🔑 كلمة المرور", "Forgot their password?": "نسي كلمة المرور؟",
     "Send reset email": "إرسال بريد إعادة التعيين", "Set password": "تعيين كلمة المرور", "Temporary password": "كلمة مرور مؤقتة", "Send on WhatsApp": "إرسال عبر واتساب", "Copy": "نسخ", "Done": "تم", "App version:": "إصدار التطبيق:", "updates by itself": "يتحدث تلقائياً", "Check now": "تحقق الآن", "Tea, sugar & pantry items": "شاي وسكر ومواد مطبخ", "Meals / dinner": "وجبات / عشاء", "Taxi / transport": "تاكسي / مواصلات", "Water / drinks": "مياه / مشروبات",

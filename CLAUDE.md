@@ -118,6 +118,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   that stays (one at a time, "+ N more"), system pop-up `requireInteraction`; Android `NotifyJob` channel `urgent` (IMPORTANCE_HIGH, vibration);
   push function passes `prio` → `sw.js` requireInteraction. HR dashboard banner `payBanner()` and "Add all N to payroll" (`otPayAll`).
   People list on phones: name on top, settings below (`.list.people`).
+  7.1: wide tables scroll sideways on phones (`.card.flush.table-wrap` overflow-x auto – `.card.flush` hid it; cells nowrap; shadows at the edges);
+  `markWideTables()` after every render adds "← Swipe the table to see all columns →" above tables wider than the screen.
 - 6.3 (later): no `appupdate/main` doc = `latest` (auto update by default); Profile's first button is "Always the latest (auto update)".
 - 6.4 managers and admins allow new accounts (`canAllow()`; dashboard "waiting to be allowed" list + bell; rules: `canApprove()` may change only
   active/pending/allowedAt/allowedBy on a pending, inactive account, not their own); roles and other settings stay owner-only. New sign-ups

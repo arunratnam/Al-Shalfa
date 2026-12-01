@@ -1531,6 +1531,28 @@
     } catch (x) { toast("Couldn't make the file: " + x.message); }
   }
 
+  /** Tables wider than the screen scroll sideways; show "Swipe to see more" above them while there is more to see. */
+  function markWideTables() {
+    document.querySelectorAll("#main .table-wrap").forEach(function (w) {
+      var prev = w.previousElementSibling, hint = prev && prev.classList && prev.classList.contains("swipe-hint") ? prev : null;
+      var wide = w.scrollWidth > w.clientWidth + 4;
+      w.classList.toggle("wide", wide);
+      if (wide && !hint) {
+        hint = document.createElement("div");
+        hint.className = "swipe-hint";
+        hint.textContent = "← Swipe the table to see all columns →";
+        w.parentNode.insertBefore(hint, w);
+      } else if (!wide && hint) hint.remove();
+      if (wide && !w.__swipe) {
+        w.__swipe = true;
+        var upd = function () { w.classList.toggle("at-end", w.scrollLeft + w.clientWidth >= w.scrollWidth - 4); w.classList.toggle("at-start", w.scrollLeft <= 4); };
+        w.addEventListener("scroll", upd, { passive: true });
+        upd();
+      }
+    });
+  }
+  window.addEventListener("resize", function () { markWideTables(); });
+
   /** Admins: help someone who forgot their password – reset email, or a temporary password shared on WhatsApp (needs the server). */
   function canSetPw(u) { return canSeeStaff() && u && u.uid !== st.user.uid && (u.role !== "admin" || canPeople()); }
   function pwSheet(uid) {
@@ -3071,6 +3093,7 @@
     if (mapState.map) closeMap();
     $main.innerHTML = html;
     mods().forEach(function (md) { if (md.afterRender) { try { md.afterRender(page); } catch (x) {} } });
+    markWideTables();
     var ul = document.getElementById("upd-latest");
     if (ul) latestWeb().then(function (j) { ul.textContent = j.version + (st.appUpd && st.appUpd.mode === "pin" && st.appUpd.version === j.version ? " ✓ allowed" : ""); }).catch(function () { ul.textContent = "couldn't check"; });
     if (document.getElementById("map")) openMap();
