@@ -17,6 +17,18 @@
   var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
     ["cs", "Carton (small)", [30, 20, 20]], ["cm", "Carton (medium)", [45, 35, 30]], ["cl", "Carton (large)", [60, 45, 45]],
     ["c20", "Container 20ft", [590, 235, 239]], ["c40", "Container 40ft", [1203, 235, 239]], ["other", "Other", ["", "", ""]]];
+  /** package words from a packing list → our package type */
+  function pkgKey(t) {
+    t = String(t || "").toLowerCase();
+    if (!t) return "pallet";
+    if (/pallet|plt/.test(t)) return "pallet";
+    if (/crate/.test(t)) return "crate";
+    if (/40/.test(t) && /cont|ft/.test(t)) return "c40";
+    if (/20/.test(t) && /cont|ft/.test(t)) return "c20";
+    if (/carton|ctn|case/.test(t)) return "cm";
+    if (/box|bx/.test(t)) return "box";
+    return "other";
+  }
   function pkgName(k) { var p = PKGS.filter(function (x) { return x[0] === k; })[0]; return p ? p[1] : k || ""; }
 
   function e(s) { return A.esc(s); }
@@ -324,11 +336,19 @@
     W.dph = {}; // damage photos of this form's lines, filled by itemRow
     type = m ? m.type : type === "out" ? "out" : "in";
     m = m || { type: type, date: A.today(), time: nowHM(), warehouse: (whList()[0] || {}).id, customerId: custId || "", items: [{ pkg: "pallet" }] };
+    // 7.8: opened from a schedule order – fill the note from the booking (expected goods, containers, truck)
+    var pf = !id && W.prefill && W.prefill.type === type ? W.prefill : null;
+    if (pf) {
+      m = Object.assign({}, m, { warehouse: pf.warehouse || m.warehouse, customerId: pf.customerId || m.customerId, jobId: pf.jobId || "", vehicleNo: pf.vehicleNo, containerNo: pf.containerNo,
+        customerRef: pf.customerRef, notes: pf.notes, driverType: pf.driverName ? "customer" : "", driverName: pf.driverName || "",
+        items: pf.items && pf.items.length ? pf.items.map(function (it) { return { desc: it.desc, pkg: pkgKey(it.pkgText), qty: it.qty || "", l: it.l || "", w: it.w || "", h: it.h || "" }; }) : m.items });
+    }
     var isIn = type === "in", u = A.st.user;
     var h = back(id ? "#/wh/m/" + e(id) : "#/wh", id ? m.no : "Warehouse") +
       "<h1>" + (id ? "Edit " + e(m.no) : isIn ? "Goods IN" : "Goods OUT") + '</h1><p class="sub">' +
       (isIn ? "Goods received into the warehouse." : "Goods delivered or collected from the warehouse.") + "</p>" +
-      '<form id="wh-form" class="stack" novalidate data-type="' + type + '"' + (id ? ' data-id="' + e(id) + '"' : "") + ">" +
+      (pf ? '<div class="banner info">🗓️ From schedule order ' + e(pf.schedNo || "") + ": check the goods as they really are – counts, sizes, damages – then save.</div>" : "") +
+      '<form id="wh-form" class="stack" novalidate data-type="' + type + '"' + (id ? ' data-id="' + e(id) + '"' : "") + (pf ? ' data-sched="' + e(pf.schedId) + '"' : "") + ">" +
       '<div class="card stack"><div class="grid2">' + A.field("date", "Date", "date", m.date, "required") + A.field("time", "Time", "time", m.time || "", "") + "</div>" +
       '<div class="field" data-f="warehouse"><label for="f-warehouse">Warehouse</label><select id="f-warehouse" name="warehouse">' +
       whList().map(function (w) { return '<option value="' + e(w.id) + '"' + (m.warehouse === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>" +
@@ -439,6 +459,8 @@
       hasDamage: items.some(function (it) { return it.dmg; }),
       notes: v.notes, otherName: v.otherName || v.driverName
     };
+    var schedId = f.getAttribute("data-sched");
+    if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || ""; }
     // delivered / collected by: our staff member, the customer's person (typed), or nobody
     var sel = v.driverSel || "";
     if (sel.indexOf("u:") === 0) {
@@ -484,6 +506,21 @@
       }
       W.ph = { keep: [], add: [] };
       W.dph = {};
+      if (schedId && !id) {
+        // close the schedule order: link the note and record what really came / went (expected vs actual)
+        var so = A.S.db().collection("schedorders").doc(schedId);
+        so.get().then(function (snap) {
+          var o = snap.exists ? snap.data() : {};
+          return so.update({ status: "done", doneAt: Date.now(), doneBy: A.st.user.name || "", moveId: r.id, moveNo: r.no, updatedAt: Date.now(),
+            arrivedAt: o.arrivedAt || Date.now(), arrivedBy: o.arrivedBy || A.st.user.name || "",
+            actual: { qty: data.totals.qty, cbm: data.totals.cbm, dmgQty: data.totals.dmgQty || 0, lines: data.totals.lines },
+            history: (o.history || []).concat([{ what: "Done · " + r.no, by: A.st.user.name || "", at: Date.now() }]) }).then(function () {
+            var to = [o.createdByUid, o.leadUid].filter(function (x, i, a) { return x && x !== A.st.user.uid && a.indexOf(x) === i; });
+            if (A.ping && to.length) A.ping(to, { title: "✅ Done: " + (o.customerName || "") + " · " + r.no, body: (o.no || "") + " · " + data.totals.qty + " pcs (" + ((o.totals || {}).qty || 0) + " expected)" + (data.totals.dmgQty ? " · ⚠ " + data.totals.dmgQty + " damaged" : ""), href: "#/sched/o/" + schedId });
+          });
+        }).catch(function (x) { A.toast("Note saved, but the schedule order could not be closed: " + (A.S.friendly(x).message || x.message)); });
+        W.prefill = null;
+      }
       A.toast(id ? "Changes saved" : "Saved as " + r.no);
       location.hash = "#/wh/m/" + r.id;
     }).catch(function (x) {
@@ -779,6 +816,7 @@
 
   // ------------------------------------------------------------------ registration
 
+  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {

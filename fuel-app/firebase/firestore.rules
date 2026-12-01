@@ -277,6 +277,25 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isOffice() && resource.data.createdByUid == request.auth.uid);
     }
 
+    // ---- 7.8 schedule orders (dock appointments): managers / admins book; the warehouse team and the people on it move the status ----
+    match /schedorders/{id} {
+      allow read: if whStaff() || isOffice() || (active() && request.auth.uid in resource.data.team);
+      allow create: if canApprove() && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.type in ['in', 'out'] && request.resource.data.no is string && request.resource.data.status == 'scheduled';
+      allow update: if (canApprove() && request.resource.data.no == resource.data.no && request.resource.data.createdByUid == resource.data.createdByUid)
+        || ((whStaff() || (active() && request.auth.uid in resource.data.team))
+          && resource.data.status in ['scheduled', 'arrived', 'working'] && request.resource.data.status in ['arrived', 'working', 'done']
+          && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+    // customer documents of a schedule order (photo / PDF / Excel as a data URL)
+    match /schedfiles/{id} {
+      allow read: if whStaff() || isOffice();
+      allow create: if canApprove() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      allow delete: if canApprove();
+    }
+
     // ---- leave requests: approved by supervisors and above, never their own ----
     match /leaves/{id} {
       allow read: if mine(resource.data) || isOffice();

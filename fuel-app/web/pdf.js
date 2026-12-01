@@ -1024,6 +1024,101 @@
     return doc;
   }
 
+  /** 7.8 schedule order (dock appointment) sheet. info: { warehouse, status } */
+  function buildSchedOrder(o, info, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: (o.no || "Schedule order") + " " + (o.customerName || ""), author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text(o.type === "out" ? "DISPATCH APPOINTMENT" : "RECEIVING APPOINTMENT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(12);
+    doc.text(o.no || "", M + W, 23, { align: "right" });
+    doc.setFontSize(9.5);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(String(info.status || "").toUpperCase(), M + W, 29, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFont("helvetica", "normal");
+    var y = 38, t = o.totals || {}, mm = function (x) { return x ? new Date(x).toTimeString().slice(0, 5) : ""; };
+    section(doc, "A. APPOINTMENT", y);
+    y += 2;
+    var end = "";
+    if (o.time) { var mi = Number(o.time.slice(0, 2)) * 60 + Number(o.time.slice(3, 5)) + (Number(o.slotMin) || 60); end = ("0" + Math.floor(mi / 60 % 24)).slice(-2) + ":" + ("0" + mi % 60).slice(-2); }
+    var flags = [o.priority === "high" ? "PRIORITY" : "", o.temp && o.temp !== "ambient" ? (o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== "" && o.tempC !== undefined ? " " + o.tempC + " C" : "") : "",
+      o.dg ? "Dangerous goods" + (o.dgClass ? " " + o.dgClass : "") : "", o.fragile ? "Fragile" : ""].filter(Boolean).join(" / ");
+    [[["Date", d(o.date)], ["Time slot", o.time ? o.time + " - " + end : ""]], [["Warehouse", info.warehouse || ""], ["Dock / bay", o.dock || ""]],
+      [["Customer", o.customerName || ""], ["Job order", o.jobNo || ""]], [["Customer ref", o.customerRef || ""], ["Handling", o.handling || ""]],
+      [["Special", flags], ["Booked by", o.createdBy || ""]], [["Responsible", o.leadName || ""], ["Equipment", [o.forklifts ? o.forklifts + " forklift" : "", o.labour ? o.labour + " labour" : "", o.equipment || ""].filter(Boolean).join(", ")]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+    if ((o.teamNames || []).length) { doc.setFontSize(9); var tl = doc.splitTextToSize("Team: " + o.teamNames.join(", "), W - 4); doc.text(tl, M + 1, y + 5); y += tl.length * 4.3 + 2; }
+    if (o.arrivedAt || o.doneAt) {
+      y += 6;
+      section(doc, "B. GATE AND PERFORMANCE", y);
+      y += 2;
+      var turn = o.arrivedAt && o.doneAt ? Math.round((o.doneAt - o.arrivedAt) / 6e4) : null, act = o.actual || null;
+      [[["Gate in", mm(o.arrivedAt) + (o.arrivedBy ? " (" + o.arrivedBy + ")" : "")], ["Gate out", mm(o.doneAt) + (o.doneBy ? " (" + o.doneBy + ")" : "")]],
+        [["Turnaround", turn === null ? "" : (turn >= 60 ? Math.floor(turn / 60) + " h " : "") + (turn % 60) + " min"], ["Goods note", o.moveNo || ""]],
+        [["Expected", (t.qty || 0) + " pcs / " + num(t.cbm || 0, 3) + " CBM"], ["Actual", act ? act.qty + " pcs / " + num(act.cbm || 0, 3) + " CBM" + (act.dmgQty ? " / " + act.dmgQty + " damaged" : "") : ""]]].forEach(function (r) {
+        pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+        y += 8;
+      });
+    }
+    var sec = o.arrivedAt || o.doneAt ? "C" : "B";
+    if ((o.containers || []).length) {
+      y += 6;
+      section(doc, sec + ". CONTAINERS / TRUCKS", y);
+      y = table(doc, y + 2, [["Container", 40, "left"], ["Size", 20], ["Seal", 26], ["Truck", 28], ["Driver", 38, "left"], ["Phone", 30]],
+        o.containers.map(function (c) { return [c.no || "", c.size || "", c.seal || "", c.truck || "", c.driver || "", c.phone || ""]; })) + 2;
+      sec = String.fromCharCode(sec.charCodeAt(0) + 1);
+    }
+    if ((o.items || []).length) {
+      y += 6;
+      if (y > 250) { doc.addPage(); y = 16; }
+      section(doc, sec + ". EXPECTED GOODS (ADVANCE NOTICE)", y);
+      var rows = o.items.map(function (it, i) { return [i + 1, it.desc || "", it.pkg || "", it.qty || "", it.l ? [it.l, it.w, it.h].join(" x ") : "", it.cbm ? num(it.cbm, 3) : "", it.weight || ""]; });
+      rows.push(["", "Total", "", t.qty || 0, "", num(t.cbm || 0, 3), t.weight || ""]);
+      y = table(doc, y + 2, [["#", 9], ["Description", 71, "left"], ["Package", 22], ["Qty", 16, "right"], ["L x W x H cm", 28], ["CBM", 20, "right"], ["kg", 16, "right"]], rows, { boldLast: true }) + 2;
+    }
+    if (o.notes) {
+      y += 6;
+      if (y > 260) { doc.addPage(); y = 16; }
+      doc.setFontSize(9.5);
+      doc.text(doc.splitTextToSize("Notes: " + o.notes, W - 4), M + 1, y);
+    }
+    footer(doc, { claimNo: (o.no || "Schedule order") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
+  /** 7.8 schedule of a week. d: { label, wh, by, rows: [{date, time, type, no, customer, wh, ctrs, qty, cbm, team, status}] } */
+  function buildSchedule(dd, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("RECEIVING & DISPATCH SCHEDULE", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(10.5);
+    doc.text(dd.label + "  ·  " + dd.wh, M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    var ins = dd.rows.filter(function (r) { return r.type === "IN"; }).length;
+    doc.text(dd.rows.length + " bookings  ·  " + ins + " IN  ·  " + (dd.rows.length - ins) + " OUT", M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var rows = dd.rows.map(function (r) { return [r.date, r.time, r.type, r.no, r.customer, r.wh, r.ctrs, r.qty || "", r.cbm ? num(r.cbm, 3) : "", r.status]; });
+    if (!rows.length) rows.push(["", "", "", "", "Nothing booked", "", "", "", "", ""]);
+    table(doc, 36, [["Date", 20], ["Time", 11], ["", 10], ["No", 23], ["Customer", 33, "left"], ["Warehouse", 20, "left"], ["Containers", 25, "left"], ["Qty", 11, "right"], ["CBM", 14, "right"], ["Status", 15]], rows);
+    footer(doc, { claimNo: "Schedule · " + dd.label + (dd.by ? " · by " + dd.by : "") });
+    return doc;
+  }
+
   /** Leave approval form. extra: { department, balance: {ent, used, left, sick} } */
   function buildLeave(x, extra, cfg) {
     var jsPDF = window.jspdf.jsPDF;
@@ -1683,5 +1778,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
