@@ -375,6 +375,30 @@
 
   // ------------------------------------------------------------------ shell
 
+  /** 7.5 phone tab bar: a gradient pill that slides from the last open tab to the new one (hidden on PC by CSS). */
+  var pillAt = null;
+  function movePill() {
+    var on = $nav.querySelector("a.on"), pill = document.createElement("i");
+    pill.className = "nav-pill";
+    $nav.insertBefore(pill, $nav.firstChild);
+    if (!on) { pill.style.opacity = "0"; return; }
+    function place() {
+      var r = on.getBoundingClientRect(), n = $nav.getBoundingClientRect();
+      return { x: r.left - n.left - $nav.clientLeft, w: r.width };
+    }
+    function set(p) { pill.style.transform = "translateX(" + p.x + "px)"; pill.style.width = p.w + "px"; }
+    var to = place();
+    if (pillAt && (Math.abs(pillAt.x - to.x) > 1 || Math.abs(pillAt.w - to.w) > 1)) {
+      pill.style.transition = "none"; set(pillAt); pill.getBoundingClientRect();
+      pill.style.transition = "";
+      requestAnimationFrame(function () { set(place()); pillAt = place(); });
+    } else set(to);
+    pillAt = to;
+    // the open tab grows a little (CSS transition): follow it once it has settled
+    setTimeout(function () { if (pill.isConnected) { pillAt = place(); set(pillAt); } }, 330);
+  }
+  window.addEventListener("resize", function () { if ($nav && !$nav.hidden) { pillAt = null; var p = $nav.querySelector(".nav-pill"), on = $nav.querySelector("a.on"); if (p && on) { var r = on.getBoundingClientRect(), n = $nav.getBoundingClientRect(); p.style.transform = "translateX(" + (r.left - n.left - $nav.clientLeft) + "px)"; p.style.width = r.width + "px"; } } });
+
   function renderNav() {
     if (!st.user) {
       $nav.hidden = true;
@@ -417,6 +441,7 @@
       if (it[0] === "more" && (["mine", "profile", "my-time", "my-claims", "my-reports"].indexOf(r) >= 0 || mods().some(function (md) { return md.under === "more" && md.pages && md.pages[r]; }))) on = true;
       return '<a href="#/' + it[0] + '" class="' + (on ? "on " : "") + (it[0] === "new" || it[0] === "add" ? "new" : "") + '">' + it[2] + "<span>" + it[1] + "</span></a>";
     }).join("");
+    movePill();
   }
 
   function renderTop() {

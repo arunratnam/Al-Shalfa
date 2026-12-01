@@ -223,6 +223,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 - Office nav: Dashboard, Time, Fuel, Warehouse, Payroll, People, More ("Me" moved into More as "My time & fuel").
 - 7.5 phone tab bar in the iPhone style (app.css end, phones only): floating frosted-glass capsule (`--nav-glass`, backdrop-filter blur),
   the open tab gets a wider soft red pill (`--nav-pill`, `flex-grow: 1.3`), press shrink; `--nav-h` 78px on phones so pages clear it. PC sidebar unchanged.
+  High-graphics pass: glossy glass, a red gradient pill with glow (`.nav-pill`, added by `movePill()` in renderNav) slides from the
+  last open tab to the new one, the icon pops; Quick actions get coloured gradient icon chips (cycle of 6 colours) and a press effect.
   4.5: the office dashboard starts with `myCorner()` = their own clock in / out card and "My fuel bills" (Add fuel bill) when they have
   Fuel allowance (office accounts need the tick too; the admin can tick themselves on People).
 
