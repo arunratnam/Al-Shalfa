@@ -132,6 +132,9 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   or the owner). **Employee ID is owner-only** (rules protect `employeeId`; People row input `data-empid`; Profile shows it read-only).
   Profile pictures: `users.photo` + `avatars/{uid}` {photo, name, at} (≤80 KB, read by every active user, `S.watchAvatars` → `st.avatars`,
   `avatar(u)`; top bar, People, the waiting-to-be-allowed list, task assignees, announcements).
+  7.2: two copies of each profile photo – small (400 px, ≤ 75 KB) in `users.photo` / `avatars` for lists, and full quality (1600 px,
+  JPEG 0.9, ≤ 700 KB) in `photos/{uid}` {data, at} (read: the person and admins; written by the person, also from sign-up via
+  sessionStorage `ezfuel-signup-photo-full`); the staff file loads it (`S.getPhotoFull`, cached in `st.fullPhotos`). `compressImage(file, max, limit, q0)`.
 - 6.6 mobile numbers with a country code (`phoneField` select of 200 countries `CC`, top ones first; saved as "+91 9876543210" by
   `joinPhone`; older numbers without a code count as Kuwait +965 in `splitPhone`). Call + WhatsApp buttons (`contactBtns`: `tel:+…`,
   `https://wa.me/<digits>`) on People and on **More → Team contacts** (`#/team`, `viewTeam`) for everyone. The team list is the

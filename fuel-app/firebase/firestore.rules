@@ -305,6 +305,13 @@ service cloud.firestore {
         && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() < 30));
       allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
+    // ---- full-quality profile photos (staff file); the small copy is users.photo / avatars ----
+    match /photos/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['data', 'at'])
+        && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+      allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
+    }
     // ---- team contacts: name and mobile only (no photo); every allowed person sees them and keeps their own ----
     match /contacts/{uid} {
       allow read: if active();

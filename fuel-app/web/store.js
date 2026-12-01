@@ -447,11 +447,13 @@
         };
         if (f.phone) p2.phone = f.phone;
         if (f.mgmt) p2.mgmt = true; // signed up as management / CEO (photo and number later); the owner decides the role
-        var photo = sessionStorage.getItem("ezfuel-signup-photo") || "";
+        var photo = sessionStorage.getItem("ezfuel-signup-photo") || "", full = sessionStorage.getItem("ezfuel-signup-photo-full") || "";
         if (photo.indexOf("data:image/") === 0 && photo.length < 80000) p2.photo = photo; else photo = "";
         return db.collection("users").doc(user.uid).set(p2).then(function () {
           sessionStorage.removeItem("ezfuel-signup");
           sessionStorage.removeItem("ezfuel-signup-photo");
+          sessionStorage.removeItem("ezfuel-signup-photo-full");
+          if (full.indexOf("data:image/") === 0 && full.length < 900000) db.collection("photos").doc(user.uid).set({ data: full, at: now() }).catch(function () {});
           store.ping(["_admin", "_managers"], { title: "New account waiting: " + p2.name, body: p2.email, href: "#/home" }, { uid: user.uid, name: p2.name });
           p2.uid = user.uid;
           return p2;
@@ -514,11 +516,12 @@
       signIn: function (email, pw) {
         return auth.signInWithEmailAndPassword(email, pw).catch(function (e) { throw friendly(e); });
       },
-      signUp: function (f, photo) {
+      signUp: function (f, photo, full) {
         var keep = {};
         ["name", "department", "vehicle", "lang", "phone", "mgmt"].forEach(function (k) { if (f[k]) keep[k] = f[k]; }); // never the password
         sessionStorage.setItem("ezfuel-signup", JSON.stringify(keep));
         try { if (photo) sessionStorage.setItem("ezfuel-signup-photo", photo); } catch (e) {}
+        try { if (full) sessionStorage.setItem("ezfuel-signup-photo-full", full); } catch (e) {}
         return auth.createUserWithEmailAndPassword(f.email, f.password).catch(function (e) { throw friendly(e); });
       },
       resetPassword: function (email) {
@@ -923,6 +926,13 @@
           snap.docs.forEach(function (d) { m[d.id] = d.data(); });
           cb(m);
         }, function () { cb({}); });
+      },
+      /** Full-quality profile photo (the staff file); the person and admins can read it. */
+      savePhotoFull: function (data) {
+        return db.collection("photos").doc(current.uid).set({ data: data, at: now() }).catch(function (e) { throw friendly(e); });
+      },
+      getPhotoFull: function (uid) {
+        return db.collection("photos").doc(uid).get().then(function (d) { return d.exists ? d.data().data : ""; });
       },
       /** Everyone's name and mobile (team contacts, all staff see it; no photos): { uid: {name, phone} }. */
       watchContacts: function (cb) {

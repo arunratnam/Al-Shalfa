@@ -248,7 +248,7 @@
   // ------------------------------------------------------------------ photos & signature
 
   /** Photo file → JPEG data URL, at most `max` px on its longest side and about `limit` characters. */
-  function compressImage(file, max, limit) {
+  function compressImage(file, max, limit, q0) {
     max = max || 1400;
     limit = limit || 850000;
     return new Promise(function (res, rej) {
@@ -265,7 +265,7 @@
         g.fillRect(0, 0, cv.width, cv.height);
         g.drawImage(img, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url);
-        var q = 0.72, out = cv.toDataURL("image/jpeg", q);
+        var q = q0 || 0.72, out = cv.toDataURL("image/jpeg", q);
         while (out.length > limit && q > 0.3) {
           q -= 0.12;
           out = cv.toDataURL("image/jpeg", q);
@@ -1591,6 +1591,17 @@
   /** Admins: one person's full staff file – photo, contact, work details, documents. */
   function viewStaff(uid) {
     if (!canSeeStaff()) return '<div class="card empty"><b>Admins only</b></div>';
+    // the full-quality photo (loaded once, then kept for this session)
+    st.fullPhotos = st.fullPhotos || {};
+    if (!(uid in st.fullPhotos) && S.getPhotoFull) {
+      st.fullPhotos[uid] = "";
+      S.getPhotoFull(uid).then(function (d) {
+        if (!d) return;
+        st.fullPhotos[uid] = d;
+        var im = document.querySelector('.staff-photo[data-uid="' + uid + '"]');
+        if (im) im.src = d;
+      }).catch(function () {});
+    }
     var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0] || (uid === st.user.uid ? st.user : null);
     var a = (st.avatars || {})[uid] || {}, c = (st.contacts || {})[uid] || {};
     if (!u) u = { uid: uid, name: c.name || a.name || "", phone: c.phone || a.phone || "" };
@@ -1601,7 +1612,7 @@
     var status = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>' : u.active === false ? '<span class="status bad">Turned off</span>' : '<span class="status good">Allowed</span>';
     var ticks = [hasFuel(u) ? "Fuel allowance" : "", hasTrack(u) ? "Live location on duty" : "", u.wh ? "Warehouse IN/OUT" : "", u.sales ? "Sales / inquiries" : "", u.ceo ? "CEO" : "", u.hr ? "HR" : ""].filter(Boolean).join(", ");
     return '<a class="link" href="javascript:history.back()">← Back</a>' +
-      '<div class="card staff-head">' + (photo ? '<img class="staff-photo" alt="' + esc(u.name) + '" src="' + esc(photo) + '" data-act="photo-big">' : avatar(u, "span", ' style="width:120px;height:120px;font-size:40px"')) +
+      '<div class="card staff-head">' + (photo ? '<img class="staff-photo" alt="' + esc(u.name) + '" src="' + esc((st.fullPhotos || {})[uid] || photo) + '" data-act="photo-big" data-uid="' + esc(uid) + '">' : avatar(u, "span", ' style="width:120px;height:120px;font-size:40px"')) +
       "<h1>" + esc(u.name || "—") + '</h1><div class="sub" style="margin:0">' + esc(roleName(roleKey(u))) + (u.department ? " · " + esc(u.department) : "") + "</div>" +
       '<div style="margin-top:6px">' + status + (on ? ' <span class="status good">At work now · ' + esc(whName(on.warehouse)) + "</span>" : "") + "</div>" +
       (phone ? '<div class="staff-phone"><b>' + esc(phone) + "</b>" + contactBtns(phone) + "</div>" : '<div class="sub">No number yet</div>') + "</div>" +
@@ -3352,8 +3363,11 @@
   document.addEventListener("change", function (e) {
     var t = e.target;
     if (t.hasAttribute("data-signphoto") && t.files && t.files[0]) {
-      compressImage(t.files[0], 240, 45000).then(function (img) {
+      var sf = t.files[0];
+      Promise.all([compressImage(sf, 400, 75000, 0.85), compressImage(sf, 1600, 700000, 0.9)]).then(function (r) {
+        var img = r[0];
         st.signupPhoto = img;
+        st.signupPhotoFull = r[1];
         // redraw only the photo, so nothing typed on the form is lost
         var box = document.querySelector("#auth-form .sign-photo");
         if (box) box.outerHTML = signPhotoPicker();
@@ -3363,7 +3377,11 @@
       return;
     }
     if (t.getAttribute("data-act-file") === "profile-photo" && t.files && t.files[0]) {
-      compressImage(t.files[0], 240, 45000).then(function (img) { return S.updateProfile({ photo: img }); })
+      // a small copy for lists (fast) and the full-quality photo for the staff file
+      var pf = t.files[0];
+      toast("Saving photo…");
+      Promise.all([compressImage(pf, 400, 75000, 0.85), compressImage(pf, 1600, 700000, 0.9)])
+        .then(function (r) { return S.updateProfile({ photo: r[0] }).then(function () { return S.savePhotoFull(r[1]); }); })
         .then(function () { toast("Photo saved"); route(); }).catch(function (x) { toast(x.message); });
       return;
     }
@@ -3453,7 +3471,7 @@
         if (bad) { msg.hidden = false; msg.textContent = bad; return; }
       }
       btn.disabled = true;
-      (st.loginTab === "up" ? S.signUp(v, st.signupMgmt ? "" : st.signupPhoto) : S.signIn(v.email, v.password)).catch(function (x) {
+      (st.loginTab === "up" ? S.signUp(v, st.signupMgmt ? "" : st.signupPhoto, st.signupMgmt ? "" : st.signupPhotoFull) : S.signIn(v.email, v.password)).catch(function (x) {
         btn.disabled = false;
         msg.hidden = false;
         msg.textContent = x.message;
