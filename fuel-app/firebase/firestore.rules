@@ -269,7 +269,8 @@ service cloud.firestore {
       allow read: if isOffice() || (active() && request.auth.uid in resource.data.assignees);
       allow create: if isOffice() && request.resource.data.title is string && request.resource.data.assignees is list
         && request.resource.data.createdByUid == request.auth.uid;
-      allow update: if isOffice()
+      // 7.5: only whoever gave the task (or an admin) changes / cancels it; the chosen people only start and finish it
+      allow update: if (isOffice() && (isAdmin() || resource.data.createdByUid == request.auth.uid))
         || (active() && request.auth.uid in resource.data.assignees && request.resource.data.status in ['started', 'done']
           && resource.data.status in ['open', 'started']
           && changes().hasOnly(['status', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'doneByUid', 'doneNote', 'donePhotoIds', 'history', 'updatedAt']));

@@ -18,9 +18,18 @@
   function now() { return Date.now(); }
   function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
   function findT(id) { return T.tasks.filter(function (t) { return t.id === id; })[0] || null; }
+  /** only whoever gave the task (or an admin) changes, cancels or deletes it; only the chosen people finish it */
+  function canManage(t) { return isOffice() && (A.isAdmin() || t.createdByUid === user().uid); }
   function mine(t) { return (t.assignees || []).indexOf(user().uid) >= 0; }
   function overdue(t) { return (t.status === "open" || t.status === "started") && t.date < A.today(); }
   function hhmm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  /** uid → warehouse id where that person is clocked in right now (office reads everyone's attendance) */
+  function hereNow() {
+    var m = {};
+    (A.st.allAtt || []).forEach(function (x) { if (!x.outAt && x.ownerUid) m[x.ownerUid] = x.warehouse; });
+    return m;
+  }
+  function leadName(t) { return t.leadUid ? t.leadName || "" : ""; }
   function whName(id) { var w = A.tcfg().warehouses.filter(function (x) { return x.id === id; })[0]; return w ? w.name : ""; }
   var ST = { open: ["To do", "muted"], started: ["Started", "info"], done: ["Done", "good"], cancelled: ["Cancelled", "bad"] };
   function badge(t) {
@@ -102,8 +111,12 @@
     var t = findT(id);
     if (!t) return back("#/task", "Tasks") + '<div class="card empty"><b>' + (T.loaded ? "Task not found" : "Loading…") + "</b></div>";
     var kv = function (k, v, html) { return "<div><span>" + e(k) + "</span><b>" + (html ? v : e(v || "—")) + "</b></div>"; };
+    var open = t.status === "open" || t.status === "started";
     var h = back("#/task", isOffice() ? "Tasks" : "My tasks") + '<div class="spread"><h1>' + (t.priority === "urgent" ? "🔴 " : "") + e(t.title) + "</h1>" + badge(t) + "</div>" +
-      '<div class="card"><div class="kv">' + kv("When", A.fmtDate(t.date) + (t.time ? " " + t.time : "")) + kv("Who", (t.assignees || []).map(function (uid, i) { return '<span class="row" style="gap:6px;align-items:center;margin:2px 0">' + (A.avatar ? A.avatar({ uid: uid, name: (t.assigneeNames || [])[i] }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e((t.assigneeNames || [])[i] || "") + "</span>"; }).join("") || "—", true) + kv("Warehouse", whName(t.warehouse)) +
+      (mine(t) && open ? '<div class="t-doit"><button class="btn good block big" data-ta="done" data-id="' + e(t.id) + '">✅ Mark as done' + (t.needPhoto ? " · send photo proof" : "") + "</button>" +
+        (t.status === "open" ? '<button class="btn block" data-ta="start" data-id="' + e(t.id) + '">▶ I started it</button>' : "") + "</div>" :
+        !mine(t) && open ? '<div class="banner" style="margin:0 0 12px">Only ' + e((t.assigneeNames || []).join(", ") || "the chosen people") + " can mark this task as done.</div>" : "") +
+      '<div class="card"><div class="kv">' + kv("When", A.fmtDate(t.date) + (t.time ? " " + t.time : "")) + kv("Who", (t.assignees || []).map(function (uid, i) { return '<em class="t-who">' + (A.avatar ? A.avatar({ uid: uid, name: (t.assigneeNames || [])[i] }, "i", ' style="width:28px;height:28px;font-size:11px;font-style:normal;flex:none"') : "") + e((t.assigneeNames || [])[i] || "") + (uid === t.leadUid ? ' <em class="t-lead">⭐ responsible</em>' : "") + "</em>"; }).join("") || "—", true) + kv("Warehouse", whName(t.warehouse)) +
       kv("Place / customer", t.place) + kv("Priority", t.priority === "urgent" ? "Urgent" : "Normal") + kv("Given by", t.createdBy) +
       kv("Started", t.startedAt ? (t.startedBy || "") + " · " + hhmm(t.startedAt) : "") + kv("Done", t.doneAt ? (t.doneBy || "") + " · " + A.fmtDate(new Date(t.doneAt - new Date(t.doneAt).getTimezoneOffset() * 6e4).toISOString().slice(0, 10)) + " " + hhmm(t.doneAt) : "") + "</div>" +
       (t.details ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(t.details) + "</p>" : "") +
@@ -113,26 +126,29 @@
         ((t.donePhotoIds || []).length ? '<div class="wh-photos view">' + t.donePhotoIds.map(function (pid) { return '<div class="wh-ph"><img alt="Photo" data-tph="' + e(pid) + '"></div>'; }).join("") + "</div>" : '<span class="sub" style="margin:0">No photos</span>') + "</div>";
     }
     var btns = [];
-    if (mine(t) && t.status === "open") btns.push('<button class="btn" data-ta="start" data-id="' + e(t.id) + '">Start</button>');
-    if (mine(t) && (t.status === "open" || t.status === "started")) btns.push('<button class="btn primary" data-ta="done" data-id="' + e(t.id) + '">Done</button>');
-    if (isOffice()) {
+    if (canManage(t)) {
       if (t.status !== "done" && t.status !== "cancelled") btns.push('<a class="btn" href="#/task/edit/' + e(t.id) + '">Edit</a>', '<button class="btn bad" data-ta="cancel" data-id="' + e(t.id) + '">Cancel task</button>');
       else btns.push('<button class="btn" data-ta="reopen" data-id="' + e(t.id) + '">Reopen</button>');
       btns.push('<a class="btn" href="#/task/new/' + e(t.id) + '">Copy as new</a>');
     }
     if (btns.length) h += '<div class="btn-row" style="margin-top:14px">' + btns.join("") + "</div>";
+    h += '<div class="card stack t-share" style="margin-top:14px"><div class="eyebrow">Task report' + (t.status === "done" ? " with photos" : "") + "</div>" +
+      '<div class="btn-row">' + (A.canShare() ? '<button class="btn good" data-ta="rep-share" data-id="' + e(t.id) + '">' + (A.ICON.whatsapp || "") + "Share PDF on WhatsApp</button>" : "") +
+      '<button class="btn" data-ta="rep-pdf" data-id="' + e(t.id) + '">⬇ PDF</button><button class="btn" data-ta="rep-text" data-id="' + e(t.id) + '">WhatsApp message</button></div></div>';
     if ((t.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + t.history.map(function (x) {
       return "<div><b>" + e(x.what) + "</b> · " + e(x.by) + " · " + e(new Date(x.at).toLocaleString()) + (x.note ? '<br><span class="sub" style="margin:0">' + e(x.note) + "</span>" : "") + "</div>";
     }).join("") + "</div>";
-    if (isOffice() && (A.isAdmin() || t.createdByUid === user().uid)) h += '<button class="btn bad block" style="margin-top:14px" data-ta="del" data-id="' + e(t.id) + '">Delete task</button>';
+    if (canManage(t)) h += '<button class="btn bad block" style="margin-top:14px" data-ta="del" data-id="' + e(t.id) + '">Delete task</button>';
     return h;
   }
 
   function viewForm(id, copyId) {
     if (!isOffice()) return '<div class="card empty"><b>Only supervisors and above give tasks.</b></div>';
-    var t = id ? findT(id) : copyId ? Object.assign({}, findT(copyId) || {}, { date: A.today() }) : { date: T.day || A.today(), priority: "normal", assignees: [] };
+    var t = id ? findT(id) : copyId ? Object.assign({}, findT(copyId) || {}, { date: A.today() }) : { date: T.day || A.today(), priority: "normal", assignees: [], needPhoto: true };
     if (id && !t) return '<div class="card empty"><b>Task not found</b></div>';
+    if (id && !canManage(t)) return '<div class="card empty"><b>Only ' + e(t.createdBy || "whoever gave this task") + " or an admin can change it.</b></div>";
     var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var here = hereNow();
     return back(id ? "#/task/t/" + e(id) : "#/task", id ? "Task" : "Tasks") + "<h1>" + (id ? "Edit task" : "New task") + "</h1>" +
       '<form id="task-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
       A.field("title", "What needs to be done", "text", t.title || "", 'required placeholder="e.g. Receive 2 containers from Gulf Trading"') +
@@ -144,10 +160,13 @@
       '<div class="grid2"><div class="field"><label for="f-tpri">Priority</label><select id="f-tpri" name="priority"><option value="normal">Normal</option><option value="urgent"' + (t.priority === "urgent" ? " selected" : "") + ">🔴 Urgent</option></select></div>" +
       '<label class="check" style="align-self:end"><input type="checkbox" name="needPhoto"' + (t.needPhoto ? " checked" : "") + "><span>Photo needed when done</span></label></div></div>" +
       '<div class="card stack"><div class="spread"><div class="eyebrow">Who does it</div><span class="sub" style="margin:0;font-size:12.5px" id="t-who-n"></span></div>' +
+      '<button type="button" class="btn small t-whpick" data-ta="pick-wh" hidden></button>' +
+      '<div class="field"><label for="f-tlead">⭐ Responsible person (finishes it and sends the photo)</label><select id="f-tlead" name="lead"><option value="">— anyone of them —</option>' +
+      staff.map(function (u) { return '<option value="' + e(u.uid) + '"' + (t.leadUid === u.uid ? " selected" : "") + ">" + e(u.name) + (here[u.uid] ? " · at " + e(whName(here[u.uid])) + " now" : "") + "</option>"; }).join("") + "</select></div>" +
       '<input type="search" class="wh-search" placeholder="Search staff…" data-ta-find="1" aria-label="Search staff">' +
       '<div class="pick-list">' + staff.map(function (u) {
         return '<label class="pick"><input type="checkbox" name="who" value="' + e(u.uid) + '"' + ((t.assignees || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b>" +
-          "<span>" + e([A.S.ROLE_LABELS[u.role] || u.role, u.vehicle].filter(Boolean).join(" · ")) + "</span></span></label>";
+          "<span>" + e([A.S.ROLE_LABELS[u.role] || u.role, u.vehicle].filter(Boolean).join(" · ")) + (here[u.uid] ? ' · <i class="t-here">● at ' + e(whName(here[u.uid])) + " now</i>" : "") + "</span></span></label>";
       }).join("") + "</div></div>" +
       '<div id="t-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/task/t/" + e(id) : "#/task") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Give task") + "</button></div></form>";
   }
@@ -156,6 +175,7 @@
     var v = {};
     new FormData(f).forEach(function (val, k) { if (k !== "who") v[k] = String(val).trim(); });
     var who = Array.prototype.map.call(f.querySelectorAll('[name="who"]:checked'), function (i) { return i.value; });
+    if (v.lead && who.indexOf(v.lead) < 0) who.unshift(v.lead); // the responsible person always gets the task
     var msg = document.getElementById("t-msg"), id = f.getAttribute("data-id"), u = user();
     var bad = [];
     if (!v.title) bad.push("what needs to be done");
@@ -164,7 +184,8 @@
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(", ") + "."; return; }
     var names = who.map(function (uid) { var x = (A.st.users || []).filter(function (y) { return y.uid === uid; })[0]; return x ? x.name : ""; });
     var data = { title: v.title, details: v.details, date: v.date, time: v.time, warehouse: v.warehouse, place: v.place, priority: v.priority || "normal",
-      needPhoto: !!f.querySelector('[name="needPhoto"]').checked, assignees: who, assigneeNames: names, updatedAt: now() };
+      needPhoto: !!f.querySelector('[name="needPhoto"]').checked, assignees: who, assigneeNames: names, updatedAt: now(),
+      leadUid: v.lead || "", leadName: v.lead ? names[who.indexOf(v.lead)] : "" };
     var btn = f.querySelector("button[type=submit]");
     btn.disabled = true;
     var p;
@@ -173,7 +194,7 @@
       data.history = (old.history || []).concat([{ what: "Changed", by: u.name, at: now() }]);
       p = db().collection("tasks").doc(id).update(A.S.clean(data)).then(function () { return id; });
     } else {
-      Object.assign(data, { status: "open", createdAt: now(), createdBy: u.name, createdByUid: u.uid, history: [{ what: "Given to " + names.join(", "), by: u.name, at: now() }] });
+      Object.assign(data, { status: "open", createdAt: now(), createdBy: u.name, createdByUid: u.uid, history: [{ what: "Given to " + names.join(", ") + (data.leadName ? " (responsible: " + data.leadName + ")" : "") + (data.warehouse ? " · " + whName(data.warehouse) : ""), by: u.name, at: now() }] });
       var ref = db().collection("tasks").doc();
       p = ref.set(A.S.clean(data)).then(function () { return ref.id; });
     }
@@ -181,7 +202,7 @@
     p.then(function (tid) {
       var fresh = who.filter(function (x) { return before.indexOf(x) < 0; });
       if (fresh.length && A.ping) A.ping(fresh, { title: (data.priority === "urgent" ? "Urgent task: " : "New task: ") + data.title,
-        body: A.fmtDate(data.date) + (data.time ? " " + data.time : "") + (data.place ? " · " + data.place : ""), href: "#/task/t/" + tid });
+        body: A.fmtDate(data.date) + (data.time ? " " + data.time : "") + (data.warehouse ? " · " + whName(data.warehouse) : "") + (data.place ? " · " + data.place : "") + (data.leadName ? " · responsible: " + data.leadName : ""), href: "#/task/t/" + tid });
       A.toast(id ? "Task saved" : "Task given to " + names.join(", ")); location.hash = "#/task/t/" + tid;
     })
       .catch(function (x) { btn.disabled = false; msg.hidden = false; msg.textContent = A.S.friendly(x).message; });
@@ -221,12 +242,38 @@
           return update(t, { status: "done", doneAt: now(), doneBy: user().name, doneByUid: user().uid, doneNote: note, donePhotoIds: ids,
             startedAt: t.startedAt || now(), startedBy: t.startedBy || user().name }, "Done", note);
         }).then(function () {
-          if (A.ping && t.createdByUid) A.ping([t.createdByUid], { title: "Task done: " + t.title, body: "by " + user().name, href: "#/task/t/" + t.id });
-          close(); A.toast("Well done ✓"); T.ph = [];
+          var to = [t.createdByUid, t.leadUid].filter(function (x, i, a) { return x && x !== user().uid && a.indexOf(x) === i; });
+          if (A.ping && to.length) A.ping(to, { title: "✅ Task done: " + t.title, body: "by " + user().name + (ids.length ? " · " + ids.length + " photo" + (ids.length > 1 ? "s" : "") : "") + (t.warehouse ? " · " + whName(t.warehouse) : ""), href: "#/task/t/" + t.id });
+          close(); T.ph = [];
+          A.sheet('<h2 style="margin:0 0 6px">Well done ✓</h2><p class="sub">' + e(t.createdBy || "The office") + " has been told. Send the report with the photos on WhatsApp too?</p>" +
+            '<div class="btn-row">' + (A.canShare() ? '<button class="btn good" data-ta="rep-share" data-id="' + e(t.id) + '" data-close>Share on WhatsApp</button>' : '<button class="btn good" data-ta="rep-text" data-id="' + e(t.id) + '" data-close>WhatsApp message</button>') +
+            '<button class="btn" data-close>Not now</button></div>');
         })
           .catch(function (x) { b.disabled = false; b.textContent = "Mark as done"; m.hidden = false; m.textContent = A.S.friendly(x).message; });
       });
     });
+  }
+  function summary(t) {
+    return [(t.priority === "urgent" ? "🔴 URGENT TASK" : "📋 TASK") + (t.status === "done" ? " – DONE ✅" : ""), "*" + t.title + "*",
+      "📅 " + A.fmtDate(t.date) + (t.time ? " " + t.time : ""), whName(t.warehouse) ? "🏭 " + whName(t.warehouse) + (t.place ? " · " + t.place : "") : t.place ? "📍 " + t.place : "",
+      "👷 " + (t.assigneeNames || []).join(", "), t.leadName ? "⭐ Responsible: " + t.leadName : "", t.details ? "\n" + t.details : "",
+      t.status === "done" ? "\n✅ Done by " + (t.doneBy || "") + " · " + A.fmtDate(A.dateOf(t.doneAt)) + " " + hhmm(t.doneAt) + ((t.donePhotoIds || []).length ? " · " + t.donePhotoIds.length + " photo(s)" : "") : "Status: " + ((ST[t.status] || [t.status])[0]),
+      t.doneNote ? "📝 " + t.doneNote : "", "Given by " + (t.createdBy || "")].filter(Boolean).join("\n");
+  }
+  function taskReport(t, mode) {
+    if (mode === "text") {
+      var l = document.createElement("a"); l.href = "https://wa.me/?text=" + encodeURIComponent(summary(t)); l.target = "_blank"; l.rel = "noopener";
+      document.body.appendChild(l); l.click(); l.remove(); return;
+    }
+    A.toast("Making the report…");
+    Promise.all((t.donePhotoIds || []).map(photo)).then(function (ph) {
+      var blob = A.P.buildTaskReport({ title: t.title, details: t.details, date: A.fmtDate(t.date) + (t.time ? " " + t.time : ""), warehouse: whName(t.warehouse), place: t.place,
+        who: (t.assigneeNames || []).join(", "), lead: t.leadName || "", by: t.createdBy || "", urgent: t.priority === "urgent", status: overdue(t) ? "Overdue" : (ST[t.status] || [t.status])[0],
+        started: t.startedAt ? (t.startedBy || "") + " " + hhmm(t.startedAt) : "", done: t.doneAt ? (t.doneBy || "") + " · " + A.fmtDate(A.dateOf(t.doneAt)) + " " + hhmm(t.doneAt) : "",
+        note: t.doneNote || "" }, A.C, ph.filter(Boolean)).output("blob");
+      var name = "Task " + t.date + " " + t.title.replace(/[^\w\- ]+/g, "").slice(0, 40).trim() + ".pdf";
+      if (mode === "share") A.shareFile(blob, name, summary(t)); else A.saveFile(blob, name);
+    }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
   }
   function dayPdf(share) {
     var day = T.day || A.today(), list = sortT(T.tasks.filter(function (t) { return t.date === day; }));
@@ -248,6 +295,13 @@
     else if (a === "done" && t) doneTask(t);
     else if (a === "ph-del") { T.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "pdf" || a === "pdf-share") dayPdf(a === "pdf-share");
+    else if ((a === "rep-share" || a === "rep-pdf" || a === "rep-text") && t) taskReport(t, a === "rep-share" ? "share" : a === "rep-pdf" ? "pdf" : "text");
+    else if (a === "pick-wh") {
+      var wsel = document.getElementById("f-twh"), here = hereNow(), n = 0;
+      document.querySelectorAll('[name="who"]').forEach(function (c) { if (wsel && here[c.value] === wsel.value) { c.checked = true; n++; } });
+      var c2 = document.getElementById("t-who-n"); if (c2) c2.textContent = document.querySelectorAll('[name="who"]:checked').length + " chosen";
+      A.toast(n + " ticked");
+    }
     else if ((a === "cancel" || a === "reopen") && t) {
       update(t, { status: a === "cancel" ? "cancelled" : "open", doneAt: null, doneBy: "" }, a === "cancel" ? "Cancelled" : "Reopened").then(function () { A.toast(a === "cancel" ? "Task cancelled" : "Task reopened"); })
         .catch(function (x) { A.toast(A.S.friendly(x).message); });
@@ -272,8 +326,18 @@
         .catch(function (x) { A.toast(x.message); });
       t.value = "";
     }
+    if (t.id === "f-twh") pickBtn();
     if (t.name === "who") { var n = document.querySelectorAll('[name="who"]:checked').length, c = document.getElementById("t-who-n"); if (c) c.textContent = n ? n + " chosen" : ""; }
   });
+  /** "Tick everyone at Ardiya now (3)" under Who does it, when a warehouse is chosen */
+  function pickBtn() {
+    var b = document.querySelector(".t-whpick"), w = document.getElementById("f-twh");
+    if (!b || !w) return;
+    var here = hereNow(), n = Object.keys(here).filter(function (u) { return here[u] === w.value; }).length;
+    b.hidden = !w.value;
+    b.disabled = !n;
+    b.textContent = n ? "✓ Tick everyone at " + whName(w.value) + " now (" + n + ")" : "Nobody is clocked in at " + whName(w.value) + " now";
+  }
   document.addEventListener("input", function (ev) {
     var t = ev.target;
     if (t.getAttribute && t.getAttribute("data-ta-find")) {
@@ -325,7 +389,7 @@
         var h = "";
         if (urgent.length) h += '<a class="banner bad banner-link" href="#/task">🔴 ' + A.plural(urgent.length, "urgent task") + " not done yet →</a>";
         if (late.length) h += '<a class="banner warn banner-link" href="#/task">📋 ' + A.plural(late.length, "task") + " overdue →</a>";
-        return h;
+        return myTasksCard() + h; // supervisors and managers get tasks too
       }
       return myTasksCard();
     },
@@ -348,6 +412,7 @@
       return { todo: todo, events: events };
     },
     afterRender: function () {
+      pickBtn();
       A = window.EZApp;
       document.querySelectorAll("img[data-tph]:not([src])").forEach(function (img) { photo(img.getAttribute("data-tph")).then(function (d) { if (d) img.src = d; }); });
       var c = document.getElementById("t-who-n");

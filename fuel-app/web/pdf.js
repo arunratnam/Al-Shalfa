@@ -950,6 +950,80 @@
     return doc;
   }
 
+  /** One task with its done report and photos (2 per page). d: { title, details, date, warehouse, place, who, lead, by, urgent, status, started, done, note } */
+  function buildTaskReport(d, cfg, photos) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: "Task " + (d.title || ""), author: cfg.companyName || "" });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text(d.status === "Done" ? "TASK COMPLETION REPORT" : "TASK", M + W, 16, { align: "right" });
+    var good = d.status === "Done", bad = d.status === "Overdue" || d.status === "Cancelled";
+    doc.setFontSize(11);
+    doc.setTextColor(good ? 21 : bad ? 185 : 90, good ? 128 : bad ? 28 : 90, good ? 61 : bad ? 28 : 90);
+    doc.text((d.urgent ? "URGENT · " : "") + String(d.status || "").toUpperCase(), M + W, 23, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var y = 36;
+    doc.setFontSize(13);
+    var tl = doc.splitTextToSize(d.title || "", W);
+    doc.text(tl, M, y);
+    y += tl.length * 5.6 + 2;
+    doc.setFont("helvetica", "normal");
+    section(doc, "A. DETAILS", y);
+    y += 2;
+    [[["Date", d.date], ["Warehouse", d.warehouse]], [["Place / customer", d.place], ["Given by", d.by]], [["Responsible", d.lead], ["Started", d.started]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+    var who = doc.splitTextToSize("Team: " + (d.who || "-"), W - 4);
+    doc.setFontSize(9.5);
+    doc.text(who, M + 1, y + 5);
+    y += 3 + who.length * 4.5;
+    if (d.details) {
+      var dl = doc.splitTextToSize(String(d.details), W - 4);
+      y += 6;
+      section(doc, "B. INSTRUCTIONS", y);
+      doc.setFontSize(9.5);
+      doc.text(dl, M + 1, y + 6);
+      y += 4 + dl.length * 4.5;
+    }
+    y += 8;
+    section(doc, (d.details ? "C" : "B") + ". COMPLETION", y);
+    y += 2;
+    pairRow(doc, y, 8, [["Done by", d.done || "Not done yet", 30, 61], ["Photos", String((photos || []).length), 30, 61]]);
+    y += 8;
+    if (d.note) {
+      var nl = doc.splitTextToSize("Report: " + d.note, W - 4);
+      doc.setFontSize(9.5);
+      doc.text(nl, M + 1, y + 5);
+      y += nl.length * 4.5 + 4;
+    }
+    // first photo on page 1 when there is room, the rest 2 per page
+    var list = (photos || []).slice(), i = 0;
+    function put(img, top, maxH) {
+      doc.setFontSize(8.5);
+      doc.text("Photo " + (i + 1) + " of " + photos.length, M, top + 3);
+      try {
+        var props = doc.getImageProperties(img);
+        var sc = Math.min(W / props.width, maxH / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.addImage(img, "JPEG", M + (W - iw) / 2, top + 5, iw, ih);
+      } catch (er) { doc.text("(photo could not be added)", M, top + 12); }
+      i++;
+    }
+    if (list.length && 280 - (y + 10) >= 90) { put(list.shift(), y + 6, 280 - (y + 12)); }
+    list.forEach(function (img, k) {
+      var slot = k % 2;
+      if (slot === 0) { doc.addPage(); section(doc, "PHOTOS – " + (d.title || "").slice(0, 60), 16); }
+      put(img, slot === 0 ? 22 : 152, 122);
+    });
+    footer(doc, { claimNo: "Task · " + (d.date || "") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
   /** Leave approval form. extra: { department, balance: {ent, used, left, sick} } */
   function buildLeave(x, extra, cfg) {
     var jsPDF = window.jspdf.jsPDF;
@@ -1609,5 +1683,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
