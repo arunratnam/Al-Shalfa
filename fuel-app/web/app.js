@@ -1593,7 +1593,8 @@
             : '<button class="link" data-act="delete-me" style="color:var(--bad)">Delete my account</button>') +
           '<a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div>') +
       (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl ? '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">App files: ' +
-        esc((window.EZAndroid.webVersion && window.EZAndroid.webVersion()) || "as installed") + ' · <button class="link" data-act="upd-now">Check for updates</button></p>' : "") +
+        esc((window.EZAndroid.webVersion && window.EZAndroid.webVersion()) || "as installed") + ' · <button class="link" data-act="upd-now">Check for updates</button></p>'
+        : !window.EZAndroid && st.webVer ? '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">App version: ' + esc(st.webVer) + ' · updates by itself · <button class="link" data-act="web-upd-now">Check now</button></p>' : "") +
       '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">Form ' + esc(C.docNo) + " · Version " + esc(C.docVersion) + "</p>";
     return h;
   }
@@ -3123,6 +3124,7 @@
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
       case "photo-big": sheet('<img alt="" src="' + esc(el.getAttribute("src")) + '" style="width:100%;border-radius:12px"><div class="btn-row"><button class="btn" data-close>Close</button></div>', function (sh) { sh.parentNode.classList.add("photo-view"); }); break;
+      case "web-upd-now": if (st.webCheck) st.webCheck(true); break;
       case "master": staffMaster(el.getAttribute("data-kind"), !!el.getAttribute("data-share")); break;
       case "signup-mgmt": {
         // keep what was typed, then switch between staff and management sign-up
@@ -4005,8 +4007,40 @@
       document.addEventListener("visibilitychange", function () { if (!document.hidden) maybeUpdate(false); });
     }
     if ("serviceWorker" in navigator && location.protocol === "https:" && !window.EZAndroid) {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () {});
     }
+    webAutoUpdate();
+  }
+
+  /**
+   * iPhone / PC (Home Screen app or browser): the app checks for a newer version when it is opened again and every 20 minutes,
+   * and reloads itself (or shows "New version ready" while someone is filling in a form). Android has its own updater.
+   */
+  function webAutoUpdate() {
+    if (window.EZAndroid || LOCAL && !C.updateUrl) return;
+    var get = function () { return fetch("update.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : {}; }); };
+    var busy = function () {
+      var h = location.hash || "", a = document.activeElement;
+      if (document.querySelector(".scrim")) return true;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+      if (/\/(new|edit)\b/.test(h) || /^#\/(new|edit)\b/.test(h)) return true;
+      return mods().some(function (md) { try { return md.holdRefresh && md.holdRefresh(h); } catch (e) { return false; } });
+    };
+    var check = function (manual) {
+      if (document.hidden && !manual) return;
+      get().then(function (j) {
+        if (!j.version) { if (manual) toast("Couldn't check for updates: no connection?"); return; }
+        if (!st.webVer) { st.webVer = j.version; if (manual) toast("You have the latest version"); return; }
+        if (j.version === st.webVer) { if (manual) toast("You have the latest version"); return; }
+        if (!busy()) { location.reload(); return; }
+        if (window.EZUpdateReady) window.EZUpdateReady(j.version);
+      }).catch(function () { if (manual) toast("Couldn't check for updates: no connection?"); });
+    };
+    st.webCheck = check;
+    check();
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+    window.addEventListener("focus", function () { check(); });
+    setInterval(check, 20 * 60 * 1000);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

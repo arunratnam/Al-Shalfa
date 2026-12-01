@@ -1,5 +1,5 @@
 /* Keeps the app's own files on the phone so it opens without a connection. */
-var CACHE = "ezfuel-v13";
+var CACHE = "ezfuel-v14";
 var FILES = ["./", "index.html", "app.css", "app.js", "store.js", "i18n.js", "warehouse.js", "vehicles.js", "notify.js", "tasks.js", "leave.js", "docs.js", "sales.js", "backup.js", "pdf.js", "config.js", "manifest.webmanifest",
   "img/logo.png", "img/logo.js", "img/icon-192.png", "img/icon-512.png", "img/apple-touch-icon.png",
   "vendor/jspdf.umd.min.js", "vendor/firebase-app-compat.js", "vendor/firebase-auth-compat.js", "vendor/firebase-firestore-compat.js"];
@@ -22,7 +22,8 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(function (res) {
+  // "no-cache": always ask the website whether the file changed (no stale copies from the browser's own cache)
+  e.respondWith(fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }).then(function (res) {
     var copy = res.clone();
     caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
     return res;

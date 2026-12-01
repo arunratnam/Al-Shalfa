@@ -61,7 +61,11 @@ project `demo-ezfuel`, `useEmulators: true` in a copy of config.js).
 every web file, written by `tools/make-update.py`, also run by `build.sh`) is published with GitHub Pages; `WebUpdate.java`
 (called from JS `EZAndroid.checkUpdate(C.updateUrl, now)` on start / when reopened, at most every 30 min) downloads the changed
 files into `files/webnew`, verifies every hash, then swaps them into `files/web`, which `shouldInterceptRequest` serves before
-the APK assets (same origin, so sign-in and data stay). JS shows "New version ready – Reload" (`EZUpdateReady`); Profile shows
+the APK assets (same origin, so sign-in and data stay).
+7.0 (later) iPhone / PC Home Screen app auto-updates too (`webAutoUpdate`): reads `update.json` (no-store) at start, when the app comes
+back to the screen (visibilitychange / focus) and every 20 min; a new version reloads the page by itself, or shows the "New version ready"
+bar while a form / sheet is open (`busy()`: sheets, focused inputs, new/edit routes, modules' `holdRefresh`). `sw.js` (cache ezfuel-v14) fetches
+its own files with `cache: "no-cache"` and is registered with `updateViaCache: "none"`. Profile shows "App version … · Check now". JS shows "New version ready – Reload" (`EZUpdateReady`); Profile shows
 the version and "Check for updates". A new APK (versionCode change) clears the downloads. **After changing web/, run
 `python3 fuel-app/tools/make-update.py` and commit update.json** – that is what reaches the phones. Native (Java/manifest)
 changes still need a new APK. JVM test approach: `WebUpdate.assets` hook + a ContextWrapper with getFilesDir/getSharedPreferences.
