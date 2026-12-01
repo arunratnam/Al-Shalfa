@@ -142,7 +142,7 @@
     "Salaries and payroll are handled by the admin.": "الرواتب يديرها المسؤول.", "Enter the salary in KD.": "أدخل الراتب بالدينار الكويتي.",
     "Tap a name to see that person's month and payslip.": "اضغط على اسم لعرض شهره وقسيمة راتبه.", "← All staff": "→ كل الموظفين",
     "Hourly (KD)": "أجر الساعة (د.ك)", "OT amount (KD)": "مبلغ الإضافي (د.ك)", "Overtime days": "أيام العمل الإضافي",
-    "Admin only": "للمسؤول فقط", "📌 Pinned": "📌 مثبت", "⚠ Important": "⚠ مهم", "📢 Announcement": "📢 إعلان", "Read more →": "اقرأ المزيد ←",
+    "Admin only": "للمسؤول فقط", "🎞 Slider": "🎞 الشريط", "Speed": "السرعة", "Show up to": "عرض حتى", "Photo (optional)": "صورة (اختياري)", "📷 Add photo": "📷 إضافة صورة", "Remove": "إزالة", "Slider updated": "تم تحديث الشريط", "📌 Pinned": "📌 مثبت", "⚠ Important": "⚠ مهم", "📢 Announcement": "📢 إعلان", "Read more →": "اقرأ المزيد ←",
     "📌 Pin it: stays in the slider on everyone's Home screen until you unpin it": "📌 تثبيت: يبقى في الشريط على الشاشة الرئيسية للجميع حتى تلغي التثبيت",
     "⚠ Important: red, shown first, and an urgent pop-up on phones": "⚠ مهم: باللون الأحمر، يظهر أولاً، وتنبيه عاجل على الهواتف", "← Swipe the table to see all columns →": "← اسحب الجدول لرؤية كل الأعمدة →", "Choose your own password": "اختر كلمة المرور الخاصة بك", "New password": "كلمة المرور الجديدة", "Type it again": "اكتبها مرة أخرى",
     "Save my password": "حفظ كلمة المرور", "Change password": "تغيير كلمة المرور", "Password saved ✓": "تم حفظ كلمة المرور ✓", "The two passwords are not the same.": "كلمتا المرور غير متطابقتين.",

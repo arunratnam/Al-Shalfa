@@ -38,9 +38,15 @@
   // ------------------------------------------------------------------ slider on the home screens and the dashboard
 
   /** Pinned ones always; others for 7 days after they were sent (or until their end date). Newest 8. */
+  /** Slider settings (Company settings document, admins change them on the Announcements page). */
+  function annCfg() {
+    var s = A.st.settings || {};
+    return { speed: [3, 5, 8, 12].indexOf(Number(s.annSpeed)) >= 0 ? Number(s.annSpeed) : 5, max: [5, 8, 12, 20].indexOf(Number(s.annMax)) >= 0 ? Number(s.annMax) : 8 };
+  }
+  function isPhoto(p) { return typeof p === "string" && p.indexOf("data:image/") === 0; }
   function slideNews() {
     var weekAgo = Date.now() - 7 * 864e5;
-    return liveNews().filter(function (n) { return n.pinned || n.important || n.at > weekAgo; }).slice(0, 8);
+    return liveNews().filter(function (n) { return n.pinned || n.important || n.at > weekAgo; }).slice(0, annCfg().max);
   }
   function slider() {
     var list = slideNews();
@@ -48,7 +54,8 @@
     return '<div class="ann"><div class="ann-track" id="ann-track">' + list.map(function (n, i) {
       var kind = n.important ? "ann-imp" : n.pinned ? "ann-pin" : "ann-norm"; // own names: ".pin" is the map marker style
       var tag = (n.pinned ? '<span class="ann-tag">📌 Pinned</span>' : "") + (n.important ? '<span class="ann-tag imp">⚠ Important</span>' : "") + (!n.pinned && !n.important ? '<span class="ann-tag">📢 Announcement</span>' : "");
-      return '<a class="ann-slide ' + kind + '" href="#/news" aria-label="Announcement ' + (i + 1) + " of " + list.length + '"><div class="ann-top">' + tag + '<span class="ann-when">' + e(ago(n.at)) + "</span></div>" +
+      var bg = isPhoto(n.photo) ? ' style="background-image:linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,.72) 100%),url(\'' + n.photo + '\')"' : "";
+      return '<a class="ann-slide ' + kind + (bg ? " has-photo" : "") + '"' + bg + ' href="#/news" aria-label="Announcement ' + (i + 1) + " of " + list.length + '"><div class="ann-top">' + tag + '<span class="ann-when">' + e(ago(n.at)) + "</span></div>" +
         '<div class="ann-title">' + e(n.title) + "</div>" + (n.body ? '<div class="ann-body">' + e(n.body) + "</div>" : "") +
         '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>Read more →</span></div></a>";
     }).join("") + "</div>" + (list.length > 1 ? '<div class="ann-dots">' + list.map(function (n, i) { return '<button type="button" class="ann-dot" data-ann="' + i + '" aria-label="Show announcement ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
@@ -72,7 +79,7 @@
       if (!document.body.contains(tr)) { clearInterval(timer); return; }
       if (document.hidden || Date.now() - hold < 8000) return;
       go((idx() + 1) % n, true);
-    }, 5000);
+    }, annCfg().speed * 1000);
   }
 
   // ------------------------------------------------------------------ what the bell shows
@@ -158,6 +165,12 @@
     var list = liveNews(), old = N.news.filter(function (n) { return list.indexOf(n) < 0; });
     var h = '<a class="link back-link" href="#/more">← More</a><div class="spread"><h1>Announcements</h1>' + (canPost() ? '<button class="btn small primary" data-na="new">+ New</button>' : "") + "</div>" +
       '<p class="sub">Messages from the office to staff.</p>';
+    if (A.isAdmin()) {
+      var c = annCfg();
+      h += '<div class="card spread ann-set" style="margin-bottom:12px"><b>🎞 Slider</b><span class="row" style="gap:10px;flex-wrap:wrap">' +
+        '<label class="row" style="gap:6px;align-items:center">Speed <select data-annset="annSpeed">' + [[3, "3 s – fast"], [5, "5 s"], [8, "8 s"], [12, "12 s – slow"]].map(function (o) { return '<option value="' + o[0] + '"' + (c.speed === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
+        '<label class="row" style="gap:6px;align-items:center">Show up to <select data-annset="annMax">' + [5, 8, 12, 20].map(function (o) { return '<option value="' + o + '"' + (c.max === o ? " selected" : "") + ">" + o + "</option>"; }).join("") + "</select></label></span></div>";
+    }
     if (!list.length) h += '<div class="card empty"><b>' + (N.loaded ? "No announcements" : "Loading…") + "</b></div>";
     h += list.map(newsCard).join("");
     if (canPost() && old.length) h += '<div class="section-title"><h2>Ended</h2></div>' + old.sort(function (a, b) { return b.at - a.at; }).map(newsCard).join("");
@@ -167,6 +180,7 @@
     var aud = n.audience === "people" ? "To: " + (n.toNames || []).join(", ") : { all: "Everyone", staff: "Staff and drivers", office: "Office only" }[n.audience || "all"];
     return '<div class="card stack news' + (n.pinned ? " pinned" : "") + (n.important ? " important" : "") + '"><div class="spread"><b class="news-t">' + (n.important ? "⚠ " : "") + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" +
       (canEditNews(n) ? '<span class="row"><button class="link" data-na="edit" data-id="' + e(n.id) + '">Edit</button><button class="link" data-na="del" data-id="' + e(n.id) + '">Delete</button></span>' : "") + "</div>" +
+      (isPhoto(n.photo) ? '<img class="news-img" alt="" src="' + n.photo + '">' : "") +
       (n.body ? '<div class="news-b">' + e(n.body) + "</div>" : "") +
       '<div class="sub row" style="margin:0;font-size:12.5px;gap:8px;align-items:center">' + (A.avatar ? A.avatar({ uid: n.byUid, name: n.byName }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div></div>";
   }
@@ -183,16 +197,26 @@
         .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }).map(function (u) {
           return '<label class="pick"><input type="checkbox" name="to" value="' + e(u.uid) + '"' + ((n.toUids || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.S.ROLE_LABELS[u.role] || u.role) + "</span></span></label>";
         }).join("") + "</div>" +
+      '<div class="field"><label>Photo (optional)</label><div class="ann-ph" id="n-ph">' + (isPhoto(n.photo) ? '<img alt="" src="' + n.photo + '">' : "") + "</div>" +
+      '<span class="row" style="gap:8px"><label class="btn small">' + (isPhoto(n.photo) ? "Change photo" : "📷 Add photo") + '<input type="file" accept="image/*" id="n-file" hidden></label>' +
+      '<button type="button" class="btn small" id="n-ph-x"' + (isPhoto(n.photo) ? "" : " hidden") + ">Remove</button></span></div>" +
       '<label class="check"><input type="checkbox" name="pinned"' + (n.pinned ? " checked" : "") + "><span>📌 Pin it: stays in the slider on everyone's Home screen until you unpin it</span></label>" +
       '<label class="check"><input type="checkbox" name="important"' + (n.important ? " checked" : "") + "><span>⚠ Important: red, shown first, and an urgent pop-up on phones</span></label>" +
       '<div id="n-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">' + (n.id ? "Save" : "Send") + "</button></div></form>", function (box, close) {
       box.querySelector("#f-aud").addEventListener("change", function () { box.querySelector("#n-people").hidden = this.value !== "people"; });
+      var photo = isPhoto(n.photo) ? n.photo : "";
+      var showPh = function () { box.querySelector("#n-ph").innerHTML = photo ? '<img alt="" src="' + photo + '">' : ""; box.querySelector("#n-ph-x").hidden = !photo; };
+      box.querySelector("#n-file").addEventListener("change", function () {
+        if (!this.files || !this.files[0]) return;
+        A.compressImage(this.files[0], 1000, 200000).then(function (d) { photo = d; showPh(); }).catch(function (x) { A.toast(x.message); });
+      });
+      box.querySelector("#n-ph-x").addEventListener("click", function () { photo = ""; showPh(); });
       box.querySelector("#news-form").addEventListener("submit", function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
         var f = ev.target, title = f.title.value.trim();
         if (!title) { var m = f.querySelector("#n-msg"); m.hidden = false; m.textContent = "Please write a title."; return; }
-        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, important: f.important.checked, updatedAt: Date.now(), toUids: [], toNames: [] };
+        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, important: f.important.checked, photo: photo, updatedAt: Date.now(), toUids: [], toNames: [] };
         if (data.audience === "people") {
           f.querySelectorAll('[name="to"]:checked').forEach(function (i) {
             data.toUids.push(i.value);
@@ -219,6 +243,14 @@
     });
   }
 
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (!A || !t.getAttribute || !t.getAttribute("data-annset") || !A.isAdmin()) return;
+    var c = JSON.parse(JSON.stringify(A.st.settings || {}));
+    c[t.getAttribute("data-annset")] = Number(t.value);
+    A.st.settings = c;
+    A.S.saveSettings(c).then(function () { A.toast("Slider updated"); }).catch(function (x) { A.toast(x.message); });
+  });
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest("[data-na]");
     if (!el || !A) return;

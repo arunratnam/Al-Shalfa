@@ -225,6 +225,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   `bannersFirst`): pinned and important ones always, others for 7 days; gradient cards (`.ann-slide.ann-pin|ann-imp|ann-norm` – not `.pin`,
   that is the map marker), scroll-snap swipe, dots, auto-advance every 5 s (paused 8 s after a touch), position kept in `N.slide`.
   `announcements.important` (checkbox "⚠ Important"): red, sorted after pinned, urgent pop-up (`prio: "high"`).
+  Optional `announcements.photo` (data URL ≤ ~200 KB, 1000 px) → slide background with a dark shade, and on the announcement card.
+  Admins set `settings/company.annSpeed` (3/5/8/12 s) and `annMax` (5/8/12/20 slides) on the Announcements page (`annCfg()`).
 
 ## Pop-up notifications (4.2, free plan, no server)
 

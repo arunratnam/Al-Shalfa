@@ -697,3 +697,8 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .ann-dot { width: 7px; height: 7px; border-radius: 99px; border: 0; padding: 0; background: var(--line); cursor: pointer; transition: width .25s, background .25s; }
 .ann-dot.on { width: 20px; background: var(--brand); }
 .news.important { border-left: 4px solid #e0452f; background: linear-gradient(90deg, rgba(240,100,47,.08), transparent 60%); }
+.ann-slide.has-photo { background-size: cover; background-position: center; min-height: 190px; }
+.ann-slide.has-photo::after { display: none; }
+.ann-slide.has-photo .ann-title, .ann-slide.has-photo .ann-body { text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.news-img { width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; }
+.ann-ph img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
