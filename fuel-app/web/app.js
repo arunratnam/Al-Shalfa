@@ -451,7 +451,9 @@
   /** Alerts from the sections (vehicle service due, expenses to approve...) shown on the home screen. */
   function banners() {
     var h = profileBanner();
-    mods().forEach(function (md) { if (md.banners) { try { h += md.banners() || ""; } catch (x) {} } });
+    var top = "";
+    mods().forEach(function (md) { if (md.banners) { try { var b = md.banners() || ""; if (md.bannersFirst) top += b; else h += b; } catch (x) {} } });
+    h = top + h; // the announcement slider comes first
     return h;
   }
 

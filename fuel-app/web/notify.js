@@ -32,7 +32,47 @@
   }
   function liveNews() {
     var t = A.today();
-    return N.news.filter(function (n) { return !n.until || n.until >= t; }).sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.at - a.at; });
+    return N.news.filter(function (n) { return !n.until || n.until >= t; }).sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.important ? 1 : 0) - (a.important ? 1 : 0) || b.at - a.at; });
+  }
+
+  // ------------------------------------------------------------------ slider on the home screens and the dashboard
+
+  /** Pinned ones always; others for 7 days after they were sent (or until their end date). Newest 8. */
+  function slideNews() {
+    var weekAgo = Date.now() - 7 * 864e5;
+    return liveNews().filter(function (n) { return n.pinned || n.important || n.at > weekAgo; }).slice(0, 8);
+  }
+  function slider() {
+    var list = slideNews();
+    if (!list.length) return "";
+    return '<div class="ann"><div class="ann-track" id="ann-track">' + list.map(function (n, i) {
+      var kind = n.important ? "ann-imp" : n.pinned ? "ann-pin" : "ann-norm"; // own names: ".pin" is the map marker style
+      var tag = (n.pinned ? '<span class="ann-tag">📌 Pinned</span>' : "") + (n.important ? '<span class="ann-tag imp">⚠ Important</span>' : "") + (!n.pinned && !n.important ? '<span class="ann-tag">📢 Announcement</span>' : "");
+      return '<a class="ann-slide ' + kind + '" href="#/news" aria-label="Announcement ' + (i + 1) + " of " + list.length + '"><div class="ann-top">' + tag + '<span class="ann-when">' + e(ago(n.at)) + "</span></div>" +
+        '<div class="ann-title">' + e(n.title) + "</div>" + (n.body ? '<div class="ann-body">' + e(n.body) + "</div>" : "") +
+        '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>Read more →</span></div></a>";
+    }).join("") + "</div>" + (list.length > 1 ? '<div class="ann-dots">' + list.map(function (n, i) { return '<button type="button" class="ann-dot" data-ann="' + i + '" aria-label="Show announcement ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
+  }
+  /** Plays the slider: moves to the next announcement every 5 s (right to left, like turning pages), stops while touched. */
+  function playSlider() {
+    var tr = document.getElementById("ann-track");
+    if (!tr || tr.__play) return;
+    tr.__play = true;
+    var n = tr.children.length, dots = tr.parentNode.querySelectorAll(".ann-dot"), hold = 0;
+    var idx = function () { return Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth)); };
+    var mark = function () { var k = idx(); N.slide = k; dots.forEach(function (d, i) { d.classList.toggle("on", i === k); }); };
+    var go = function (k, smooth) { tr.scrollTo({ left: k * tr.clientWidth, behavior: smooth ? "smooth" : "auto" }); };
+    if (N.slide && N.slide < n) go(N.slide, false);
+    mark();
+    tr.addEventListener("scroll", function () { clearTimeout(tr.__t); tr.__t = setTimeout(mark, 80); }, { passive: true });
+    ["touchstart", "mousedown"].forEach(function (ev) { tr.addEventListener(ev, function () { hold = Date.now(); }, { passive: true }); });
+    dots.forEach(function (d) { d.addEventListener("click", function () { hold = Date.now(); go(Number(d.getAttribute("data-ann")), true); }); });
+    if (n < 2) return;
+    var timer = setInterval(function () {
+      if (!document.body.contains(tr)) { clearInterval(timer); return; }
+      if (document.hidden || Date.now() - hold < 8000) return;
+      go((idx() + 1) % n, true);
+    }, 5000);
   }
 
   // ------------------------------------------------------------------ what the bell shows
@@ -125,7 +165,7 @@
   }
   function newsCard(n) {
     var aud = n.audience === "people" ? "To: " + (n.toNames || []).join(", ") : { all: "Everyone", staff: "Staff and drivers", office: "Office only" }[n.audience || "all"];
-    return '<div class="card stack news' + (n.pinned ? " pinned" : "") + '"><div class="spread"><b class="news-t">' + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" +
+    return '<div class="card stack news' + (n.pinned ? " pinned" : "") + (n.important ? " important" : "") + '"><div class="spread"><b class="news-t">' + (n.important ? "⚠ " : "") + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" +
       (canEditNews(n) ? '<span class="row"><button class="link" data-na="edit" data-id="' + e(n.id) + '">Edit</button><button class="link" data-na="del" data-id="' + e(n.id) + '">Delete</button></span>' : "") + "</div>" +
       (n.body ? '<div class="news-b">' + e(n.body) + "</div>" : "") +
       '<div class="sub row" style="margin:0;font-size:12.5px;gap:8px;align-items:center">' + (A.avatar ? A.avatar({ uid: n.byUid, name: n.byName }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div></div>";
@@ -143,7 +183,8 @@
         .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }).map(function (u) {
           return '<label class="pick"><input type="checkbox" name="to" value="' + e(u.uid) + '"' + ((n.toUids || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.S.ROLE_LABELS[u.role] || u.role) + "</span></span></label>";
         }).join("") + "</div>" +
-      '<label class="check"><input type="checkbox" name="pinned"' + (n.pinned ? " checked" : "") + "><span>Pin at the top of everyone's Home screen</span></label>" +
+      '<label class="check"><input type="checkbox" name="pinned"' + (n.pinned ? " checked" : "") + "><span>📌 Pin it: stays in the slider on everyone's Home screen until you unpin it</span></label>" +
+      '<label class="check"><input type="checkbox" name="important"' + (n.important ? " checked" : "") + "><span>⚠ Important: red, shown first, and an urgent pop-up on phones</span></label>" +
       '<div id="n-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">' + (n.id ? "Save" : "Send") + "</button></div></form>", function (box, close) {
       box.querySelector("#f-aud").addEventListener("change", function () { box.querySelector("#n-people").hidden = this.value !== "people"; });
       box.querySelector("#news-form").addEventListener("submit", function (ev) {
@@ -151,7 +192,7 @@
         ev.stopPropagation();
         var f = ev.target, title = f.title.value.trim();
         if (!title) { var m = f.querySelector("#n-msg"); m.hidden = false; m.textContent = "Please write a title."; return; }
-        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, updatedAt: Date.now(), toUids: [], toNames: [] };
+        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, important: f.important.checked, updatedAt: Date.now(), toUids: [], toNames: [] };
         if (data.audience === "people") {
           f.querySelectorAll('[name="to"]:checked').forEach(function (i) {
             data.toUids.push(i.value);
@@ -170,7 +211,7 @@
         p.then(function () {
           if (!n.id && A.ping) {
             var to = data.audience === "people" ? data.toUids : [{ all: "_all", staff: "_staff", office: "_office" }[data.audience]];
-            A.ping(to, { title: "📢 " + data.title, body: data.body, href: "#/news" });
+            A.ping(to, { title: (data.important ? "⚠ " : "📢 ") + data.title, body: data.body, href: "#/news", prio: data.important ? "high" : "" });
           }
           close(); A.toast(n.id ? "Saved" : "Announcement sent");
         }).catch(function (x) { f.querySelector("button[type=submit]").disabled = false; A.toast(A.S.friendly(x).message); });
@@ -210,16 +251,15 @@
       var s = seen(), unread = liveNews().filter(function (n) { return n.at > s && n.byUid !== user().uid; }).length;
       return [{ href: "#/news", label: "Announcements", icon: A.ICON.bell, note: canPost() ? "Send a message to staff" : "Messages from the office", badge: unread || "" }];
     },
+    bannersFirst: true,
     banners: function () {
       A = window.EZApp;
-      // pinned announcements, and any announcement you have not seen yet
-      var s = seen();
-      return liveNews().filter(function (n) { return n.pinned || (n.at > s && n.byUid !== user().uid); }).slice(0, 3).map(function (n) {
-        return '<a class="banner info banner-link news-banner" href="#/news"><b>' + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" + (n.body ? "<span>" + e(n.body.length > 140 ? n.body.slice(0, 140) + "…" : n.body) + "</span>" : "") + "</a>";
-      }).join("");
+      // the announcement slider: pinned and important ones, and everything from the last 7 days
+      return slider();
     },
     afterRender: function (page) {
       A = window.EZApp;
+      playSlider();
       // opening the bell or the announcements marks everything as seen (after a moment, so the "new" marks are visible first)
       clearTimeout(markTimer);
       if (page === "notif" || page === "news") {

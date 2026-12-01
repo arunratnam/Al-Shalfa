@@ -221,6 +221,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   than `users/{uid}.notifSeen` (set 2.5 s after opening the bell or announcements). No phone pop-ups yet (would need FCM + Cloud Functions).
 - `announcements/{id}` (title, body, audience all|staff|office, pinned, until, byUid/byName, at): office writes; staff query
   `audience in [all, staff]` (rules hide "office" ones). Pinned and unseen ones show on the home screens; tile under More.
+- 7.1: home screens and the office dashboard start with an announcement **slider** (`slider()` / `playSlider()` in notify.js, module flag
+  `bannersFirst`): pinned and important ones always, others for 7 days; gradient cards (`.ann-slide.ann-pin|ann-imp|ann-norm` – not `.pin`,
+  that is the map marker), scroll-snap swipe, dots, auto-advance every 5 s (paused 8 s after a touch), position kept in `N.slide`.
+  `announcements.important` (checkbox "⚠ Important"): red, sorted after pinned, urgent pop-up (`prio: "high"`).
 
 ## Pop-up notifications (4.2, free plan, no server)
 
