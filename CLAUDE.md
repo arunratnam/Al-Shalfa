@@ -111,6 +111,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   that stays (one at a time, "+ N more"), system pop-up `requireInteraction`; Android `NotifyJob` channel `urgent` (IMPORTANCE_HIGH, vibration);
   push function passes `prio` → `sw.js` requireInteraction. HR dashboard banner `payBanner()` and "Add all N to payroll" (`otPayAll`).
   People list on phones: name on top, settings below (`.list.people`).
+- 6.3 (later): no `appupdate/main` doc = `latest` (auto update by default); Profile's first button is "Always the latest (auto update)".
 - Payroll (admin only): hourly wage = salary ÷ 26 ÷ 8, OT ×1.25, rest day ×1.5, holiday ×2 (editable in
   `settings/company`). Salaries live in `pay/{uid}`, readable and writable by the admin only.
   Staff, supervisors and managers never see salaries or KD for time; supervisors and managers approve OT in hours.

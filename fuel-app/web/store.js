@@ -561,7 +561,7 @@
       },
       /** appupdate/main {mode: latest | pin | off, version}: which online update the Android phones may take. */
       watchAppUpdate: function (cb) {
-        return db.collection("appupdate").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : { mode: "off", none: true }); }, function () { cb({ mode: "off", none: true }); });
+        return db.collection("appupdate").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : { mode: "latest", none: true }); }, function () { cb({ mode: "latest", none: true }); }); // auto update unless the owner chose otherwise
       },
       setAppUpdate: function (data) {
         data.at = now(); data.by = current.name || "";

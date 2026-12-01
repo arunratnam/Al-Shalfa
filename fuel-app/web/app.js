@@ -3699,11 +3699,11 @@
   function updatePart() {
     if (!canPeople() || !C.updateUrl) return "";
     var u = st.appUpd || { mode: "off" };
-    var now = u.mode === "latest" ? "Always the latest version" : u.mode === "pin" ? "Only version " + (u.version || "") : "Paused (no online updates)";
+    var now = u.mode === "latest" ? "Always the latest version (auto update) ✓" : u.mode === "pin" ? "Only version " + (u.version || "") : "Paused (no online updates)";
     return '<div class="section-title"><h2>App updates (Android)</h2></div><div class="card stack" style="font-size:14px">' +
       "<div>Phones may download: <b>" + esc(now) + "</b>" + (u.by ? '<br><span class="sub" style="margin:0;font-size:12.5px">set by ' + esc(u.by) + "</span>" : "") + "</div>" +
       '<div>Newest version on the website: <b id="upd-latest">checking…</b></div>' +
-      '<div class="btn-row"><button class="btn small primary" data-act="upd-allow">Allow this version</button><button class="btn small" data-act="upd-mode" data-v="latest">Always the latest</button><button class="btn small bad" data-act="upd-mode" data-v="off">Pause updates</button></div>' +
+      '<div class="btn-row"><button class="btn small' + (u.mode === "latest" ? "" : " primary") + '" data-act="upd-mode" data-v="latest">Always the latest (auto update)</button><button class="btn small" data-act="upd-allow">Only this version</button><button class="btn small bad" data-act="upd-mode" data-v="off">Pause updates</button></div>' +
       '<p class="sub" style="margin:0;font-size:12.5px">Only you see this. Phones that are open take the allowed version within seconds; the others when they next open the app. People with <b>Early app updates</b> ticked (People page) always get the newest version. iPhone and PC always open the newest version from the website.</p></div>';
   }
 

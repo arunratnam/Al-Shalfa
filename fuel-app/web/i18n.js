@@ -142,7 +142,7 @@
     "Salaries and payroll are handled by the admin.": "الرواتب يديرها المسؤول.", "Enter the salary in KD.": "أدخل الراتب بالدينار الكويتي.",
     "Tap a name to see that person's month and payslip.": "اضغط على اسم لعرض شهره وقسيمة راتبه.", "← All staff": "→ كل الموظفين",
     "Hourly (KD)": "أجر الساعة (د.ك)", "OT amount (KD)": "مبلغ الإضافي (د.ك)", "Overtime days": "أيام العمل الإضافي",
-    "Admin only": "للمسؤول فقط", "CEO": "الرئيس التنفيذي", "HR": "الموارد البشرية", "Owner, CEO and HR only": "للمالك والرئيس التنفيذي والموارد البشرية فقط",
+    "Admin only": "للمسؤول فقط", "Always the latest (auto update)": "دائماً أحدث إصدار (تحديث تلقائي)", "Only this version": "هذا الإصدار فقط", "Always the latest version (auto update) ✓": "دائماً أحدث إصدار (تحديث تلقائي) ✓", "CEO": "الرئيس التنفيذي", "HR": "الموارد البشرية", "Owner, CEO and HR only": "للمالك والرئيس التنفيذي والموارد البشرية فقط",
     "Salaries and payroll are seen only by the owner, the CEO and HR.": "الرواتب وكشف الرواتب يراها المالك والرئيس التنفيذي والموارد البشرية فقط.",
     "CEO – approves overtime, payroll and salaries": "الرئيس التنفيذي – يعتمد العمل الإضافي والرواتب وكشف الرواتب",
     "HR – adds overtime to payroll, sets salaries": "الموارد البشرية – تضيف العمل الإضافي للرواتب وتحدد الرواتب", "Office only": "للمكتب فقط",
