@@ -1094,6 +1094,80 @@
     return doc;
   }
 
+  /** 7.9 site visit report. info: { purpose, branch, status, arrived, left, onSite, gps, checks: [[question, answer]] }; photos: data URLs */
+  function buildSiteVisit(o, info, cfg, photos) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: (o.no || "Site visit") + " " + (o.customerName || ""), author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("SITE VISIT REPORT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(12);
+    doc.text(o.no || "", M + W, 23, { align: "right" });
+    doc.setFontSize(9.5);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(String(info.purpose || "").toUpperCase() + "  ·  " + String(info.status || "").toUpperCase(), M + W, 29, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFont("helvetica", "normal");
+    var y = 38;
+    section(doc, "A. VISIT", y);
+    y += 2;
+    [[["Date", d(o.date)], ["Time", o.time || ""]], [["Customer", o.customerName || ""], ["Purpose", info.purpose || ""]],
+      [["Contact", o.contactName || ""], ["Phone", o.contactPhone || ""]], [["Address", o.siteAddress || ""], ["Building / gate", o.siteNotes || ""]],
+      [["Responsible", o.leadName || ""], ["Vehicle", o.vehicle || ""]], [["Booked by", o.createdBy || ""], ["Branch", info.branch || ""]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+    if ((o.teamNames || []).length) { doc.setFontSize(9); var tl = doc.splitTextToSize("Team: " + o.teamNames.join(", "), W - 4); doc.text(tl, M + 1, y + 5); y += tl.length * 4.3 + 2; }
+    y += 6;
+    section(doc, "B. ON SITE", y);
+    y += 2;
+    [[["Arrived", info.arrived || ""], ["Left", info.left || ""]], [["Time on site", info.onSite || ""], ["GPS check", info.gps || ""]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+    y += 6;
+    section(doc, "C. CHECKLIST", y);
+    y = table(doc, y + 2, [["Question", 92, "left"], ["Answer", 90, "left"]], (info.checks || []).map(function (c) { return [c[0], c[1] || "-"]; })) + 2;
+    if (o.report) {
+      y += 4;
+      var rl = doc.splitTextToSize("Notes: " + o.report, W - 4);
+      if (y + rl.length * 4.5 > 270) { doc.addPage(); y = 16; }
+      doc.setFontSize(9.5);
+      doc.text(rl, M + 1, y + 4);
+      y += rl.length * 4.5 + 4;
+    }
+    if (o.sig || o.signName) {
+      if (y + 36 > 280) { doc.addPage(); y = 16; }
+      y += 4;
+      section(doc, "D. CUSTOMER CONFIRMATION", y);
+      y += 2;
+      cell(doc, M, y, W, 30, false);
+      doc.setFontSize(9.5);
+      doc.text("Name: " + (o.signName || ""), M + 3, y + 7);
+      if (o.doneAt) doc.text("Date: " + dt(o.doneAt) + " " + new Date(o.doneAt).toTimeString().slice(0, 5), M + 3, y + 14);
+      if (o.sig) { try { doc.addImage(o.sig, "PNG", M + W - 70, y + 3, 64, 24); } catch (er) {} }
+      y += 32;
+    }
+    (photos || []).forEach(function (img, i) {
+      var slot = i % 2;
+      if (slot === 0) { doc.addPage(); section(doc, "PHOTOS – " + (o.no || ""), 16); }
+      var top = slot === 0 ? 22 : 152;
+      doc.setFontSize(8.5);
+      doc.text("Photo " + (i + 1) + " of " + photos.length, M, top + 3);
+      try {
+        var props = doc.getImageProperties(img);
+        var sc = Math.min(W / props.width, 122 / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.addImage(img, "JPEG", M + (W - iw) / 2, top + 5, iw, ih);
+      } catch (er) { doc.text("(photo could not be added)", M, top + 12); }
+    });
+    footer(doc, { claimNo: (o.no || "Site visit") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
   /** 7.8 schedule of a week. d: { label, wh, by, rows: [{date, time, type, no, customer, wh, ctrs, qty, cbm, team, status}] } */
   function buildSchedule(dd, cfg) {
     var jsPDF = window.jspdf.jsPDF;
@@ -1778,5 +1852,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

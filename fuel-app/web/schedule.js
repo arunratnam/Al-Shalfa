@@ -17,6 +17,44 @@
   var O = { list: [], loaded: false, day: "", view: "week", f: "all", wh: "all", files: [], imp: null, fileCache: {} };
   var MAX_FILES = 5, FILE_LIMIT = 650000;
   var SIZES = ["20ft", "40ft", "40ft HC", "45ft HC", "Truck", "Pickup / van", "Other"];
+  // 7.9 site visits: purpose, and the checklist filled on site for each purpose ([key, question, "num" | "text" | "A|B|C" choices])
+  var PURPOSES = [["survey", "Site survey (before a move)"], ["pickup", "Pickup / collection"], ["inspection", "Inspection / stock count"], ["meeting", "Meeting"], ["delivery", "Delivery at site"], ["other", "Other"]];
+  var CHECKS = {
+    survey: [["goods", "Type of goods", "text"], ["cbm", "Estimated volume (CBM)", "num"], ["pallets", "Estimated pallets", "num"], ["access", "Truck access", "Good|Limited – small truck only|No truck access"],
+      ["dock", "Loading dock at site", "Yes|No"], ["floor", "Floor / stairs", "Ground floor|Upper floor with lift|Upper floor, stairs only"], ["parking", "Parking for the truck", "Yes|Street only|No"],
+      ["packing", "Packing materials needed", "text"], ["special", "Special items (fragile, heavy, DG)", "text"], ["labour", "Labour needed (people)", "num"], ["days", "Days needed for the job", "num"]],
+    pickup: [["ready", "Goods ready", "Yes|Partly|No"], ["qty", "Pieces / pallets collected", "num"], ["cbm", "Volume (CBM)", "num"], ["cond", "Condition", "Good|Some damage|Damaged"], ["seal", "Truck / seal no.", "text"]],
+    inspection: [["counted", "Counted quantity", "num"], ["match", "Matches the records", "Yes|No – difference noted"], ["cond", "Condition", "Good|Some damage|Damaged"], ["clean", "Storage area clean and safe", "Yes|No"]],
+    meeting: [["attend", "Who attended", "text"], ["agreed", "What was agreed", "text"], ["next", "Next step", "text"]],
+    delivery: [["qty", "Pieces delivered", "num"], ["cond", "Condition on delivery", "Good|Some damage|Damaged"], ["recv", "Received by", "text"]],
+    other: [["result", "Result", "text"]]
+  };
+  var MAX_VPH = 8;
+  function isVisit(o) { return o && o.type === "visit"; }
+  function purposeName(k) { var p = PURPOSES.filter(function (x) { return x[0] === k; })[0]; return p ? p[1] : "Site visit"; }
+  function checksOf(o) { return CHECKS[o.purpose] || CHECKS.other; }
+  /** lat / lng from a Google Maps link ("…/@29.33,47.95,15z", "?q=29.33,47.95") or typed "29.33, 47.95" */
+  function parseLL(t) {
+    var m = /@(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/.exec(t || "") || /[?&](?:q|query|ll|destination)=(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/.exec(t || "") || /^\s*(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(t || "");
+    return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+  }
+  function distM(a, b) {
+    var R0 = 6371000, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lng - a.lng) * r;
+    var h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+    return Math.round(2 * R0 * Math.asin(Math.sqrt(h)));
+  }
+  function km(m) { return m >= 1000 ? (m / 1000).toFixed(1) + " km" : m + " m"; }
+  function navUrl(o) {
+    if (o.lat !== undefined && o.lat !== "" && o.lat !== null) return "https://www.google.com/maps/search/?api=1&query=" + o.lat + "," + o.lng;
+    if (o.mapLink && /^https?:\/\//.test(o.mapLink)) return o.mapLink;
+    return o.siteAddress ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(o.siteAddress) : "";
+  }
+  function gpsText(o) {
+    if (!o.arriveLoc) return o.arrivedAt ? "no GPS" : "";
+    if (o.arriveDist === undefined || o.arriveDist === null || o.arriveDist === "") return "GPS saved (no site pin to compare)";
+    return o.arriveDist <= 300 ? "✓ at the site (" + km(o.arriveDist) + ")" : "⚠ " + km(o.arriveDist) + " from the site pin";
+  }
+  function digits(p) { var d = String(p || "").replace(/[^\d]/g, ""); if (d.length === 8) d = "965" + d; return d; }
   var STEPS = [["scheduled", "Scheduled", "muted"], ["arrived", "Truck arrived", "info"], ["working", "Working", "warn"], ["done", "Done", "good"], ["cancelled", "Cancelled", "bad"]];
 
   function e(s) { return A.esc(s); }
@@ -34,7 +72,7 @@
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : ""; }
   function step(s) { return STEPS.filter(function (x) { return x[0] === s; })[0] || STEPS[0]; }
   function badge(o) { var s = step(o.status); return '<span class="status ' + s[2] + '">' + e(s[1]) + "</span>"; }
-  function typeChip(o) { return o.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>'; }
+  function typeChip(o) { return isVisit(o) ? '<span class="status sch-vchip">📍 VISIT</span>' : o.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>'; }
   function hhmm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function addDays(ds, n) { var d = new Date(ds + "T12:00:00"); d.setDate(d.getDate() + n); return A.dateOf(d.getTime()); }
   function open(o) { return o.status !== "done" && o.status !== "cancelled"; }
@@ -49,10 +87,10 @@
     var l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0, q = Number(it.qty) || 0;
     return l && w && h ? Math.round(l * w * h / 1e6 * q * 1000) / 1000 : Number(it.cbm) || 0;
   }
-  function who(o, max) {
+  function who(o, max, bare) {
     var a = o.team || [], n = o.teamNames || [], k = max || 6;
     if (!a.length) return "";
-    return '<span class="t-bwho"><span class="t-for">Team</span>' + a.slice(0, k).map(function (uid, i) {
+    return '<span class="t-bwho">' + (bare ? "" : '<span class="t-for">Team</span>') + a.slice(0, k).map(function (uid, i) {
       return '<em class="t-bp' + (uid === o.leadUid ? " lead" : "") + '">' + (A.avatar ? A.avatar({ uid: uid, name: n[i] }, "i", ' style="width:22px;height:22px;font-size:9.5px;font-style:normal"') : "") + e(n[i] || "") + (uid === o.leadUid ? " ⭐" : "") + "</em>";
     }).join("") + (a.length > k ? '<em class="t-bp">+' + (a.length - k) + "</em>" : "") + "</span>";
   }
@@ -95,6 +133,13 @@
 
   function row(o) {
     var t = o.totals || {};
+    if (isVisit(o)) {
+      return '<a class="item sch-row sch-vrow' + (late(o) ? " late" : "") + '" href="#/sched/o/' + e(o.id) + '">' +
+        '<div class="sch-time"><b>' + e(o.time || "—") + "</b><span>" + e(o.date === A.today() ? "Today" : A.fmtDate(o.date)) + "</span></div>" +
+        '<div class="main"><b>' + e(o.customerName || "Customer") + "</b><span>" + e([purposeName(o.purpose), o.siteAddress, o.contactName].filter(Boolean).join(" · ")) + "</span>" +
+        (late(o) ? '<span class="warnline">⏰ was due ' + e(A.fmtDate(o.date)) + "</span>" : "") + (delay(o) !== null ? '<span class="' + (onTime(o) ? "goodline" : "warnline") + '">📍 ' + e(delayText(o)) + (turnaround(o) !== null ? " · on site " + e(dur(turnaround(o))) : "") + "</span>" : "") + who(o, 3) + "</div>" +
+        '<div class="side">' + typeChip(o) + badge(o) + "</div></a>";
+    }
     return '<a class="item sch-row ' + (o.type === "out" ? "mv-out" : "mv-in") + (late(o) ? " late" : "") + '" href="#/sched/o/' + e(o.id) + '">' +
       '<div class="sch-time"><b>' + e(o.time || "—") + "</b><span>" + e(o.date === A.today() ? "Today" : A.fmtDate(o.date)) + "</span></div>" +
       '<div class="main"><b>' + e(o.customerName || "Customer") + "</b>" + flags(o) +
@@ -116,12 +161,12 @@
     h += '<div class="sch-nav"><button class="btn small" data-sa="wk" data-v="-7" aria-label="Previous week">‹</button><b>' + e(A.fmtDate(days[0])) + " – " + e(A.fmtDate(days[6])) + "</b>" +
       '<button class="btn small" data-sa="wk" data-v="7" aria-label="Next week">›</button><button class="btn small" data-sa="today">Today</button></div>';
     h += '<div class="sch-week">' + days.map(function (d) {
-      var l = pool.filter(function (o) { return o.date === d && o.status !== "cancelled"; }), ins = l.filter(function (o) { return o.type !== "out"; }).length, outs = l.length - ins;
+      var l = pool.filter(function (o) { return o.date === d && o.status !== "cancelled"; }), ins = l.filter(function (o) { return o.type === "in"; }).length, outs = l.filter(function (o) { return o.type === "out"; }).length, vis = l.filter(isVisit).length;
       var dt = new Date(d + "T12:00:00");
       return '<button class="sch-day' + (d === day ? " on" : "") + (d === A.today() ? " today" : "") + '" data-sa="day" data-v="' + d + '"><span>' + e(dt.toLocaleDateString(undefined, { weekday: "short" })) + "</span><b>" + dt.getDate() + "</b>" +
-        '<i>' + (ins ? '<em class="in">' + ins + "</em>" : "") + (outs ? '<em class="out">' + outs + "</em>" : "") + (l.length ? "" : "·") + "</i></button>";
+        '<i>' + (ins ? '<em class="in">' + ins + "</em>" : "") + (outs ? '<em class="out">' + outs + "</em>" : "") + (vis ? '<em class="vis">' + vis + "</em>" : "") + (l.length ? "" : "·") + "</i></button>";
     }).join("") + "</div>";
-    h += '<div class="row" style="gap:8px;margin:10px 0;flex-wrap:wrap"><div class="chips">' + [["all", "All"], ["in", "▼ IN"], ["out", "▲ OUT"]].map(function (f) {
+    h += '<div class="row" style="gap:8px;margin:10px 0;flex-wrap:wrap"><div class="chips">' + [["all", "All"], ["in", "▼ IN"], ["out", "▲ OUT"], ["visit", "📍 Visits"]].map(function (f) {
       return '<button class="chip' + (O.f === f[0] ? " on" : "") + '" data-sa="f" data-v="' + f[0] + '">' + f[1] + "</button>";
     }).join("") + '</div><select data-sa-wh="1" aria-label="Warehouse"><option value="all">All warehouses</option>' + whList().map(function (w) {
       return '<option value="' + e(w.id) + '"' + (O.wh === w.id ? " selected" : "") + ">" + e(w.name) + "</option>";
@@ -129,8 +174,9 @@
     var ofDay = sortO(pool.filter(function (o) { return o.date === day; }));
     var lateL = sortO(pool.filter(function (o) { return late(o) && o.date !== day; }));
     var tt = totals(ofDay.filter(function (o) { return o.status !== "cancelled"; }).map(function (o) { return o.totals || {}; }));
-    h += '<div class="kpis">' + A.kpi("Booked", ofDay.filter(function (o) { return o.status !== "cancelled"; }).length, "", e(A.fmtDate(day))) +
-      A.kpi("IN", ofDay.filter(function (o) { return o.type !== "out" && o.status !== "cancelled"; }).length, "", "") +
+    var nv = ofDay.filter(function (o) { return isVisit(o) && o.status !== "cancelled"; }).length;
+    h += '<div class="kpis">' + A.kpi("Booked", ofDay.filter(function (o) { return o.status !== "cancelled"; }).length, "", e(A.fmtDate(day)) + (nv ? " · " + nv + " visit" + (nv > 1 ? "s" : "") : "")) +
+      A.kpi("IN", ofDay.filter(function (o) { return o.type === "in" && o.status !== "cancelled"; }).length, "", "") +
       A.kpi("OUT", ofDay.filter(function (o) { return o.type === "out" && o.status !== "cancelled"; }).length, "", "") +
       A.kpi("Expected", n3(tt.cbm), "CBM", tt.qty + " pcs") + "</div>";
     var wk = weekKpis(pool.filter(function (o) { return o.date >= days[0] && o.date <= days[6]; }));
@@ -152,6 +198,7 @@
   function viewOrder(id) {
     var o = find(id);
     if (!o) return back("#/sched", "Schedule") + '<div class="card empty"><b>' + (O.loaded ? "Order not found" : "Loading…") + "</b></div>";
+    if (isVisit(o)) return viewVisit(o);
     var t = o.totals || {}, kv = function (k, v, html) { return "<div><span>" + e(k) + "</span><b>" + (html ? v : e(v || "—")) + "</b></div>"; };
     var h = back("#/sched", "Schedule") + '<div class="spread"><h1>' + e(o.customerName || "Order") + "</h1>" + typeChip(o) + "</div>" +
       '<p class="sub" style="margin-top:-4px">' + e(o.no || "") + " · " + (o.type === "out" ? "Dispatch (goods OUT)" : "Receiving (goods IN)") + "</p>" + flags(o);
@@ -185,7 +232,7 @@
     h += '<div class="card"><div class="kv">' + kv("When", A.fmtDate(o.date) + (o.time ? " · " + o.time : "")) + kv("Warehouse", whName(o.warehouse)) +
       kv("Slot", (o.time ? o.time + " – " + (function () { var m = mins(o.time) + (Number(o.slotMin) || 60); return ("0" + Math.floor(m / 60 % 24)).slice(-2) + ":" + ("0" + m % 60).slice(-2); })() : "") + (o.dock ? " · dock " + o.dock : "")) +
       kv("Customer", o.customerName) + kv("Job order", o.jobNo) + kv("Handling", [o.handling, o.temp && o.temp !== "ambient" ? (o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== "" && o.tempC !== undefined ? " " + o.tempC + "°C" : "") : "", o.dg ? "Dangerous goods" + (o.dgClass ? " class " + o.dgClass : "") : "", o.fragile ? "Fragile" : ""].filter(Boolean).join(" · ")) + kv("Customer ref / DO / B/L", o.customerRef) + kv("Booked by", o.createdBy) +
-      kv("Team", who(o) || "—", true) + kv("Equipment", [o.forklifts ? o.forklifts + " forklift" + (o.forklifts > 1 ? "s" : "") : "", o.labour ? o.labour + " labour" : "", o.equipment].filter(Boolean).join(" · ")) + "</div>" +
+      kv("Team", who(o, 8, true) || "—", true) + kv("Equipment", [o.forklifts ? o.forklifts + " forklift" + (o.forklifts > 1 ? "s" : "") : "", o.labour ? o.labour + " labour" : "", o.equipment].filter(Boolean).join(" · ")) + "</div>" +
       (o.notes ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(o.notes) + "</p>" : "") + "</div>";
     if ((o.containers || []).length) {
       h += '<div class="section-title"><h2>Containers / trucks</h2><span class="sub" style="margin:0">' + o.containers.length + "</span></div>" +
@@ -218,6 +265,150 @@
     if (A.isAdmin()) h += '<button class="btn bad block" style="margin-top:14px" data-sa="del" data-id="' + e(o.id) + '">Delete order</button>';
     return h;
   }
+  // ------------------------------------------------------------------ site visit page
+
+  function contactRow(o) {
+    var d = digits(o.contactPhone), nav = navUrl(o);
+    return '<div class="btn-row sch-contact">' + (nav ? '<a class="btn" href="' + e(nav) + '" target="_blank" rel="noopener">🧭 Navigate</a>' : "") +
+      (d ? '<a class="btn" href="tel:+' + d + '">📞 Call</a><a class="btn wa" href="https://wa.me/' + d + '" target="_blank" rel="noopener">WhatsApp</a>' : "") + "</div>";
+  }
+  function viewVisit(o) {
+    var kv = function (k, v, html) { return "<div><span>" + e(k) + "</span><b>" + (html ? v : e(v || "—")) + "</b></div>"; };
+    var h = back("#/sched", "Schedule") + '<div class="spread"><h1>' + e(o.customerName || "Site visit") + "</h1>" + typeChip(o) + "</div>" +
+      '<p class="sub" style="margin-top:-4px">' + e((o.no || "") + " · " + purposeName(o.purpose)) + "</p>";
+    var idx = ["scheduled", "arrived", "done"].indexOf(o.status);
+    h += o.status === "cancelled" ? '<div class="banner bad">Cancelled' + (o.cancelNote ? ": " + e(o.cancelNote) : "") + "</div>" :
+      '<div class="sch-steps three">' + [["scheduled", "Scheduled"], ["arrived", "At site"], ["done", "Left site · report"]].map(function (s2, i) {
+        var at = { arrived: o.arrivedAt, done: o.doneAt }[s2[0]];
+        return '<div class="' + (i < idx || o.status === "done" ? "done" : i === idx ? "on" : "") + '"><i>' + (i < idx || o.status === "done" ? "✓" : i + 1) + "</i><span>" + e(s2[1]) + (at ? "<small>" + hhmm(at) + "</small>" : "") + "</span></div>";
+      }).join("") + "</div>";
+    var acts = [];
+    if (open(o) && canWork(o)) {
+      if (o.status === "scheduled") acts.push('<button class="btn primary block big" data-sa="v-arrive" data-id="' + e(o.id) + '">📍 Arrived at site</button>');
+      acts.push('<a class="btn good block' + (o.status === "scheduled" ? "" : " big") + '" href="#/sched/visit/' + e(o.id) + '">✅ Finish visit: fill the report</a>');
+    }
+    if (acts.length) h += '<div class="t-doit">' + acts.join("") + "</div>";
+    h += contactRow(o);
+    if (o.arrivedAt) {
+      h += '<div class="card sch-perf"><div class="kv">' + kv("Arrived at site", hhmm(o.arrivedAt) + (delayText(o) ? " · " + delayText(o) : "")) + kv("Left site", o.doneAt ? hhmm(o.doneAt) : "") +
+        kv("Time on site", turnaround(o) !== null ? dur(turnaround(o)) : "") + kv("GPS check", gpsText(o)) + "</div></div>";
+    }
+    h += '<div class="card"><div class="kv">' + kv("When", A.fmtDate(o.date) + (o.time ? " · " + o.time : "") + (o.slotMin ? " · about " + dur(Number(o.slotMin)) : "")) + kv("Purpose", purposeName(o.purpose)) +
+      kv("Customer", o.customerName) + kv("Contact", [o.contactName, o.contactPhone].filter(Boolean).join(" · ")) + kv("Address", o.siteAddress) + kv("Building / gate / floor", o.siteNotes) +
+      kv("Vehicle", o.vehicle) + kv("Booked by", o.createdBy) + kv("Team", who(o, 8, true) || "—", true) + kv("Branch", whName(o.warehouse)) + "</div>" +
+      (o.notes ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(o.notes) + "</p>" : "") + "</div>";
+    if (o.status === "done") {
+      var ck = o.check || {};
+      h += '<div class="section-title"><h2>Visit report</h2><span class="sub" style="margin:0">' + e(o.doneBy || "") + "</span></div>" +
+        '<div class="card flush"><table class="table sch-ck"><tbody>' + checksOf(o).map(function (q) {
+          return "<tr><td>" + e(q[1]) + "</td><td><b>" + e(ck[q[0]] === undefined || ck[q[0]] === "" ? "—" : String(ck[q[0]])) + "</b></td></tr>";
+        }).join("") + "</tbody></table></div>" +
+        (o.report ? '<div class="card" style="margin-top:10px;white-space:pre-wrap">' + e(o.report) + "</div>" : "") +
+        ((o.photoIds || []).length ? '<div class="wh-photos view" style="margin-top:10px">' + o.photoIds.map(function (pid) { return '<div class="wh-ph"><img alt="Photo" data-svph="' + e(pid) + '"></div>'; }).join("") + "</div>" : "") +
+        (o.sig ? '<div class="card" style="margin-top:10px"><div class="eyebrow">Customer signature</div><img class="sig-img" alt="Signature" src="' + e(o.sig) + '"><div class="sub" style="margin:4px 0 0">' + e(o.signName || "") + "</div></div>" : "");
+      if (canBook() && (o.purpose === "survey" || o.purpose === "pickup" || o.purpose === "meeting")) {
+        h += '<div class="section-title"><h2>Next step</h2></div><div class="btn-row">' +
+          (window.EZSales ? '<button class="btn primary" data-sa="v-prop" data-id="' + e(o.id) + '">📝 Make a proposal</button>' : "") +
+          '<a class="btn" href="#/sched/new/' + e(o.id) + '/in">🗓️ Book the receiving (IN)</a></div>';
+      }
+    }
+    h += '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn good" data-sa="opdf-share" data-id="' + e(o.id) + '">' + (A.ICON.whatsapp || "") + "Share on WhatsApp</button>" : "") +
+      '<button class="btn" data-sa="opdf" data-id="' + e(o.id) + '">⬇ PDF</button></div>';
+    if (canBook()) {
+      h += '<div class="btn-row" style="margin-top:10px">' + (open(o) ? '<a class="btn" href="#/sched/edit/' + e(o.id) + '">Edit</a><button class="btn bad" data-sa="cancel" data-id="' + e(o.id) + '">Cancel visit</button>' :
+        '<button class="btn" data-sa="reopen" data-id="' + e(o.id) + '">Reopen</button>') + '<a class="btn" href="#/sched/new/' + e(o.id) + '">Copy as new</a></div>';
+    }
+    if ((o.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + o.history.map(function (x) {
+      return "<div><b>" + e(x.what) + "</b> · " + e(x.by) + " · " + e(new Date(x.at).toLocaleString()) + (x.note ? '<br><span class="sub" style="margin:0">' + e(x.note) + "</span>" : "") + "</div>";
+    }).join("") + "</div>";
+    if (A.isAdmin()) h += '<button class="btn bad block" style="margin-top:14px" data-sa="del" data-id="' + e(o.id) + '">Delete visit</button>';
+    return h;
+  }
+
+  /** the report filled on site: checklist for the purpose, notes, photos, the customer's name and signature */
+  function viewVisitReport(id) {
+    var o = find(id);
+    if (!o) return back("#/sched", "Schedule") + '<div class="card empty"><b>' + (O.loaded ? "Visit not found" : "Loading…") + "</b></div>";
+    if (!canWork(o)) return back("#/sched/o/" + e(id), "Visit") + '<div class="card empty"><b>Only the team on this visit fills the report.</b></div>';
+    if (O.vphFor !== id) { O.vph = []; O.vphFor = id; }
+    var ck = o.check || {};
+    return back("#/sched/o/" + e(id), "Visit") + "<h1>Visit report</h1>" + '<p class="sub">' + e((o.customerName || "") + " · " + purposeName(o.purpose)) + "</p>" +
+      '<form id="sv-form" class="stack" novalidate data-id="' + e(id) + '"><div class="card stack">' + checksOf(o).map(function (q) {
+        var v = ck[q[0]] === undefined ? "" : String(ck[q[0]]);
+        if (q[2] === "num") return A.field("ck_" + q[0], q[1], "number", v, 'inputmode="decimal" step="any"');
+        if (q[2] === "text") return A.field("ck_" + q[0], q[1], "text", v, "");
+        return '<div class="field"><label for="f-ck_' + q[0] + '">' + e(q[1]) + '</label><select id="f-ck_' + q[0] + '" name="ck_' + q[0] + '"><option value="">—</option>' +
+          q[2].split("|").map(function (c) { return "<option" + (v === c ? " selected" : "") + ">" + e(c) + "</option>"; }).join("") + "</select></div>";
+      }).join("") + "</div>" +
+      '<div class="card"><div class="field"><label for="f-svrep">Notes / what happened</label><textarea id="f-svrep" name="report" rows="4" placeholder="Anything the office should know…">' + e(o.report || "") + "</textarea></div></div>" +
+      '<div class="card stack"><div class="spread"><div class="eyebrow">Photos of the site / goods</div><span class="sub" style="margin:0;font-size:12.5px">up to ' + MAX_VPH + "</span></div>" +
+      '<div class="wh-photos" id="sv-photos"></div><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-sa-vph="1" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-sa-vph="1" hidden></label></div></div>' +
+      '<div class="card stack"><div class="eyebrow">Customer confirms</div>' + A.field("signName", "Customer name", "text", o.signName || o.contactName || "", "") +
+      '<div class="sig" id="sv-sig"><canvas></canvas><div class="base"></div><div class="ph">Customer signs here (optional)</div></div><button type="button" class="link" data-sa="sv-clear">Clear signature</button></div>' +
+      '<div id="sv-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="#/sched/o/' + e(id) + '">Back</a><button class="btn good" type="submit">✅ Save and finish visit</button></div></form>';
+  }
+  function drawVph() {
+    var box = document.getElementById("sv-photos");
+    if (!box) return;
+    box.innerHTML = (O.vph || []).map(function (d, i) { return '<div class="wh-ph"><img alt="Photo" src="' + d + '"><button type="button" class="wh-ph-x" data-sa="vph-del" data-i="' + i + '">×</button></div>'; }).join("");
+  }
+  function vphoto(id) {
+    if (O.fileCache["p" + id]) return Promise.resolve(O.fileCache["p" + id]);
+    return db().collection("vphotos").doc(id).get().then(function (s2) { var d = s2.exists ? s2.data().data : null; if (d) O.fileCache["p" + id] = d; return d; }).catch(function () { return null; });
+  }
+  function saveVisit(f) {
+    var o = find(f.getAttribute("data-id")), u = user(), msg = document.getElementById("sv-msg"), btn = f.querySelector("button[type=submit]");
+    if (!o) return;
+    var ck = {};
+    checksOf(o).forEach(function (q) { var el = f.querySelector('[name="ck_' + q[0] + '"]'); if (el && el.value.trim() !== "") ck[q[0]] = q[2] === "num" ? Number(el.value) : el.value.trim(); });
+    btn.disabled = true;
+    var ids = [];
+    (O.vph || []).reduce(function (ch, d, i) {
+      return ch.then(function () {
+        btn.textContent = "Uploading photo " + (i + 1) + " of " + O.vph.length + "…";
+        var ref = db().collection("vphotos").doc();
+        return ref.set({ data: d, ownerUid: u.uid, createdAt: now() }).then(function () { O.fileCache["p" + ref.id] = d; ids.push(ref.id); });
+      });
+    }, Promise.resolve()).then(function () {
+      btn.textContent = "Saving…";
+      var x = { status: "done", doneAt: now(), doneBy: u.name, check: ck, report: f.querySelector('[name="report"]').value.trim(), photoIds: (o.photoIds || []).concat(ids),
+        signName: f.querySelector('[name="signName"]').value.trim(), updatedAt: now(),
+        history: (o.history || []).concat([{ what: "Visit report · left site", by: u.name, at: now() }]) };
+      if (O.pad && !O.pad.isEmpty()) x.sig = O.pad.toDataURL();
+      if (!o.arrivedAt) { x.arrivedAt = now(); x.arrivedBy = u.name; }
+      return db().collection("schedorders").doc(o.id).update(x);
+    }).then(function () {
+      var to = [o.createdByUid, o.leadUid].filter(function (x2, i, a) { return x2 && x2 !== u.uid && a.indexOf(x2) === i; });
+      if (A.ping && to.length) A.ping(to, { title: "📍 Visit done: " + (o.customerName || ""), body: purposeName(o.purpose) + " · by " + u.name + (ck.cbm ? " · about " + ck.cbm + " CBM" : "") + (ids.length ? " · " + ids.length + " photos" : ""), href: "#/sched/o/" + o.id });
+      O.vph = []; O.pad = null;
+      location.hash = "#/sched/o/" + o.id;
+      setTimeout(function () {
+        A.sheet('<h2 style="margin:0 0 6px">Visit saved ✓</h2><p class="sub">' + e(o.createdBy || "The office") + " has been told. Send the visit report to the customer or the office on WhatsApp?</p>" +
+          '<div class="btn-row">' + (A.canShare() ? '<button class="btn good" data-sa="opdf-share" data-id="' + e(o.id) + '" data-close>Share report</button>' : '<button class="btn good" data-sa="opdf" data-id="' + e(o.id) + '" data-close>Download PDF</button>') +
+          '<button class="btn" data-close>Not now</button></div>');
+      }, 400);
+    }).catch(function (x2) { btn.disabled = false; btn.textContent = "✅ Save and finish visit"; msg.hidden = false; msg.textContent = A.S.friendly(x2).message; });
+  }
+  function arriveVisit(o) {
+    A.toast("Getting your location…");
+    var done = function (loc) {
+      var extra = {};
+      if (loc) { extra.arriveLoc = loc; var pin = o.lat !== undefined && o.lat !== "" && o.lat !== null ? { lat: Number(o.lat), lng: Number(o.lng) } : null; extra.arriveDist = pin ? distM(loc, pin) : ""; }
+      setStatus(o, "arrived", loc ? "" : "no GPS", extra).then(function () { A.toast("Arrived at site · " + hhmm(now())); }).catch(function (x) { A.toast(A.S.friendly(x).message); });
+    };
+    if (!navigator.geolocation) return done(null);
+    navigator.geolocation.getCurrentPosition(function (p) { done({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) }); },
+      function () { done(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+  function toProposal(o) {
+    var ck = o.check || {};
+    window.EZSales.prefill({ company: o.customerName || "", contact: o.contactName || "", phone: o.contactPhone || "", area: o.siteAddress || "", source: "Site visit",
+      needs: [ck.goods ? "Goods: " + ck.goods : "", ck.cbm ? "About " + ck.cbm + " CBM" : "", ck.pallets ? ck.pallets + " pallets" : "", ck.special ? "Special: " + ck.special : "", o.report || "", "Site visit " + (o.no || "")].filter(Boolean).join("\n"),
+      lines: [{ desc: "Storage Charges", qty: ck.cbm || "", unit: "cbm" }] });
+    location.hash = "#/sales/new";
+  }
+
   function fileIcon(n) { return /\.pdf$/i.test(n) ? "📄" : /\.(xlsx?|csv)$/i.test(n) ? "📊" : /\.(jpe?g|png|webp|heic|gif)$/i.test(n) ? "🖼️" : "📎"; }
 
   // ------------------------------------------------------------------ form
@@ -244,24 +435,40 @@
       '<button type="button" class="wh-x" data-sa="item-del" aria-label="Remove line">×</button></div>';
   }
 
-  function viewForm(id, copyId) {
+  function viewForm(id, copyId, as) {
     if (!canBook()) return back("#/sched", "Schedule") + '<div class="card empty"><b>Only managers and admins book schedule orders.</b></div>';
-    var o = id ? find(id) : copyId ? Object.assign({}, find(copyId) || {}, { date: A.today(), fileIds: [], fileNames: [] }) : null;
+    var o = id ? find(id) : copyId ? Object.assign({}, find(copyId) || {}, { date: A.today(), fileIds: [], fileNames: [], status: "", arrivedAt: null, doneAt: null, check: null, photoIds: [], sig: "" }) : null;
+    if (copyId && as === "in" && o) {
+      // a site survey / pickup becomes the receiving booking, with the estimate as the expected goods
+      var ck = (find(copyId) || {}).check || {};
+      o = { type: "in", date: A.today(), warehouse: o.warehouse, customerId: o.customerId, customerName: o.customerName, containers: [{}],
+        items: [{ desc: ck.goods || "Goods from " + purposeName(o.purpose).toLowerCase(), pkg: ck.pallets ? "Pallet" : "", qty: ck.pallets || ck.qty || "", cbm: ck.cbm || "" }],
+        notes: ["From " + (o.no || "site visit") + (o.siteAddress ? " at " + o.siteAddress : ""), ck.special ? "Special: " + ck.special : "", ck.access ? "Truck access: " + ck.access : ""].filter(Boolean).join(" · "),
+        team: [], fragile: /fragile/i.test(ck.special || ""), dg: /\bDG\b|danger/i.test(ck.special || "") };
+    }
     if (id && !o) return '<div class="card empty"><b>Order not found</b></div>';
     o = o || { type: "in", date: O.day && O.day >= A.today() ? O.day : A.today(), time: "", warehouse: (whList()[0] || {}).id, containers: [{}], items: [{}], team: [] };
     O.files = (o.fileIds || []).map(function (fid, i) { return { id: fid, name: (o.fileNames || [])[i] || "Document" }; });
     var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var cs = customers().filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     return back(id ? "#/sched/o/" + e(id) : "#/sched", id ? "Order" : "Schedule") + "<h1>" + (id ? "Edit " + e(o.no || "order") : "Schedule order") + "</h1>" +
-      '<form id="sch-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + ">" +
-      '<div class="card stack"><div class="tabs sch-type"><label class="' + (o.type !== "out" ? "on" : "") + '"><input type="radio" name="type" value="in"' + (o.type !== "out" ? " checked" : "") + ' hidden>▼ Receiving (IN)</label>' +
-      '<label class="' + (o.type === "out" ? "on" : "") + '"><input type="radio" name="type" value="out"' + (o.type === "out" ? " checked" : "") + " hidden>▲ Dispatch (OUT)</label></div>" +
+      '<form id="sch-form" class="stack" novalidate data-kind="' + (o.type === "visit" ? "visit" : "goods") + '"' + (id ? ' data-id="' + e(id) + '"' : "") + ">" +
+      '<div class="card stack"><div class="tabs sch-type"><label class="' + (o.type === "in" || !o.type ? "on" : "") + '"><input type="radio" name="type" value="in"' + (o.type === "in" || !o.type ? " checked" : "") + ' hidden>▼ Receiving (IN)</label>' +
+      '<label class="' + (o.type === "out" ? "on" : "") + '"><input type="radio" name="type" value="out"' + (o.type === "out" ? " checked" : "") + " hidden>▲ Dispatch (OUT)</label>" +
+      '<label class="' + (o.type === "visit" ? "on" : "") + '"><input type="radio" name="type" value="visit"' + (o.type === "visit" ? " checked" : "") + " hidden>📍 Site visit</label></div>" +
       '<div class="grid2">' + A.field("date", "Date", "date", o.date || "", "required") + A.field("time", "Time slot (expected arrival)", "time", o.time || "", "") + "</div>" +
       '<div class="grid2"><div class="field"><label for="f-sslot">Slot length</label><select id="f-sslot" name="slotMin">' + [30, 60, 90, 120, 180, 240, 480].map(function (m) { return '<option value="' + m + '"' + ((Number(o.slotMin) || 60) === m ? " selected" : "") + ">" + dur(m) + "</option>"; }).join("") + "</select></div>" +
-      A.field("dock", "Dock / bay (optional)", "text", o.dock || "", 'placeholder="e.g. Dock 2"') + "</div>" +
+      '<div class="sch-wh">' + A.field("dock", "Dock / bay (optional)", "text", o.dock || "", 'placeholder="e.g. Dock 2"') + "</div></div>" +
+      // site visit details
+      '<div class="sch-vis stack"><div class="field"><label for="f-spur">Purpose of the visit</label><select id="f-spur" name="purpose">' + PURPOSES.map(function (p2) { return '<option value="' + p2[0] + '"' + (o.purpose === p2[0] ? " selected" : "") + ">" + e(p2[1]) + "</option>"; }).join("") + "</select></div>" +
+      A.field("custName", "Customer name (if not in the list below)", "text", o.customerId ? "" : o.customerName || "", 'placeholder="e.g. new customer for a survey"') +
+      A.field("siteAddress", "Site address", "text", o.siteAddress || "", 'placeholder="Area, block, street, building"') +
+      A.field("mapLink", "Location pin (Google Maps link, optional)", "text", o.mapLink || "", 'placeholder="Paste the link from Google Maps → Share"') +
+      '<div class="grid2">' + A.field("contactName", "Contact person", "text", o.contactName || "", "") + A.field("contactPhone", "Contact phone", "tel", o.contactPhone || "", 'inputmode="tel"') + "</div>" +
+      '<div class="grid2">' + A.field("siteNotes", "Building / gate / floor (optional)", "text", o.siteNotes || "", "") + A.field("vehicle", "Vehicle (optional)", "text", o.vehicle || "", 'placeholder="e.g. KWT 12-3456"') + "</div></div>" +
       '<div class="grid2"><div class="field"><label for="f-swh">Warehouse</label><select id="f-swh" name="warehouse">' + whList().map(function (w) { return '<option value="' + e(w.id) + '"' + (o.warehouse === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="f-scust">Customer</label><select id="f-scust" name="customerId"><option value="">Choose…</option>' + cs.map(function (c) { return '<option value="' + e(c.id) + '"' + (o.customerId === c.id ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") + "</select></div></div>" +
-      '<div class="grid2"><div class="field"><label for="f-sjob">Job order (optional)</label><select id="f-sjob" name="jobId">' + jobOpts(o.customerId, o.jobId) + "</select></div>" +
+      '<div class="sch-wh stack"><div class="grid2"><div class="field"><label for="f-sjob">Job order (optional)</label><select id="f-sjob" name="jobId">' + jobOpts(o.customerId, o.jobId) + "</select></div>" +
       A.field("customerRef", "Customer ref / DO / B/L (optional)", "text", o.customerRef || "", "") + "</div>" +
       '<div class="grid2"><div class="field"><label for="f-shand">Handling</label><select id="f-shand" name="handling">' + ["Palletised", "Floor loaded (loose)", "Mixed", "Cross-dock"].map(function (x) { return "<option" + (o.handling === x ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="f-spri">Priority</label><select id="f-spri" name="priority"><option value="normal">Normal</option><option value="high"' + (o.priority === "high" ? " selected" : "") + ">⚡ High</option></select></div></div>" +
@@ -269,16 +476,16 @@
       A.field("tempC", "Required °C (optional)", "number", o.tempC === undefined ? "" : o.tempC, 'step="0.5" inputmode="decimal" placeholder="e.g. -18"') + "</div>" +
       '<div class="row" style="gap:16px;flex-wrap:wrap"><label class="check"><input type="checkbox" name="dg"' + (o.dg ? " checked" : "") + "><span>☢ Dangerous goods (DG)</span></label>" +
       '<label class="check"><input type="checkbox" name="fragile"' + (o.fragile ? " checked" : "") + "><span>🍷 Fragile</span></label></div>" +
-      A.field("dgClass", "DG class / UN number (if DG)", "text", o.dgClass || "", 'placeholder="e.g. Class 3 · UN1263"') + "</div>" +
+      A.field("dgClass", "DG class / UN number (if DG)", "text", o.dgClass || "", 'placeholder="e.g. Class 3 · UN1263"') + "</div></div>" +
       // containers
-      '<div class="section-title"><h2>Containers / trucks</h2></div><div id="sch-ctrs" class="stack">' + (o.containers || []).map(ctrRow).join("") + "</div>" +
+      '<div class="sch-wh stack"><div class="section-title"><h2>Containers / trucks</h2></div><div id="sch-ctrs" class="stack">' + (o.containers || []).map(ctrRow).join("") + "</div>" +
       '<button type="button" class="btn" data-sa="ctr-add">+ Add container / truck</button>' +
       // goods
       '<div class="section-title"><h2>Expected goods</h2><span class="sub" style="margin:0;font-size:12.5px" id="sch-tot"></span></div>' +
       '<div class="card stack sch-imp"><b>📊 Customer packing list in Excel?</b><span class="sub" style="margin:0">Upload it and the lines below are filled from it. The file is also kept with the order.</span>' +
       '<label class="btn small primary" style="align-self:flex-start">Upload Excel / CSV<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" data-sa-xl="1" hidden></label></div>' +
       '<div id="sch-items" class="stack">' + (o.items || []).map(itemRow).join("") + "</div>" +
-      '<button type="button" class="btn" data-sa="item-add">+ Add line</button>' +
+      '<button type="button" class="btn" data-sa="item-add">+ Add line</button></div>' +
       // team
       '<div class="section-title"><h2>Team and equipment</h2></div><div class="card stack">' +
       '<div class="field"><label for="f-slead">⭐ Responsible person</label><select id="f-slead" name="lead"><option value="">—</option>' + staff.map(function (u) { return '<option value="' + e(u.uid) + '"' + (o.leadUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
@@ -335,20 +542,27 @@
     if (v.lead && team.indexOf(v.lead) < 0) team.unshift(v.lead);
     var bad = [];
     if (!v.date) bad.push("the date");
-    if (!v.customerId) bad.push("the customer");
+    var visit = v.type === "visit";
+    if (!v.customerId && !(visit && v.custName)) bad.push("the customer");
+    if (visit && !v.siteAddress && !v.mapLink) bad.push("the site address or location pin");
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(" and ") + "."; return; }
     var items = readItems(), c = customers().filter(function (x) { return x.id === v.customerId; })[0] || {};
     var names = team.map(function (uid) { var x = (A.st.users || []).filter(function (y) { return y.uid === uid; })[0]; return x ? x.name : ""; });
     var job = jobsOf(v.customerId).filter(function (j) { return j.id === v.jobId; })[0];
     var t = totals(items);
-    var data = { type: v.type === "out" ? "out" : "in", date: v.date, time: v.time, warehouse: v.warehouse, customerId: v.customerId, customerName: c.name || "",
+    var data = { type: visit ? "visit" : v.type === "out" ? "out" : "in", date: v.date, time: v.time, warehouse: v.warehouse, customerId: v.customerId, customerName: c.name || v.custName || "",
       jobId: v.jobId || "", jobNo: job ? job.jobNo || "" : "", customerRef: v.customerRef, containers: readCtrs(), items: items,
       totals: { qty: t.qty, cbm: Math.round(t.cbm * 1000) / 1000, weight: Math.round(t.weight * 10) / 10, lines: items.length },
       team: team, teamNames: names, leadUid: v.lead || "", leadName: v.lead ? names[team.indexOf(v.lead)] : "",
       forklifts: Number(v.forklifts) || 0, labour: Number(v.labour) || 0, equipment: v.equipment, notes: v.notes, updatedAt: now(),
       slotMin: Number(v.slotMin) || 60, dock: v.dock, handling: v.handling, priority: v.priority === "high" ? "high" : "normal", temp: v.temp || "ambient",
       tempC: v.tempC === "" || v.tempC === undefined ? "" : Number(v.tempC), dg: !!f.querySelector('[name="dg"]').checked, dgClass: v.dgClass, fragile: !!f.querySelector('[name="fragile"]').checked };
-    var cl = clash(data, id);
+    if (visit) {
+      var ll = parseLL(v.mapLink);
+      Object.assign(data, { purpose: v.purpose || "survey", siteAddress: v.siteAddress, mapLink: v.mapLink, lat: ll ? ll.lat : "", lng: ll ? ll.lng : "", contactName: v.contactName,
+        contactPhone: v.contactPhone, siteNotes: v.siteNotes, vehicle: v.vehicle, containers: [], items: [], totals: { qty: 0, cbm: 0, weight: 0, lines: 0 }, dock: "" });
+    }
+    var cl = visit ? null : clash(data, id);
     if (cl && f.getAttribute("data-clash") !== cl.id) {
       f.setAttribute("data-clash", cl.id); msg.hidden = false;
       msg.textContent = "⚠ Dock " + data.dock + " is already booked at " + cl.time + " for " + (cl.customerName || cl.no) + " (" + dur(Number(cl.slotMin) || 60) + "). Choose another time or dock – or tap the button again to book anyway.";
@@ -385,8 +599,10 @@
       var fresh = team.filter(function (x) { return (before.team || []).indexOf(x) < 0 && x !== u.uid; });
       var body = A.fmtDate(data.date) + (data.time ? " " + data.time : "") + " · " + whName(data.warehouse) + " · " + (data.customerName || "") +
         (data.containers.length ? " · " + data.containers.length + " container/truck" : "") + (data.totals.qty ? " · " + data.totals.qty + " pcs" : "");
-      if (A.ping && fresh.length) A.ping(fresh, { title: (data.type === "out" ? "▲ Dispatch booked" : "▼ Receiving booked") + " – you are on the team", body: body, href: "#/sched/o/" + r.id });
-      if (A.ping && !id) A.ping(["_office"], { title: (data.type === "out" ? "▲ Dispatch booked: " : "▼ Receiving booked: ") + (data.customerName || ""), body: body, href: "#/sched/o/" + r.id });
+      var kind = data.type === "visit" ? "📍 Site visit (" + purposeName(data.purpose).toLowerCase() + ")" : data.type === "out" ? "▲ Dispatch" : "▼ Receiving";
+      if (data.type === "visit") body = A.fmtDate(data.date) + (data.time ? " " + data.time : "") + " · " + (data.customerName || "") + (data.siteAddress ? " · " + data.siteAddress : "");
+      if (A.ping && fresh.length) A.ping(fresh, { title: kind + " – you are on the team", body: body, href: "#/sched/o/" + r.id });
+      if (A.ping && !id) A.ping(["_office"], { title: kind + " booked: " + (data.customerName || ""), body: body, href: "#/sched/o/" + r.id });
       O.files = []; O.day = data.date;
       A.toast(id ? "Saved" : "Booked as " + r.no);
       location.hash = "#/sched/o/" + r.id;
@@ -395,15 +611,16 @@
 
   // ------------------------------------------------------------------ status, note, files
 
-  function setStatus(o, st, note) {
+  function setStatus(o, st, note, extra) {
     var u = user(), f = { status: st, updatedAt: now(), history: (o.history || []).concat([{ what: step(st)[1], by: u.name, at: now(), note: note || "" }]) };
     if (st === "arrived") { f.arrivedAt = now(); f.arrivedBy = u.name; }
     if (st === "working") { f.startedAt = now(); f.startedBy = u.name; if (!o.arrivedAt) { f.arrivedAt = now(); f.arrivedBy = u.name; } }
     if (st === "done") { f.doneAt = now(); f.doneBy = u.name; }
+    if (extra) Object.assign(f, extra);
     return db().collection("schedorders").doc(o.id).update(f).then(function () {
       if (A.ping && (st === "arrived" || st === "done")) {
         var to = [o.createdByUid, o.leadUid].filter(function (x, i, a) { return x && x !== u.uid && a.indexOf(x) === i; });
-        if (to.length) A.ping(to, { title: (st === "arrived" ? "🚚 Truck arrived: " : "✅ Done: ") + (o.customerName || ""), body: [o.no, whName(o.warehouse), "by " + u.name].join(" · "), href: "#/sched/o/" + o.id });
+        if (to.length) A.ping(to, { title: (st === "arrived" ? (isVisit(o) ? "📍 At site: " : "🚚 Truck arrived: ") : "✅ Done: ") + (o.customerName || ""), body: [o.no, whName(o.warehouse), "by " + u.name].join(" · "), href: "#/sched/o/" + o.id });
       }
     });
   }
@@ -598,6 +815,18 @@
   // ------------------------------------------------------------------ PDF / Excel
 
   function orderPdf(o, share) {
+    if (isVisit(o)) {
+      A.toast("Making the report…");
+      Promise.all((o.photoIds || []).map(vphoto)).then(function (ph) {
+        var ck = o.check || {};
+        var blob = A.P.buildSiteVisit(o, { purpose: purposeName(o.purpose), branch: whName(o.warehouse), status: step(o.status)[1] === "Truck arrived" ? "At site" : step(o.status)[1],
+          arrived: o.arrivedAt ? hhmm(o.arrivedAt) + (delayText(o) ? " (" + delayText(o) + ")" : "") : "", left: o.doneAt ? hhmm(o.doneAt) : "", onSite: turnaround(o) !== null ? dur(turnaround(o)) : "",
+          gps: gpsText(o).replace(/[✓⚠]\s?/g, ""), checks: checksOf(o).map(function (q) { return [q[1], ck[q[0]] === undefined ? "" : String(ck[q[0]])]; }) }, A.C, ph.filter(Boolean)).output("blob");
+        var nm = (o.no || "Site visit") + " " + (o.customerName || "") + ".pdf";
+        if (share) A.shareFile(blob, nm, "Site visit " + (o.no || "")); else A.saveFile(blob, nm);
+      }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
+      return;
+    }
     try {
       var blob = A.P.buildSchedOrder(o, { warehouse: whName(o.warehouse), status: step(o.status)[1] }, A.C).output("blob"), nm = (o.no || "Schedule order") + " " + (o.customerName || "") + ".pdf";
       if (share) A.shareFile(blob, nm, (o.type === "out" ? "Dispatch " : "Receiving ") + (o.no || "")); else A.saveFile(blob, nm);
@@ -611,8 +840,8 @@
     var d = O.week || [A.today()], list = weekList(), label = A.fmtDate(d[0]) + " – " + A.fmtDate(d[d.length - 1]);
     try {
       var blob = A.P.buildSchedule({ label: label, wh: O.wh === "all" ? "All warehouses" : whName(O.wh), by: user().name, rows: list.map(function (o) {
-        return { date: A.fmtDate(o.date), time: o.time || "", type: o.type === "out" ? "OUT" : "IN", no: o.no || "", customer: o.customerName || "", wh: whName(o.warehouse),
-          ctrs: ctrs(o).join(", "), qty: (o.totals || {}).qty || 0, cbm: (o.totals || {}).cbm || 0, team: (o.teamNames || []).join(", "), status: step(o.status)[1] };
+        return { date: A.fmtDate(o.date), time: o.time || "", type: isVisit(o) ? "VISIT" : o.type === "out" ? "OUT" : "IN", no: o.no || "", customer: o.customerName || "", wh: isVisit(o) ? (o.siteAddress || "site") : whName(o.warehouse),
+          ctrs: isVisit(o) ? purposeName(o.purpose) : ctrs(o).join(", "), qty: (o.totals || {}).qty || 0, cbm: (o.totals || {}).cbm || 0, team: (o.teamNames || []).join(", "), status: step(o.status)[1] };
       }) }, A.C).output("blob");
       if (share) A.shareFile(blob, "Schedule " + d[0] + ".pdf", "Schedule · " + label); else A.saveFile(blob, "Schedule " + d[0] + ".pdf");
     } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
@@ -625,7 +854,7 @@
     list.forEach(function (o) { (o.items || []).forEach(function (it, i) { lines.push([o.no || "", o.date, o.customerName || "", i + 1, it.desc || "", it.pkg || "", it.qty || 0, it.l || "", it.w || "", it.h || "", it.cbm || 0, it.weight || ""]); }); });
     var blob = window.EZBackup.xlsx([{ name: "Schedule", rows: [head1].concat(list.map(function (o) {
       var t = o.totals || {};
-      return [o.no || "", o.date, o.time || "", o.type === "out" ? "OUT" : "IN", whName(o.warehouse), o.customerName || "", o.jobNo || "", o.customerRef || "", ctrs(o).join(", "), t.lines || (o.items || []).length,
+      return [o.no || "", o.date, o.time || "", isVisit(o) ? "VISIT" : o.type === "out" ? "OUT" : "IN", isVisit(o) ? "Site: " + (o.siteAddress || "") : whName(o.warehouse), o.customerName || "", o.jobNo || "", o.customerRef || "", isVisit(o) ? purposeName(o.purpose) : ctrs(o).join(", "), t.lines || (o.items || []).length,
         t.qty || 0, t.cbm || 0, t.weight || 0, (o.teamNames || []).join(", "), o.leadName || "", o.forklifts || "", o.labour || "", step(o.status)[1], o.moveNo || "", o.createdBy || ""];
     })) }, { name: "Goods lines", rows: lines }]);
     A.saveFile(blob, "Schedule " + ((O.week || [A.today()])[0]) + ".xlsx");
@@ -648,6 +877,10 @@
     else if (a === "f-del") { O.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
     else if (a === "st" && o) { setStatus(o, v).then(function () { A.toast(step(v)[1]); }).catch(function (x) { A.toast(A.S.friendly(x).message); }); }
     else if (a === "note" && o) makeNote(o);
+    else if (a === "v-arrive" && o) arriveVisit(o);
+    else if (a === "v-prop" && o) toProposal(o);
+    else if (a === "vph-del") { O.vph.splice(Number(el.getAttribute("data-i")), 1); drawVph(); }
+    else if (a === "sv-clear" && O.pad) O.pad.clear();
     else if ((a === "opdf" || a === "opdf-share") && o) orderPdf(o, a === "opdf-share");
     else if (a === "pdf" || a === "pdf-share") weekPdf(a === "pdf-share");
     else if (a === "xlsx") weekXlsx();
@@ -689,7 +922,15 @@
     if (t.getAttribute("data-sa-wh")) { O.wh = t.value; A.route(); }
     else if (t.getAttribute("data-sa-file") && t.files && t.files.length) { addFiles(t.files); t.value = ""; }
     else if (t.getAttribute("data-sa-xl") && t.files && t.files[0]) { loadSheet(t.files[0]); t.value = ""; }
-    else if (t.name === "type" && t.form && t.form.id === "sch-form") { t.form.querySelectorAll(".sch-type label").forEach(function (l) { l.classList.toggle("on", l.querySelector("input").checked); }); }
+    else if (t.name === "type" && t.form && t.form.id === "sch-form") {
+      t.form.querySelectorAll(".sch-type label").forEach(function (l) { l.classList.toggle("on", l.querySelector("input").checked); });
+      t.form.setAttribute("data-kind", t.value === "visit" ? "visit" : "goods");
+    }
+    else if (t.getAttribute("data-sa-vph") && t.files && t.files.length) {
+      var fl = Array.prototype.slice.call(t.files).slice(0, Math.max(0, MAX_VPH - (O.vph || []).length));
+      fl.reduce(function (ch, f2) { return ch.then(function () { return A.compressImage(f2, 1280, 300000).then(function (d) { O.vph.push(d); drawVph(); }); }); }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+    }
     else if (t.id === "f-scust") { var j = document.getElementById("f-sjob"); if (j) j.innerHTML = jobOpts(t.value, ""); }
   });
   document.addEventListener("input", function (ev) {
@@ -698,7 +939,10 @@
     if (t.getAttribute("data-i")) showTot();
     if (t.getAttribute("data-sa-find")) { var q = t.value.toLowerCase(); document.querySelectorAll("#sch-form .pick-list .pick").forEach(function (p) { p.hidden = q && p.textContent.toLowerCase().indexOf(q) < 0; }); }
   });
-  document.addEventListener("submit", function (ev) { if (ev.target.id === "sch-form") { ev.preventDefault(); save(ev.target); } });
+  document.addEventListener("submit", function (ev) {
+    if (ev.target.id === "sch-form") { ev.preventDefault(); save(ev.target); }
+    if (ev.target.id === "sv-form") { ev.preventDefault(); saveVisit(ev.target); }
+  });
 
   // ------------------------------------------------------------------ registration
 
@@ -708,7 +952,8 @@
       sched: function (parts) {
         A = window.EZApp;
         if (parts[1] === "o") return viewOrder(parts[2]);
-        if (parts[1] === "new") return viewForm(null, parts[2]);
+        if (parts[1] === "new") return viewForm(null, parts[2], parts[3]);
+        if (parts[1] === "visit") return viewVisitReport(parts[2]);
         if (parts[1] === "edit") return viewForm(parts[2]);
         return viewList();
       }
@@ -725,9 +970,12 @@
       var td = A.today(), l = O.list.filter(function (o) { return o.date === td && o.status !== "cancelled"; }), op = l.filter(open);
       var lt = O.list.filter(late);
       return {
-        tiles: [{ key: "sched", label: "Scheduled today", value: op.length + " / " + l.length, unit: "open", note: [l.filter(function (o) { return o.type !== "out"; }).length + " IN", l.filter(function (o) { return o.type === "out"; }).length + " OUT", lt.length ? lt.length + " late" : ""].filter(Boolean).join(" · "), href: "#/sched", icon: "calendar", tone: lt.length ? "bad" : "" }],
+        tiles: [{ key: "sched", label: "Scheduled today", value: op.length + " / " + l.length, unit: "open", note: [l.filter(function (o) { return o.type === "in"; }).length + " IN", l.filter(function (o) { return o.type === "out"; }).length + " OUT", l.filter(isVisit).length ? l.filter(isVisit).length + " visits" : "", lt.length ? lt.length + " late" : ""].filter(Boolean).join(" · "), href: "#/sched", icon: "calendar", tone: lt.length ? "bad" : "" }],
         actions: lt.length ? [{ n: lt.length, text: "schedule order" + (lt.length > 1 ? "s" : "") + " not finished", href: "#/sched", tone: "bad", icon: "calendar" }] : [],
-        feed: O.list.filter(function (o) { return o.arrivedAt && A.dateOf(o.arrivedAt) === td; }).map(function (o) { return { at: o.arrivedAt, icon: "🚚", tone: o.type === "out" ? "out" : "in", text: "Truck arrived: " + (o.customerName || "") + " · " + whName(o.warehouse), href: "#/sched/o/" + o.id }; }),
+        feed: O.list.filter(function (o) { return o.arrivedAt && A.dateOf(o.arrivedAt) === td; }).map(function (o) {
+          return isVisit(o) ? { at: o.arrivedAt, icon: "📍", tone: "", text: "At site: " + (o.customerName || "") + " · " + purposeName(o.purpose), href: "#/sched/o/" + o.id } :
+            { at: o.arrivedAt, icon: "🚚", tone: o.type === "out" ? "out" : "in", text: "Truck arrived: " + (o.customerName || "") + " · " + whName(o.warehouse), href: "#/sched/o/" + o.id };
+        }),
         quick: canBook() ? [{ href: "#/sched/new", label: "Schedule order", icon: "calendar" }] : []
       };
     },
@@ -739,7 +987,7 @@
       return '<div class="card t-board sch-board"><div class="spread"><b>🗓️ Schedule today · ' + l.length + '</b><a href="#/sched">Open schedule →</a></div>' +
         l.slice(0, 5).map(function (o) {
           return '<a class="t-brow" href="#/sched/o/' + e(o.id) + '"><span class="t-btl"><span class="spread"><b>' + e((o.time ? o.time + " · " : "") + (o.customerName || "")) + "</b>" + typeChip(o) + "</span>" + flags(o) +
-            '<span class="t-bsub">' + e([late(o) ? "⏰ was due " + A.fmtDate(o.date) : "", whName(o.warehouse), ctrs(o).length ? ctrs(o).length + " container/truck" : "", (o.totals || {}).qty ? o.totals.qty + " pcs" : "", step(o.status)[1]].filter(Boolean).join(" · ")) + "</span>" + who(o, 4) + "</span></a>";
+            '<span class="t-bsub">' + e([late(o) ? "⏰ was due " + A.fmtDate(o.date) : "", isVisit(o) ? purposeName(o.purpose) + (o.siteAddress ? " · " + o.siteAddress : "") : whName(o.warehouse), ctrs(o).length ? ctrs(o).length + " container/truck" : "", (o.totals || {}).qty ? o.totals.qty + " pcs" : "", step(o.status)[1]].filter(Boolean).join(" · ")) + "</span>" + who(o, 4) + "</span></a>";
         }).join("") + (l.length > 5 ? '<a class="t-more" href="#/sched">+ ' + (l.length - 5) + " more →</a>" : "") + "</div>";
     },
     notify: function () {
@@ -753,8 +1001,13 @@
       });
       return { todo: todo, events: events };
     },
-    afterRender: function () { A = window.EZApp; drawFiles(); showTot(); },
-    holdRefresh: function (hash) { return /^#\/sched\/(new|edit)\b/.test(hash); },
+    afterRender: function () {
+      A = window.EZApp; drawFiles(); showTot(); drawVph();
+      var sg = document.getElementById("sv-sig");
+      if (sg && !sg.getAttribute("data-on")) { sg.setAttribute("data-on", "1"); O.pad = A.signaturePad(sg); }
+      document.querySelectorAll("img[data-svph]:not([src])").forEach(function (img) { vphoto(img.getAttribute("data-svph")).then(function (d) { if (d) img.src = d; }); });
+    },
+    holdRefresh: function (hash) { return /^#\/sched\/(new|edit|visit)\b/.test(hash); },
     subscribe: function (st, add) {
       A = window.EZApp;
       O.list = []; O.loaded = false;

@@ -918,3 +918,18 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .sch-map label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
 .sch-file { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .sch-board { border-left-color: var(--info); }
+/* 7.9 site visits */
+.sch-vchip { background: #f1e8ff; color: #6b2fb3; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sch-vchip { background: #2a1d40; color: #c9a6ff; } }
+:root[data-theme="dark"] .sch-vchip { background: #2a1d40; color: #c9a6ff; }
+.sch-vrow { box-shadow: inset 4px 0 0 #8b5cf6; }
+.sch-day i em.vis { background: #f1e8ff; color: #6b2fb3; }
+.sch-day.on i em { background: rgba(255, 255, 255, .25); color: #fff; }
+#sch-form[data-kind="visit"] .sch-wh { display: none; }
+#sch-form:not([data-kind="visit"]) .sch-vis { display: none; }
+.sch-type { grid-template-columns: repeat(3, 1fr); }
+.sch-steps.three { grid-template-columns: repeat(3, 1fr); }
+.sch-contact { margin: 0 0 12px; }
+.sch-contact .btn { flex: 1; }
+.sch-ck td { white-space: normal !important; vertical-align: top; }
+.sch-ck td:first-child { color: var(--muted); width: 48%; }

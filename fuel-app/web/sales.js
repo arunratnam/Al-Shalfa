@@ -154,7 +154,9 @@
   function viewForm(id) {
     var x = id ? find(id) : null;
     if (id && !x) return back("#/sales", "Inquiries") + '<div class="card empty"><b>' + (Q.loaded ? "Inquiry not found" : "Loading…") + "</b></div>";
-    x = x || { date: A.today(), source: "Phone call", storageType: "general", lines: [{ desc: "Storage Charges" }], nextDate: addDays(A.today(), 2) };
+    // 7.9: a site survey can start the inquiry (EZSales.prefill from schedule.js), used once
+    x = x || Object.assign({ date: A.today(), source: "Phone call", storageType: "general", lines: [{ desc: "Storage Charges" }], nextDate: addDays(A.today(), 2) }, Q.prefill || {});
+    if (!id) Q.prefill = null;
     var whs = whFor(x.storageType);
     return back(id ? "#/sales/i/" + id : "#/sales", id ? x.no : "Inquiries") + "<h1>" + (id ? "Edit " + e(x.no) : "New inquiry") + "</h1>" +
       '<form id="q-form" class="stack" novalidate data-id="' + e(id || "") + '">' +
@@ -790,6 +792,7 @@
 
   // ------------------------------------------------------------------ registration
 
+  window.EZSales = { prefill: function (p) { Q.prefill = p; } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {
