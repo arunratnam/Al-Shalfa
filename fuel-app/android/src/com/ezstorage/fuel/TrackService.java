@@ -32,7 +32,7 @@ import java.util.Locale;
  * 16 hours at most, in case nobody clocks out).
  */
 public class TrackService extends Service implements LocationListener {
-    static final String PREFS = "track", CHANNEL = "duty";
+    static final String PREFS = "track", CHANNEL = "onduty"; // was "duty" (importance can't be lowered on an existing channel)
     static final long MAX_MS = 16L * 3600 * 1000;
     private static final int NOTE_ID = 7;
 
@@ -112,8 +112,11 @@ public class TrackService extends Service implements LocationListener {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "On duty location", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Shown while " + getString(R.string.app_name) + " shares your location during work hours");
+            try { nm.deleteNotificationChannel("duty"); } catch (Exception ignored) { }
+            // Android requires a notification while the app works in the background: keep it short and quiet (no sound, no status bar icon)
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "On duty", NotificationManager.IMPORTANCE_MIN);
+            ch.setShowBadge(false);
+            ch.setSound(null, null);
             nm.createNotificationChannel(ch);
             b = new Notification.Builder(this, CHANNEL);
         } else {
@@ -121,12 +124,13 @@ public class TrackService extends Service implements LocationListener {
         }
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        b.setContentTitle("On duty: sharing your location")
-                .setContentText(getString(R.string.app_name) + " shares your location with the office until you clock out.")
+        b.setContentTitle("On duty")
+                .setContentText("Clocked in")
                 .setSmallIcon(R.drawable.ic_launcher)
+                .setShowWhen(false)
                 .setContentIntent(pi)
                 .setOngoing(true);
-        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MIN);
         Notification n = b.build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         else startForeground(NOTE_ID, n);
