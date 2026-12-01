@@ -439,6 +439,7 @@
     mods().forEach(function (md) { if (md.menu) (md.menu() || []).forEach(function (t) { tiles.push(t); }); });
     if (isOffice()) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
     if (isAdmin()) tiles.push({ href: "#/settings", label: "Company settings", icon: ICON.office, note: "Warehouses, shifts, overtime, holidays" });
+    if (!LOCAL) tiles.push({ href: "#/team", label: "Team contacts", icon: ICON.users, note: "Call or WhatsApp anyone in the team" });
     tiles.push({ href: "#/profile", label: "Profile", icon: ICON.user, note: "Your details, signature, language" });
     return "<h1>More</h1>" + '<div class="tiles">' + tiles.map(function (t) {
       return '<a class="tile" href="' + t.href + '">' + (t.badge ? '<span class="tile-badge">' + esc(t.badge) + "</span>" : "") + '<span class="tile-ic">' + t.icon + "</span><b>" + esc(t.label) + "</b>" +
@@ -490,8 +491,12 @@
     h += langPicker() + '<div class="card"><div class="tabs"><button data-act="login-tab" data-tab="in" class="' + (t === "in" ? "on" : "") + '">Sign in</button><button data-act="login-tab" data-tab="up" class="' + (t === "up" ? "on" : "") + '">Create account</button></div>';
     h += '<form id="auth-form" class="stack" novalidate>';
     if (t === "up") {
-      h += (LOCAL ? "" : signPhotoPicker()) + field("name", "Full name", "text", "", 'autocomplete="name" required placeholder="First and last name"') +
-        '<div class="grid2">' + field("phone", "Mobile number", "tel", "", 'inputmode="tel" autocomplete="tel" required placeholder="e.g. 9999 9999"') + selectField("department", "Department", C.departments, "") + "</div>" +
+      var mg = !!st.signupMgmt;
+      h += (LOCAL ? "" : mg ? '<div class="banner info spread"><span><b>Management / CEO account.</b> Photo and mobile number can be added later on Profile.</span><button type="button" class="link" data-act="signup-mgmt">Undo</button></div>'
+          : signPhotoPicker() + '<button type="button" class="link" data-act="signup-mgmt" style="align-self:flex-start;font-size:13px">Management / CEO? Skip photo and number</button>') +
+        field("name", "Full name", "text", "", 'autocomplete="name" required placeholder="First and last name"') +
+        (LOCAL || mg ? "" : phoneField("phone", "Mobile number (WhatsApp)", "", 'autocomplete="tel-national" required placeholder="e.g. 9999 9999"')) +
+        (mg ? '<input type="hidden" name="mgmt" value="1">' : "") + selectField("department", "Department", C.departments, "") +
         field("vehicle", "Vehicle number (optional)", "text", "", 'placeholder="e.g. KWT 12-34567"') +
         '<input type="hidden" name="lang" value="' + curLang() + '">';
     }
@@ -502,6 +507,46 @@
       (t === "in" ? '<button type="button" class="link" data-act="forgot">Forgot password?</button>' : '<p class="sub" style="margin:0;font-size:13px">New accounts start as Driver. An administrator can give office roles.</p>') +
       "</form></div></div></div>";
     return h;
+  }
+
+  // ---- mobile numbers with country code; call and WhatsApp ----
+  var CC = [["+965", "Kuwait"], ["+91", "India"], ["+94", "Sri Lanka"], ["+977", "Nepal"], ["+880", "Bangladesh"], ["+92", "Pakistan"], ["+63", "Philippines"], ["+20", "Egypt"], ["+93", "Afghanistan"], ["+355", "Albania"], ["+213", "Algeria"], ["+376", "Andorra"], ["+244", "Angola"], ["+1", "Antigua and Barbuda"], ["+54", "Argentina"], ["+374", "Armenia"], ["+61", "Australia"], ["+43", "Austria"], ["+994", "Azerbaijan"], ["+1", "Bahamas"], ["+973", "Bahrain"], ["+1", "Barbados"], ["+375", "Belarus"], ["+32", "Belgium"], ["+501", "Belize"], ["+229", "Benin"], ["+975", "Bhutan"], ["+591", "Bolivia"], ["+387", "Bosnia and Herzegovina"], ["+267", "Botswana"], ["+55", "Brazil"], ["+673", "Brunei"], ["+359", "Bulgaria"], ["+226", "Burkina Faso"], ["+257", "Burundi"], ["+855", "Cambodia"], ["+237", "Cameroon"], ["+1", "Canada"], ["+238", "Cape Verde"], ["+236", "Central African Republic"], ["+235", "Chad"], ["+56", "Chile"], ["+86", "China"], ["+57", "Colombia"], ["+269", "Comoros"], ["+242", "Congo"], ["+243", "Congo (DR)"], ["+506", "Costa Rica"], ["+225", "Côte d'Ivoire"], ["+385", "Croatia"], ["+53", "Cuba"], ["+357", "Cyprus"], ["+420", "Czechia"], ["+45", "Denmark"], ["+253", "Djibouti"], ["+1", "Dominica"], ["+1", "Dominican Republic"], ["+593", "Ecuador"], ["+503", "El Salvador"], ["+240", "Equatorial Guinea"], ["+291", "Eritrea"], ["+372", "Estonia"], ["+268", "Eswatini"], ["+251", "Ethiopia"], ["+679", "Fiji"], ["+358", "Finland"], ["+33", "France"], ["+241", "Gabon"], ["+220", "Gambia"], ["+995", "Georgia"], ["+49", "Germany"], ["+233", "Ghana"], ["+30", "Greece"], ["+1", "Grenada"], ["+502", "Guatemala"], ["+224", "Guinea"], ["+245", "Guinea-Bissau"], ["+592", "Guyana"], ["+509", "Haiti"], ["+504", "Honduras"], ["+852", "Hong Kong"], ["+36", "Hungary"], ["+354", "Iceland"], ["+62", "Indonesia"], ["+98", "Iran"], ["+964", "Iraq"], ["+353", "Ireland"], ["+972", "Israel"], ["+39", "Italy"], ["+1", "Jamaica"], ["+81", "Japan"], ["+962", "Jordan"], ["+7", "Kazakhstan"], ["+254", "Kenya"], ["+686", "Kiribati"], ["+383", "Kosovo"], ["+996", "Kyrgyzstan"], ["+856", "Laos"], ["+371", "Latvia"], ["+961", "Lebanon"], ["+266", "Lesotho"], ["+231", "Liberia"], ["+218", "Libya"], ["+423", "Liechtenstein"], ["+370", "Lithuania"], ["+352", "Luxembourg"], ["+853", "Macau"], ["+261", "Madagascar"], ["+265", "Malawi"], ["+60", "Malaysia"], ["+960", "Maldives"], ["+223", "Mali"], ["+356", "Malta"], ["+692", "Marshall Islands"], ["+222", "Mauritania"], ["+230", "Mauritius"], ["+52", "Mexico"], ["+691", "Micronesia"], ["+373", "Moldova"], ["+377", "Monaco"], ["+976", "Mongolia"], ["+382", "Montenegro"], ["+212", "Morocco"], ["+258", "Mozambique"], ["+95", "Myanmar"], ["+264", "Namibia"], ["+674", "Nauru"], ["+31", "Netherlands"], ["+64", "New Zealand"], ["+505", "Nicaragua"], ["+227", "Niger"], ["+234", "Nigeria"], ["+850", "North Korea"], ["+389", "North Macedonia"], ["+47", "Norway"], ["+968", "Oman"], ["+680", "Palau"], ["+970", "Palestine"], ["+507", "Panama"], ["+675", "Papua New Guinea"], ["+595", "Paraguay"], ["+51", "Peru"], ["+48", "Poland"], ["+351", "Portugal"], ["+1", "Puerto Rico"], ["+974", "Qatar"], ["+40", "Romania"], ["+7", "Russia"], ["+250", "Rwanda"], ["+1", "Saint Kitts and Nevis"], ["+1", "Saint Lucia"], ["+1", "Saint Vincent and the Grenadines"], ["+685", "Samoa"], ["+378", "San Marino"], ["+239", "São Tomé and Príncipe"], ["+966", "Saudi Arabia"], ["+221", "Senegal"], ["+381", "Serbia"], ["+248", "Seychelles"], ["+232", "Sierra Leone"], ["+65", "Singapore"], ["+421", "Slovakia"], ["+386", "Slovenia"], ["+677", "Solomon Islands"], ["+252", "Somalia"], ["+27", "South Africa"], ["+82", "South Korea"], ["+211", "South Sudan"], ["+34", "Spain"], ["+249", "Sudan"], ["+597", "Suriname"], ["+46", "Sweden"], ["+41", "Switzerland"], ["+963", "Syria"], ["+886", "Taiwan"], ["+992", "Tajikistan"], ["+255", "Tanzania"], ["+66", "Thailand"], ["+670", "Timor-Leste"], ["+228", "Togo"], ["+676", "Tonga"], ["+1", "Trinidad and Tobago"], ["+216", "Tunisia"], ["+90", "Turkey"], ["+993", "Turkmenistan"], ["+688", "Tuvalu"], ["+971", "UAE"], ["+256", "Uganda"], ["+44", "UK"], ["+380", "Ukraine"], ["+598", "Uruguay"], ["+1", "USA"], ["+998", "Uzbekistan"], ["+678", "Vanuatu"], ["+39", "Vatican City"], ["+58", "Venezuela"], ["+84", "Vietnam"], ["+967", "Yemen"], ["+260", "Zambia"], ["+263", "Zimbabwe"]];
+  var CC_TOP = 8; // the first ones are listed at the top
+  /** "+91 9876543210" → {cc: "+91", num: "9876543210"}; numbers saved without a code are Kuwaiti. */
+  function splitPhone(ph) {
+    ph = String(ph || "").trim();
+    if (ph.charAt(0) !== "+") return { cc: "+965", num: ph.replace(/[^0-9]/g, "") };
+    var d = ph.replace(/[^0-9]/g, ""), best = null;
+    CC.forEach(function (c) { var k = c[0].slice(1); if (d.indexOf(k) === 0 && (!best || k.length > best.length)) best = k; });
+    return best ? { cc: "+" + best, num: d.slice(best.length) } : { cc: "+" + d.slice(0, 3), num: d.slice(3) };
+  }
+  function joinPhone(cc, num) {
+    num = String(num || "").trim();
+    if (!num) return "";
+    if (num.charAt(0) === "+") { var p = splitPhone(num); return p.cc + " " + p.num; }
+    num = num.replace(/[^0-9]/g, "").replace(/^0+/, "");
+    return (cc || "+965") + " " + num;
+  }
+  /** Digits for wa.me / tel: (international, no +). */
+  function intlDigits(ph) { var p = splitPhone(ph); return p.num ? p.cc.slice(1) + p.num : ""; }
+  function phoneField(name, label, value, extra) {
+    var p = splitPhone(value), done = false;
+    var cc = CC.some(function (c) { return c[0] === p.cc; }) ? p.cc : "+965";
+    var opt = function (c) {
+      var sel = !done && c[0] === cc;
+      if (sel) done = true;
+      return '<option value="' + c[0] + '"' + (sel ? " selected" : "") + ">" + esc(c[1]) + " " + c[0] + "</option>";
+    };
+    return '<div class="field" data-f="' + name + '"><label for="f-' + name + '">' + esc(label) + '</label><div class="phone-in"><select name="' + name + 'Cc" aria-label="Country code">' +
+      CC.slice(0, CC_TOP).map(opt).join("") + '<option disabled>──────────</option>' + CC.slice(CC_TOP).map(opt).join("") +
+      '</select><input id="f-' + name + '" name="' + name + '" type="tel" inputmode="tel" value="' + esc(p.num) + '" ' + (extra || "") + "></div></div>";
+  }
+  /** Call and WhatsApp buttons for a number. */
+  function contactBtns(ph) {
+    var d = intlDigits(ph);
+    if (d.length < 8) return "";
+    return '<span class="contact-btns"><a class="btn small" href="tel:+' + d + '">📞 Call</a><a class="btn small wa" href="https://wa.me/' + d + '" target="_blank" rel="noopener">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg> WhatsApp</a></span>';
   }
 
   /** Sign-up: the profile photo, taken with the camera or chosen from the phone (required). */
@@ -516,7 +561,8 @@
   function avatar(u, tag, extra) {
     tag = tag || "span";
     var ph = u && typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 ? u.photo : "";
-    if (!ph && u && u.uid && st.avatars && st.avatars[u.uid] && st.avatars[u.uid].indexOf("data:image/") === 0) ph = st.avatars[u.uid];
+    var av = u && u.uid && st.avatars ? st.avatars[u.uid] : null;
+    if (!ph && av && typeof av.photo === "string" && av.photo.indexOf("data:image/") === 0) ph = av.photo;
     return "<" + tag + ' class="avatar' + (ph ? " has-photo" : "") + '"' + (extra || "") + ">" + (ph ? '<img alt="" src="' + esc(ph) + '">' : esc(initials(u && u.name))) + "</" + tag + ">";
   }
   /** What a person still has to fill in on their profile. */
@@ -526,7 +572,7 @@
     var m = [];
     if (!u.name || u.name.trim().length < 3 || u.name.trim().indexOf(" ") < 0) m.push("full name");
     if (!u.phone) m.push("mobile number");
-    if (!u.photo && !(st.avatars || {})[u.uid]) m.push("profile photo");
+    if (!u.photo && !((st.avatars || {})[u.uid] || {}).photo) m.push("profile photo");
     if (!u.emergencyPhone) m.push("emergency contact");
     return m;
   }
@@ -1375,7 +1421,7 @@
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
       btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
-      var contact = [u.phone ? '<a href="tel:' + esc(u.phone.replace(/[^0-9+]/g, "")) + '">📞 ' + esc(u.phone) + "</a>" : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
+      var contact = [u.phone ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + "</div></div>";
@@ -1414,6 +1460,27 @@
       '<button class="btn small primary" data-act="notif-on" style="align-self:flex-start">Turn on pop-ups</button>';
   }
 
+  /** Everyone in the team with their picture and mobile: one tap to call or WhatsApp. */
+  function viewTeam() {
+    var av = st.avatars || {}, ids = {};
+    Object.keys(av).forEach(function (k) { ids[k] = true; });
+    // the office also sees people who haven't opened the newest app yet (from People)
+    (st.users || []).forEach(function (u) { if (!u.pending && u.active !== false && u.phone) ids[u.uid] = true; });
+    var offIds = {};
+    (st.users || []).forEach(function (u) { if (u.active === false) offIds[u.uid] = true; });
+    var list = Object.keys(ids).filter(function (k) { return k !== st.user.uid && !offIds[k]; }).map(function (k) {
+      var u = userById(k) || {}, a = av[k] || {};
+      return { uid: k, name: a.name || u.name || "", phone: a.phone || u.phone || "", photo: a.photo || u.photo || "" };
+    }).filter(function (x) { return x.name; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var q = (st.teamQ || "").toLowerCase();
+    var shown = q ? list.filter(function (x) { return (x.name + " " + x.phone).toLowerCase().indexOf(q) >= 0; }) : list;
+    return '<h1>Team contacts</h1><p class="sub">Tap to call or open WhatsApp. Everyone adds their own number and photo on Profile.</p>' +
+      '<div class="field" style="margin-bottom:12px"><input type="search" id="team-q" aria-label="Search" placeholder="Search name or number…" value="' + esc(st.teamQ || "") + '"></div>' +
+      (shown.length ? '<div class="card flush list team">' + shown.map(function (x) {
+        return '<div class="item">' + avatar(x) + '<div class="main"><b>' + esc(x.name) + "</b><span>" + (x.phone ? esc(x.phone) : "No number yet") + '</span></div><div class="side">' + contactBtns(x.phone) + "</div></div>";
+      }).join("") + "</div>" : '<div class="card empty"><b>' + (list.length ? "Nobody found" : "No contacts yet") + "</b>People appear here once they add their mobile number on Profile.</div>");
+  }
+
   function viewProfile() {
     var u = st.user;
     var h = '<h1>Profile</h1><p class="sub">' + (LOCAL ? "These details go on every claim form." : esc(u.email || "") + " · " + esc(roleName(roleKey(u)))) + "</p>" +
@@ -1424,8 +1491,8 @@
       '<div class="grid2">' + (LOCAL ? field("employeeId", "Employee ID", "text", u.employeeId || "", "")
         : '<div class="field"><label>Employee ID</label><input value="' + esc(u.employeeId || "Not set yet") + '" disabled title="Set by the office"><span class="sub" style="margin:0;font-size:12px">Set by the office</span></div>') +
         selectField("department", "Department", C.departments, u.department || "") + "</div>" +
-      (LOCAL ? "" : '<div class="grid2">' + field("phone", "Mobile number", "tel", u.phone || "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + field("nationality", "Nationality", "text", u.nationality || "", 'placeholder="e.g. Indian"') + "</div>" +
-        '<div class="grid2">' + field("emergencyName", "Emergency contact name", "text", u.emergencyName || "", "") + field("emergencyPhone", "Emergency contact phone", "tel", u.emergencyPhone || "", 'inputmode="tel"') + "</div>") +
+      (LOCAL ? "" : phoneField("phone", "Mobile number (WhatsApp)", u.phone || "", 'placeholder="e.g. 9999 9999"') + field("nationality", "Nationality", "text", u.nationality || "", 'placeholder="e.g. Indian"') +
+        field("emergencyName", "Emergency contact name", "text", u.emergencyName || "", "") + phoneField("emergencyPhone", "Emergency contact phone", u.emergencyPhone || "", "")) +
       field("vehicle", "Vehicle number (optional)", "text", u.vehicle || "", 'placeholder="e.g. KWT 12-34567"') +
       '<button class="btn primary" type="submit">Save profile</button></form>' +
       (LOCAL ? "" : '<div class="section-title"><h2>Civil ID and documents</h2></div><a class="card spread" href="#/docs" style="text-decoration:none;color:inherit"><span><b>🪪 My documents</b>' +
@@ -1850,7 +1917,7 @@
     if (pending.length) {
       h += '<div class="card stack" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person") .replace("persons", "people") + " waiting to be allowed</h2></div>" +
         pending.map(function (u) {
-          return '<div class="spread"><div class="row" style="gap:10px;align-items:center">' + avatar(u, "span", ' style="width:48px;height:48px"') + '<div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.phone ? u.phone + " · " : "") + esc(u.email || "") + (u.department ? " · " + esc(u.department) : "") + "</div></div></div>" +
+          return '<div class="spread"><div class="row" style="gap:10px;align-items:center">' + avatar(u, "span", ' style="width:48px;height:48px"') + '<div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.phone ? u.phone + " · " : "") + esc(u.email || "") + (u.department ? " · " + esc(u.department) : "") + (u.mgmt ? ' · <b>says: management / CEO</b>' : "") + "</div></div></div>" +
             '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
         }).join("") + "</div>";
     }
@@ -2866,6 +2933,7 @@
       case "office": html = viewOffice(); break;
       case "users": html = viewUsers(); break;
       case "profile": html = viewProfile(); break;
+      case "team": html = viewTeam(); break;
       case "more": html = viewMore(); break;
       default:
         var mp = null;
@@ -2970,6 +3038,15 @@
       case "do": doAction(el.getAttribute("data-id"), el.getAttribute("data-a")); break;
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
+      case "signup-mgmt": {
+        // keep what was typed, then switch between staff and management sign-up
+        var keep = {};
+        document.querySelectorAll("#auth-form input, #auth-form select").forEach(function (x) { if (x.name && x.type !== "file" && x.type !== "hidden") keep[x.name] = x.value; });
+        st.signupMgmt = !st.signupMgmt;
+        route();
+        Object.keys(keep).forEach(function (k) { var x = document.querySelector('#auth-form [name="' + k + '"]'); if (x) x.value = keep[k]; });
+        break;
+      }
       case "allow-user":
         S.setUser(el.getAttribute("data-uid"), { active: true, pending: false, allowedAt: Date.now(), allowedBy: st.user.name })
           .then(function () { toast("Account allowed"); }).catch(function (x) { toast(x.message); });
@@ -3153,6 +3230,9 @@
       S.setUser(t.getAttribute("data-fuel"), { fuel: t.checked }).then(function () { toast(t.checked ? "Fuel allowance on" : "Fuel allowance off: attendance only"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-shift")) {
       S.setUser(t.getAttribute("data-shift"), { shiftId: t.value }).then(function () { toast("Shift changed"); }).catch(function (x) { toast(x.message); });
+    } else if (t.id === "team-q") {
+      st.teamQ = t.value;
+      route();
     } else if (t.id === "time-staff") {
       st.office.timeStaff = t.value;
       route();
@@ -3206,12 +3286,14 @@
       var btn = f.querySelector("button[type=submit]");
       if (st.loginTab === "up") {
         // simple details only; Civil ID and other documents are added later (More → Documents)
-        var bad = !LOCAL && !st.signupPhoto ? "Please add your profile photo (take one or choose one)." : !v.name ? "Please enter your full name."
-          : !LOCAL && (v.phone || "").replace(/\D/g, "").length < 8 ? "Please enter your mobile number (at least 8 digits)." : "";
+        var mg = !LOCAL && !!st.signupMgmt; // management / CEO: photo and number later
+        var bad = !LOCAL && !mg && !st.signupPhoto ? "Please add your profile photo (take one or choose one)." : !v.name ? "Please enter your full name."
+          : !LOCAL && !mg && (v.phone || "").replace(/\D/g, "").replace(/^0+/, "").length < 7 ? "Please enter your mobile number (at least 8 digits)." : "";
+        if (!bad && !LOCAL && !mg) { v.phone = joinPhone(v.phoneCc, v.phone); delete v.phoneCc; }
         if (bad) { msg.hidden = false; msg.textContent = bad; return; }
       }
       btn.disabled = true;
-      (st.loginTab === "up" ? S.signUp(v, st.signupPhoto) : S.signIn(v.email, v.password)).catch(function (x) {
+      (st.loginTab === "up" ? S.signUp(v, st.signupMgmt ? "" : st.signupPhoto) : S.signIn(v.email, v.password)).catch(function (x) {
         btn.disabled = false;
         msg.hidden = false;
         msg.textContent = x.message;
@@ -3219,8 +3301,10 @@
     } else if (f.id === "profile-form") {
       var p = {};
       new FormData(f).forEach(function (val, k) { p[k] = String(val).trim(); });
-      if (p.phone && p.phone.replace(/\D/g, "").length < 8) { toast("Please check the mobile number."); return; }
-      if (p.emergencyPhone && p.emergencyPhone.replace(/\D/g, "").length < 8) { toast("Please check the emergency contact phone."); return; }
+      if (p.phone && p.phone.replace(/\D/g, "").replace(/^0+/, "").length < 7) { toast("Please check the mobile number."); return; }
+      if (p.emergencyPhone && p.emergencyPhone.replace(/\D/g, "").replace(/^0+/, "").length < 7) { toast("Please check the emergency contact phone."); return; }
+      if ("phoneCc" in p) { p.phone = joinPhone(p.phoneCc, p.phone); delete p.phoneCc; }
+      if ("emergencyPhoneCc" in p) { p.emergencyPhone = joinPhone(p.emergencyPhoneCc, p.emergencyPhone); delete p.emergencyPhoneCc; }
       S.updateProfile(p).then(function () { toast("Profile saved"); }).catch(function (x) { toast(x.message); });
     }
   });
@@ -3698,7 +3782,13 @@
       if (first) maybeUpdate(false); else if (changed) maybeUpdate(false, true); // the owner just allowed a version: take it now
       refresh();
     }));
-    if (!LOCAL && S.watchAvatars) st.unsub.push(S.watchAvatars(function (m) { st.avatars = m; refresh(); }));
+    if (!LOCAL && S.watchAvatars) st.unsub.push(S.watchAvatars(function (m) {
+      st.avatars = m;
+      // first time after being allowed (or an older entry): put this person's picture and number in the team list
+      var mine = m[st.user.uid] || {};
+      if (st.user.active !== false && (mine.phone || "") !== (st.user.phone || "") || (st.user.photo && mine.photo !== st.user.photo) || (mine.name || "") !== (st.user.name || "")) S.syncAvatar();
+      refresh();
+    }));
     st.unsub.push(S.watchClaims("mine", function (list) { st.mine = list; refresh(); }));
     st.unsub.push(S.watchBills(function (list) { st.bills = list; refresh(); }));
     if (!LOCAL) {

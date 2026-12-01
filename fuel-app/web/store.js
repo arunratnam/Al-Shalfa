@@ -446,12 +446,12 @@
           department: f.department || "", vehicle: f.vehicle || "", lang: f.lang === "ar" ? "ar" : "en", role: "driver", active: false, pending: true, fuel: false, createdAt: now()
         };
         if (f.phone) p2.phone = f.phone;
+        if (f.mgmt) p2.mgmt = true; // signed up as management / CEO (photo and number later); the owner decides the role
         var photo = sessionStorage.getItem("ezfuel-signup-photo") || "";
         if (photo.indexOf("data:image/") === 0 && photo.length < 80000) p2.photo = photo; else photo = "";
         return db.collection("users").doc(user.uid).set(p2).then(function () {
           sessionStorage.removeItem("ezfuel-signup");
           sessionStorage.removeItem("ezfuel-signup-photo");
-          if (photo) db.collection("avatars").doc(user.uid).set({ photo: photo, name: p2.name, at: now() }).catch(function () {});
           store.ping(["_admin", "_managers"], { title: "New account waiting: " + p2.name, body: p2.email, href: "#/home" }, { uid: user.uid, name: p2.name });
           p2.uid = user.uid;
           return p2;
@@ -516,7 +516,7 @@
       },
       signUp: function (f, photo) {
         var keep = {};
-        ["name", "department", "vehicle", "lang", "phone"].forEach(function (k) { if (f[k]) keep[k] = f[k]; }); // never the password
+        ["name", "department", "vehicle", "lang", "phone", "mgmt"].forEach(function (k) { if (f[k]) keep[k] = f[k]; }); // never the password
         sessionStorage.setItem("ezfuel-signup", JSON.stringify(keep));
         try { if (photo) sessionStorage.setItem("ezfuel-signup-photo", photo); } catch (e) {}
         return auth.createUserWithEmailAndPassword(f.email, f.password).catch(function (e) { throw friendly(e); });
@@ -532,12 +532,11 @@
         return auth.signOut();
       },
       updateProfile: function (f) {
-        // the profile picture is also kept where everyone signed in can see it (the rest of the profile stays private)
-        if ("photo" in f) db.collection("avatars").doc(current.uid).set({ photo: f.photo || "", name: current.name || "", at: now() }).catch(function () {});
         var allowed = {};
         ["name", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
         return db.collection("users").doc(current.uid).update(allowed).then(function () {
           for (var k in allowed) current[k] = allowed[k];
+          if ("photo" in allowed || "phone" in allowed || "name" in allowed) store.syncAvatar();
           tellAuth();
           return current;
         }).catch(function (e) { throw friendly(e); });
@@ -892,12 +891,20 @@
           emulator: !!(window.EZ_CONFIG || {}).useEmulators } : null;
       },
       /** Everyone's profile pictures: { uid: dataUrl }. */
+      /** Everyone's picture, name and mobile number (the team contact list): { uid: {photo, name, phone} }. */
       watchAvatars: function (cb) {
         return db.collection("avatars").onSnapshot(function (snap) {
           var m = {};
-          snap.docs.forEach(function (d) { var x = d.data(); if (x.photo) m[d.id] = x.photo; });
+          snap.docs.forEach(function (d) { m[d.id] = d.data(); });
           cb(m);
         }, function () { cb({}); });
+      },
+      /** Keeps this person's entry in the team contact list up to date (only once they are allowed in). */
+      syncAvatar: function () {
+        if (!current || current.active === false) return Promise.resolve();
+        var a = { name: current.name || "", phone: current.phone || "", at: now() };
+        if (typeof current.photo === "string" && current.photo.length < 80000) a.photo = current.photo;
+        return db.collection("avatars").doc(current.uid).set(a).catch(function () {});
       },
       watchPay: function (cb) {
         return db.collection("pay").onSnapshot(function (snap) {

@@ -630,3 +630,23 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .sign-photo { display: flex; align-items: center; gap: 14px; padding: 12px; border: 2px dashed var(--line); border-radius: 14px; background: var(--surface-2); cursor: pointer; }
 .sign-photo.has { border-style: solid; border-color: var(--good); }
 .sign-photo img, .sign-photo .sp-cam { width: 72px; height: 72px; border-radius: 50%; flex: none; object-fit: cover; display: grid; place-items: center; font-size: 30px; background: var(--brand-soft); }
+
+/* mobile number with country code; call / WhatsApp */
+.phone-in { display: grid; grid-template-columns: minmax(96px, 38%) 1fr; gap: 8px; }
+.phone-in select { min-width: 0; }
+.contact-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-left: 6px; vertical-align: middle; }
+.contact-btns .btn { text-decoration: none; }
+.contact-btns .btn.wa { background: #e7f8ee; color: #128c4a; border-color: #bfe8cf; }
+.contact-btns .btn.wa svg { margin-right: 2px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .contact-btns .btn.wa { background: #14301f; color: #6fdc9b; border-color: #1f4a30; } }
+:root[data-theme="dark"] .contact-btns .btn.wa { background: #14301f; color: #6fdc9b; border-color: #1f4a30; }
+.list.team .side { flex-direction: row; }
+.list.people .main .contact-btns { display: flex; margin: 6px 0 2px; }
+@media (max-width: 640px) {
+  .list.team .item { flex-wrap: wrap; }
+  .list.team .item .main { flex: 1 1 calc(100% - 60px); }
+  .list.team .item .main b, .list.team .item .main span { white-space: normal; }
+  .list.team .item .side { flex: 1 1 100%; padding-left: 50px; align-items: flex-start; }
+  html[dir="rtl"] .list.team .item .side { padding-left: 0; padding-right: 50px; }
+  .list.team .contact-btns { margin-left: 0; }
+}

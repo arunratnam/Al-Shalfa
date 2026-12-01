@@ -297,11 +297,12 @@ service cloud.firestore {
       allow update: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == request.auth.uid);
       allow delete: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid);
     }
-    // ---- profile pictures: everyone signed in and allowed sees them; each person sets their own ----
+    // ---- team contact list: picture, name and mobile; every allowed person sees it and keeps their own entry ----
     match /avatars/{uid} {
       allow read: if active();
-      allow write: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['photo', 'name', 'at'])
-        && request.resource.data.photo is string && request.resource.data.photo.size() < 80000;
+      allow write: if active() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['photo', 'name', 'phone', 'at'])
+        && (!('photo' in request.resource.data) || (request.resource.data.photo is string && request.resource.data.photo.size() < 80000))
+        && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() < 30));
       allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
     match /docphotos/{id} {
