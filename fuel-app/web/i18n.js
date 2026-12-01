@@ -142,7 +142,10 @@
     "Salaries and payroll are handled by the admin.": "الرواتب يديرها المسؤول.", "Enter the salary in KD.": "أدخل الراتب بالدينار الكويتي.",
     "Tap a name to see that person's month and payslip.": "اضغط على اسم لعرض شهره وقسيمة راتبه.", "← All staff": "→ كل الموظفين",
     "Hourly (KD)": "أجر الساعة (د.ك)", "OT amount (KD)": "مبلغ الإضافي (د.ك)", "Overtime days": "أيام العمل الإضافي",
-    "Admin only": "للمسؤول فقط", "Office only": "للمكتب فقط",
+    "Admin only": "للمسؤول فقط", "CEO": "الرئيس التنفيذي", "HR": "الموارد البشرية", "Owner, CEO and HR only": "للمالك والرئيس التنفيذي والموارد البشرية فقط",
+    "Salaries and payroll are seen only by the owner, the CEO and HR.": "الرواتب وكشف الرواتب يراها المالك والرئيس التنفيذي والموارد البشرية فقط.",
+    "CEO – approves overtime, sees salaries": "الرئيس التنفيذي – يعتمد العمل الإضافي ويرى الرواتب",
+    "HR – adds overtime to payroll, sets salaries": "الموارد البشرية – تضيف العمل الإضافي للرواتب وتحدد الرواتب", "Office only": "للمكتب فقط",
 
     // ---- fuel bills ----
     "Fuel bill": "فاتورة وقود", "Fuel bills": "فواتير الوقود", "Add fuel bill": "إضافة فاتورة وقود", "Edit fuel bill": "تعديل فاتورة الوقود",
@@ -211,7 +214,7 @@
     "Staff app": "تطبيق الموظفين", "Attendance, overtime and fuel claims for EZ Storage staff.": "الحضور والعمل الإضافي ومطالبات الوقود لموظفي EZ Storage.",
     ") was created. The admin needs to allow it before you can use the app. This page opens by itself once you are allowed.":
       ") تم إنشاؤه. يجب أن يسمح به المسؤول قبل أن تتمكن من استخدام التطبيق. ستفتح هذه الصفحة تلقائياً عند السماح.",
-    "Admin dashboard": "لوحة تحكم المسؤول", "Supervisor dashboard": "لوحة تحكم المشرف", "Manager dashboard": "لوحة تحكم المدير",
+    "Admin dashboard": "لوحة تحكم المسؤول", "Supervisor dashboard": "لوحة تحكم المشرف", "Manager dashboard": "لوحة تحكم المدير", "CEO dashboard": "لوحة تحكم الرئيس التنفيذي", "HR dashboard": "لوحة تحكم الموارد البشرية",
     "Live from everyone using the app": "مباشر من جميع مستخدمي التطبيق", "Drivers": "السائقون", "To verify": "للتحقق",
     "Verified, to approve": "تم التحقق، بانتظار الموافقة", "Approved, to pay": "تمت الموافقة، بانتظار الدفع", "To approve": "للموافقة", "To pay": "للدفع",
     "Bills (Excel)": "الفواتير (Excel)", "Claims (Excel)": "المطالبات (Excel)", "Excel (CSV)": "Excel (CSV)", "Export Excel (CSV)": "تصدير Excel (CSV)",

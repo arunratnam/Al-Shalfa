@@ -117,10 +117,10 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ---- salaries: only the admin can see and set them ----
+    // ---- salaries: only the owner, the CEO and HR see them; HR and the owner set them (before an owner is set: every admin) ----
     match /pay/{uid} {
-      allow read: if isAdmin();
-      allow write: if isAdmin();
+      allow read: if isCEO() || isHR() || isOwner();
+      allow write: if isHR() || isOwner();
     }
 
     // ---- attendance: one entry per stay at a warehouse ----

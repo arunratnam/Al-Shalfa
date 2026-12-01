@@ -62,6 +62,14 @@
   function isAdmin() { return role() === "admin"; }
   /** Fuel allowance: people without it only use attendance. Accounts from before this setting keep fuel. */
   /** Only the owner (one admin) changes people's access and settings; before an owner is set, every admin can. */
+  /** Salaries and payroll: only the owner, the CEO and HR (other admins don't see them). HR and the owner set salaries. */
+  function canSalary() { return LOCAL ? isAdmin() : isCEO() || isHR() || canPeople(); }
+  function canSetSalary() { return LOCAL ? isAdmin() : isHR() || canPeople(); }
+  function ensurePay() {
+    if (st.payOn || LOCAL || !canSalary() || !st.unsub) return;
+    st.payOn = true;
+    st.unsub.push(S.watchPay(function (m) { st.pay = m; refresh(); }));
+  }
   function canPeople() { return isAdmin() && (!st.owner || st.owner.uid === (st.user || {}).uid); }
   function hasFuel(u) { return LOCAL || !u || u.fuel !== false; }
   /** Warehouse IN/OUT: supervisors and above, and people the admin ticked on the People page. */
@@ -374,7 +382,7 @@
     if (isOffice()) {
       items = [["home", "Dashboard", ICON.office], ["time", "Time", ICON.clock], ["claims", "Fuel", ICON.fuel]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
-      if (isAdmin()) items.push(["payroll", "Payroll", ICON.money]);
+      if (canSalary()) items.push(["payroll", "Payroll", ICON.money]);
       if (isAdmin()) items.push(["users", "People", ICON.users]);
       items.push(["more", "More", ICON.grid]);
     } else if (LOCAL) {
@@ -415,7 +423,7 @@
     }
     top.hidden = false;
     top.innerHTML = '<img class="logo" src="img/logo.png" alt="' + esc(CO) + '">' +
-      '<div class="title"><b>' + esc(APP) + '</b><span>' + esc(st.user.name) + (function (x) { return x ? " · " + esc(x) : ""; })(isOffice() ? S.ROLE_LABELS[role()] || role() : st.user.vehicle || "") + "</span></div>" +
+      '<div class="title"><b>' + esc(APP) + '</b><span>' + esc(st.user.name) + (function (x) { return x ? " · " + esc(x) : ""; })(isOffice() ? roleName(roleKey(st.user)) : st.user.vehicle || "") + "</span></div>" +
       (!LOCAL && st.user.active !== false && window.EZBell ? (function (n) {
         return '<a class="bell" href="#/notif" aria-label="Notifications' + (n ? ", " + n + " new" : "") + '">' + ICON.bell + (n ? '<span class="bell-n">' + (n > 99 ? "99+" : n) + "</span>" : "") + "</a>";
       })(window.EZBell.count()) : "") +
@@ -1286,6 +1294,15 @@
     return html.replace(/<(select|input)(?=\s)/g, "<$1 disabled").replace(/<button[^>]*data-act="(allow-user|toggle-active|delete-user)"[^>]*>[\s\S]*?<\/button>/g, "");
   }
 
+  /** CEO and HR are managers with the CEO / HR tick; the People list shows them as their own choices. */
+  function roleKey(u) {
+    var r = u.role || "driver";
+    if (r === "manager" && u.ceo === true) return "ceo";
+    if (r === "manager" && u.hr === true) return "hr";
+    return r;
+  }
+  function roleName(r) { return r === "ceo" ? "CEO" : r === "hr" ? "HR" : S.ROLE_LABELS[r] || r; }
+
   function viewUsers() {
     if (!isAdmin()) return '<div class="card empty"><b>Admin only</b></div>';
     var order = function (u) { return u.pending && u.active === false ? 0 : u.active === false ? 2 : 1; };
@@ -1301,8 +1318,9 @@
       var me = u.uid === st.user.uid, state = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>'
         : u.active === false ? '<span class="status bad">Turned off</span>' + (u.offBy ? ' <span class="sub" style="margin:0;font-size:12px">by ' + esc(u.offBy) + (u.offAt ? ", " + esc(new Date(u.offAt).toLocaleString()) : "") + "</span>" : "") : '<span class="status good">Allowed</span>';
       if (u.deleteRequested && !me) state += ' <span class="status bad">Asked to delete account</span> <button class="btn small bad" data-act="delete-user" data-uid="' + esc(u.uid) + '">Delete account</button>';
-      var pick = me ? "" : '<select aria-label="Role for ' + esc(u.name) + '" data-role="' + esc(u.uid) + '">' + S.ROLES.map(function (r) {
-        return '<option value="' + r + '"' + ((u.role || "driver") === r ? " selected" : "") + ">" + esc(S.ROLE_LABELS[r]) + "</option>";
+      var cur = roleKey(u);
+      var pick = me ? "" : '<select aria-label="Role for ' + esc(u.name) + '" data-role="' + esc(u.uid) + '">' + S.ROLES.concat(LOCAL ? [] : ["ceo", "hr"]).map(function (r) {
+        return '<option value="' + r + '"' + (cur === r ? " selected" : "") + ">" + esc(roleName(r)) + "</option>";
       }).join("") + "</select>";
       var btn = me ? "" : u.pending && u.active === false ? '<button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>'
         : '<button class="link" data-act="toggle-active" data-uid="' + esc(u.uid) + '">' + (u.active === false ? "Turn on" : "Turn off") + "</button>";
@@ -1319,8 +1337,8 @@
         ? '<label class="fuel-tog"><input type="checkbox" data-salestog="' + esc(u.uid) + '"' + (u.sales === true ? " checked" : "") + "> Sales / inquiries</label>"
         : '<label class="fuel-tog" title="Managers and the admin always have inquiries"><input type="checkbox" checked disabled> Sales / inquiries (included)</label>';
       var office = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0;
-      var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime</label>" : "";
-      var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll</label>" : "";
+      var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, sees salaries</label>" : "";
+      var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
       return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
@@ -1330,7 +1348,10 @@
       "<b>Driver / Staff:</b> adds their own fuel bills and claims.<br>" +
       "<b>Supervisor:</b> also sees everyone's bills and claims, and verifies claims.<br>" +
       "<b>Manager:</b> also approves claims and marks them paid.<br>" +
-      "<b>Admin:</b> everything, plus allowing people and choosing roles.<br>" +
+      "<b>Admin:</b> everything except salaries; the owner allows people and chooses roles.<br>" +
+      "<b>CEO:</b> a manager who approves overtime hours and amounts and sees salaries.<br>" +
+      "<b>HR:</b> a manager who adds CEO-approved overtime to payroll and sets salaries (gets a notification when the CEO approves).<br>" +
+      '<span class="sub" style="font-size:12.5px">Salaries are seen only by the owner, the CEO and HR. </span>' +
       '<span class="sub" style="font-size:12.5px">Nobody can verify or approve their own claim.</span></div>';
   }
 
@@ -1359,7 +1380,7 @@
 
   function viewProfile() {
     var u = st.user;
-    var h = '<h1>Profile</h1><p class="sub">' + (LOCAL ? "These details go on every claim form." : esc(u.email || "") + " · " + esc(S.ROLE_LABELS[u.role] || u.role)) + "</p>" +
+    var h = '<h1>Profile</h1><p class="sub">' + (LOCAL ? "These details go on every claim form." : esc(u.email || "") + " · " + esc(roleName(roleKey(u)))) + "</p>" +
       '<form id="profile-form" class="card stack">' + field("name", "Full name", "text", u.name, "required") +
       '<div class="grid2">' + field("employeeId", "Employee ID", "text", u.employeeId || "", "") + selectField("department", "Department", C.departments, u.department || "") + "</div>" +
       field("vehicle", "Vehicle number (optional)", "text", u.vehicle || "", 'placeholder="e.g. KWT 12-34567"') +
@@ -1774,7 +1795,7 @@
     var pending = isAdmin() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
     var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
-    var h = "<h1>" + esc(S.ROLE_LABELS[role()] || "Office") + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners() + myCorner();
+    var h = "<h1>" + esc(roleName(roleKey(st.user))) + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners() + myCorner();
     var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return otStep(o) && o.ownerUid !== st.user.uid; });
     h += '<div class="kpis" style="margin-bottom:10px">' + kpi("At work now", inNow.length, "", tcfg().warehouses.map(function (w) {
       return w.name + " " + inNow.filter(function (e) { return e.warehouse === w.id; }).length; }).join(" · ")) +
@@ -2415,8 +2436,8 @@
   }
   function pingHR(o, min) {
     var to = st.users.filter(function (u) { return u.hr === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
-    if (st.owner && st.owner.uid) to.push(st.owner.uid);
-    ping(to, { title: "Overtime to add to payroll: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min), href: "#/time/ot" });
+    if (st.owner && st.owner.uid && to.indexOf(st.owner.uid) < 0) to.push(st.owner.uid);
+    ping(to, { title: "CEO approved overtime: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min) + " · " + kd(otKD(min)) + " KD – approved by " + st.user.name + ". Please add it to payroll.", href: "#/time/ot" });
   }
 
   function timeEntries(m) {
@@ -2557,7 +2578,7 @@
   }
 
   function viewPayroll(m) {
-    if (!isAdmin()) return '<div class="card empty"><b>Admin only</b>Salaries and payroll are handled by the admin.</div>';
+    if (!canSalary()) return '<div class="card empty"><b>Owner, CEO and HR only</b>Salaries and payroll are seen only by the owner, the CEO and HR.</div>';
     var keys = lastMonths(3);
     if (!m || keys.indexOf(m) < 0) m = keys[0];
     var rows = payrollRows(m), c = tcfg().ot;
@@ -2568,7 +2589,7 @@
       monthChips("#/payroll/", m, keys) +
       '<div class="kpis">' + kpi("Salaries", kd(tot.salary), "KD", plural(rows.length, "person").replace("persons", "people")) + kpi("Overtime", kd(tot.ot), "KD", "approved only") +
       kpi("Total to pay", kd(tot.total), "KD", "", true) + kpi("OT waiting", hm(pend), "", "not included yet", pend > 0) + "</div>";
-    if (noSalary && isAdmin()) h += '<div class="banner warn" style="margin-top:12px">' + plural(noSalary, "person").replace("persons", "people") + " without a salary. Tap <b>Set salary</b> in the table.</div>";
+    if (noSalary && canSetSalary()) h += '<div class="banner warn" style="margin-top:12px">' + plural(noSalary, "person").replace("persons", "people") + " without a salary. Tap <b>Set salary</b> in the table.</div>";
     h += '<div class="btn-row" style="margin:14px 0"><button class="btn primary" data-act="pay-share" data-m="' + m + '">' + (canShare() ? ICON.whatsapp + "Share on WhatsApp" : ICON.share + "Share PDF") + "</button>" +
       '<button class="btn" data-act="pay-pdf" data-m="' + m + '">' + ICON.pdf + 'Payroll PDF</button><button class="btn" data-act="pay-csv" data-m="' + m + '">' + ICON.pdf + "Excel (CSV)</button></div>" +
       '<p class="sub" style="font-size:12.5px;margin:-6px 0 10px">Tap a name to see that person\'s month and payslip.</p>';
@@ -2576,7 +2597,7 @@
       rows.map(function (r) {
         return '<tr><td><a href="#/payroll/' + m + "/" + esc(r.uid) + '"><b>' + esc(r.name) + "</b></a>" + (r.pending ? '<br><span class="warnline">' + hm(r.pending) + " OT waiting</span>" : "") + "</td><td>" + esc(r.shift) + '</td><td class="r">' + (r.salary ? kd(r.salary) : "—") + '</td><td class="r">' + (r.salary ? r.hourly.toFixed(3) : "—") +
           '</td><td class="r">' + hours(r.mins.normal) + '</td><td class="r">' + hours(r.mins.rest) + '</td><td class="r">' + hours(r.mins.holiday) + '</td><td class="r">' + kd(r.otAmount) + '</td><td class="r"><b>' + kd(r.total) + "</b></td><td>" +
-          (isAdmin() ? '<button class="btn small" data-act="pay-set" data-uid="' + esc(r.uid) + '">Set salary</button>' : "") + "</td></tr>";
+          (canSetSalary() ? '<button class="btn small" data-act="pay-set" data-uid="' + esc(r.uid) + '">Set salary</button>' : "") + "</td></tr>";
       }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td class="r"><b>' + kd(tot.salary) + '</b></td><td></td><td class="r">' + hours(sum(rows, function (r) { return r.mins.normal; })) + '</td><td class="r">' + hours(sum(rows, function (r) { return r.mins.rest; })) +
       '</td><td class="r">' + hours(sum(rows, function (r) { return r.mins.holiday; })) + '</td><td class="r"><b>' + kd(tot.ot) + '</b></td><td class="r"><b>' + kd(tot.total) + "</b></td><td></td></tr></tbody></table></div>";
     return h;
@@ -2606,7 +2627,7 @@
   }
 
   function viewPayslip(m, uid) {
-    if (!isAdmin()) return '<div class="card empty"><b>Admin only</b>Salaries and payroll are handled by the admin.</div>';
+    if (!canSalary()) return '<div class="card empty"><b>Owner, CEO and HR only</b>Salaries and payroll are seen only by the owner, the CEO and HR.</div>';
     var d = payslipData(m, uid), r = d.row, u = d.user;
     var h = '<a class="link" href="#/payroll/' + m + '">← All staff</a><div class="spread" style="margin-top:6px"><h1>' + esc(r.name) + "</h1>" +
       '<span class="status info">' + esc(monthLabel(m)) + "</span></div>" +
@@ -3022,7 +3043,8 @@
   document.addEventListener("change", function (e) {
     var t = e.target;
     if (t.hasAttribute("data-role")) {
-      S.setUser(t.getAttribute("data-role"), { role: t.value }).then(function () { toast("Role changed to " + (S.ROLE_LABELS[t.value] || t.value)); }).catch(function (x) { toast(x.message); });
+      var rv = t.value, rf = rv === "ceo" ? { role: "manager", ceo: true, hr: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false } : { role: rv, ceo: false, hr: false };
+      S.setUser(t.getAttribute("data-role"), rf).then(function () { toast("Role changed to " + roleName(rv)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }
     } else if (t.hasAttribute("data-flag")) {
@@ -3554,6 +3576,7 @@
     st.live = [];
     st.attLoaded = false;
     st.pay = {};
+    st.payOn = false;
     st.all = [];
     st.users = [];
     syncNotify();
@@ -3575,8 +3598,8 @@
       var from = new Date(); from = new Date(from.getFullYear(), from.getMonth() - 2, 1); // the 3 months the Time and Payroll pages offer
       st.unsub.push(S.watchAttendance("all", dateOf(from.getTime()), function (list) { st.allAtt = list; refresh(); }));
       st.unsub.push(S.watchOt("all", function (list) { st.allOt = list; refresh(); }));
-      if (isAdmin()) st.unsub.push(S.watchPay(function (m) { st.pay = m; refresh(); }));
-      if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) { st.owner = o; refresh(); }));
+      ensurePay();
+      if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) { st.owner = o; ensurePay(); refresh(); }));
       st.unsub.push(S.watchBills(function (list) { st.allBills = list; refresh(); }, "all"));
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
       st.unsub.push(S.watchUsers(function (list) { st.users = list; refresh(); }));

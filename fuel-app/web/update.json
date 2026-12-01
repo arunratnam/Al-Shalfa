@@ -1,12 +1,12 @@
 {
- "version": "6.0-fb4153a8",
+ "version": "6.1-9c6cde3d",
  "files": {
   "app.css": "8403b6de3beb74899aa98a7315629b3be9473588f59da9a7906e4a585616a789",
-  "app.js": "c7f6a42e2cf2a2e17291e03eb4acd4a83bae3b244ba31ab66cc4d437962102f5",
+  "app.js": "66f7a8aefe256371f28d50728588f48d722ebfc480fed3e9391f8b93bb0c1030",
   "backup.js": "90634a74c9c7075d779eb695b1828d6b1ab4d5c69fa5d211b2add5195a2b1c1d",
   "config.js": "8a6e050115e20aa4b9cc367eb8c29c6f8c28b6d195d397d0631ef4612452b227",
   "docs.js": "700feb19fbf6a9eb67f45036ada335003aa63679a05527a4b6b626e8cf48729b",
-  "i18n.js": "06011cad3e6ebb8e43f95de313b87157f1a3f2a2fb49c25abce2e4fb5af8a2b7",
+  "i18n.js": "0dd302f5944fa6a2da8f0d0b7eccbc498233cac6de7f5bb998345ffe1fa30401",
   "img/apple-touch-icon.png": "93a38183a6331143f6590796f1a6b7b4f1d909e2f6fdb84cbb2b381c1f2d9810",
   "img/icon-192.png": "c35a733f2ed0dd009bc72cdb056cd9166c4cef074baeaffd35b7298ae64ea1aa",
   "img/icon-512.png": "bbb6b30db53b132538bd465a1099f750de6ef76f1198b37d61f454d1cd5d2185",
