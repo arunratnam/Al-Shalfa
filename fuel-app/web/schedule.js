@@ -457,7 +457,7 @@
       '<label class="' + (o.type === "out" ? "on" : "") + '"><input type="radio" name="type" value="out"' + (o.type === "out" ? " checked" : "") + " hidden>▲ Dispatch (OUT)</label>" +
       '<label class="' + (o.type === "visit" ? "on" : "") + '"><input type="radio" name="type" value="visit"' + (o.type === "visit" ? " checked" : "") + " hidden>📍 Site visit</label></div>" +
       '<div class="grid2">' + A.field("date", "Date", "date", o.date || "", "required") + A.field("time", "Time slot (expected arrival)", "time", o.time || "", "") + "</div>" +
-      '<div class="grid2"><div class="field"><label for="f-sslot">Slot length</label><select id="f-sslot" name="slotMin">' + [30, 60, 90, 120, 180, 240, 480].map(function (m) { return '<option value="' + m + '"' + ((Number(o.slotMin) || 60) === m ? " selected" : "") + ">" + dur(m) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="grid2"><div class="field"><label for="f-sslot">How long it takes (time reserved)</label><select id="f-sslot" name="slotMin">' + [30, 60, 90, 120, 180, 240, 480].map(function (m) { return '<option value="' + m + '"' + ((Number(o.slotMin) || 60) === m ? " selected" : "") + ">" + dur(m) + "</option>"; }).join("") + "</select></div>" +
       '<div class="sch-wh">' + A.field("dock", "Dock / bay (optional)", "text", o.dock || "", 'placeholder="e.g. Dock 2"') + "</div></div>" +
       // site visit details
       '<div class="sch-vis stack"><div class="field"><label for="f-spur">Purpose of the visit</label><select id="f-spur" name="purpose">' + PURPOSES.map(function (p2) { return '<option value="' + p2[0] + '"' + (o.purpose === p2[0] ? " selected" : "") + ">" + e(p2[1]) + "</option>"; }).join("") + "</select></div>" +
