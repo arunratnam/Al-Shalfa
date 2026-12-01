@@ -843,7 +843,13 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .t-who { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 3px 0; font-style: normal; }
 .t-lead { font-style: normal; }
 /* 7.6 dashboard task board: every urgent / overdue task with who it is for */
-.t-board { padding: 12px 14px; margin-bottom: 12px; border-left: 4px solid var(--bad); }
+.t-board { padding: 12px 14px; margin-bottom: 12px; border-left: 4px solid var(--info); }
+.t-board.urg { border-left-color: var(--bad); } .t-board.late { border-left-color: var(--warn); }
+.t-bsum { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+.t-btl { flex: 1; gap: 3px; }
+.t-btl > .spread { gap: 8px; align-items: flex-start; }
+.t-for { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-right: 2px; align-self: center; }
+.task-row .t-bwho { margin-top: 5px; }
 .t-board > .spread a { font-size: 13px; font-weight: 600; color: var(--brand); text-decoration: none; }
 .t-brow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--fg); text-decoration: none; }
 .t-board > .spread + .t-brow { margin-top: 8px; }
@@ -852,9 +858,11 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .t-brow.urg .t-btl b::before { content: "● "; color: var(--bad); }
 .t-bsub { font-size: 12px; color: var(--muted); }
 .t-brow.late .t-bsub { color: var(--warn); }
-.t-bwho { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; max-width: 52%; }
+.t-bwho { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .t-bp { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-size: 12px; font-weight: 600; background: var(--surface-2); border-radius: 999px; padding: 2px 8px 2px 2px; white-space: nowrap; }
 .t-bp.lead { background: #fff3cf; color: #7a5000; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .t-bp.lead { background: #3a2c0c; color: #ffd479; } }
 :root[data-theme="dark"] .t-bp.lead { background: #3a2c0c; color: #ffd479; }
 .t-more { display: block; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--brand); text-decoration: none; }
+.item .main .t-bwho { display: flex; white-space: normal; overflow: visible; color: var(--fg); }
+.item .main .t-bwho .t-for { display: inline; font-size: 11.5px; }

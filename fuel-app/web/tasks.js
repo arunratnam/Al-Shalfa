@@ -60,9 +60,16 @@
 
   // ------------------------------------------------------------------ cards and lists
 
+  /** "For: 👤 James Mathew ⭐  👤 Robin Singh" – the people a task was given to, shown wherever the task is listed */
+  function whoChips(t, max) {
+    var a = t.assignees || [], n = t.assigneeNames || [], k = max || 6;
+    return '<span class="t-bwho"><span class="t-for">For</span>' + a.slice(0, k).map(function (uid, i) {
+      return '<em class="t-bp' + (uid === t.leadUid ? " lead" : "") + '">' + (A.avatar ? A.avatar({ uid: uid, name: n[i] }, "i", ' style="width:22px;height:22px;font-size:9.5px;font-style:normal"') : "") + e(n[i] || "") + (uid === t.leadUid ? " ⭐" : "") + "</em>";
+    }).join("") + (a.length > k ? '<em class="t-bp">+' + (a.length - k) + "</em>" : "") + "</span>";
+  }
   function taskRow(t) {
     return '<a class="item task-row' + (t.priority === "urgent" ? " urgent" : "") + '" href="#/task/t/' + e(t.id) + '"><div class="main"><b>' + (t.priority === "urgent" ? "🔴 " : "") + e(t.title) + "</b>" +
-      "<span>" + e([A.fmtDate(t.date) + (t.time ? " " + t.time : ""), (t.assigneeNames || []).join(", "), whName(t.warehouse), t.place].filter(Boolean).join(" · ")) + "</span>" +
+      "<span>" + e([A.fmtDate(t.date) + (t.time ? " " + t.time : ""), whName(t.warehouse), t.place].filter(Boolean).join(" · ")) + "</span>" + whoChips(t) +
       (t.status === "done" ? "<span>✓ " + e(t.doneBy || "") + " · " + e(hhmm(t.doneAt)) + (t.doneNote ? " · " + e(t.doneNote) : "") + "</span>" : "") + "</div>" +
       '<div class="side">' + badge(t) + "</div></a>";
   }
@@ -390,22 +397,17 @@
     banners: function () {
       A = window.EZApp;
       if (isOffice()) {
-        // every office account sees urgent / overdue tasks, each with the names of the people it was given to
-        var open = function (t) { return (t.status === "open" || t.status === "started") && t.date <= A.today() && !mine(t); };
-        var urgent = T.tasks.filter(function (t) { return open(t) && t.priority === "urgent"; }),
-          late = T.tasks.filter(function (t) { return open(t) && overdue(t) && t.priority !== "urgent"; });
-        var list = sortT(urgent).concat(sortT(late)), h = "";
+        // every office account sees today's open tasks (urgent and overdue first), each with the people it was given to
+        var list = sortT(T.tasks.filter(function (t) { return (t.status === "open" || t.status === "started") && t.date <= A.today() && !mine(t); }));
+        var urgent = list.filter(function (t) { return t.priority === "urgent"; }).length, late = list.filter(overdue).length, h = "";
         if (list.length) {
-          h = '<div class="card t-board"><div class="spread"><b>' + (urgent.length ? "🔴 " + A.plural(urgent.length, "urgent task") : "") + (urgent.length && late.length ? " · " : "") +
-            (late.length ? "📋 " + late.length + " overdue" : "") + '</b><a href="#/task">All tasks →</a></div>' +
-            list.slice(0, 4).map(function (t) {
-              return '<a class="t-brow ' + (t.priority === "urgent" ? "urg" : "late") + '" href="#/task/t/' + e(t.id) + '"><span class="t-btl"><b>' + e(t.title) + "</b>" +
-                '<span class="t-bsub">' + e([overdue(t) ? "overdue since " + A.fmtDate(t.date) : A.fmtDate(t.date) + (t.time ? " " + t.time : ""), whName(t.warehouse)].filter(Boolean).join(" · ")) + "</span></span>" +
-                '<span class="t-bwho">' + (t.assignees || []).slice(0, 3).map(function (uid, i) {
-                  var n = (t.assigneeNames || [])[i] || "";
-                  return '<em class="t-bp' + (uid === t.leadUid ? " lead" : "") + '">' + (A.avatar ? A.avatar({ uid: uid, name: n }, "i", ' style="width:22px;height:22px;font-size:9.5px;font-style:normal"') : "") + e(n.split(" ")[0]) + (uid === t.leadUid ? " ⭐" : "") + "</em>";
-                }).join("") + ((t.assignees || []).length > 3 ? '<em class="t-bp">+' + (t.assignees.length - 3) + "</em>" : "") + "</span></a>";
-            }).join("") + (list.length > 4 ? '<a class="t-more" href="#/task">+ ' + (list.length - 4) + " more →</a>" : "") + "</div>";
+          h = '<div class="card t-board' + (urgent ? " urg" : late ? " late" : "") + '"><div class="spread"><b>📋 Tasks not done yet · ' + list.length + "</b>" + '<a href="#/task">All tasks →</a></div>' +
+            ((urgent || late) ? '<div class="t-bsum">' + [urgent ? "🔴 " + urgent + " urgent" : "", late ? "⏰ " + late + " overdue" : ""].filter(Boolean).join(" · ") + "</div>" : "") +
+            list.slice(0, 5).map(function (t) {
+              return '<a class="t-brow ' + (t.priority === "urgent" ? "urg" : overdue(t) ? "late" : "") + '" href="#/task/t/' + e(t.id) + '"><span class="t-btl"><span class="spread"><b>' + e(t.title) + "</b>" + badge(t) + "</span>" +
+                '<span class="t-bsub">' + e([overdue(t) ? "overdue since " + A.fmtDate(t.date) : (t.time ? "today " + t.time : "today"), whName(t.warehouse), "by " + (t.createdBy || "")].filter(Boolean).join(" · ")) + "</span>" +
+                whoChips(t, 4) + "</span></a>";
+            }).join("") + (list.length > 5 ? '<a class="t-more" href="#/task">+ ' + (list.length - 5) + " more →</a>" : "") + "</div>";
         }
         return myTasksCard() + h; // supervisors and managers get their own tasks too
       }

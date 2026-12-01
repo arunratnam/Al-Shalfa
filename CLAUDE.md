@@ -305,8 +305,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   Supervisors / managers get "My tasks today" on their dashboard too. Done → ping to the giver and the responsible person (with photo count), then
   "Share on WhatsApp?" sheet. Task report: PDF `EZPdf.buildTaskReport(d, cfg, photos)` (details, instructions, completion, photos) – Share PDF on
   WhatsApp / ⬇ PDF / WhatsApp message (text summary via wa.me).
-  Owner's choice: everyone in the office sees all tasks. The dashboard **task board** (`.t-board` in `banners()`) lists each urgent / overdue task
-  with the names (avatar, first name, ⭐ responsible) of the people it is for, up to 4, "+ N more". Personal notices stay personal (`concern(t)`
+  Owner's choice: everyone in the office sees all tasks. The dashboard **task board** (`.t-board` in `banners()`) lists every task not done yet (up to today; urgent, then overdue,
+  then the rest), up to 5, "+ N more", each with "For: <avatar> full name ⭐" (`whoChips(t)`, also on every row of the Tasks list), date / warehouse / giver. Personal notices stay personal (`concern(t)`
   = assigned or gave it): bell to-do, menu badge and dashboard action count; "done" updates go to the giver and the responsible person.
   Tasks page opens on "Everyone", with a "Mine (given by me / for me)" tab. Announcements can go to chosen people
   (`audience: "people"`, `toUids`) and have a "Today only" button.
