@@ -70,6 +70,8 @@
     st.payOn = true;
     st.unsub.push(S.watchPay(function (m) { st.pay = m; refresh(); }));
   }
+  /** Live location map, team contacts, other people's photos and staff details: admins and above only (admin, CEO, owner). */
+  function canSeeStaff() { return !LOCAL && isAdmin(); }
   function canPeople() { return isAdmin() && (!st.owner || st.owner.uid === (st.user || {}).uid); }
   function hasFuel(u) { return LOCAL || !u || u.fuel !== false; }
   /** Warehouse IN/OUT: supervisors and above, and people the admin ticked on the People page. */
@@ -439,7 +441,7 @@
     mods().forEach(function (md) { if (md.menu) (md.menu() || []).forEach(function (t) { tiles.push(t); }); });
     if (isOffice()) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
     if (isAdmin()) tiles.push({ href: "#/settings", label: "Company settings", icon: ICON.office, note: "Warehouses, shifts, overtime, holidays" });
-    if (!LOCAL) tiles.push({ href: "#/team", label: "Team contacts", icon: ICON.users, note: "Call or WhatsApp anyone in the team" });
+    if (canSeeStaff()) tiles.push({ href: "#/team", label: "Team contacts", icon: ICON.users, note: "Call or WhatsApp anyone in the team" });
     tiles.push({ href: "#/profile", label: "Profile", icon: ICON.user, note: "Your details, signature, language" });
     return "<h1>More</h1>" + '<div class="tiles">' + tiles.map(function (t) {
       return '<a class="tile" href="' + t.href + '">' + (t.badge ? '<span class="tile-badge">' + esc(t.badge) + "</span>" : "") + '<span class="tile-ic">' + t.icon + "</span><b>" + esc(t.label) + "</b>" +
@@ -560,8 +562,9 @@
   /** A person's round picture: their photo, or their initials. */
   function avatar(u, tag, extra) {
     tag = tag || "span";
-    var ph = u && typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 ? u.photo : "";
-    var av = u && u.uid && st.avatars ? st.avatars[u.uid] : null;
+    var own = u && st.user && u.uid === st.user.uid;
+    var ph = u && (own || canSeeStaff()) && typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 ? u.photo : "";
+    var av = u && u.uid && st.avatars && (own || canSeeStaff()) ? st.avatars[u.uid] : null;
     if (!ph && av && typeof av.photo === "string" && av.photo.indexOf("data:image/") === 0) ph = av.photo;
     return "<" + tag + ' class="avatar' + (ph ? " has-photo" : "") + '"' + (extra || "") + ">" + (ph ? '<img alt="" src="' + esc(ph) + '">' : esc(initials(u && u.name))) + "</" + tag + ">";
   }
@@ -1917,7 +1920,7 @@
     if (pending.length) {
       h += '<div class="card stack" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person") .replace("persons", "people") + " waiting to be allowed</h2></div>" +
         pending.map(function (u) {
-          return '<div class="spread"><div class="row" style="gap:10px;align-items:center">' + avatar(u, "span", ' style="width:48px;height:48px"') + '<div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.phone ? u.phone + " · " : "") + esc(u.email || "") + (u.department ? " · " + esc(u.department) : "") + (u.mgmt ? ' · <b>says: management / CEO</b>' : "") + "</div></div></div>" +
+          return '<div class="spread"><div class="row" style="gap:10px;align-items:center">' + avatar(u, "span", ' style="width:48px;height:48px"') + '<div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.phone && canSeeStaff() ? u.phone + " · " : "") + esc(u.email || "") + (u.department ? " · " + esc(u.department) : "") + (u.mgmt ? ' · <b>says: management / CEO</b>' : "") + "</div></div></div>" +
             '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
         }).join("") + "</div>";
     }
@@ -2419,7 +2422,8 @@
 
   function viewTimeOffice(tab, m) {
     tab = tab || "now";
-    var tabs = [["now", "Who's in"], ["map", "Live map"], ["ot", "Overtime to approve"], ["entries", "Time entries"], ["sites", "Warehouses"]];
+    var tabs = [["now", "Who's in"], ["map", "Live map"], ["ot", "Overtime to approve"], ["entries", "Time entries"], ["sites", "Warehouses"]].filter(function (t) { return t[0] !== "map" || canSeeStaff(); });
+    if (tab === "map" && !canSeeStaff()) tab = "now";
     var h = '<div class="spread"><h1>Time</h1><button class="btn small primary" data-act="entry-add">+ Add entry</button></div><p class="sub">Live attendance from all warehouses · ' + esc(fmtDate(today())) + "</p>" +
       '<div class="chips" style="margin-bottom:14px">' + tabs.map(function (t) {
         var n = t[0] === "ot" ? st.allOt.filter(function (o) { return !!otStep(o); }).length : 0;
@@ -2933,7 +2937,7 @@
       case "office": html = viewOffice(); break;
       case "users": html = viewUsers(); break;
       case "profile": html = viewProfile(); break;
-      case "team": html = viewTeam(); break;
+      case "team": html = canSeeStaff() ? viewTeam() : '<div class="card empty"><b>Admins only</b></div>'; break;
       case "more": html = viewMore(); break;
       default:
         var mp = null;
@@ -3787,7 +3791,8 @@
       if (first) maybeUpdate(false); else if (changed) maybeUpdate(false, true); // the owner just allowed a version: take it now
       refresh();
     }));
-    if (!LOCAL && S.watchAvatars) st.unsub.push(S.watchAvatars(function (m) {
+    if (!LOCAL && !canSeeStaff() && st.user.active !== false && !st.avSynced && S.syncAvatar) { st.avSynced = true; S.syncAvatar(); } // keep my entry for the office
+    if (canSeeStaff() && S.watchAvatars) st.unsub.push(S.watchAvatars(function (m) {
       st.avatars = m;
       // first time after being allowed (or an older entry): put this person's picture and number in the team list
       var mine = m[st.user.uid] || {};
@@ -3811,7 +3816,7 @@
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
       st.unsub.push(S.watchUsers(function (list) { st.users = list; refresh(); }));
       if (S.watchCustomers) st.unsub.push(S.watchCustomers(function (list) { st.whCustomers = list; }));
-      st.unsub.push(S.watchLive(function (list) { st.live = list; if (mapState.map) drawMap(); }));
+      if (canSeeStaff()) st.unsub.push(S.watchLive(function (list) { st.live = list; if (mapState.map) drawMap(); }));
     }
     if (!LOCAL && st.user && st.user.active !== false) {
       mods().forEach(function (md) { if (md.subscribe) md.subscribe(st, function (u) { st.unsub.push(u); }); });
