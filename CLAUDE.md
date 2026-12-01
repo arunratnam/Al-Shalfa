@@ -100,7 +100,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 - 6.0 overtime approval in three steps (`ot.status` pending → checked → ceo → approved, or rejected; never your own):
   supervisor/manager **checks** (`checkedMin`, `customer`, `details`, `checkedBy`) → **CEO** approves / changes hours, sees KD (`ceoMin`,
   `ceoBy`) → **HR** adds to payroll (`approvedMin`, `decidedBy`). CEO = `users.ceo`, HR = `users.hr`, ticked only by the owner on
-  People (office roles); the owner can do both steps. Rules `isCEO()` / `isHR()`. Payroll counts only `approved`; the rest is "waiting".
+  People (office roles, admins included – no automatic HR for admins); the owner can do both steps. Rules `isCEO()` / `isHR()`. Payroll counts only `approved`; the rest is "waiting".
 - Payroll (admin only): hourly wage = salary ÷ 26 ÷ 8, OT ×1.25, rest day ×1.5, holiday ×2 (editable in
   `settings/company`). Salaries live in `pay/{uid}`, readable and writable by the admin only.
   Staff, supervisors and managers never see salaries or KD for time; supervisors and managers approve OT in hours.
