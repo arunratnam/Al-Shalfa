@@ -196,7 +196,7 @@
         (A.canShare && A.canShare() ? '<button class="btn small" data-da="ppdf-share" data-uid="' + e(uid) + '">Share PDF</button>' : "") : "") +
       '<a class="btn small primary" href="#/docs/new/' + e(uid) + '">+ Add Civil ID / passport</a></div>';
   }
-  window.EZDocs = { staffSection: staffSection, personPdf: personPdf };
+  window.EZDocs = { staffSection: staffSection, personPdf: personPdf, all: function () { return D.list; }, state: function (x) { return state(x); } };
 
   /** Phone pop-ups before documents expire: sent once per document at 60, 30 and 7 days and when expired, from a manager's / admin's app. */
   function remindExpiry() {

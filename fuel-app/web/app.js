@@ -1395,7 +1395,7 @@
       : st.owner.uid === st.user.uid ? '<p class="sub" style="font-size:13px">🔒 You are the owner: only you can change people\'s access and settings.</p>'
       : '<div class="banner warn" style="margin-bottom:12px">🔒 Only the owner can change people\'s access and settings. You can see them here.</div>';
     var h = ownerNote + (offCount > 1 && !lock ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
-      '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div><p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list people">';
+      '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div>' + masterBar() + '<p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list people">';
     h += users.map(function (u) {
       var me = u.uid === st.user.uid, state = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>'
         : u.active === false ? '<span class="status bad">Turned off</span>' + (u.offBy ? ' <span class="sub" style="margin:0;font-size:12px">by ' + esc(u.offBy) + (u.offAt ? ", " + esc(new Date(u.offAt).toLocaleString()) : "") + "</span>" : "") : '<span class="status good">Allowed</span>';
@@ -1478,12 +1478,56 @@
     }).filter(function (x) { return x.name; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
     var q = (st.teamQ || "").toLowerCase();
     var shown = q ? list.filter(function (x) { return (x.name + " " + x.phone).toLowerCase().indexOf(q) >= 0; }) : list;
-    return '<h1>Team contacts</h1><p class="sub">Tap to call or open WhatsApp. Everyone adds their own number and photo on Profile.</p>' +
+    return '<h1>Team contacts</h1><p class="sub">Tap to call or open WhatsApp. Everyone adds their own number and photo on Profile.</p>' + masterBar() +
       '<div class="field" style="margin-bottom:12px"><input type="search" id="team-q" aria-label="Search" placeholder="Search name or number…" value="' + esc(st.teamQ || "") + '"></div>' +
       (shown.length ? '<div class="card flush list team">' + shown.map(function (x) {
         var open = canSeeStaff() ? ' data-href="#/staff/' + esc(x.uid) + '" role="link" tabindex="0" style="cursor:pointer"' : "";
         return '<div class="item"' + open + ">" + avatar(x) + '<div class="main"><b>' + esc(x.name) + (canSeeStaff() ? ' <span class="sub" style="display:inline;font-size:12px">· details ›</span>' : "") + "</b><span>" + (x.phone ? esc(x.phone) : "No number yet") + '</span></div><div class="side">' + contactBtns(x.phone) + "</div></div>";
       }).join("") + "</div>" : '<div class="card empty"><b>' + (list.length ? "Nobody found" : "No contacts yet") + "</b>People appear here once they add their mobile number on Profile.</div>");
+  }
+
+  /** Admins: the staff master file (everyone, all details) as PDF or Excel, saved or shared (WhatsApp …). */
+  function masterBar() {
+    if (!canSeeStaff()) return "";
+    return '<div class="card stack" style="margin-bottom:14px"><div><b>📁 Staff master file</b><div class="sub" style="margin:0;font-size:13px">Everyone (staff, supervisors, managers, admins, HR, CEO) with photo, contact, Civil ID, passport and all details.</div></div>' +
+      '<div class="btn-row"><button class="btn small primary" data-act="master" data-kind="pdf">⬇ PDF</button><button class="btn small primary" data-act="master" data-kind="xlsx">⬇ Excel</button>' +
+      '<button class="btn small wa" data-act="master" data-kind="pdf" data-share="1">Share PDF</button><button class="btn small wa" data-act="master" data-kind="xlsx" data-share="1">Share Excel</button></div></div>';
+  }
+  function staffMaster(kind, share) {
+    if (!canSeeStaff()) return;
+    var docs = window.EZDocs ? EZDocs.all() : [], av = st.avatars || {}, ct = st.contacts || {};
+    var docOf = function (uid, type) { return docs.filter(function (x) { return x.ownerUid === uid && x.type === type; }).sort(function (a, b) { return (b.expiry || "").localeCompare(a.expiry || ""); })[0] || null; };
+    var expired = function (x) { return !!(x && x.expiry && x.expiry < today()); };
+    var people = (st.users || []).filter(function (u) { return !u.pending && u.active !== false; })
+      .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var rows = people.map(function (u) {
+      var civ = docOf(u.uid, "Civil ID"), pas = docOf(u.uid, "Passport"), res = docOf(u.uid, "Residency (iqama)"), lic = docOf(u.uid, "Driving licence");
+      var photo = (typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 && u.photo) || ((av[u.uid] || {}).photo || "");
+      return { u: u, photo: photo, name: u.name || "", role: roleName(roleKey(u)), dept: u.department || "", empId: u.employeeId || "", phone: u.phone || (ct[u.uid] || {}).phone || "",
+        email: u.email || "", nationality: u.nationality || "", shift: shiftLabel(shiftOf(u)), vehicle: u.vehicle || "", emergencyName: u.emergencyName || "", emergencyPhone: u.emergencyPhone || "",
+        civil: civ ? civ.number || "" : "", civilExp: civ ? civ.expiry || "" : "", civilExpired: expired(civ), passport: pas ? pas.number || "" : "", passportExp: pas ? pas.expiry || "" : "", passportExpired: expired(pas),
+        resExp: res ? res.expiry || "" : "", licExp: lic ? lic.expiry || "" : "", joined: u.createdAt ? dateOf(u.createdAt) : "",
+        access: [hasFuel(u) ? "Fuel" : "", hasTrack(u) ? "Live location" : "", u.wh ? "Warehouse" : "", u.sales ? "Sales" : "", u.ceo ? "CEO" : "", u.hr ? "HR" : ""].filter(Boolean).join(", ") };
+    });
+    var fname = (C.companyName || "Staff") + " staff master file " + today();
+    var out = function (blob, name) { return share ? shareFile(blob, name, "Staff master file") : saveFile(blob, name); };
+    try {
+      if (kind === "xlsx") {
+        if (!window.EZBackup) { toast("Excel is not available"); return; }
+        var head = ["No.", "Name", "Role", "Department", "Employee ID", "Mobile", "Email", "Nationality", "Shift", "Vehicle", "Emergency contact", "Emergency phone",
+          "Civil ID no.", "Civil ID expiry", "Passport no.", "Passport expiry", "Residency expiry", "Driving licence expiry", "Access", "Joined"];
+        var sheet1 = [head].concat(rows.map(function (r, i) {
+          return [i + 1, r.name, r.role, r.dept, r.empId, r.phone, r.email, r.nationality, r.shift, r.vehicle, r.emergencyName, r.emergencyPhone, r.civil, r.civilExp, r.passport, r.passportExp, r.resExp, r.licExp, r.access, r.joined];
+        }));
+        var names = {}; people.forEach(function (u) { names[u.uid] = u.name; });
+        var sheet2 = [["Who", "Document", "Number", "Issued", "Expires", "Status"]].concat(docs.filter(function (x) { return names[x.ownerUid]; })
+          .sort(function (a, b) { return (names[a.ownerUid] || "").localeCompare(names[b.ownerUid] || "") || (a.type || "").localeCompare(b.type || ""); })
+          .map(function (x) { return [names[x.ownerUid], x.type, x.number || "", x.issued || "", x.expiry || "", window.EZDocs ? EZDocs.state(x).text : ""]; }));
+        out(EZBackup.xlsx([{ name: "Staff", rows: sheet1 }, { name: "Documents", rows: sheet2 }]), fname + ".xlsx");
+      } else {
+        out(P.buildStaffMaster({ label: fmtDate(today()), rows: rows }, C).output("blob"), fname + ".pdf");
+      }
+    } catch (x) { toast("Couldn't make the file: " + x.message); }
   }
 
   /** Admins: one person's full staff file – photo, contact, work details, documents. */
@@ -3079,6 +3123,7 @@
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
       case "photo-big": sheet('<img alt="" src="' + esc(el.getAttribute("src")) + '" style="width:100%;border-radius:12px"><div class="btn-row"><button class="btn" data-close>Close</button></div>', function (sh) { sh.parentNode.classList.add("photo-view"); }); break;
+      case "master": staffMaster(el.getAttribute("data-kind"), !!el.getAttribute("data-share")); break;
       case "signup-mgmt": {
         // keep what was typed, then switch between staff and management sign-up
         var keep = {};

@@ -1040,6 +1040,80 @@
   }
 
   /**
+   * Staff master file (landscape): everyone with their photo, role, department, employee ID, mobile, email, nationality, shift,
+   * emergency contact, Civil ID and passport numbers with expiry dates.
+   * d: { label, rows: [{photo, name, role, dept, empId, phone, email, nationality, shift, emergency, civil, civilExp, passport, passportExp, joined, expired:{civil, passport}}] }
+   */
+  function buildStaffMaster(d, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
+    var PW = 297, LM = 10, TW = PW - 2 * LM, rh = 13;
+    var dmy = function (iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
+    var cols = [["", 13], ["No.", 8], ["Name / email", 40], ["Role / department", 30], ["Employee ID", 20], ["Mobile", 28], ["Nationality", 20], ["Shift", 30],
+      ["Emergency contact", 30], ["Civil ID / expiry", 27], ["Passport / expiry", 27]];
+    var total = cols.reduce(function (a, c) { return a + c[1]; }, 0);
+    cols[2][1] += TW - total; // fill the page width
+    var title = function () {
+      if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", LM, 7, 30, 30 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(RED[0], RED[1], RED[2]);
+      doc.text("STAFF MASTER FILE", PW - LM, 13, { align: "right" });
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+      doc.text((cfg.companyName || "") + "  ·  " + d.rows.length + " people  ·  " + d.label, PW - LM, 19, { align: "right" });
+    };
+    var head = function (y) {
+      var x = LM;
+      cols.forEach(function (c) {
+        cell(doc, x, y, c[1], 8, true);
+        doc.setFontSize(8); doc.setFont("helvetica", "bold");
+        doc.text(c[0], x + c[1] / 2, y + 5.2, { align: "center" });
+        x += c[1];
+      });
+      doc.setFont("helvetica", "normal");
+      return y + 8;
+    };
+    title();
+    var y = head(26);
+    d.rows.forEach(function (r, i) {
+      if (y + rh > 200) { doc.addPage(); y = head(12); }
+      var x = LM;
+      var two = function (k, a, b, red) {
+        var c = cols[k], w = c[1];
+        cell(doc, x, y, w, rh, false);
+        doc.setFont("helvetica", "bold");
+        if (red && red[0]) doc.setTextColor(RED[0], RED[1], RED[2]);
+        fit(doc, a || "", x + 1.5, y + 5, w - 3, 8.5);
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+        doc.setFont("helvetica", "normal");
+        if (b) { doc.setTextColor(red && red[1] ? RED[0] : MUTED[0], red && red[1] ? RED[1] : MUTED[1], red && red[1] ? RED[2] : MUTED[2]); fit(doc, b, x + 1.5, y + 10, w - 3, 7.5); doc.setTextColor(INK[0], INK[1], INK[2]); }
+        x += w;
+      };
+      // photo
+      cell(doc, x, y, cols[0][1], rh, false);
+      if (r.photo) { try { doc.addImage(r.photo, /^data:image\/png/.test(r.photo) ? "PNG" : "JPEG", x + 1, y + 1, cols[0][1] - 2, rh - 2); } catch (e) {} }
+      x += cols[0][1];
+      cell(doc, x, y, cols[1][1], rh, false); doc.setFontSize(8.5); doc.text(String(i + 1), x + cols[1][1] / 2, y + 7.5, { align: "center" }); x += cols[1][1];
+      two(2, r.name, r.email);
+      two(3, r.role, r.dept);
+      two(4, r.empId, r.joined ? "Joined " + dmy(r.joined) : "");
+      two(5, r.phone, "");
+      two(6, r.nationality, "");
+      two(7, r.shift, "");
+      two(8, r.emergencyName, r.emergencyPhone);
+      two(9, r.civil, r.civilExp ? (r.civilExpired ? "EXPIRED " : "") + dmy(r.civilExp) : "", [false, r.civilExpired]);
+      two(10, r.passport, r.passportExp ? (r.passportExpired ? "EXPIRED " : "") + dmy(r.passportExp) : "", [false, r.passportExpired]);
+      y += rh;
+    });
+    var n = doc.getNumberOfPages();
+    for (var i = 1; i <= n; i++) {
+      doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      doc.text("Staff master file  ·  " + (cfg.companyName || "") + "  ·  confidential  ·  generated " + d.label, LM, 205);
+      doc.text("Page " + i + " of " + n, PW - LM, 205, { align: "right" });
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+    }
+    return doc;
+  }
+
+  /**
    * One person's documents (Civil ID, passport, residency, licence …): their details, a table with numbers and expiry dates,
    * then each document's photos (front / back) with a caption, two to a page.
    * d: { name, employeeId, phone, nationality, department, label, docs: [{type, number, issued, expiry, status, expired, photos: [dataUrl]}] }
@@ -1502,5 +1576,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
