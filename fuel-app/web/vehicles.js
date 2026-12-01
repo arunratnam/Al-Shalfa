@@ -14,7 +14,8 @@
   var MAX_PHOTOS = 6;
   var VTYPES = ["Car", "Pickup", "Van", "Truck", "Bus", "Forklift", "Other"];
   var KINDS = ["Service / oil change", "Tyres", "Battery", "Brakes", "AC", "Repair", "Accident", "Registration / insurance", "Other"];
-  var CATS = ["Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
+  var CATS = ["Tea, sugar & pantry items", "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Mobile recharge",
+    "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
   var VEH_CATS = ["Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash"];
   var STATUS = { submitted: ["Waiting", "warn"], verified: ["Verified", "info"], approved: ["Approved, to pay", "good"], paid: ["Paid", "good"],
     returned: ["Returned", "bad"], rejected: ["Rejected", "bad"] };
@@ -237,10 +238,10 @@
     if (!V.month || months.indexOf(V.month) < 0) V.month = months[0];
     var mine = V.exps.filter(function (x) { return x.ownerUid === me; });
     var h = (isOffice() ? back("#/more", "More") : back("#/more", "More")) + '<div class="spread"><h1>Expenses</h1><a class="btn small primary" href="#/exp/new">+ New expense</a></div>' +
-      '<p class="sub">Money you paid yourself for work: emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>';
+      '<p class="sub">Money you paid yourself for work: tea, sugar and pantry items, meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>';
     if (isOffice()) {
       var todo = V.exps.filter(toAct), inMonth = V.exps.filter(function (x) { return A.monthOf(x.date) === V.month; });
-      h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To do" + (todo.length ? " (" + todo.length + ")" : "")], ["all", "All"], ["mine", "Mine"]].map(function (t) {
+      h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To do" + (todo.length ? " (" + todo.length + ")" : "")], ["all", "All"], ["report", "📊 Report"], ["mine", "Mine"]].map(function (t) {
         return '<button class="chip' + (V.tab === t[0] ? " on" : "") + '" data-va="tab" data-v="' + t[0] + '">' + e(t[1]) + "</button>";
       }).join("") + (V.tab === "all" ? months.map(function (k) { return '<button class="chip' + (V.month === k ? " on" : "") + '" data-va="month" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>"; }).join("") : "") + "</div>";
       if (V.tab === "all") {
@@ -248,6 +249,7 @@
           A.kpi("Paid", kd(A.sum(inMonth.filter(function (x) { return x.status === "paid"; }), function (x) { return Number(x.paidAmount || x.amount) || 0; })), "KD", "") +
           A.kpi("To pay", kd(A.sum(V.exps.filter(function (x) { return x.status === "approved"; }), function (x) { return Number(x.amount) || 0; })), "KD", "approved, all months") + "</div>";
       }
+      if (V.tab === "report") return h + expReport();
       var list = V.tab === "todo" ? todo : V.tab === "mine" ? mine : inMonth;
       return h + expList(list, V.tab === "todo" ? "Nothing waiting for you" : "No expenses");
     }
@@ -256,6 +258,70 @@
       A.kpi("Paid this month", kd(A.sum(mine.filter(function (x) { return x.status === "paid" && A.monthOf(A.dateOf(x.paidAt || 0)) === A.monthOf(A.today()); }), function (x) { return Number(x.paidAmount || x.amount) || 0; })), "KD", "") + "</div>";
     return h + expList(mine, "No expenses yet");
   }
+  // ------------------------------------------------------------------ expense report: all expenses + vehicle maintenance
+
+  /** Rows for a period ("2026-12" or "2026"): staff expenses (not rejected) and the office's maintenance records. */
+  function reportData(period) {
+    var inP = function (d) { return (d || "").indexOf(period) === 0; };
+    var exps = V.exps.filter(function (x) { return inP(x.date) && x.status !== "rejected"; }).map(function (x) {
+      return { date: x.date, kind: "Expense", category: x.category || "Other", who: x.ownerName || "", plate: x.plate || "", place: x.place || "", desc: x.desc || "", no: x.no || "",
+        status: x.status, amount: Number(x.status === "paid" ? x.paidAmount || x.amount : x.amount) || 0, paid: x.status === "paid" };
+    });
+    var maint = V.maint.filter(function (m) { return inP(m.date) && Number(m.cost) > 0; }).map(function (m) {
+      return { date: m.date, kind: "Maintenance", category: "Maintenance: " + (m.kind || "Other"), who: m.createdBy || "", plate: m.plate || "", place: m.workshop || "", desc: m.notes || "", no: "",
+        status: "recorded", amount: Number(m.cost) || 0, paid: true };
+    });
+    var rows = exps.concat(maint).sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); });
+    var group = function (key) {
+      var g = {};
+      rows.forEach(function (r) { var k = r[key] || "—"; g[k] = g[k] || { name: k, n: 0, total: 0 }; g[k].n++; g[k].total += r.amount; });
+      return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.total - a.total; });
+    };
+    var sum = function (l) { return l.reduce(function (a, r) { return a + r.amount; }, 0); };
+    return { rows: rows, byCat: group("category"), byWho: group("who").filter(function (x) { return x.name !== "—"; }), byVeh: group("plate").filter(function (x) { return x.name !== "—"; }),
+      total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), unpaid: sum(exps.filter(function (r) { return !r.paid; })) };
+  }
+  function periodLabel(p) { return p.length === 4 ? "Year " + p : A.monthLabel(p); }
+  function expReport() {
+    var months = A.lastMonths(12), year = A.today().slice(0, 4);
+    if (!V.rep) V.rep = months[0];
+    var d = reportData(V.rep);
+    var tbl = function (title, list) {
+      return list.length ? '<div class="section-title"><h2>' + e(title) + '</h2></div><div class="card flush list">' + list.map(function (g) {
+        var pct = d.total ? Math.round(g.total / d.total * 100) : 0;
+        return '<div class="item"><div class="main"><b>' + e(g.name) + "</b><span>" + A.plural(g.n, "entry").replace("entrys", "entries") + " · " + pct + '%</span><div class="exp-bar"><i style="width:' + pct + '%"></i></div></div>' +
+          '<div class="side"><span class="amt">' + kd(g.total) + " KD</span></div></div>";
+      }).join("") + "</div>" : "";
+    };
+    return '<div class="chips" style="margin-bottom:12px"><button class="chip' + (V.rep === year ? " on" : "") + '" data-va="rep" data-v="' + year + '">Year ' + year + "</button>" +
+      months.map(function (k) { return '<button class="chip' + (V.rep === k ? " on" : "") + '" data-va="rep" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>"; }).join("") + "</div>" +
+      '<div class="kpis">' + A.kpi("Total spent", kd(d.total), "KD", periodLabel(V.rep), true) + A.kpi("Staff expenses", kd(d.expTotal), "KD", kd(d.unpaid) + " KD not paid yet") +
+      A.kpi("Maintenance", kd(d.maintTotal), "KD", "vehicle service and repairs") + A.kpi("Entries", d.rows.length, "", "") + "</div>" +
+      '<div class="btn-row" style="margin:8px 0 4px"><button class="btn small primary" data-va="rep-file" data-v="pdf">⬇ PDF</button><button class="btn small primary" data-va="rep-file" data-v="xlsx">⬇ Excel</button>' +
+      '<button class="btn small wa" data-va="rep-file" data-v="pdf" data-share="1">Share PDF</button><button class="btn small wa" data-va="rep-file" data-v="xlsx" data-share="1">Share Excel</button></div>' +
+      (d.rows.length ? tbl("By type", d.byCat) + tbl("By person", d.byWho) + tbl("By vehicle", d.byVeh) : '<div class="card empty"><b>No expenses or maintenance in ' + e(periodLabel(V.rep)) + "</b></div>");
+  }
+  function reportFile(kind, share) {
+    var d = reportData(V.rep), label = periodLabel(V.rep), name = (A.C.companyName || "") + " expenses " + V.rep;
+    try {
+      var blob;
+      if (kind === "xlsx") {
+        var r3 = function (n) { return Math.round(n * 1000) / 1000; };
+        blob = window.EZBackup.xlsx([
+          { name: "Summary", rows: [["Expenses and maintenance", label], ["Total spent (KD)", r3(d.total)], ["Staff expenses (KD)", r3(d.expTotal)], ["Not paid yet (KD)", r3(d.unpaid)], ["Maintenance (KD)", r3(d.maintTotal)], [""], ["Type", "Entries", "KD"]]
+            .concat(d.byCat.map(function (g) { return [g.name, g.n, r3(g.total)]; })).concat([[""], ["Person", "Entries", "KD"]]).concat(d.byWho.map(function (g) { return [g.name, g.n, r3(g.total)]; }))
+            .concat([[""], ["Vehicle", "Entries", "KD"]]).concat(d.byVeh.map(function (g) { return [g.name, g.n, r3(g.total)]; })) },
+          { name: "All entries", rows: [["Date", "Kind", "Type", "Who", "Vehicle", "Where", "Details", "No.", "Status", "KD"]].concat(d.rows.map(function (r) {
+            return [r.date, r.kind, r.category, r.who, r.plate, r.place, r.desc, r.no, r.status, r3(r.amount)]; })) }]);
+        name += ".xlsx";
+      } else {
+        blob = A.P.buildExpenseReport({ label: label, d: d }, A.C).output("blob");
+        name += ".pdf";
+      }
+      if (share) A.shareFile(blob, name, "Expenses " + label); else A.saveFile(blob, name);
+    } catch (x) { A.toast("Couldn't make the file: " + x.message); }
+  }
+
   function expList(list, empty) {
     list = list.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0); });
     return list.length ? '<div class="card flush list">' + list.map(function (x) {
@@ -465,6 +531,8 @@
     var a = el.getAttribute("data-va"), id = el.getAttribute("data-id");
     if (a === "tab") { V.tab = el.getAttribute("data-v"); A.route(); }
     else if (a === "month") { V.month = el.getAttribute("data-v"); A.route(); }
+    else if (a === "rep") { V.rep = el.getAttribute("data-v"); A.route(); }
+    else if (a === "rep-file") reportFile(el.getAttribute("data-v"), !!el.getAttribute("data-share"));
     else if (a === "ph-del") { V.keep.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "ph-del-new") { V.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "decide") decide(findX(id), el.getAttribute("data-d"));

@@ -659,3 +659,5 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .card .staff-phone { justify-content: flex-start; }
 .staff-head .staff-phone { justify-content: center; }
 .list.team .item[data-href]:active { background: var(--surface-2); }
+.exp-bar { height: 5px; border-radius: 3px; background: var(--surface-2); margin-top: 6px; overflow: hidden; }
+.exp-bar i { display: block; height: 100%; background: var(--brand); border-radius: 3px; }

@@ -1039,6 +1039,39 @@
     return doc;
   }
 
+  /** Expenses and maintenance for a month or a year: totals, by type / person / vehicle, then every entry. d: { label, d: reportData } */
+  function buildExpenseReport(p, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), d = p.d;
+    var dmy = function (iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("EXPENSES AND MAINTENANCE", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(11);
+    doc.text(String(p.label).toUpperCase(), M + W, 23, { align: "right" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(cfg.companyName || "", M + W, 29, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var y = table(doc, 38, [["Total spent (KD)", 46], ["Staff expenses (KD)", 46], ["Not paid yet (KD)", 45], ["Maintenance (KD)", 45]],
+      [[kd(d.total), kd(d.expTotal), kd(d.unpaid), kd(d.maintTotal)]], {}) + 6;
+    var group = function (title, list) {
+      if (!list.length) return;
+      if (y > 250) { doc.addPage(); y = 16; }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text(title, M, y); y += 2;
+      y = table(doc, y, [["", 96, "left"], ["Entries", 26], ["KD", 30, "right"], ["Share", 30]],
+        list.map(function (g) { return [g.name, g.n, kd(g.total), (d.total ? Math.round(g.total / d.total * 100) : 0) + "%"]; }), {}) + 6;
+    };
+    group("By type", d.byCat); group("By person", d.byWho); group("By vehicle", d.byVeh);
+    if (y > 240) { doc.addPage(); y = 16; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("All entries", M, y); y += 2;
+    var rows = d.rows.map(function (r) { return [dmy(r.date), r.category, r.who, r.plate, r.desc || r.place, kd(r.amount)]; });
+    if (!rows.length) rows.push(["", "Nothing in this period", "", "", "", ""]);
+    rows.push(["", "", "", "", "Total", kd(d.total)]);
+    table(doc, y, [["Date", 20], ["Type", 42, "left"], ["Who", 32, "left"], ["Vehicle", 22, "left"], ["Details", 44, "left"], ["KD", 22, "right"]], rows, { boldLast: true });
+    footer(doc, { claimNo: "Expenses · " + p.label });
+    return doc;
+  }
+
   /**
    * Staff master file (landscape): everyone with their photo, role, department, employee ID, mobile, email, nationality, shift,
    * emergency contact, Civil ID and passport numbers with expiry dates.
@@ -1576,5 +1609,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
