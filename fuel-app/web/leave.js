@@ -264,6 +264,14 @@
   // ------------------------------------------------------------------ registration
 
   (window.EZModules = window.EZModules || []).push({
+    /** Dashboard: leave requests to decide and who is on leave today. */
+    dash: function () {
+      A = window.EZApp;
+      if (!isOffice()) return null;
+      var n = toDecide().length, off = onLeave(A.today()).length;
+      return { actions: n ? [{ n: n, text: "leave request" + (n > 1 ? "s" : "") + " to decide", href: "#/leave", tone: "warn", icon: "calendar" }] : [],
+        stats: [{ label: "On leave today", value: off, href: "#/leave" }] };
+    },
     under: "more",
     pages: {
       leave: function (parts) {

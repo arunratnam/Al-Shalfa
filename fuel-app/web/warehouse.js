@@ -780,6 +780,30 @@
   // ------------------------------------------------------------------ registration
 
   (window.EZModules = window.EZModules || []).push({
+    /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
+    dash: function () {
+      A = window.EZApp;
+      if (!A.hasWh()) return null;
+      var day = A.today(), list = W.moves.filter(function (m) { return m.date === day; }), sites = {};
+      var add = function (m) {
+        var s = sites[m.warehouse] = sites[m.warehouse] || { inN: 0, outN: 0, inCbm: 0, outCbm: 0 }, t = m.totals || {};
+        if (m.type === "in") { s.inN++; s.inCbm += Number(t.cbm) || 0; } else { s.outN++; s.outCbm += Number(t.cbm) || 0; }
+      };
+      list.forEach(add);
+      var ins = list.filter(function (m) { return m.type === "in"; }), outs = list.filter(function (m) { return m.type !== "in"; });
+      var cbm = function (l) { return l.reduce(function (a, m) { return a + (Number((m.totals || {}).cbm) || 0); }, 0); };
+      var pcs = function (l) { return l.reduce(function (a, m) { return a + (Number((m.totals || {}).qty) || 0); }, 0); };
+      return {
+        tiles: [{ key: "in", label: "Goods IN today", value: n3(cbm(ins)), unit: "CBM", note: A.plural(ins.length, "note") + " · " + pcs(ins) + " pcs", href: "#/wh", icon: "box", tone: "in" },
+          { key: "out", label: "Goods OUT today", value: n3(cbm(outs)), unit: "CBM", note: A.plural(outs.length, "note") + " · " + pcs(outs) + " pcs", href: "#/wh", icon: "box", tone: "out" }],
+        sites: sites,
+        feed: list.map(function (m) {
+          return { at: m.createdAt || 0, time: m.time || "", icon: m.type === "in" ? "▼" : "▲", tone: m.type === "in" ? "in" : "out",
+            text: (m.type === "in" ? "Goods IN " : "Goods OUT ") + (m.no || "") + " · " + (m.customerName || "") + " · " + n3((m.totals || {}).cbm) + " CBM", href: "#/wh/m/" + m.id };
+        }),
+        quick: [{ href: "#/wh/new/in", label: "Goods IN", icon: "plus" }, { href: "#/wh/new/out", label: "Goods OUT", icon: "plus" }]
+      };
+    },
     pages: {
       wh: function (parts) {
         A = window.EZApp;

@@ -581,6 +581,15 @@
   function needAttention() { return V.vehicles.filter(function (v) { return v.active !== false && alerts(v).length; }); }
 
   (window.EZModules = window.EZModules || []).push({
+    /** Dashboard: expenses to act on and vehicles that need service / papers. */
+    dash: function () {
+      A = window.EZApp;
+      if (!isOffice()) return null;
+      var x = V.exps.filter(toAct).length, v = needAttention().length, a = [];
+      if (x) a.push({ n: x, text: "expense" + (x > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "verify" : "approve or pay"), href: "#/exp", tone: "warn", icon: "receipt" });
+      if (v) a.push({ n: v, text: "vehicle" + (v > 1 ? "s need" : " needs") + " service or papers", href: "#/veh", tone: "warn", icon: "car" });
+      return { actions: a };
+    },
     under: "more",
     pages: {
       veh: function (parts) {

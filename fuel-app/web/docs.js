@@ -267,6 +267,13 @@
   // ------------------------------------------------------------------ registration
 
   (window.EZModules = window.EZModules || []).push({
+    /** Dashboard: staff and company documents expiring or expired. */
+    dash: function () {
+      A = window.EZApp;
+      if (!hr()) return null;
+      var s = soon(D.list), exp = s.filter(function (x) { return state(x).d < 0; }).length;
+      return { actions: s.length ? [{ n: s.length, text: "document" + (s.length > 1 ? "s" : "") + " expiring" + (exp ? " (" + exp + " expired)" : ""), href: "#/docs", tone: exp ? "bad" : "warn", icon: "file" }] : [] };
+    },
     under: "more",
     pages: {
       docs: function (parts) {

@@ -288,6 +288,21 @@
   // ------------------------------------------------------------------ registration
 
   (window.EZModules = window.EZModules || []).push({
+    /** Dashboard: today's tasks and the ones finished today. */
+    dash: function () {
+      A = window.EZApp;
+      if (!A.isOffice()) return null;
+      var day = A.today(), list = T.tasks.filter(function (t) { return t.date === day && t.status !== "cancelled"; });
+      var done = list.filter(function (t) { return t.status === "done"; }).length, late = T.tasks.filter(overdue).length;
+      return {
+        tiles: [{ key: "tasks", label: "Tasks today", value: done + " / " + list.length, unit: "done", note: late ? late + " overdue" : "none overdue", href: "#/task", icon: "list", tone: late ? "bad" : "" }],
+        actions: late ? [{ n: late, text: "overdue task" + (late > 1 ? "s" : ""), href: "#/task", tone: "bad", icon: "list" }] : [],
+        feed: T.tasks.filter(function (t) { return t.status === "done" && t.doneAt && A.dateOf(t.doneAt) === day; }).map(function (t) {
+          return { at: t.doneAt, icon: "✓", tone: "good", text: "Task done: " + t.title + (t.doneBy ? " · " + t.doneBy : ""), href: "#/task/t/" + t.id };
+        }),
+        quick: [{ href: "#/task/new", label: "New task", icon: "list" }]
+      };
+    },
     under: "more",
     pages: {
       task: function (parts) {

@@ -723,7 +723,7 @@
   // ------------------------------------------------------------------ my claims
 
   function viewClaims() {
-    if (isOffice() && (location.hash || "").indexOf("#/my-claims") !== 0) return viewAllClaims();
+    if (isOffice() && (location.hash || "").indexOf("#/my-claims") !== 0) return (location.hash || "").indexOf("#/claims/all") === 0 ? viewAllClaims() : viewFuelOffice();
     var f = st.filter.status;
     var keys = ["all", "draft", "submitted", "verified", "approved", "paid", "returned", "rejected"];
     var counts = {};
@@ -2037,8 +2037,10 @@
   }
 
   /** The office person's own clock in / out and fuel bills, at the top of the dashboard (same as staff have on Home). */
-  function myCorner() {
-    var h = attendanceCard();
+  function myCorner() { return '<div class="section-title"><h2>My attendance</h2></div>' + attendanceCard(); }
+  /** The person's own fuel bills (office accounts with Fuel allowance); shown at the top of the Fuel tab. */
+  function myFuelCard() {
+    var h = "";
     if (hasFuel(st.user)) {
       var open = st.bills.filter(function (b) { return !b.claimId; }).length;
       h += '<div class="card spread my-fuel"><div><div class="eyebrow">My fuel bills</div><b>' + Math.min(open, CLAIM_SIZE) + " / " + CLAIM_SIZE + "</b> " +
@@ -2051,7 +2053,86 @@
     return h;
   }
 
+  /**
+   * Office dashboard (7.4): an operations overview in the style of logistics apps – header with today's headline numbers,
+   * announcements, "Needs your action", today's KPIs, sites (warehouses), live activity and quick actions. Fuel lives in the Fuel tab.
+   */
   function viewOfficeOnline() {
+    var td = today(), c = tcfg(), d = { tiles: [], actions: [], feed: [], sites: {}, stats: [], quick: [] };
+    mods().forEach(function (md) {
+      if (!md.dash) return;
+      try { var x = md.dash(); if (!x) return; ["tiles", "actions", "feed", "stats", "quick"].forEach(function (k) { if (x[k]) d[k] = d[k].concat(x[k]); }); if (x.sites) d.sites = x.sites; } catch (e) {}
+    });
+    var inNow = st.allAtt.filter(function (e) { return !e.outAt; });
+    var people = st.users.filter(function (u) { return !u.pending && u.active !== false; }).length;
+    var otMine = st.allOt.filter(function (o) { return otStep(o) && o.ownerUid !== st.user.uid; });
+    var forMe = st.all.filter(function (cl) { var a = claimActions(cl); return a.indexOf("verify") >= 0 || a.indexOf("approve") >= 0; });
+    var toPay = canApprove() ? st.all.filter(function (cl) { return cl.status === "approved"; }) : [];
+    var pending = canAllow() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
+    // things waiting for this person, most urgent first
+    var acts = [];
+    if (pending.length) acts.push({ n: pending.length, text: "new account" + (pending.length > 1 ? "s" : "") + " to allow", href: "#/home", tone: "bad", icon: "users", anchor: "waiting" });
+    if (otMine.length) acts.push({ n: otMine.length, text: "overtime day" + (otMine.length > 1 ? "s" : "") + " to " + (otStep(otMine[0]) === "pay" ? "add to payroll" : otStep(otMine[0]) === "ceo" ? "approve" : "check"), href: "#/time/ot", tone: "warn", icon: "clock" });
+    if (forMe.length) acts.push({ n: forMe.length, text: "fuel claim" + (forMe.length > 1 ? "s" : "") + " to " + (canApprove() ? "approve" : "verify"), href: "#/claims", tone: "warn", icon: "fuel" });
+    if (toPay.length) acts.push({ n: toPay.length, text: "fuel claim" + (toPay.length > 1 ? "s" : "") + " to pay", href: "#/claims", tone: "", icon: "money" });
+    acts = acts.concat(d.actions);
+    var now = new Date();
+    var head = '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations overview</div><h1>' + esc(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1>" +
+      '<div class="ops-sub">' + esc(CO || APP) + " · " + esc(roleName(roleKey(st.user))) + '</div></div><span class="ops-live"><i></i>Live</span></div>' +
+      '<div class="ops-stats">' + [["On site", inNow.length + "<small>/" + people + "</small>", "#/time/now"], ["Waiting for you", acts.reduce(function (a, x) { return a + x.n; }, 0), "#/home"]]
+        .concat(d.tiles.filter(function (t) { return t.key === "in" || t.key === "out"; }).map(function (t) { return [t.key === "in" ? "IN today" : "OUT today", t.value + "<small> CBM</small>", t.href]; }))
+        .map(function (x) { return '<a class="ops-stat" href="' + x[2] + '"><b>' + x[1] + "</b><span>" + esc(x[0]) + "</span></a>"; }).join("") + "</div></div>";
+    var h = head + payBanner() + banners();
+    // needs your action
+    h += '<div class="section-title" id="ops-act"><h2>Needs your action</h2></div>';
+    h += acts.length ? '<div class="ops-acts">' + acts.map(function (a) {
+      return '<a class="ops-act ' + (a.tone || "") + '" href="' + a.href + '"><span class="ops-ic">' + (ICON[a.icon] || ICON.bell) + '</span><b>' + a.n + "</b><span>" + esc(a.text) + "</span></a>";
+    }).join("") + "</div>" : '<div class="card ops-clear">✓ All clear – nothing is waiting for you.</div>';
+    if (pending.length) {
+      h += '<div class="card stack" id="waiting" style="margin-top:12px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person").replace("persons", "people") + " waiting to be allowed</h2></div>" +
+        pending.map(function (u) {
+          return '<div class="spread"><div class="row" style="gap:10px;align-items:center">' + avatar(u, "span", ' style="width:48px;height:48px"') + '<div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.phone && canSeeStaff() ? u.phone + " · " : "") + esc(u.email || "") + (u.department ? " · " + esc(u.department) : "") + (u.mgmt ? ' · <b>says: management / CEO</b>' : "") + "</div></div></div>" +
+            '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
+        }).join("") + "</div>";
+    }
+    if (st.allError) h += '<div class="banner bad" style="margin-top:12px">' + esc(st.allError) + "</div>";
+    // today's numbers
+    var tiles = [{ label: "Staff on site", value: inNow.length, unit: "of " + people, note: d.stats.map(function (x) { return x.label + ": " + x.value; }).join(" · ") || "clocked in now", href: "#/time/now", icon: "users", tone: "" }].concat(d.tiles);
+    h += '<div class="section-title"><h2>Today</h2><a href="#/time/now">Who\'s in</a></div><div class="ops-tiles">' + tiles.map(function (t) {
+      return '<a class="ops-tile ' + (t.tone || "") + '" href="' + t.href + '"><span class="ops-ic">' + (ICON[t.icon] || ICON.grid) + '</span><span class="lbl">' + esc(t.label) + '</span><b>' + esc(String(t.value)) + (t.unit ? "<small> " + esc(t.unit) + "</small>" : "") + "</b><span class=\"note\">" + esc(t.note || "") + "</span></a>";
+    }).join("") + "</div>";
+    // sites
+    h += '<div class="section-title"><h2>Sites</h2></div><div class="ops-sites">' + c.warehouses.map(function (w) {
+      var here = inNow.filter(function (e) { return e.warehouse === w.id; }), s = d.sites[w.id] || { inN: 0, outN: 0, inCbm: 0, outCbm: 0 };
+      var names = here.slice(0, 4).map(function (e) { return avatar(userById(e.ownerUid).uid ? userById(e.ownerUid) : { name: e.staffName }, "span", ' title="' + esc(e.staffName || "") + '"'); }).join("");
+      return '<div class="ops-site"><div class="spread"><b>' + esc(w.name) + '</b><span class="ops-dot ' + (here.length ? "on" : "") + '">' + (here.length ? "Active" : "Quiet") + "</span></div>" +
+        '<div class="ops-ppl">' + (names || '<span class="sub" style="margin:0">Nobody clocked in</span>') + (here.length > 4 ? '<span class="more">+' + (here.length - 4) + "</span>" : "") + "</div>" +
+        '<div class="ops-flow"><span class="in">▼ IN ' + s.inN + " · " + s.inCbm.toFixed(1) + ' CBM</span><span class="out">▲ OUT ' + s.outN + " · " + s.outCbm.toFixed(1) + " CBM</span></div></div>";
+    }).join("") + "</div>";
+    // my own clock in / fuel
+    h += myCorner();
+    // live activity
+    var feed = [];
+    st.allAtt.filter(function (e) { return e.date === td; }).forEach(function (e) {
+      feed.push({ at: e.inAt, icon: "●", tone: "good", text: (e.staffName || "") + " clocked in · " + whName(e.warehouse), href: "#/time/now" });
+      if (e.outAt) feed.push({ at: e.outAt, icon: "○", tone: "", text: (e.staffName || "") + " clocked out · " + (e.outWarehouse ? outName(e) : whName(e.warehouse)), href: "#/time/entries" });
+    });
+    feed = feed.concat(d.feed).filter(function (x) { return x.at; }).sort(function (a, b) { return b.at - a.at; }).slice(0, 12);
+    h += '<div class="section-title"><h2>Live activity</h2><span class="sub" style="margin:0">today</span></div>';
+    h += feed.length ? '<div class="card ops-feed">' + feed.map(function (x) {
+      return '<a class="ops-ev" href="' + x.href + '"><span class="t">' + clock(x.at) + '</span><span class="i ' + (x.tone || "") + '">' + esc(x.icon) + '</span><span class="x">' + esc(x.text) + "</span></a>";
+    }).join("") + "</div>" : '<div class="card empty"><b>No activity yet today</b>Clock-ins, goods notes and finished tasks show here as they happen.</div>';
+    // quick actions
+    var quick = d.quick.concat([{ href: "#/news", label: "Announcement", icon: "bell" }, { href: "#/time/now", label: "Who's in", icon: "clock" }, { href: "#/claims", label: "Fuel", icon: "fuel" }])
+      .concat(canSeeStaff() ? [{ href: "#/time/map", label: "Live map", icon: "pin" }, { href: "#/team", label: "Team", icon: "users" }] : []);
+    h += '<div class="section-title"><h2>Quick actions</h2></div><div class="ops-quick">' + quick.map(function (q) {
+      return '<a class="ops-q" href="' + q.href + '"><span class="ops-ic">' + (ICON[q.icon] || ICON.plus) + "</span>" + esc(q.label) + "</a>";
+    }).join("") + "</div>";
+    return h;
+  }
+
+  /** Fuel tab (office): fuel KPIs, drivers, claims to verify / approve / pay, latest bills (moved here from the dashboard in 7.4). */
+  function viewFuelOffice() {
     var month = monthOf(today()), ds = drivers();
     var waiting = st.all.filter(function (c) { return c.status === "submitted"; });
     var verified = st.all.filter(function (c) { return c.status === "verified"; });
@@ -2060,20 +2141,9 @@
     var pending = canAllow() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
     var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
-    var h = "<h1>" + esc(roleName(roleKey(st.user))) + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + payBanner() + banners() + myCorner();
-    var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return otStep(o) && o.ownerUid !== st.user.uid; });
-    h += '<div class="kpis" style="margin-bottom:10px">' + kpi("At work now", inNow.length, "", tcfg().warehouses.map(function (w) {
-      return w.name + " " + inNow.filter(function (e) { return e.warehouse === w.id; }).length; }).join(" · ")) +
-      kpi("Overtime to approve", otWait.length, "", hm(sum(otWait, function (o) { return o.otMin; })), otWait.length > 0) + "</div>" +
-      '<div class="btn-row" style="margin-bottom:6px"><a class="btn" href="#/time/now">' + ICON.clock + 'Who\'s in</a><a class="btn" href="#/time/ot">Approve overtime</a></div>' +
-      '<div class="section-title"><h2>Fuel</h2><a href="#/reports">Monthly reports</a></div>';
-    if (pending.length) {
-      h += '<div class="card stack" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person") .replace("persons", "people") + " waiting to be allowed</h2></div>" +
-        pending.map(function (u) {
-          return '<div class="spread"><div class="row" style="gap:10px;align-items:center">' + avatar(u, "span", ' style="width:48px;height:48px"') + '<div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.phone && canSeeStaff() ? u.phone + " · " : "") + esc(u.email || "") + (u.department ? " · " + esc(u.department) : "") + (u.mgmt ? ' · <b>says: management / CEO</b>' : "") + "</div></div></div>" +
-            '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
-        }).join("") + "</div>";
-    }
+    var h = '<div class="spread"><h1>Fuel</h1><span class="row"><a class="btn small" href="#/reports">Monthly reports</a><a class="btn small" href="#/claims/all">All claims</a></span></div>' +
+      '<p class="sub">Fuel bills and claims from drivers · ' + esc(monthLabel(month)) + "</p>";
+    h += myFuelCard();
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
     h += '<div class="kpis">' +
       kpi("Drivers", ds.filter(function (d) { return d.active; }).length, "", ds.filter(function (d) { return driverStats(d).open >= CLAIM_SIZE; }).length + " ready to claim") +
@@ -2097,7 +2167,7 @@
             '<td class="r">' + (x.waiting ? kd(x.waitingKd) + "<br><span class=\"sub\" style=\"font-size:12px\">" + plural(x.waiting, "claim") + "</span>" : "—") + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     }
-    h += '<div class="section-title"><h2>' + (canApprove() ? "Claims to verify and approve" : "Claims to verify") + '</h2><a href="#/claims">All claims</a></div>';
+    h += '<div class="section-title"><h2>' + (canApprove() ? "Claims to verify and approve" : "Claims to verify") + '</h2><a href="#/claims/all">All claims</a></div>';
     h += forMe.length ? '<div class="card flush list">' + forMe.map(function (c) { return claimItem(c, false, true); }).join("") + "</div>"
       : '<div class="card empty"><b>Nothing waiting for you</b>New claims from drivers appear here straight away.</div>';
     if (toPay.length && canApprove()) {
