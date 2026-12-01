@@ -17,6 +17,8 @@ public class NotifyCheck {
     public static class Item {
         public final long at;
         public final String byUid, byName, title, body, href;
+        /** "high": urgent (heads-up pop-up with sound), e.g. overtime the CEO approved, for HR. */
+        public String prio = "";
 
         Item(long at, String byUid, String byName, String title, String body, String href) {
             this.at = at;
@@ -67,7 +69,9 @@ public class NotifyCheck {
             JSONObject m = vals.optJSONObject(i);
             JSONObject f = m == null || m.optJSONObject("mapValue") == null ? null : m.optJSONObject("mapValue").optJSONObject("fields");
             if (f == null) continue;
-            out.add(new Item(n(f, "at"), s(f, "byUid"), s(f, "byName"), s(f, "title"), s(f, "body"), s(f, "href")));
+            Item it = new Item(n(f, "at"), s(f, "byUid"), s(f, "byName"), s(f, "title"), s(f, "body"), s(f, "href"));
+            it.prio = s(f, "prio");
+            out.add(it);
         }
         return out;
     }

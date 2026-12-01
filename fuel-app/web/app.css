@@ -579,3 +579,14 @@ tr.total td { border-top: 2px solid var(--line); }
   background: var(--fg); color: var(--bg); border-radius: 14px; padding: 10px 12px 10px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.25); font-weight: 600; max-width: 560px; margin: 0 auto; }
 .wh-other { grid-column: 1 / -1; border-style: dashed; }
 .received { border-left: 4px solid var(--good); } .received .sig-img { max-height: 90px; align-self: flex-start; }
+
+/* People: name on top, settings below (the ticks squeezed the name to nothing on phones) */
+.list.people .item { flex-wrap: wrap; align-items: flex-start; }
+.list.people .item .main { flex: 1 1 calc(100% - 60px); }
+.list.people .item .main b, .list.people .item .main span { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.list.people .item .side { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; text-align: left; gap: 8px 14px;
+  padding-top: 10px; margin-top: 2px; border-top: 1px dashed var(--line); }
+html[dir="rtl"] .list.people .item .side { text-align: right; }
+.list.people .item .side select { max-width: 100%; }
+.list.people .item .side .fuel-tog { white-space: normal; }
+.list.people .avatar { flex: none; }

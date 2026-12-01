@@ -847,6 +847,7 @@
         if (!by || !by.uid) return Promise.resolve();
         var t = now(), it = { at: t, byUid: by.uid, byName: String(by.name || "").slice(0, 80), title: String(item.title || "").slice(0, 150),
           body: String(item.body || "").slice(0, 300), href: String(item.href || "#/notif").slice(0, 100) };
+        if (item.prio === "high") it.prio = "high"; // shown as an urgent pop-up (sound, on top of the screen)
         var seen = {};
         return Promise.all((to || []).filter(function (id) {
           if (!id || id === by.uid || seen[id]) return false;

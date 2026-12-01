@@ -42,7 +42,8 @@ try {
     firebase.messaging().onBackgroundMessage(function (m) {
       var d = m.data || {};
       return self.registration.showNotification(d.title || CFG.appName || "Notification", {
-        body: d.body || "", icon: "img/icon-192.png", badge: "img/icon-192.png", tag: d.tag || undefined, data: { href: d.href || "#/notif" }
+        body: d.body || "", icon: "img/icon-192.png", badge: "img/icon-192.png", tag: d.tag || undefined, data: { href: d.href || "#/notif" },
+        requireInteraction: d.prio === "high", renotify: d.prio === "high", vibrate: d.prio === "high" ? [300, 150, 300, 150, 300] : undefined
       });
     });
   }

@@ -28,7 +28,7 @@ import java.util.Set;
  * closed and after a restart) this job reads the person's ping documents and shows what is new.
  */
 public class NotifyJob extends JobService {
-    static final String PREFS = "notify", CHANNEL = "updates";
+    static final String PREFS = "notify", CHANNEL = "updates", URGENT = "urgent";
     static final int JOB_ID = 7301, NOW_ID = 7302;
 
     /** Called from the web app after sign in: {apiKey, projectId, uid, refreshToken, docs: [..]}. */
@@ -113,12 +113,18 @@ public class NotifyJob extends JobService {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Tasks, approvals and announcements", NotificationManager.IMPORTANCE_DEFAULT));
+            NotificationChannel u = new NotificationChannel(URGENT, "Urgent: payroll and approvals", NotificationManager.IMPORTANCE_HIGH);
+            u.enableVibration(true);
+            u.setVibrationPattern(new long[]{0, 300, 150, 300, 150, 300});
+            nm.createNotificationChannel(u);
         }
         // newest last; at most 6 separate pop-ups, the rest are summed up
         int from = Math.max(0, items.size() - 6);
         for (int i = from; i < items.size(); i++) {
             NotifyCheck.Item it = items.get(i);
-            b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+            boolean high = "high".equals(it.prio);
+            b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, high ? URGENT : CHANNEL) : new Notification.Builder(this);
+            if (high && Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
             String text = it.body.isEmpty() ? (it.byName.isEmpty() ? "" : "From " + it.byName) : it.body;
             b.setSmallIcon(R.drawable.ic_launcher).setContentTitle(it.title).setContentText(text).setAutoCancel(true)
                     .setWhen(it.at).setShowWhen(true).setContentIntent(open(it.href, (int) (it.at % 100000)));

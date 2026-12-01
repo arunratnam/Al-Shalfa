@@ -1313,7 +1313,7 @@
       : st.owner.uid === st.user.uid ? '<p class="sub" style="font-size:13px">🔒 You are the owner: only you can change people\'s access and settings.</p>'
       : '<div class="banner warn" style="margin-bottom:12px">🔒 Only the owner can change people\'s access and settings. You can see them here.</div>';
     var h = ownerNote + (offCount > 1 && !lock ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
-      '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div><p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list">';
+      '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div><p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list people">';
     h += users.map(function (u) {
       var me = u.uid === st.user.uid, state = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>'
         : u.active === false ? '<span class="status bad">Turned off</span>' + (u.offBy ? ' <span class="sub" style="margin:0;font-size:12px">by ' + esc(u.offBy) + (u.offAt ? ", " + esc(new Date(u.offAt).toLocaleString()) : "") + "</span>" : "") : '<span class="status good">Allowed</span>';
@@ -1795,7 +1795,7 @@
     var pending = isAdmin() ? st.users.filter(function (u) { return u.pending && u.active === false && u.role !== "admin"; }) : [];
     var paidMonth = st.all.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
-    var h = "<h1>" + esc(roleName(roleKey(st.user))) + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + banners() + myCorner();
+    var h = "<h1>" + esc(roleName(roleKey(st.user))) + ' dashboard</h1><p class="sub">Live from everyone using the app · ' + esc(monthLabel(month)) + "</p>" + payBanner() + banners() + myCorner();
     var inNow = st.allAtt.filter(function (e) { return !e.outAt; }), otWait = st.allOt.filter(function (o) { return otStep(o) && o.ownerUid !== st.user.uid; });
     h += '<div class="kpis" style="margin-bottom:10px">' + kpi("At work now", inNow.length, "", tcfg().warehouses.map(function (w) {
       return w.name + " " + inNow.filter(function (e) { return e.warehouse === w.id; }).length; }).join(" · ")) +
@@ -2344,13 +2344,24 @@
     return h;
   }
 
+  /** HR (and the CEO / owner): overtime the CEO approved, waiting to be added to payroll. */
+  function payBanner() {
+    if (!isHR()) return "";
+    var w = (st.allOt || []).filter(function (o) { return otStep(o) === "pay"; });
+    if (!w.length) return "";
+    var min = w.reduce(function (a, o) { return a + otMinOf(o); }, 0);
+    return '<div class="banner bad spread" style="margin-bottom:12px"><span><b>🔔 ' + plural(w.length, "overtime day") + " approved by the CEO</b> – " + hm(min) + " · " + kd(otKD(min)) +
+      ' KD to add to payroll.</span><a class="btn small primary" href="#/time/ot">Add to payroll</a></div>';
+  }
+
   function timeOtQueue() {
     var mine = st.allOt.filter(function (o) { return !!otStep(o); }).sort(function (a, b) { return a.date.localeCompare(b.date) || (a.staffName || "").localeCompare(b.staffName || ""); });
     var flow = st.allOt.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0 && !otStep(o); }).sort(function (a, b) { return a.date.localeCompare(b.date); });
     var done = st.allOt.filter(function (o) { return o.status === "approved" || o.status === "rejected"; }).sort(function (a, b) { return (b.decidedAt || 0) - (a.decidedAt || 0); }).slice(0, 15);
     var showKD = isCEO() || isHR();
     var h = '<p class="sub" style="font-size:13px">Steps: <b>1</b> supervisor / manager checks (customer and details) → <b>2</b> CEO approves → <b>3</b> HR / admin adds to payroll.</p>';
-    h += '<div class="section-title"><h2>For you</h2></div>' + (mine.length ? '<div class="card flush">' + mine.map(function (o) { return otRow(o, otStep(o), showKD); }).join("") + "</div>"
+    var payNow = mine.filter(function (o) { return otStep(o) === "pay"; });
+    h += '<div class="section-title"><h2>For you</h2>' + (payNow.length > 1 ? '<button class="btn small good" data-act="ot-pay-all">Add all ' + payNow.length + " to payroll</button>" : "") + "</div>" + (mine.length ? '<div class="card flush">' + mine.map(function (o) { return otRow(o, otStep(o), showKD); }).join("") + "</div>"
       : '<div class="card empty"><b>Nothing waiting for you</b>' + (isCEO() ? "Checked overtime appears here for your approval." : isHR() ? "Overtime the CEO approved appears here to add to payroll." : "Overtime appears here when staff clock out after their overtime time.") + "</div>");
     if (flow.length) h += '<div class="section-title"><h2>On the way</h2></div><div class="card flush">' + flow.map(function (o) { return otRow(o, "", showKD); }).join("") + "</div>";
     if (done.length) {
@@ -2429,6 +2440,21 @@
       };
     });
   }
+  /** HR: adds every CEO-approved day to payroll at once (the hours the CEO approved). */
+  function otPayAll() {
+    var w = st.allOt.filter(function (o) { return otStep(o) === "pay"; });
+    if (!w.length) return;
+    var min = w.reduce(function (a, o) { return a + otMinOf(o); }, 0);
+    sheet("<h2>Add all to payroll?</h2><p>" + plural(w.length, "overtime day") + " · " + hm(min) + " · <b>" + kd(otKD(min)) + " KD</b>, as the CEO approved them.</p>" +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="pay-all-go">Add to payroll</button></div>', function (el, close) {
+      el.querySelector("#pay-all-go").onclick = function () {
+        this.disabled = true;
+        Promise.all(w.map(function (o) { return S.decideOt(o.id, { status: "approved", approvedMin: otMinOf(o), note: "" }); }))
+          .then(function () { close(); toast("Added to payroll: " + plural(w.length, "day") + " · " + kd(otKD(min)) + " KD"); })
+          .catch(function (e) { close(); toast(e.message); });
+      };
+    });
+  }
   function pingCEO(o, min) {
     var to = st.users.filter(function (u) { return u.ceo === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
     if (st.owner && st.owner.uid) to.push(st.owner.uid);
@@ -2437,7 +2463,7 @@
   function pingHR(o, min) {
     var to = st.users.filter(function (u) { return u.hr === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
     if (st.owner && st.owner.uid && to.indexOf(st.owner.uid) < 0) to.push(st.owner.uid);
-    ping(to, { title: "CEO approved overtime: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min) + " · " + kd(otKD(min)) + " KD – approved by " + st.user.name + ". Please add it to payroll.", href: "#/time/ot" });
+    ping(to, { title: "CEO approved overtime: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min) + " · " + kd(otKD(min)) + " KD – approved by " + st.user.name + ". Please add it to payroll.", href: "#/time/ot", prio: "high" });
   }
 
   function timeEntries(m) {
@@ -2918,6 +2944,7 @@
       case "ot-ceo": otDecide(el.getAttribute("data-id"), "ceo"); break;
       case "ot-ceo-change": otDecide(el.getAttribute("data-id"), "ceo-change"); break;
       case "ot-pay": otDecide(el.getAttribute("data-id"), "pay"); break;
+      case "ot-pay-all": otPayAll(); break;
       case "ot-no": otDecide(el.getAttribute("data-id"), "no"); break;
       case "att-csv": exportAttendanceCsv(el.getAttribute("data-m")); break;
       case "pay-csv": exportPayrollCsv(el.getAttribute("data-m")); break;
@@ -3162,16 +3189,30 @@
     }).catch(function (e) { if (show) toast("Couldn't turn on instant notifications: " + (e && e.message || e)); return false; });
   }
 
+  /** Urgent notification while the app is open: a sheet that stays until it is closed, with a button to the page. */
+  function urgentPing(it) {
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
+    // several at once (e.g. the CEO approving a list): one pop-up, the newest, with how many more came
+    var open = st.urg && document.body.contains(st.urg.el);
+    var n = open ? st.urg.n + 1 : 1;
+    if (open) st.urg.close();
+    var more = n > 1 ? '<p class="sub">+ ' + (n - 1) + " more like this</p>" : "";
+    sheet('<h2>🔔 ' + esc(it.title) + '</h2><p>' + esc(it.body || "") + "</p>" + more + '<div class="btn-row"><button class="btn" data-close>Later</button><button class="btn primary" id="urg-go">Open</button></div>', function (el, close) {
+      st.urg = { el: el, close: close, n: n };
+      el.querySelector("#urg-go").onclick = function () { close(); location.hash = it.href || "#/notif"; };
+    });
+  }
+
   /** Starts the background check on Android and the in-app pop-ups everywhere. */
   function syncNotify() {
     if (st.unPing) { try { st.unPing(); } catch (e) {} st.unPing = null; }
     if (st.user && st.user.active !== false && canPush() && Notification.permission === "granted") registerPush(false);
     if (LOCAL || !st.user || !S.watchPings) return;
     st.unPing = S.watchPings(function (it) {
-      toast("🔔 " + it.title);
+      if (it.prio === "high") urgentPing(it); else toast("🔔 " + it.title);
       if (canPopup() && Notification.permission === "granted" && document.hidden) {
         try {
-          var n = new Notification(it.title, { body: it.body || "", icon: "img/icon-192.png", tag: it.at + "_" + it.byUid });
+          var n = new Notification(it.title, { body: it.body || "", icon: "img/icon-192.png", tag: it.at + "_" + it.byUid, requireInteraction: it.prio === "high" });
           n.onclick = function () { window.focus(); if (it.href) location.hash = it.href; n.close(); };
         } catch (e) {}
       }

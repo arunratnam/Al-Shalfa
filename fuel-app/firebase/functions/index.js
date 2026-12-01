@@ -31,7 +31,7 @@ async function handle(id, before, after, send) {
     const owners = {}, tokens = [];
     uids.filter((u) => u !== it.byUid).forEach((u) => (tokensOf[u] || []).forEach((t) => { owners[t] = u; tokens.push(t); }));
     if (!tokens.length) continue;
-    const data = { title: String(it.title || "").slice(0, 150), body: String(it.body || "").slice(0, 300), href: String(it.href || "#/notif"), tag: String(it.at) + "_" + String(it.byUid || "") };
+    const data = { title: String(it.title || "").slice(0, 150), body: String(it.body || "").slice(0, 300), href: String(it.href || "#/notif"), prio: it.prio === "high" ? "high" : "", tag: String(it.at) + "_" + String(it.byUid || "") };
     for (let i = 0; i < tokens.length; i += 500) {
       const part = tokens.slice(i, i + 500);
       const res = await send({ tokens: part, data, webpush: { headers: { Urgency: "high", TTL: "86400" } } });

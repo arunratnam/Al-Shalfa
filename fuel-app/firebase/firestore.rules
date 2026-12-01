@@ -343,7 +343,8 @@ service cloud.firestore {
         || (id == '_office' && isOffice()) || (id == '_managers' && canApprove()) || (id == '_admin' && isAdmin()))));
     }
     function pingItem(it) {
-      return it.keys().hasOnly(['at', 'byUid', 'byName', 'title', 'body', 'href']) && it.byUid == request.auth.uid
+      return it.keys().hasOnly(['at', 'byUid', 'byName', 'title', 'body', 'href', 'prio']) && it.byUid == request.auth.uid
+        && it.get('prio', 'high') == 'high'
         && it.title is string && it.title.size() <= 200 && it.body is string && it.body.size() <= 400;
     }
     function pingAdd(id) {
