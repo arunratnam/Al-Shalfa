@@ -207,8 +207,10 @@ public class MainActivity extends Activity {
 
         WebUpdate.onStart(this);
         String href = hrefOf(getIntent());
-        if (b != null) web.restoreState(b);
-        else web.loadUrl(href == null ? START : START + href);
+        // after Android closed the app in the background: open the same page again (only its address was kept, see onSaveInstanceState)
+        String last = b == null ? null : b.getString("page");
+        if (href == null && last != null && last.startsWith("#/") && last.length() < 300) href = last;
+        web.loadUrl(href == null ? START : START + href);
         showLastCrash();
     }
 
@@ -300,7 +302,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
+        // Only the page address, never web.saveState(): the WebView's full history can be larger than Android's 500 KB
+        // limit (photos in pages) and then the app crashes with TransactionTooLargeException when it goes to the background.
+        try {
+            String u = web.getUrl();
+            int i = u == null ? -1 : u.indexOf('#');
+            if (i >= 0 && u.length() - i < 300) out.putString("page", u.substring(i));
+        } catch (Exception ignored) {
+        }
     }
 
     /**

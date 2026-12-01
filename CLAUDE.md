@@ -48,6 +48,8 @@ project `demo-ezfuel`, `useEmulators: true` in a copy of config.js).
   https://arunratnam.github.io/Al-Shalfa/fuel-app/web/ (`.nojekyll` at the root). Pushing to that branch updates it.
 - Android: `fuel-app/android/EZ-STORAGES.apk` (WebView wrapper serving `web/` from assets at
   `https://appassets.androidplatform.net/web/`). minSdk 21, targetSdk 36.
+  7.3: `onSaveInstanceState` keeps only the page hash (`page`), never `web.saveState()` – the WebView history went over Android's
+  ~500 KB limit and crashed with TransactionTooLargeException when the app went to the background.
 
 **Code**
 - `fuel-app/web/` – plain HTML/JS with no build step: `app.js` (screens), `store.js` (`LocalStore` offline and
