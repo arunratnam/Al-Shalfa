@@ -610,6 +610,22 @@
       setUser: function (uid, fields) {
         return db.collection("users").doc(uid).update(fields).catch(function (e) { throw friendly(e); });
       },
+      /** 7.9 the owner edits a staff member's details; their team-contact / photo copies are kept in step. */
+      editStaff: function (uid, fields, full) {
+        fields = clean(fields);
+        // office notes live apart (the person can read their own users doc): staffnotes/{uid}, office only
+        var notes = fields.staffNotes; delete fields.staffNotes;
+        var pn = notes === undefined ? Promise.resolve() : db.collection("staffnotes").doc(uid).set({ text: notes || "", by: current.name || "", at: now() });
+        return pn.then(function () { return db.collection("users").doc(uid).update(fields); }).then(function () {
+          var a = { name: fields.name || "", phone: fields.phone || "", at: now() };
+          if (typeof fields.photo === "string" && fields.photo.length < 80000) a.photo = fields.photo;
+          return Promise.all([
+            db.collection("contacts").doc(uid).set({ name: a.name, phone: a.phone, at: a.at }).catch(function () {}),
+            db.collection("avatars").doc(uid).set(a, { merge: true }).catch(function () {}),
+            full ? db.collection("photos").doc(uid).set({ data: full, at: now() }) : null
+          ]);
+        }).catch(function (e) { throw friendly(e); });
+      },
       /** Admin: removes a person's profile and salary (their sign-in then has no access). Work records stay. */
       deleteUser: function (uid) {
         return db.collection("pay").doc(uid).delete().catch(function () {}).then(function () {
@@ -930,6 +946,9 @@
       /** Full-quality profile photo (the staff file); the person and admins can read it. */
       savePhotoFull: function (data) {
         return db.collection("photos").doc(current.uid).set({ data: data, at: now() }).catch(function (e) { throw friendly(e); });
+      },
+      getStaffNotes: function (uid) {
+        return db.collection("staffnotes").doc(uid).get().then(function (d) { return d.exists ? d.data().text || "" : ""; }).catch(function () { return ""; });
       },
       getPhotoFull: function (uid) {
         return db.collection("photos").doc(uid).get().then(function (d) { return d.exists ? d.data().data : ""; });

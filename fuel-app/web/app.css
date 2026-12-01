@@ -933,3 +933,4 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .sch-contact .btn { flex: 1; }
 .sch-ck td { white-space: normal !important; vertical-align: top; }
 .sch-ck td:first-child { color: var(--muted); width: 48%; }
+.se-photo { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; display: block; }

@@ -1629,6 +1629,7 @@
     }
     var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0] || (uid === st.user.uid ? st.user : null);
     var a = (st.avatars || {})[uid] || {}, c = (st.contacts || {})[uid] || {};
+    loadNotes(uid);
     if (!u) u = { uid: uid, name: c.name || a.name || "", phone: c.phone || a.phone || "" };
     var photo = (typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 && u.photo) || (typeof a.photo === "string" && a.photo.indexOf("data:image/") === 0 && a.photo) || "";
     var phone = u.phone || c.phone || "";
@@ -1636,7 +1637,7 @@
     var on = openEntry(st.allAtt || [], uid);
     var status = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>' : u.active === false ? '<span class="status bad">Turned off</span>' : '<span class="status good">Allowed</span>';
     var ticks = [hasFuel(u) ? "Fuel allowance" : "", hasTrack(u) ? "Live location on duty" : "", u.wh ? "Warehouse IN/OUT" : "", u.sales ? "Sales / inquiries" : "", u.ceo ? "CEO" : "", u.hr ? "HR" : ""].filter(Boolean).join(", ");
-    return '<a class="link" href="javascript:history.back()">← Back</a>' +
+    return '<div class="spread"><a class="link" href="javascript:history.back()">← Back</a>' + (canPeople() && u.uid ? '<a class="btn small primary" href="#/staff/' + esc(uid) + '/edit">✏️ Edit details</a>' : "") + "</div>" +
       '<div class="card staff-head">' + (photo ? '<img class="staff-photo" alt="' + esc(u.name) + '" src="' + esc((st.fullPhotos || {})[uid] || photo) + '" data-act="photo-big" data-uid="' + esc(uid) + '">' : avatar(u, "span", ' style="width:120px;height:120px;font-size:40px"')) +
       "<h1>" + esc(u.name || "—") + '</h1><div class="sub" style="margin:0">' + esc(roleName(roleKey(u))) + (u.department ? " · " + esc(u.department) : "") + "</div>" +
       '<div style="margin-top:6px">' + status + (on ? ' <span class="status good">At work now · ' + esc(whName(on.warehouse)) + "</span>" : "") + "</div>" +
@@ -1646,13 +1647,45 @@
         row("Nationality", esc(u.nationality || "")) + row("Vehicle", esc(u.vehicle || "")) + row("Shift", u.uid ? esc(shiftLabel(shiftOf(u))) : "") +
         row("Leave days a year", u.leaveDays != null ? esc(String(u.leaveDays)) : "") + row("Access", esc(ticks)) +
         row("Joined", u.createdAt ? esc(fmtDate(dateOf(u.createdAt))) : "") + row("Allowed by", esc(u.allowedBy || "")) +
-        (u.mgmt ? row("Signed up as", "Management / CEO") : "") + "</div></div>" +
+        (u.mgmt ? row("Signed up as", "Management / CEO") : "") + row("Job title", esc(u.jobTitle || "")) + (u.joinedOn ? row("Joining date", esc(fmtDate(u.joinedOn))) : "") + "</div>" +
+        (st.staffNotes && st.staffNotes[uid] ? '<p style="margin:12px 0 0;white-space:pre-wrap"><span class="sub" style="margin:0">Office notes: </span>' + esc(st.staffNotes[uid]) + "</p>" : "") + "</div>" +
       '<div class="section-title"><h2>Emergency contact</h2></div><div class="card">' +
         (u.emergencyPhone || u.emergencyName ? '<div class="staff-phone"><b>' + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone || "") + "</b>" + contactBtns(u.emergencyPhone) + "</div>" : '<span class="sub">Not added yet</span>') + "</div>" +
       '<div class="section-title"><h2>Civil ID, passport and documents</h2><a href="#/docs">All documents</a></div>' +
         (window.EZDocs ? EZDocs.staffSection(uid) : '<div class="card spread"><a class="btn small primary" href="#/docs/new/' + esc(uid) + '">+ Add</a></div>') +
       (canSetPw(u) ? '<div class="section-title"><h2>Password</h2></div><div class="card spread"><span class="sub" style="margin:0">Forgot their password?</span><button class="btn small" data-act="pw-help" data-uid="' + esc(uid) + '">🔑 Reset password</button></div>' : "") +
       (canPeople() ? '<p class="sub" style="margin-top:14px">Change role, shift and access on <a href="#/users">People</a>.</p>' : "");
+  }
+
+  function loadNotes(uid) {
+    st.staffNotes = st.staffNotes || {};
+    if (uid in st.staffNotes || !S.getStaffNotes || !isOffice()) return;
+    st.staffNotes[uid] = "";
+    S.getStaffNotes(uid).then(function (t) { if (t) { st.staffNotes[uid] = t; refresh(); } });
+  }
+  /** 7.9 the owner edits everything in a staff member's profile (rules: only the owner may change other people's details and employee ID). */
+  function viewStaffEdit(uid) {
+    if (!canPeople()) return '<a class="link" href="#/staff/' + esc(uid) + '">← Back</a><div class="card empty"><b>Only the owner edits staff details.</b></div>';
+    var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0];
+    if (!u) return '<a class="link" href="#/users">← People</a><div class="card empty"><b>Person not found</b></div>';
+    st.staffPh = st.staffPh && st.staffPh.uid === uid ? st.staffPh : { uid: uid };
+    loadNotes(uid);
+    var cur = st.staffPh.thumb || (typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 ? u.photo : "");
+    return '<a class="link" href="#/staff/' + esc(uid) + '">← ' + esc(u.name || "Staff file") + "</a><h1>Edit staff details</h1>" +
+      '<p class="sub">Changes show in their profile, the team list and the staff master file at once.</p>' +
+      '<form id="staffedit-form" class="stack" data-uid="' + esc(uid) + '" novalidate><div class="card stack">' +
+      '<div class="row" style="gap:14px;align-items:center"><span id="se-photo">' + (cur ? '<img class="se-photo" alt="" src="' + esc(cur) + '">' : avatar(u, "span", ' style="width:84px;height:84px;font-size:28px"')) + "</span>" +
+      '<div class="stack" style="gap:6px"><b>Profile photo</b><div class="row"><label class="btn small primary">' + ICON.camera + 'Take photo<input type="file" accept="image/*" capture="user" data-se-photo="1" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" data-se-photo="1" hidden></label></div></div></div>' +
+      field("name", "Full name", "text", u.name || "", 'required minlength="3"') +
+      '<div class="grid2">' + field("employeeId", "Employee ID", "text", u.employeeId || "", "") + field("jobTitle", "Job title / position", "text", u.jobTitle || "", 'placeholder="e.g. Forklift operator"') + "</div>" +
+      '<div class="grid2">' + selectField("department", "Department", C.departments, u.department || "") + field("joinedOn", "Joining date", "date", u.joinedOn || (u.createdAt ? dateOf(u.createdAt) : ""), "") + "</div>" +
+      phoneField("phone", "Mobile number (WhatsApp)", u.phone || "", "") +
+      '<div class="grid2">' + field("nationality", "Nationality", "text", u.nationality || "", "") + field("vehicle", "Vehicle number", "text", u.vehicle || "", "") + "</div>" +
+      '<div class="grid2">' + field("emergencyName", "Emergency contact name", "text", u.emergencyName || "", "") + phoneField("emergencyPhone", "Emergency contact phone", u.emergencyPhone || "", "") + "</div>" +
+      '<div class="field"><label for="f-staffNotes">Office notes (only the office sees them)</label><textarea id="f-staffNotes" name="staffNotes" rows="3">' + esc((st.staffNotes || {})[uid] || "") + "</textarea></div></div>" +
+      '<p class="sub" style="margin:0">Role, shift, access ticks and leave days are on <a href="#/users">People</a>; Civil ID and passport in the staff file → Documents.</p>' +
+      '<div class="sticky-actions"><a class="btn" href="#/staff/' + esc(uid) + '">Cancel</a><button class="btn primary" type="submit">Save changes</button></div></form>';
   }
 
   function viewProfile() {
@@ -3191,7 +3224,7 @@
       case "users": html = viewUsers(); break;
       case "profile": html = viewProfile(); break;
       case "team": html = viewTeam(); break;
-      case "staff": html = viewStaff(id); break;
+      case "staff": html = parts[2] === "edit" ? viewStaffEdit(id) : viewStaff(id); break;
       case "more": html = viewMore(); break;
       default:
         var mp = null;
@@ -3580,6 +3613,24 @@
       S.changePassword(p1).then(function () { return st.user.mustChangePw ? S.updateProfile({ mustChangePw: false }) : null; })
         .then(function () { toast("Password saved ✓"); f.reset(); if (f.id === "newpw-form") { location.hash = "#/home"; route(); } })
         .catch(function (x) { sbtn.disabled = false; show(x.message); });
+    } else if (f.id === "staffedit-form") {
+      var q = {}, suid = f.getAttribute("data-uid");
+      new FormData(f).forEach(function (val, k) { q[k] = String(val).trim(); });
+      if (!q.name || q.name.length < 3) { toast("Please add the full name."); return; }
+      if (q.phone && q.phone.replace(/\D/g, "").replace(/^0+/, "").length < 7) { toast("Please check the mobile number."); return; }
+      q.phone = joinPhone(q.phoneCc, q.phone); delete q.phoneCc;
+      q.emergencyPhone = joinPhone(q.emergencyPhoneCc, q.emergencyPhone); delete q.emergencyPhoneCc;
+      q.editedBy = st.user.name || ""; q.editedAt = Date.now();
+      var ph = st.staffPh && st.staffPh.uid === suid ? st.staffPh : {};
+      if (ph.thumb) q.photo = ph.thumb;
+      var eb = f.querySelector("button[type=submit]");
+      eb.disabled = true; eb.textContent = "Saving…";
+      S.editStaff(suid, q, ph.full || "").then(function () {
+        st.staffPh = null;
+        if (st.fullPhotos && ph.full) st.fullPhotos[suid] = ph.full;
+        if (st.staffNotes && "staffNotes" in q) st.staffNotes[suid] = q.staffNotes;
+        toast("Saved ✓"); location.hash = "#/staff/" + suid;
+      }).catch(function (x) { eb.disabled = false; eb.textContent = "Save changes"; toast(x.message); });
     } else if (f.id === "profile-form") {
       var p = {};
       new FormData(f).forEach(function (val, k) { p[k] = String(val).trim(); });
@@ -3594,6 +3645,19 @@
         location.hash = "#/home"; // done: back to the home screen
       }).catch(function (x) { if (sb) { sb.disabled = false; sb.textContent = "Save profile"; } toast(x.message); });
     }
+  });
+
+  // 7.9 staff edit: new profile photo (small copy for lists + full quality for the staff file)
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (!t.getAttribute || !t.getAttribute("data-se-photo") || !t.files || !t.files[0]) return;
+    var fl = t.files[0], f = t.closest("form"), uid = f && f.getAttribute("data-uid");
+    t.value = "";
+    Promise.all([compressImage(fl, 400, 75000, 0.85), compressImage(fl, 1600, 700000, 0.9)]).then(function (r) {
+      st.staffPh = { uid: uid, thumb: r[0], full: r[1] };
+      var box = document.getElementById("se-photo");
+      if (box) box.innerHTML = '<img class="se-photo" alt="" src="' + r[0] + '">';
+    }).catch(function (x) { toast(x.message); });
   });
 
   window.addEventListener("hashchange", function () {

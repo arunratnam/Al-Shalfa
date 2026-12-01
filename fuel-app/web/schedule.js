@@ -63,7 +63,7 @@
   function now() { return Date.now(); }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
-  function canBook() { return A.canApprove && A.canApprove(); } // managers, admins, CEO, owner
+  function canBook() { return A.isOffice() || A.hasWh(); } // 7.9: supervisors, managers, admins, CEO, owner and warehouse staff
   function canSee() { return A.isOffice() || A.hasWh(); }
   function find(id) { return O.list.filter(function (o) { return o.id === id; })[0] || null; }
   function onTeam(o) { return (o.team || []).indexOf(user().uid) >= 0; }
@@ -436,7 +436,7 @@
   }
 
   function viewForm(id, copyId, as) {
-    if (!canBook()) return back("#/sched", "Schedule") + '<div class="card empty"><b>Only managers and admins book schedule orders.</b></div>';
+    if (!canBook()) return back("#/sched", "Schedule") + '<div class="card empty"><b>Only the office and warehouse staff book schedule orders.</b></div>';
     var o = id ? find(id) : copyId ? Object.assign({}, find(copyId) || {}, { date: A.today(), fileIds: [], fileNames: [], status: "", arrivedAt: null, doneAt: null, check: null, photoIds: [], sig: "" }) : null;
     if (copyId && as === "in" && o) {
       // a site survey / pickup becomes the receiving booking, with the estimate as the expected goods
