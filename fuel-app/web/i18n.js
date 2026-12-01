@@ -142,7 +142,7 @@
     "Salaries and payroll are handled by the admin.": "الرواتب يديرها المسؤول.", "Enter the salary in KD.": "أدخل الراتب بالدينار الكويتي.",
     "Tap a name to see that person's month and payslip.": "اضغط على اسم لعرض شهره وقسيمة راتبه.", "← All staff": "→ كل الموظفين",
     "Hourly (KD)": "أجر الساعة (د.ك)", "OT amount (KD)": "مبلغ الإضافي (د.ك)", "Overtime days": "أيام العمل الإضافي",
-    "Admin only": "للمسؤول فقط", "Add your photo": "أضف صورتك", "Take a photo or choose one": "التقط صورة أو اختر واحدة", "Please add your profile photo (take one or choose one).": "يرجى إضافة صورتك الشخصية (التقط صورة أو اختر واحدة).",
+    "Admin only": "للمسؤول فقط", "Please enter your mobile number (at least 8 digits).": "يرجى إدخال رقم هاتفك (8 أرقام على الأقل).", "Add your photo": "أضف صورتك", "Take a photo or choose one": "التقط صورة أو اختر واحدة", "Please add your profile photo (take one or choose one).": "يرجى إضافة صورتك الشخصية (التقط صورة أو اختر واحدة).",
     "Civil ID and documents": "البطاقة المدنية والمستندات", "🪪 My documents": "🪪 مستنداتي",
     "Add your Civil ID (front and back), residency, passport and licence with expiry dates. Only you and the office can see them.": "أضف بطاقتك المدنية (الأمام والخلف) والإقامة وجواز السفر والرخصة مع تواريخ الانتهاء. لا يراها إلا أنت والمكتب.", "Civil ID card": "البطاقة المدنية", "Civil ID card photo": "صورة البطاقة المدنية", "Front": "الأمام", "Back (optional)": "الخلف (اختياري)",
     "Change front": "تغيير الأمام", "Change back": "تغيير الخلف", "View ID": "عرض البطاقة", "Civil ID photo saved": "تم حفظ صورة البطاقة المدنية", "No ID photo yet": "لا توجد صورة بطاقة بعد",

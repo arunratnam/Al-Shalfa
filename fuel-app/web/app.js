@@ -491,7 +491,7 @@
     h += '<form id="auth-form" class="stack" novalidate>';
     if (t === "up") {
       h += (LOCAL ? "" : signPhotoPicker()) + field("name", "Full name", "text", "", 'autocomplete="name" required placeholder="First and last name"') +
-        '<div class="grid2">' + field("phone", "Mobile number", "tel", "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + selectField("department", "Department", C.departments, "") + "</div>" +
+        '<div class="grid2">' + field("phone", "Mobile number", "tel", "", 'inputmode="tel" autocomplete="tel" required placeholder="e.g. 9999 9999"') + selectField("department", "Department", C.departments, "") + "</div>" +
         field("vehicle", "Vehicle number (optional)", "text", "", 'placeholder="e.g. KWT 12-34567"') +
         '<input type="hidden" name="lang" value="' + curLang() + '">';
     }
@@ -3207,7 +3207,7 @@
       if (st.loginTab === "up") {
         // simple details only; Civil ID and other documents are added later (More → Documents)
         var bad = !LOCAL && !st.signupPhoto ? "Please add your profile photo (take one or choose one)." : !v.name ? "Please enter your full name."
-          : v.phone && v.phone.replace(/\D/g, "").length < 8 ? "Please check the mobile number." : "";
+          : !LOCAL && (v.phone || "").replace(/\D/g, "").length < 8 ? "Please enter your mobile number (at least 8 digits)." : "";
         if (bad) { msg.hidden = false; msg.textContent = bad; return; }
       }
       btn.disabled = true;

@@ -117,7 +117,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   ping `_admin` and `_managers` (`pingAdd` lets pending users write both). Warehouse colours: IN light green, OUT light red
   (`.item.mv-in|mv-out`, `.mv-chip`, `tint()` → `.kpi-in|kpi-out`, `table.inout` columns; tokens `--in-*` / `--out-*` with dark variants).
 - 6.5 profiles: sign-up is simple – **profile photo (required, camera or gallery, `signPhotoPicker`, sessionStorage `ezfuel-signup-photo`)**,
-  full name, mobile, department, vehicle (optional), email, password (the password is never stored in sessionStorage). Civil ID (front/back,
+  full name, mobile (required, 8+ digits), department, vehicle (optional), email, password (the password is never stored in sessionStorage). Civil ID (front/back,
   number, expiry) is added later in Documents (`docs.js`, type "Civil ID"; Profile links to it). Profile: phone, nationality, emergency contact,
   photo; `profileBanner()` on home screens until done (`profileMissing`: full name, mobile, profile photo, emergency contact; never for the CEO
   or the owner). **Employee ID is owner-only** (rules protect `employeeId`; People row input `data-empid`; Profile shows it read-only).
