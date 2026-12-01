@@ -8,7 +8,7 @@
   "use strict";
 
   var A;
-  var T = { tasks: [], loaded: false, day: "", filter: "all", ph: [], photoCache: {} };
+  var T = { tasks: [], loaded: false, day: "", filter: "all", scope: "mine", ph: [], photoCache: {} };
   var MAX_PHOTOS = 6;
 
   function e(s) { return A.esc(s); }
@@ -20,6 +20,8 @@
   function findT(id) { return T.tasks.filter(function (t) { return t.id === id; })[0] || null; }
   /** only whoever gave the task (or an admin) changes, cancels or deletes it; only the chosen people finish it */
   function canManage(t) { return isOffice() && (A.isAdmin() || t.createdByUid === user().uid); }
+  /** 7.6: task alerts only reach the chosen people and whoever gave the task – not every office account */
+  function concern(t) { return mine(t) || t.createdByUid === user().uid; }
   function mine(t) { return (t.assignees || []).indexOf(user().uid) >= 0; }
   function overdue(t) { return (t.status === "open" || t.status === "started") && t.date < A.today(); }
   function hhmm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
@@ -88,12 +90,14 @@
         '<div class="section-title"><h2>To do</h2></div>' + (open.length ? '<div class="card flush list">' + open.map(taskRow).join("") + "</div>" : '<div class="card empty"><b>' + (T.loaded ? "Nothing to do right now" : "Loading…") + "</b></div>") +
         (done.length ? '<div class="section-title"><h2>Done recently</h2></div><div class="card flush list">' + done.map(taskRow).join("") + "</div>" : "");
     }
-    var ofDay = T.tasks.filter(function (t) { return t.date === day; }), late = T.tasks.filter(overdue);
+    var pool = T.scope === "all" ? T.tasks : T.tasks.filter(concern);
+    var ofDay = pool.filter(function (t) { return t.date === day; }), late = pool.filter(overdue);
     var list = T.filter === "overdue" ? late : ofDay.filter(function (t) {
       return T.filter === "all" || (T.filter === "open" ? t.status === "open" || t.status === "started" : t.status === T.filter);
     });
     var cnt = function (f) { return ofDay.filter(f).length; };
     h += '<p class="sub">Give work to staff and see when it is started and done.</p>' +
+      '<div class="tabs" style="margin-bottom:12px"><button class="' + (T.scope !== "all" ? "on" : "") + '" data-ta="scope" data-v="mine">Mine (given by me / for me)</button><button class="' + (T.scope === "all" ? "on" : "") + '" data-ta="scope" data-v="all">Everyone</button></div>' +
       '<div class="spread" style="margin-bottom:12px"><b>' + e(A.fmtDate(day)) + (day === A.today() ? " · Today" : "") + '</b><input type="date" class="mini-date" data-ta-day="1" value="' + e(day) + '" aria-label="Day"></div>' +
       '<div class="kpis">' + A.kpi("Tasks", ofDay.length, "", "") + A.kpi("To do / started", cnt(function (t) { return t.status === "open" || t.status === "started"; }), "", "") +
       A.kpi("Done", cnt(function (t) { return t.status === "done"; }), "", "") + A.kpi("Overdue (all days)", late.length, "", "", late.length > 0) + "</div>" +
@@ -291,6 +295,7 @@
     if (!el || !A) return;
     var a = el.getAttribute("data-ta"), t = findT(el.getAttribute("data-id"));
     if (a === "filter") { T.filter = el.getAttribute("data-v"); A.route(); }
+    else if (a === "scope") { T.scope = el.getAttribute("data-v"); A.route(); }
     else if (a === "start" && t) startTask(t);
     else if (a === "done" && t) doneTask(t);
     else if (a === "ph-del") { T.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
@@ -357,7 +362,7 @@
       A = window.EZApp;
       if (!A.isOffice()) return null;
       var day = A.today(), list = T.tasks.filter(function (t) { return t.date === day && t.status !== "cancelled"; });
-      var done = list.filter(function (t) { return t.status === "done"; }).length, late = T.tasks.filter(overdue).length;
+      var done = list.filter(function (t) { return t.status === "done"; }).length, late = T.tasks.filter(function (t) { return overdue(t) && concern(t); }).length;
       return {
         tiles: [{ key: "tasks", label: "Tasks today", value: done + " / " + list.length, unit: "done", note: late ? late + " overdue" : "none overdue", href: "#/task", icon: "list", tone: late ? "bad" : "" }],
         actions: late ? [{ n: late, text: "overdue task" + (late > 1 ? "s" : ""), href: "#/task", tone: "bad", icon: "list" }] : [],
@@ -379,16 +384,18 @@
     },
     menu: function () {
       A = window.EZApp;
-      var n = isOffice() ? T.tasks.filter(overdue).length : T.tasks.filter(function (t) { return mine(t) && (t.status === "open" || t.status === "started") && t.date <= A.today(); }).length;
+      var n = isOffice() ? T.tasks.filter(function (t) { return overdue(t) && concern(t); }).length : T.tasks.filter(function (t) { return mine(t) && (t.status === "open" || t.status === "started") && t.date <= A.today(); }).length;
       return [{ href: "#/task", label: isOffice() ? "Tasks" : "My tasks", icon: A.ICON.list, note: isOffice() ? "Give work to staff, see when it is done" : "Work the office gave you", badge: n || "" }];
     },
     banners: function () {
       A = window.EZApp;
       if (isOffice()) {
-        var late = T.tasks.filter(overdue), urgent = T.tasks.filter(function (t) { return t.priority === "urgent" && (t.status === "open" || t.status === "started") && t.date <= A.today(); });
+        // only tasks this person gave (their own tasks are in "My tasks today" below)
+        var late = T.tasks.filter(function (t) { return overdue(t) && t.createdByUid === user().uid && !mine(t); }),
+          urgent = T.tasks.filter(function (t) { return t.priority === "urgent" && (t.status === "open" || t.status === "started") && t.date <= A.today() && t.createdByUid === user().uid && !mine(t); });
         var h = "";
-        if (urgent.length) h += '<a class="banner bad banner-link" href="#/task">🔴 ' + A.plural(urgent.length, "urgent task") + " not done yet →</a>";
-        if (late.length) h += '<a class="banner warn banner-link" href="#/task">📋 ' + A.plural(late.length, "task") + " overdue →</a>";
+        if (urgent.length) h += '<a class="banner bad banner-link" href="#/task">🔴 ' + A.plural(urgent.length, "urgent task") + " you gave not done yet →</a>";
+        if (late.length) h += '<a class="banner warn banner-link" href="#/task">📋 ' + A.plural(late.length, "task") + " you gave overdue →</a>";
         return myTasksCard() + h; // supervisors and managers get tasks too
       }
       return myTasksCard();
@@ -397,10 +404,12 @@
       A = window.EZApp;
       var todo = [], events = [], me = user().uid;
       if (isOffice()) {
-        var late = T.tasks.filter(overdue).length;
-        if (late) todo.push({ n: late, text: late > 1 ? "tasks overdue" : "task overdue", href: "#/task" });
+        var late = T.tasks.filter(function (t) { return overdue(t) && t.createdByUid === me && !mine(t); }).length;
+        if (late) todo.push({ n: late, text: late > 1 ? "tasks you gave overdue" : "task you gave overdue", href: "#/task" });
+        var mineOpen = T.tasks.filter(function (t) { return mine(t) && (t.status === "open" || t.status === "started") && t.date <= A.today(); }).length;
+        if (mineOpen) todo.push({ n: mineOpen, text: mineOpen > 1 ? "tasks for you today" : "task for you today", href: "#/task" });
         T.tasks.forEach(function (t) {
-          if (t.doneAt && t.doneByUid !== me && (t.createdByUid === me || A.isAdmin())) events.push({ at: t.doneAt, icon: "✅", text: "Task done by " + (t.doneBy || "") + ": " + t.title, href: "#/task/t/" + t.id });
+          if (t.doneAt && t.doneByUid !== me && (t.createdByUid === me || t.leadUid === me)) events.push({ at: t.doneAt, icon: "✅", text: "Task done by " + (t.doneBy || "") + ": " + t.title, href: "#/task/t/" + t.id });
         });
       } else {
         var open = T.tasks.filter(function (t) { return mine(t) && (t.status === "open" || t.status === "started") && t.date <= A.today(); }).length;

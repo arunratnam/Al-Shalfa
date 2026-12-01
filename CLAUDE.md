@@ -304,7 +304,11 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   only the giver or an admin edits / cancels / reopens / deletes (`canManage(t)`; rules: office update only if `isAdmin()` or `createdByUid` is you).
   Supervisors / managers get "My tasks today" on their dashboard too. Done → ping to the giver and the responsible person (with photo count), then
   "Share on WhatsApp?" sheet. Task report: PDF `EZPdf.buildTaskReport(d, cfg, photos)` (details, instructions, completion, photos) – Share PDF on
-  WhatsApp / ⬇ PDF / WhatsApp message (text summary via wa.me). Announcements can go to chosen people
+  WhatsApp / ⬇ PDF / WhatsApp message (text summary via wa.me).
+  Task alerts only reach the people concerned (`concern(t)` = assigned or gave it): home banners "urgent task you gave not done yet" /
+  "task you gave overdue" only for the giver; the assigned get "My tasks today"; bell to-do, menu badge and dashboard action count the same way;
+  "done" updates go to the giver and the responsible person (no longer every admin). Office Tasks page opens on "Mine (given by me / for me)",
+  with an "Everyone" tab. Announcements can go to chosen people
   (`audience: "people"`, `toUids`) and have a "Today only" button.
 
 ## Leave (3.9)
