@@ -305,6 +305,14 @@ service cloud.firestore {
         && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() < 30));
       allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
+    // ---- team contacts: name and mobile only (no photo); every allowed person sees them and keeps their own ----
+    match /contacts/{uid} {
+      allow read: if active();
+      allow write: if active() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['name', 'phone', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() < 100
+        && request.resource.data.phone is string && request.resource.data.phone.size() < 30;
+      allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
+    }
     match /docphotos/{id} {
       allow read: if canApprove() || (signedIn() && (resource.data.ownerUid == request.auth.uid || resource.data.forUid == request.auth.uid));
       allow create: if active() && request.resource.data.ownerUid == request.auth.uid

@@ -899,12 +899,23 @@
           cb(m);
         }, function () { cb({}); });
       },
-      /** Keeps this person's entry in the team contact list up to date (only once they are allowed in). */
+      /** Everyone's name and mobile (team contacts, all staff see it; no photos): { uid: {name, phone} }. */
+      watchContacts: function (cb) {
+        return db.collection("contacts").onSnapshot(function (snap) {
+          var m = {};
+          snap.docs.forEach(function (d) { m[d.id] = d.data(); });
+          cb(m);
+        }, function () { cb({}); });
+      },
+      /** Keeps this person's entries up to date (only once they are allowed in): photo for admins, name + number for everyone. */
       syncAvatar: function () {
         if (!current || current.active === false) return Promise.resolve();
         var a = { name: current.name || "", phone: current.phone || "", at: now() };
         if (typeof current.photo === "string" && current.photo.length < 80000) a.photo = current.photo;
-        return db.collection("avatars").doc(current.uid).set(a).catch(function () {});
+        return Promise.all([
+          db.collection("avatars").doc(current.uid).set(a).catch(function () {}),
+          db.collection("contacts").doc(current.uid).set({ name: a.name, phone: a.phone, at: a.at }).catch(function () {})
+        ]);
       },
       watchPay: function (cb) {
         return db.collection("pay").onSnapshot(function (snap) {

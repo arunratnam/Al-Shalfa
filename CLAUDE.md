@@ -130,6 +130,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   6.8 **admins and above only** (`canSeeStaff()` = admin role, so admin / CEO / owner): Live map tab and `live`/`route` reads (rules `isAdmin()`),
   Team contacts (`avatars` read: admins or self), other people's photos in `avatar()`, phone numbers on the waiting list; everyone still
   writes their own `avatars` entry (`S.syncAvatar` once per login).
+  6.8 (later): Team contacts open to everyone again via `contacts/{uid}` {name, phone, at} (no photo; read by every active person,
+  written by the person; `S.watchContacts` → `st.contacts`, also written by `S.syncAvatar`); photos stay in `avatars` (admins only).
   Profile "Save" goes back to Home. Sign-up: "Management / CEO? Skip photo and number" (`st.signupMgmt` → `users.mgmt`, shown as "says: management / CEO" to the office).
 - Payroll (admin only): hourly wage = salary ÷ 26 ÷ 8, OT ×1.25, rest day ×1.5, holiday ×2 (editable in
   `settings/company`). Salaries live in `pay/{uid}`, readable and writable by the admin only.

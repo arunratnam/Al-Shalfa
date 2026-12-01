@@ -441,7 +441,7 @@
     mods().forEach(function (md) { if (md.menu) (md.menu() || []).forEach(function (t) { tiles.push(t); }); });
     if (isOffice()) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
     if (isAdmin()) tiles.push({ href: "#/settings", label: "Company settings", icon: ICON.office, note: "Warehouses, shifts, overtime, holidays" });
-    if (canSeeStaff()) tiles.push({ href: "#/team", label: "Team contacts", icon: ICON.users, note: "Call or WhatsApp anyone in the team" });
+    if (!LOCAL) tiles.push({ href: "#/team", label: "Team contacts", icon: ICON.users, note: "Call or WhatsApp anyone in the team" });
     tiles.push({ href: "#/profile", label: "Profile", icon: ICON.user, note: "Your details, signature, language" });
     return "<h1>More</h1>" + '<div class="tiles">' + tiles.map(function (t) {
       return '<a class="tile" href="' + t.href + '">' + (t.badge ? '<span class="tile-badge">' + esc(t.badge) + "</span>" : "") + '<span class="tile-ic">' + t.icon + "</span><b>" + esc(t.label) + "</b>" +
@@ -1465,15 +1465,16 @@
 
   /** Everyone in the team with their picture and mobile: one tap to call or WhatsApp. */
   function viewTeam() {
-    var av = st.avatars || {}, ids = {};
-    Object.keys(av).forEach(function (k) { ids[k] = true; });
+    var av = st.avatars || {}, ct = st.contacts || {}, ids = {};
+    Object.keys(ct).forEach(function (k) { ids[k] = true; });
+    if (canSeeStaff()) Object.keys(av).forEach(function (k) { ids[k] = true; });
     // the office also sees people who haven't opened the newest app yet (from People)
     (st.users || []).forEach(function (u) { if (!u.pending && u.active !== false && u.phone) ids[u.uid] = true; });
     var offIds = {};
     (st.users || []).forEach(function (u) { if (u.active === false) offIds[u.uid] = true; });
     var list = Object.keys(ids).filter(function (k) { return k !== st.user.uid && !offIds[k]; }).map(function (k) {
-      var u = userById(k) || {}, a = av[k] || {};
-      return { uid: k, name: a.name || u.name || "", phone: a.phone || u.phone || "", photo: a.photo || u.photo || "" };
+      var u = userById(k) || {}, a = av[k] || {}, c = ct[k] || {};
+      return { uid: k, name: c.name || a.name || u.name || "", phone: c.phone || a.phone || u.phone || "", photo: canSeeStaff() ? a.photo || u.photo || "" : "" };
     }).filter(function (x) { return x.name; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
     var q = (st.teamQ || "").toLowerCase();
     var shown = q ? list.filter(function (x) { return (x.name + " " + x.phone).toLowerCase().indexOf(q) >= 0; }) : list;
@@ -2937,7 +2938,7 @@
       case "office": html = viewOffice(); break;
       case "users": html = viewUsers(); break;
       case "profile": html = viewProfile(); break;
-      case "team": html = canSeeStaff() ? viewTeam() : '<div class="card empty"><b>Admins only</b></div>'; break;
+      case "team": html = viewTeam(); break;
       case "more": html = viewMore(); break;
       default:
         var mp = null;
@@ -3791,7 +3792,13 @@
       if (first) maybeUpdate(false); else if (changed) maybeUpdate(false, true); // the owner just allowed a version: take it now
       refresh();
     }));
-    if (!LOCAL && !canSeeStaff() && st.user.active !== false && !st.avSynced && S.syncAvatar) { st.avSynced = true; S.syncAvatar(); } // keep my entry for the office
+    if (!LOCAL && S.watchContacts && st.user.active !== false) st.unsub.push(S.watchContacts(function (m) {
+      st.contacts = m;
+      var mine = m[st.user.uid] || {};
+      if (!st.avSynced && ((mine.phone || "") !== (st.user.phone || "") || (mine.name || "") !== (st.user.name || ""))) { st.avSynced = true; S.syncAvatar(); }
+      refresh();
+    }));
+    if (!LOCAL && !canSeeStaff() && st.user.active !== false && !st.avSynced && S.syncAvatar && st.user.photo) { st.avSynced = true; S.syncAvatar(); } // keep my photo for the office
     if (canSeeStaff() && S.watchAvatars) st.unsub.push(S.watchAvatars(function (m) {
       st.avatars = m;
       // first time after being allowed (or an older entry): put this person's picture and number in the team list
