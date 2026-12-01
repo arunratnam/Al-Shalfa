@@ -101,9 +101,9 @@
   function viewTask(id) {
     var t = findT(id);
     if (!t) return back("#/task", "Tasks") + '<div class="card empty"><b>' + (T.loaded ? "Task not found" : "Loading…") + "</b></div>";
-    var kv = function (k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v || "—") + "</b></div>"; };
+    var kv = function (k, v, html) { return "<div><span>" + e(k) + "</span><b>" + (html ? v : e(v || "—")) + "</b></div>"; };
     var h = back("#/task", isOffice() ? "Tasks" : "My tasks") + '<div class="spread"><h1>' + (t.priority === "urgent" ? "🔴 " : "") + e(t.title) + "</h1>" + badge(t) + "</div>" +
-      '<div class="card"><div class="kv">' + kv("When", A.fmtDate(t.date) + (t.time ? " " + t.time : "")) + kv("Who", (t.assigneeNames || []).join(", ")) + kv("Warehouse", whName(t.warehouse)) +
+      '<div class="card"><div class="kv">' + kv("When", A.fmtDate(t.date) + (t.time ? " " + t.time : "")) + kv("Who", (t.assignees || []).map(function (uid, i) { return '<span class="row" style="gap:6px;align-items:center;margin:2px 0">' + (A.avatar ? A.avatar({ uid: uid, name: (t.assigneeNames || [])[i] }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e((t.assigneeNames || [])[i] || "") + "</span>"; }).join("") || "—", true) + kv("Warehouse", whName(t.warehouse)) +
       kv("Place / customer", t.place) + kv("Priority", t.priority === "urgent" ? "Urgent" : "Normal") + kv("Given by", t.createdBy) +
       kv("Started", t.startedAt ? (t.startedBy || "") + " · " + hhmm(t.startedAt) : "") + kv("Done", t.doneAt ? (t.doneBy || "") + " · " + A.fmtDate(new Date(t.doneAt - new Date(t.doneAt).getTimezoneOffset() * 6e4).toISOString().slice(0, 10)) + " " + hhmm(t.doneAt) : "") + "</div>" +
       (t.details ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(t.details) + "</p>" : "") +

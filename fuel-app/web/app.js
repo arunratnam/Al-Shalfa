@@ -429,7 +429,7 @@
       (!LOCAL && st.user.active !== false && window.EZBell ? (function (n) {
         return '<a class="bell" href="#/notif" aria-label="Notifications' + (n ? ", " + n + " new" : "") + '">' + ICON.bell + (n ? '<span class="bell-n">' + (n > 99 ? "99+" : n) + "</span>" : "") + "</a>";
       })(window.EZBell.count()) : "") +
-      '<a class="avatar" href="#/profile" aria-label="Your profile">' + esc(initials(st.user.name)) + "</a>";
+      avatar(st.user, "a", ' href="#/profile" aria-label="Your profile"');
   }
 
   // ------------------------------------------------------------------ "More": sections that don't fit the bottom bar
@@ -447,7 +447,7 @@
   }
   /** Alerts from the sections (vehicle service due, expenses to approve...) shown on the home screen. */
   function banners() {
-    var h = "";
+    var h = profileBanner();
     mods().forEach(function (md) { if (md.banners) { try { h += md.banners() || ""; } catch (x) {} } });
     return h;
   }
@@ -491,7 +491,9 @@
     h += '<form id="auth-form" class="stack" novalidate>';
     if (t === "up") {
       h += field("name", "Full name", "text", "", 'autocomplete="name" required') +
-        '<div class="grid2">' + field("employeeId", "Employee ID", "text", "", "required") + selectField("department", "Department", C.departments, "") + "</div>" +
+        '<div class="grid2">' + field("employeeId", "Employee ID (if you know it)", "text", "", "") + selectField("department", "Department", C.departments, "") + "</div>" +
+        (LOCAL ? "" : '<div class="grid2">' + field("phone", "Mobile number", "tel", "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + field("civilId", "Civil ID number", "text", "", 'inputmode="numeric" maxlength="12"') + "</div>" +
+          '<div class="field"><label>Civil ID card photo</label><span class="sub" style="margin:0 0 6px;font-size:12.5px">Take a photo with the camera or choose one from your phone. You can also add it later on your Profile.</span>' + idPicker("su", st.signupId || {}) + "</div>") +
         field("vehicle", "Vehicle number (optional)", "text", "", 'placeholder="e.g. KWT 12-34567"') +
         '<input type="hidden" name="lang" value="' + curLang() + '">';
     }
@@ -504,6 +506,48 @@
     return h;
   }
 
+  /** Two boxes for the Civil ID card (front / back): tap to take a photo or choose one. */
+  function idPicker(key, cur) {
+    return '<div class="id-pick">' + [["front", "Front"], ["back", "Back"]].map(function (s) {
+      var img = cur[s[0]];
+      return '<label class="id-box' + (img ? " has" : "") + '">' + (img ? '<img alt="Civil ID ' + s[1] + '" src="' + esc(img) + '">' : '<span class="id-plus">🪪</span>') +
+        "<span>" + (img ? "Change " + s[1].toLowerCase() : s[1] + (s[0] === "front" ? "" : " (optional)")) + '</span><input type="file" accept="image/*" hidden data-idfile="' + key + '" data-side="' + s[0] + '"></label>';
+    }).join("") + "</div>";
+  }
+  /** Office: shows a person's Civil ID photos. */
+  function showIdCard(uid) {
+    var u = userById(uid) || {};
+    S.getIdCard(uid).then(function (c) {
+      sheet("<h2>Civil ID · " + esc(u.name || "") + "</h2>" + '<p class="sub" style="margin:0 0 10px">' + [u.civilId ? "No. " + esc(u.civilId) : "", u.phone ? "📞 " + esc(u.phone) : "", u.nationality ? esc(u.nationality) : ""].filter(Boolean).join(" · ") + "</p>" +
+        (c ? ["front", "back"].filter(function (k) { return c[k]; }).map(function (k) { return '<img class="id-full" alt="Civil ID ' + k + '" src="' + esc(c[k]) + '">'; }).join("") : '<div class="card empty"><b>No ID photo yet</b>They can add it on their Profile.</div>') +
+        '<div class="btn-row"><button class="btn" data-close>Close</button></div>');
+    }).catch(function (x) { toast(x.message); });
+  }
+
+  /** A person's round picture: their photo, or their initials. */
+  function avatar(u, tag, extra) {
+    tag = tag || "span";
+    var ph = u && typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 ? u.photo : "";
+    if (!ph && u && u.uid && st.avatars && st.avatars[u.uid] && st.avatars[u.uid].indexOf("data:image/") === 0) ph = st.avatars[u.uid];
+    return "<" + tag + ' class="avatar' + (ph ? " has-photo" : "") + '"' + (extra || "") + ">" + (ph ? '<img alt="" src="' + esc(ph) + '">' : esc(initials(u && u.name))) + "</" + tag + ">";
+  }
+  /** What a person still has to fill in on their profile. */
+  function profileMissing(u) {
+    if (LOCAL || !u) return [];
+    if (roleKey(u) === "ceo" || u.ceo === true || (st.owner && st.owner.uid === u.uid)) return []; // the CEO and the owner are never asked
+    var m = [];
+    if (!u.name || u.name.trim().length < 3 || u.name.trim().indexOf(" ") < 0) m.push("full name");
+    if (!u.phone) m.push("mobile number");
+    if (!u.civilId) m.push("Civil ID number");
+    if (!u.emergencyPhone) m.push("emergency contact");
+    if (!u.idCard) m.push("Civil ID photo");
+    return m;
+  }
+  function profileBanner() {
+    var m = profileMissing(st.user);
+    if (!m.length) return "";
+    return '<div class="banner warn spread" style="margin-bottom:12px"><span><b>Please complete your profile:</b> ' + esc(m.join(", ")) + '.</span><a class="btn small primary" href="#/profile">Complete profile</a></div>';
+  }
   function field(name, label, type, value, extra) {
     return '<div class="field" data-f="' + name + '"><label for="f-' + name + '">' + esc(label) + '</label><input id="f-' + name + '" name="' + name + '" type="' + type + '" value="' + esc(value) + '" ' + (extra || "") + "></div>";
   }
@@ -1342,8 +1386,12 @@
       var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, payroll and salaries</label>" : "";
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
-      btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
-      return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b><span>" + esc(u.email || "") +
+      var idBtn = '<button class="btn small" data-act="view-id" data-uid="' + esc(u.uid) + '">🪪 Civil ID' + (u.idCard ? "" : " (none)") + "</button>";
+      var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
+      btn = idBtn + empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
+      var contact = [u.phone ? '<a href="tel:' + esc(u.phone.replace(/[^0-9+]/g, "")) + '">📞 ' + esc(u.phone) + "</a>" : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
+        u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
+      return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + "</div></div>";
     }).join("");
     return h + "</div>" + '<div class="card" style="margin-top:14px;font-size:13.5px"><b>Roles</b><br>' +
@@ -1380,13 +1428,32 @@
       '<button class="btn small primary" data-act="notif-on" style="align-self:flex-start">Turn on pop-ups</button>';
   }
 
+  /** The person's own ID photos on Profile (loaded once). */
+  function myIdPart() {
+    if (st.myId === undefined || st.myId === null) {
+      st.myId = false;
+      S.getIdCard(st.user.uid).then(function (c) { st.myId = c || {}; route(); }).catch(function () { st.myId = {}; route(); });
+    }
+    return st.myId ? idPicker("me", st.myId) : '<span class="sub">Loading…</span>';
+  }
+
   function viewProfile() {
     var u = st.user;
     var h = '<h1>Profile</h1><p class="sub">' + (LOCAL ? "These details go on every claim form." : esc(u.email || "") + " · " + esc(roleName(roleKey(u)))) + "</p>" +
-      '<form id="profile-form" class="card stack">' + field("name", "Full name", "text", u.name, "required") +
-      '<div class="grid2">' + field("employeeId", "Employee ID", "text", u.employeeId || "", "") + selectField("department", "Department", C.departments, u.department || "") + "</div>" +
+      (LOCAL ? "" : profileBanner() + '<div class="card spread" style="margin-bottom:12px"><div class="row" style="gap:14px">' + avatar(u, "span", ' style="width:64px;height:64px;font-size:22px"') +
+        '<div><b>Your photo</b><div class="sub" style="margin:0;font-size:13px">Helps the office know who is who.</div></div></div>' +
+        '<label class="btn small">' + (u.photo ? "Change photo" : "Add photo") + '<input type="file" accept="image/*" data-act-file="profile-photo" hidden></label></div>') +
+      '<form id="profile-form" class="card stack">' + field("name", "Full name", "text", u.name, 'required minlength="3" placeholder="First and last name"') +
+      '<div class="grid2">' + (LOCAL ? field("employeeId", "Employee ID", "text", u.employeeId || "", "")
+        : '<div class="field"><label>Employee ID</label><input value="' + esc(u.employeeId || "Not set yet") + '" disabled title="Set by the office"><span class="sub" style="margin:0;font-size:12px">Set by the office</span></div>') +
+        selectField("department", "Department", C.departments, u.department || "") + "</div>" +
+      (LOCAL ? "" : '<div class="grid2">' + field("phone", "Mobile number", "tel", u.phone || "", 'inputmode="tel" placeholder="e.g. 9999 9999"') + field("civilId", "Civil ID number", "text", u.civilId || "", 'inputmode="numeric" maxlength="12"') + "</div>" +
+        field("nationality", "Nationality", "text", u.nationality || "", 'placeholder="e.g. Indian"') +
+        '<div class="grid2">' + field("emergencyName", "Emergency contact name", "text", u.emergencyName || "", "") + field("emergencyPhone", "Emergency contact phone", "tel", u.emergencyPhone || "", 'inputmode="tel"') + "</div>") +
       field("vehicle", "Vehicle number (optional)", "text", u.vehicle || "", 'placeholder="e.g. KWT 12-34567"') +
       '<button class="btn primary" type="submit">Save profile</button></form>' +
+      (LOCAL ? "" : '<div class="section-title"><h2>Civil ID card</h2></div><div class="card stack"><span class="sub" style="margin:0;font-size:13px">Only you, managers and admins can see it.</span>' +
+        myIdPart() + "</div>") +
       '<div class="section-title"><h2>Language</h2></div>' + langPicker() +
       (true ? '<div class="section-title"><h2>Signature</h2></div><div class="card spread">' +
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
@@ -1808,7 +1875,7 @@
       h += '<div class="card stack" style="margin-bottom:14px;border-left:4px solid var(--warn)"><div class="spread"><h2>' + plural(pending.length, "person") .replace("persons", "people") + " waiting to be allowed</h2></div>" +
         pending.map(function (u) {
           return '<div class="spread"><div><b>' + esc(u.name) + '</b><div class="sub" style="margin:0;font-size:13px">' + esc(u.email || "") + " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + "</div></div>" +
-            '<div class="row"><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
+            '<div class="row"><button class="btn small" data-act="view-id" data-uid="' + esc(u.uid) + '">🪪 View ID</button><button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>' + (isAdmin() ? '<a class="btn small" href="#/users">Details</a>' : "") + "</div></div>";
         }).join("") + "</div>";
     }
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
@@ -2340,7 +2407,7 @@
     var absent = staffList().filter(function (u) { return !seen[u.uid]; });
     h += '<div class="section-title"><h2>Not clocked in today</h2><span class="sub" style="margin:0">' + absent.length + "</span></div>";
     h += absent.length ? '<div class="card flush list">' + absent.map(function (u) {
-      return '<div class="item"><span class="avatar">' + esc(initials(u.name)) + '</span><div class="main"><b>' + esc(u.name) + "</b><span>" + esc(shiftLabel(shiftOf(u))) + "</span></div>" +
+      return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + "</b><span>" + esc(shiftLabel(shiftOf(u))) + "</span></div>" +
         (u.uid !== st.user.uid ? '<button class="btn small" data-act="entry-add" data-uid="' + esc(u.uid) + '">Add time</button>' : "") + "</div>";
     }).join("") + "</div>" : '<div class="card empty"><b>Everyone has clocked in today</b></div>';
     return h;
@@ -2927,6 +2994,7 @@
       case "do": doAction(el.getAttribute("data-id"), el.getAttribute("data-a")); break;
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
+      case "view-id": showIdCard(el.getAttribute("data-uid")); break;
       case "allow-user":
         S.setUser(el.getAttribute("data-uid"), { active: true, pending: false, allowedAt: Date.now(), allowedBy: st.user.name })
           .then(function () { toast("Account allowed"); }).catch(function (x) { toast(x.message); });
@@ -3071,6 +3139,27 @@
 
   document.addEventListener("change", function (e) {
     var t = e.target;
+    if (t.hasAttribute("data-idfile") && t.files && t.files[0]) {
+      var key = t.getAttribute("data-idfile"), side = t.getAttribute("data-side");
+      compressImage(t.files[0], 1280, 300000).then(function (img) {
+        if (key === "su") {
+          st.signupId = st.signupId || {};
+          st.signupId[side] = img;
+          // redraw only the photo boxes, so nothing typed on the form is lost
+          var box = document.querySelector("#auth-form .id-pick");
+          if (box) box.outerHTML = idPicker("su", st.signupId);
+        } else {
+          var f = {}; f[side] = img;
+          return S.saveIdCard(f).then(function () { st.myId = null; toast("Civil ID photo saved"); route(); });
+        }
+      }).catch(function (x) { toast(x.message); });
+      return;
+    }
+    if (t.getAttribute("data-act-file") === "profile-photo" && t.files && t.files[0]) {
+      compressImage(t.files[0], 240, 45000).then(function (img) { return S.updateProfile({ photo: img }); })
+        .then(function () { toast("Photo saved"); route(); }).catch(function (x) { toast(x.message); });
+      return;
+    }
     if (t.hasAttribute("data-role")) {
       var rv = t.value, rf = rv === "ceo" ? { role: "admin", ceo: true, hr: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false } : { role: rv, ceo: false, hr: false };
       S.setUser(t.getAttribute("data-role"), rf).then(function () { toast("Role changed to " + roleName(rv)); }).catch(function (x) { toast(x.message); });
@@ -3080,6 +3169,8 @@
       var fl = t.getAttribute("data-flag"), fo = {};
       fo[fl] = t.checked;
       S.setUser(t.getAttribute("data-uid"), fo).then(function () { toast((fl === "ceo" ? "CEO approval " : "HR payroll step ") + (t.checked ? "on" : "off")); }).catch(function (x) { toast(x.message); });
+    } else if (t.hasAttribute("data-empid")) {
+      S.setUser(t.getAttribute("data-empid"), { employeeId: t.value.trim() }).then(function () { toast("Employee ID saved"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-updtog")) {
       S.setUser(t.getAttribute("data-updtog"), { upd: t.checked }).then(function () { toast(t.checked ? "Gets the newest app version straight away" : "Follows the version you allow"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-salestog")) {
@@ -3143,9 +3234,14 @@
       var msg = document.getElementById("auth-msg");
       msg.hidden = true;
       var btn = f.querySelector("button[type=submit]");
-      if (st.loginTab === "up" && (!v.name || !v.employeeId)) { msg.hidden = false; msg.textContent = "Please enter your full name and employee ID."; return; }
+      if (st.loginTab === "up") {
+        // phone, Civil ID and its photo are asked for but not required here (the CEO doesn't have to); staff are reminded on Home until done
+        var bad = !v.name ? "Please enter your full name." : v.phone && v.phone.replace(/\D/g, "").length < 8 ? "Please check the mobile number."
+          : v.civilId && !/^\d{12}$/.test(v.civilId) ? "The Civil ID number has 12 digits." : "";
+        if (bad) { msg.hidden = false; msg.textContent = bad; return; }
+      }
       btn.disabled = true;
-      (st.loginTab === "up" ? S.signUp(v) : S.signIn(v.email, v.password)).catch(function (x) {
+      (st.loginTab === "up" ? S.signUp(v, st.signupId) : S.signIn(v.email, v.password)).catch(function (x) {
         btn.disabled = false;
         msg.hidden = false;
         msg.textContent = x.message;
@@ -3153,6 +3249,9 @@
     } else if (f.id === "profile-form") {
       var p = {};
       new FormData(f).forEach(function (val, k) { p[k] = String(val).trim(); });
+      if (p.civilId && !/^\d{12}$/.test(p.civilId)) { toast("The Civil ID number has 12 digits."); return; }
+      if (p.phone && p.phone.replace(/\D/g, "").length < 8) { toast("Please check the mobile number."); return; }
+      if (p.emergencyPhone && p.emergencyPhone.replace(/\D/g, "").length < 8) { toast("Please check the emergency contact phone."); return; }
       S.updateProfile(p).then(function () { toast("Profile saved"); }).catch(function (x) { toast(x.message); });
     }
   });
@@ -3630,6 +3729,7 @@
       if (first) maybeUpdate(false); else if (changed) maybeUpdate(false, true); // the owner just allowed a version: take it now
       refresh();
     }));
+    if (!LOCAL && S.watchAvatars) st.unsub.push(S.watchAvatars(function (m) { st.avatars = m; refresh(); }));
     st.unsub.push(S.watchClaims("mine", function (list) { st.mine = list; refresh(); }));
     st.unsub.push(S.watchBills(function (list) { st.bills = list; refresh(); }));
     if (!LOCAL) {
@@ -3675,7 +3775,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep, canAllow: canAllow
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep, canAllow: canAllow, avatar: avatar
   };
 
   /** The newest version published on the website (update.json). */

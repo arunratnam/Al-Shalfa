@@ -58,9 +58,9 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
-      // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days) only by the owner
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr']))
-        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr']))
+      // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId']))
         || isOwner()
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
         || (canApprove() && request.auth.uid != uid && resource.data.get('pending', false) == true && resource.data.active == false
@@ -296,6 +296,21 @@ service cloud.firestore {
       allow create: if canApprove() || (active() && request.resource.data.ownerUid == request.auth.uid);
       allow update: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == request.auth.uid);
       allow delete: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid);
+    }
+    // ---- profile pictures: everyone signed in and allowed sees them; each person sets their own ----
+    match /avatars/{uid} {
+      allow read: if active();
+      allow write: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['photo', 'name', 'at'])
+        && request.resource.data.photo is string && request.resource.data.photo.size() < 80000;
+      allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
+    }
+    // ---- Civil ID card photos (front / back), added at sign-up or on Profile; private ----
+    match /idcards/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || canApprove());
+      allow create, update: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['front', 'back', 'at', 'name'])
+        && request.resource.data.front is string && request.resource.data.front.size() < 450000
+        && (!('back' in request.resource.data) || (request.resource.data.back is string && request.resource.data.back.size() < 450000));
+      allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
     match /docphotos/{id} {
       allow read: if canApprove() || (signedIn() && (resource.data.ownerUid == request.auth.uid || resource.data.forUid == request.auth.uid));

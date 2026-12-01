@@ -128,7 +128,7 @@
     return '<div class="card stack news' + (n.pinned ? " pinned" : "") + '"><div class="spread"><b class="news-t">' + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" +
       (canEditNews(n) ? '<span class="row"><button class="link" data-na="edit" data-id="' + e(n.id) + '">Edit</button><button class="link" data-na="del" data-id="' + e(n.id) + '">Delete</button></span>' : "") + "</div>" +
       (n.body ? '<div class="news-b">' + e(n.body) + "</div>" : "") +
-      '<div class="sub" style="margin:0;font-size:12.5px">' + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div></div>";
+      '<div class="sub row" style="margin:0;font-size:12.5px;gap:8px;align-items:center">' + (A.avatar ? A.avatar({ uid: n.byUid, name: n.byName }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div></div>";
   }
   function newsSheet(n) {
     n = n || { audience: "all" };

@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-                Intent go = Intent.createChooser(pick, "Receipt photo");
+                Intent go = Intent.createChooser(pick, "Take or choose a photo");
                 go.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
                 try {
                     startActivityForResult(go, REQ_FILE);
