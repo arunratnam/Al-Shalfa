@@ -31,7 +31,7 @@ service cloud.firestore {
 
     // ---- overtime approvers, given only by the owner on People: CEO and HR (the owner can do both steps) ----
     function isCEO() { return isOffice() && (me().get('ceo', false) == true || (isAdmin() && ownerSet() && get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid)); }
-    function isHR() { return isOffice() && (me().get('hr', false) == true || (isAdmin() && ownerSet() && get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid)); }
+    function isHR() { return isOffice() && (me().get('hr', false) == true || me().get('ceo', false) == true || (isAdmin() && ownerSet() && get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid)); }
 
     // ---- the owner: one admin (set once from People) is the only one who changes people's access and settings ----
     function ownerSet() { return exists(/databases/$(database)/documents/owner/main); }

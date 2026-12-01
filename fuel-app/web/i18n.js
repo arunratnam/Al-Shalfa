@@ -144,7 +144,7 @@
     "Hourly (KD)": "أجر الساعة (د.ك)", "OT amount (KD)": "مبلغ الإضافي (د.ك)", "Overtime days": "أيام العمل الإضافي",
     "Admin only": "للمسؤول فقط", "CEO": "الرئيس التنفيذي", "HR": "الموارد البشرية", "Owner, CEO and HR only": "للمالك والرئيس التنفيذي والموارد البشرية فقط",
     "Salaries and payroll are seen only by the owner, the CEO and HR.": "الرواتب وكشف الرواتب يراها المالك والرئيس التنفيذي والموارد البشرية فقط.",
-    "CEO – approves overtime, sees salaries": "الرئيس التنفيذي – يعتمد العمل الإضافي ويرى الرواتب",
+    "CEO – approves overtime, payroll and salaries": "الرئيس التنفيذي – يعتمد العمل الإضافي والرواتب وكشف الرواتب",
     "HR – adds overtime to payroll, sets salaries": "الموارد البشرية – تضيف العمل الإضافي للرواتب وتحدد الرواتب", "Office only": "للمكتب فقط",
 
     // ---- fuel bills ----

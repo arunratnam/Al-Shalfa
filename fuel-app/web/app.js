@@ -1297,7 +1297,7 @@
   /** CEO and HR are managers with the CEO / HR tick; the People list shows them as their own choices. */
   function roleKey(u) {
     var r = u.role || "driver";
-    if (r === "manager" && u.ceo === true) return "ceo";
+    if (r === "admin" && u.ceo === true) return "ceo";
     if (r === "manager" && u.hr === true) return "hr";
     return r;
   }
@@ -1337,7 +1337,7 @@
         ? '<label class="fuel-tog"><input type="checkbox" data-salestog="' + esc(u.uid) + '"' + (u.sales === true ? " checked" : "") + "> Sales / inquiries</label>"
         : '<label class="fuel-tog" title="Managers and the admin always have inquiries"><input type="checkbox" checked disabled> Sales / inquiries (included)</label>';
       var office = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0;
-      var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, sees salaries</label>" : "";
+      var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, payroll and salaries</label>" : "";
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       btn = pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
@@ -1349,7 +1349,7 @@
       "<b>Supervisor:</b> also sees everyone's bills and claims, and verifies claims.<br>" +
       "<b>Manager:</b> also approves claims and marks them paid.<br>" +
       "<b>Admin:</b> everything except salaries; the owner allows people and chooses roles.<br>" +
-      "<b>CEO:</b> a manager who approves overtime hours and amounts and sees salaries.<br>" +
+      "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts, adds it to payroll, sees and sets salaries. Only People and app updates stay with the owner.<br>" +
       "<b>HR:</b> a manager who adds CEO-approved overtime to payroll and sets salaries (gets a notification when the CEO approves).<br>" +
       '<span class="sub" style="font-size:12.5px">Salaries are seen only by the owner, the CEO and HR. </span>' +
       '<span class="sub" style="font-size:12.5px">Nobody can verify or approve their own claim.</span></div>';
@@ -2003,7 +2003,7 @@
   // ---- overtime approval in three steps: supervisor/manager checks (customer + details) → CEO approves (hours, KD) → HR/admin adds to payroll
   var OT_WAIT = ["pending", "checked", "ceo"];
   function isCEO() { return !LOCAL && isOffice() && (st.user.ceo === true || (canPeople() && !!st.owner)); }
-  function isHR() { return !LOCAL && isOffice() && (st.user.hr === true || (canPeople() && !!st.owner)); }
+  function isHR() { return !LOCAL && isOffice() && (st.user.hr === true || st.user.ceo === true || (canPeople() && !!st.owner)); }
   /** What this person should do with an overtime day now: "check", "ceo", "pay" or "". Never their own. */
   function otStep(o) {
     if (!o || o.ownerUid === st.user.uid) return "";
@@ -3043,7 +3043,7 @@
   document.addEventListener("change", function (e) {
     var t = e.target;
     if (t.hasAttribute("data-role")) {
-      var rv = t.value, rf = rv === "ceo" ? { role: "manager", ceo: true, hr: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false } : { role: rv, ceo: false, hr: false };
+      var rv = t.value, rf = rv === "ceo" ? { role: "admin", ceo: true, hr: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false } : { role: rv, ceo: false, hr: false };
       S.setUser(t.getAttribute("data-role"), rf).then(function () { toast("Role changed to " + roleName(rv)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }
