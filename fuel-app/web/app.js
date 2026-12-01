@@ -1426,7 +1426,7 @@
       btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
       var contact = [u.phone ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
-      return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
+      return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + "</div></div>";
     }).join("");
     return h + "</div>" + '<div class="card" style="margin-top:14px;font-size:13.5px"><b>Roles</b><br>' +
@@ -1481,8 +1481,39 @@
     return '<h1>Team contacts</h1><p class="sub">Tap to call or open WhatsApp. Everyone adds their own number and photo on Profile.</p>' +
       '<div class="field" style="margin-bottom:12px"><input type="search" id="team-q" aria-label="Search" placeholder="Search name or number…" value="' + esc(st.teamQ || "") + '"></div>' +
       (shown.length ? '<div class="card flush list team">' + shown.map(function (x) {
-        return '<div class="item">' + avatar(x) + '<div class="main"><b>' + esc(x.name) + "</b><span>" + (x.phone ? esc(x.phone) : "No number yet") + '</span></div><div class="side">' + contactBtns(x.phone) + "</div></div>";
+        var open = canSeeStaff() ? ' data-href="#/staff/' + esc(x.uid) + '" role="link" tabindex="0" style="cursor:pointer"' : "";
+        return '<div class="item"' + open + ">" + avatar(x) + '<div class="main"><b>' + esc(x.name) + (canSeeStaff() ? ' <span class="sub" style="display:inline;font-size:12px">· details ›</span>' : "") + "</b><span>" + (x.phone ? esc(x.phone) : "No number yet") + '</span></div><div class="side">' + contactBtns(x.phone) + "</div></div>";
       }).join("") + "</div>" : '<div class="card empty"><b>' + (list.length ? "Nobody found" : "No contacts yet") + "</b>People appear here once they add their mobile number on Profile.</div>");
+  }
+
+  /** Admins: one person's full staff file – photo, contact, work details, documents. */
+  function viewStaff(uid) {
+    if (!canSeeStaff()) return '<div class="card empty"><b>Admins only</b></div>';
+    var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0] || (uid === st.user.uid ? st.user : null);
+    var a = (st.avatars || {})[uid] || {}, c = (st.contacts || {})[uid] || {};
+    if (!u) u = { uid: uid, name: c.name || a.name || "", phone: c.phone || a.phone || "" };
+    var photo = (typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 && u.photo) || (typeof a.photo === "string" && a.photo.indexOf("data:image/") === 0 && a.photo) || "";
+    var phone = u.phone || c.phone || "";
+    var row = function (k, v) { return v ? "<div><span>" + esc(k) + "</span><b>" + v + "</b></div>" : ""; };
+    var on = openEntry(st.allAtt || [], uid);
+    var status = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>' : u.active === false ? '<span class="status bad">Turned off</span>' : '<span class="status good">Allowed</span>';
+    var ticks = [hasFuel(u) ? "Fuel allowance" : "", hasTrack(u) ? "Live location on duty" : "", u.wh ? "Warehouse IN/OUT" : "", u.sales ? "Sales / inquiries" : "", u.ceo ? "CEO" : "", u.hr ? "HR" : ""].filter(Boolean).join(", ");
+    return '<a class="link" href="javascript:history.back()">← Back</a>' +
+      '<div class="card staff-head">' + (photo ? '<img class="staff-photo" alt="' + esc(u.name) + '" src="' + esc(photo) + '" data-act="photo-big">' : avatar(u, "span", ' style="width:120px;height:120px;font-size:40px"')) +
+      "<h1>" + esc(u.name || "—") + '</h1><div class="sub" style="margin:0">' + esc(roleName(roleKey(u))) + (u.department ? " · " + esc(u.department) : "") + "</div>" +
+      '<div style="margin-top:6px">' + status + (on ? ' <span class="status good">At work now · ' + esc(whName(on.warehouse)) + "</span>" : "") + "</div>" +
+      (phone ? '<div class="staff-phone"><b>' + esc(phone) + "</b>" + contactBtns(phone) + "</div>" : '<div class="sub">No number yet</div>') + "</div>" +
+      '<div class="section-title"><h2>Details</h2></div><div class="card"><div class="kv">' +
+        row("Email", u.email ? '<a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" : "") + row("Employee ID", esc(u.employeeId || "")) +
+        row("Nationality", esc(u.nationality || "")) + row("Vehicle", esc(u.vehicle || "")) + row("Shift", u.uid ? esc(shiftLabel(shiftOf(u))) : "") +
+        row("Leave days a year", u.leaveDays != null ? esc(String(u.leaveDays)) : "") + row("Access", esc(ticks)) +
+        row("Joined", u.createdAt ? esc(fmtDate(dateOf(u.createdAt))) : "") + row("Allowed by", esc(u.allowedBy || "")) +
+        (u.mgmt ? row("Signed up as", "Management / CEO") : "") + "</div></div>" +
+      '<div class="section-title"><h2>Emergency contact</h2></div><div class="card">' +
+        (u.emergencyPhone || u.emergencyName ? '<div class="staff-phone"><b>' + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone || "") + "</b>" + contactBtns(u.emergencyPhone) + "</div>" : '<span class="sub">Not added yet</span>') + "</div>" +
+      '<div class="section-title"><h2>Documents</h2></div><div class="card spread"><span class="sub" style="margin:0">Civil ID, residency, passport, licence</span>' +
+        '<span class="row"><a class="btn small" href="#/docs">Open documents</a><a class="btn small primary" href="#/docs/new/' + esc(uid) + '">+ Add</a></span></div>' +
+      (canPeople() ? '<p class="sub" style="margin-top:14px">Change role, shift and access on <a href="#/users">People</a>.</p>' : "");
   }
 
   function viewProfile() {
@@ -2939,6 +2970,7 @@
       case "users": html = viewUsers(); break;
       case "profile": html = viewProfile(); break;
       case "team": html = viewTeam(); break;
+      case "staff": html = viewStaff(id); break;
       case "more": html = viewMore(); break;
       default:
         var mp = null;
@@ -2964,6 +2996,9 @@
   // ------------------------------------------------------------------ events
 
   document.addEventListener("click", function (e) {
+    // whole rows that open a page (e.g. a person in Team contacts), but not their own buttons / links
+    var row = e.target.closest("[data-href]");
+    if (row && !e.target.closest("a, button, input, select, label")) { location.hash = row.getAttribute("data-href"); return; }
     var el = e.target.closest("[data-act]");
     if (!el) return;
     var a = el.getAttribute("data-act");
@@ -3043,6 +3078,7 @@
       case "do": doAction(el.getAttribute("data-id"), el.getAttribute("data-a")); break;
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
+      case "photo-big": sheet('<img alt="" src="' + esc(el.getAttribute("src")) + '" style="width:100%;border-radius:12px"><div class="btn-row"><button class="btn" data-close>Close</button></div>', function (sh) { sh.parentNode.classList.add("photo-view"); }); break;
       case "signup-mgmt": {
         // keep what was typed, then switch between staff and management sign-up
         var keep = {};
@@ -3320,6 +3356,8 @@
   });
 
   window.addEventListener("hashchange", function () {
+    // a picture opened large on the staff file closes when you go to another page
+    document.querySelectorAll(".scrim.photo-view").forEach(function (x) { x.remove(); });
     var page = (location.hash || "").slice(2).split("/")[0];
     if (page !== "new" && page !== "edit") st.draft = null;
     if (page !== "claim") st.justFinished = null;

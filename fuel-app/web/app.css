@@ -650,3 +650,12 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
   html[dir="rtl"] .list.team .item .side { padding-left: 0; padding-right: 50px; }
   .list.team .contact-btns { margin-left: 0; }
 }
+
+/* staff file */
+.staff-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 20px 16px; }
+.staff-head h1 { margin: 10px 0 0; }
+.staff-photo { width: 140px; height: 140px; border-radius: 50%; object-fit: cover; border: 3px solid var(--surface-2); box-shadow: var(--shadow); cursor: zoom-in; }
+.staff-phone { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
+.card .staff-phone { justify-content: flex-start; }
+.staff-head .staff-phone { justify-content: center; }
+.list.team .item[data-href]:active { background: var(--surface-2); }
