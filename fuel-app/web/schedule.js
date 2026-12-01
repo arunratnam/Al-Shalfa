@@ -22,7 +22,7 @@
   var CHECKS = {
     survey: [["goods", "Type of goods", "text"], ["cbm", "Estimated volume (CBM)", "num"], ["pallets", "Estimated pallets", "num"], ["access", "Truck access", "Good|Limited – small truck only|No truck access"],
       ["dock", "Loading dock at site", "Yes|No"], ["floor", "Floor / stairs", "Ground floor|Upper floor with lift|Upper floor, stairs only"], ["parking", "Parking for the truck", "Yes|Street only|No"],
-      ["packing", "Packing materials needed", "text"], ["special", "Special items (fragile, heavy, DG)", "text"], ["labour", "Labour needed (people)", "num"], ["days", "Days needed for the job", "num"]],
+      ["packing", "Packing materials needed", "text"], ["special", "Special items (fragile, heavy, dangerous goods – paint, chemicals, gas, batteries)", "text"], ["labour", "Labour needed (people)", "num"], ["days", "Days needed for the job", "num"]],
     pickup: [["ready", "Goods ready", "Yes|Partly|No"], ["qty", "Pieces / pallets collected", "num"], ["cbm", "Volume (CBM)", "num"], ["cond", "Condition", "Good|Some damage|Damaged"], ["seal", "Truck / seal no.", "text"]],
     inspection: [["counted", "Counted quantity", "num"], ["match", "Matches the records", "Yes|No – difference noted"], ["cond", "Condition", "Good|Some damage|Damaged"], ["clean", "Storage area clean and safe", "Yes|No"]],
     meeting: [["attend", "Who attended", "text"], ["agreed", "What was agreed", "text"], ["next", "Next step", "text"]],
@@ -108,7 +108,7 @@
     var f = [];
     if (o.priority === "high") f.push('<span class="sch-flag pri">⚡ Priority</span>');
     if (o.temp && o.temp !== "ambient") f.push('<span class="sch-flag cold">❄ ' + e(o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== undefined && o.tempC !== "" ? " " + e(o.tempC) + "°C" : "") + "</span>");
-    if (o.dg) f.push('<span class="sch-flag dg">☢ DG' + (o.dgClass ? " class " + e(o.dgClass) : "") + "</span>");
+    if (o.dg) f.push('<span class="sch-flag dg">☢ Dangerous goods' + (o.dgClass ? " class " + e(o.dgClass) : "") + "</span>");
     if (o.fragile) f.push('<span class="sch-flag frag">🍷 Fragile</span>');
     return f.length ? '<span class="sch-flags">' + f.join("") + "</span>" : "";
   }
@@ -476,7 +476,7 @@
       A.field("tempC", "Required °C (optional)", "number", o.tempC === undefined ? "" : o.tempC, 'step="0.5" inputmode="decimal" placeholder="e.g. -18"') + "</div>" +
       '<div class="row" style="gap:16px;flex-wrap:wrap"><label class="check"><input type="checkbox" name="dg"' + (o.dg ? " checked" : "") + "><span>☢ Dangerous goods (DG)</span></label>" +
       '<label class="check"><input type="checkbox" name="fragile"' + (o.fragile ? " checked" : "") + "><span>🍷 Fragile</span></label></div>" +
-      A.field("dgClass", "DG class / UN number (if DG)", "text", o.dgClass || "", 'placeholder="e.g. Class 3 · UN1263"') + "</div></div>" +
+      A.field("dgClass", "Dangerous goods class / UN number (from the diamond label)", "text", o.dgClass || "", 'placeholder="e.g. Class 3 · UN1263"') + "</div></div>" +
       // containers
       '<div class="sch-wh stack"><div class="section-title"><h2>Containers / trucks</h2></div><div id="sch-ctrs" class="stack">' + (o.containers || []).map(ctrRow).join("") + "</div>" +
       '<button type="button" class="btn" data-sa="ctr-add">+ Add container / truck</button>' +
