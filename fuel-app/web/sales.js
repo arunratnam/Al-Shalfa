@@ -641,10 +641,20 @@
       '<label>Rate KD<input data-k="rate" type="number" inputmode="decimal" min="0" step="0.001" value="' + e(l.rate === undefined ? "" : l.rate) + '"></label>' +
       '<div class="wh-calc"><b data-out="amt">' + money((Number(l.qty) || 0) * (Number(l.rate) || 0)) + "</b><br>KD</div></div></div>";
   }
+  /** an invoice's customer when it is not linked to a job order (storage charges) */
+  function jobLike(v) {
+    return { id: "", jobNo: v.jobNo || "", customerId: v.customerId || "", company: v.company || "", contact: v.contact || "", phone: v.phone || "", email: v.email || "", area: v.address || "" };
+  }
   function invForm(jobId, id) {
     var v = id ? findInv(id) : null, x = find(v ? v.jobId : jobId);
+    var pf = !id && Q.invPf && Q.invPf.key === jobId ? Q.invPf : null;
+    if (!x && v && !v.jobId) x = jobLike(v);
+    if (!x && pf) x = pf.job;
     if (!x || (id && !v)) return back("#/sales", "Inquiries") + '<div class="card empty"><b>' + (Q.loaded ? "Not found" : "Loading…") + "</b></div>";
     if (v && v.status !== "unpaid") return back("#/sales/inv/" + id, v.no) + '<div class="card empty"><b>Only unpaid invoices can be changed.</b></div>';
+    if (!v && pf) {
+      v = { month: pf.from.slice(0, 7), from: pf.from, to: pf.to, date: A.today(), dueDate: addDays(A.today(), payDays()), lines: pf.lines };
+    }
     if (!v) {
       var last = Q.invs.filter(function (k) { return k.jobId === x.id && k.status !== "cancelled"; }).map(function (k) { return k.month; }).sort().pop();
       var month = last ? nextMonth(last) : String(x.startDate || A.today()).slice(0, 7);
@@ -653,8 +663,9 @@
           return { desc: "Storage charges – " + A.monthLabel(month) + (l.desc && l.desc !== "Storage Charges" ? " (" + l.desc + ")" : ""), qty: l.qty, unit: l.unit === "lump" ? "" : unitLabel(l.unit), rate: l.rate };
         }) };
     }
-    return back("#/sales/i/" + x.id, x.jobNo) + "<h1>" + (id ? "Edit " + e(v.no) : "New invoice") + '</h1><p class="sub">' + e(x.company) + " · job " + e(x.jobNo) + "</p>" +
-      '<form id="inv-form" class="stack" novalidate data-job="' + e(x.id) + '" data-id="' + e(id || "") + '"><div class="card stack">' +
+    var backTo = x.id ? back("#/sales/i/" + x.id, x.jobNo) : back(pf ? "#/charges/c/" + e(x.customerId) : "#/sales/inv/" + e(id), pf ? "Storage charges" : v.no);
+    return backTo + "<h1>" + (id ? "Edit " + e(v.no) : pf ? "Storage invoice" : "New invoice") + '</h1><p class="sub">' + e(x.company) + (x.jobNo ? " · job " + e(x.jobNo) : "") + (pf ? " · from the storage charges, one line per " + (pf.storage.mode === "month" ? "month" : "week") : "") + "</p>" +
+      '<form id="inv-form" class="stack" novalidate data-job="' + e(x.id || (pf ? pf.key : "")) + '" data-id="' + e(id || "") + '"><div class="card stack">' +
       '<div class="grid2">' + A.field("month", "Month", "month", v.month, "required") + A.field("date", "Invoice date", "date", v.date, "required") + "</div>" +
       '<div class="grid2">' + A.field("from", "Period from", "date", v.from, "") + A.field("to", "Period to", "date", v.to, "") + "</div>" +
       '<div class="grid2">' + A.field("dueDate", "Due date", "date", v.dueDate, "") + "</div></div>" +
@@ -662,7 +673,7 @@
       '<div id="i-lines" class="stack">' + (v.lines && v.lines.length ? v.lines : [{}]).map(invLine).join("") + "</div>" +
       '<button type="button" class="btn small" data-qa="iline-add" style="align-self:flex-start">+ Add line (handling, offloading…)</button></div>' +
       '<div class="card stack"><div class="field"><label for="f-inotes">Notes on the invoice (optional)</label><textarea id="f-inotes" name="notes" rows="2">' + e(v.notes || "") + "</textarea></div></div>" +
-      '<div id="i-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/sales/inv/" + e(id) : "#/sales/i/" + e(x.id)) + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Make invoice") + "</button></div></form>";
+      '<div id="i-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/sales/inv/" + e(id) : x.id ? "#/sales/i/" + e(x.id) : "#/charges/c/" + e(x.customerId)) + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Make invoice") + "</button></div></form>";
   }
   function readInvLines(f) {
     return Array.prototype.map.call(f.querySelectorAll(".i-line"), function (r) {
@@ -682,6 +693,9 @@
   }
   function saveInv(f) {
     var id = f.getAttribute("data-id"), old = id ? findInv(id) : null, x = find(f.getAttribute("data-job")), u = user(), msg = document.getElementById("i-msg");
+    var pf = !old && Q.invPf && Q.invPf.key === f.getAttribute("data-job") ? Q.invPf : null;
+    if (!x && old) x = jobLike(old);
+    if (!x && pf) x = pf.job;
     var v = { month: f.month.value, date: f.date.value, from: f.from.value, to: f.to.value, dueDate: f.dueDate.value || addDays(f.date.value, payDays()),
       lines: readInvLines(f), notes: f.notes.value.trim(), updatedAt: now() };
     v.total = Math.round(A.sum(v.lines, function (l) { return l.amount; }) * 1000) / 1000;
@@ -691,8 +705,12 @@
     if (!v.lines.length) bad.push("at least one line");
     v.lines.forEach(function (l, i) { if (!l.desc) bad.push("a description on line " + (i + 1)); if (l.rate === "") bad.push("the rate on line " + (i + 1)); });
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(", ") + "."; return; }
-    var dup = Q.invs.filter(function (k) { return k.jobId === x.id && k.month === v.month && k.status !== "cancelled" && k.id !== id; })[0];
-    if (dup && !f.getAttribute("data-dup-ok")) { msg.hidden = false; msg.textContent = dup.no + " is already the invoice for " + A.monthLabel(v.month) + ". Tap the button again to make another one anyway."; f.setAttribute("data-dup-ok", "1"); return; }
+    var dup = Q.invs.filter(function (k) {
+      if (k.status === "cancelled" || k.id === id) return false;
+      if (x.id) return k.jobId === x.id && k.month === v.month;
+      return !k.jobId && k.customerId === x.customerId && k.from <= v.to && k.to >= v.from; // storage invoice for the same days
+    })[0];
+    if (dup && !f.getAttribute("data-dup-ok")) { msg.hidden = false; msg.textContent = dup.no + " already covers " + (x.id ? A.monthLabel(v.month) : A.fmtDate(dup.from) + " – " + A.fmtDate(dup.to)) + ". Tap the button again to make another one anyway."; f.setAttribute("data-dup-ok", "1"); return; }
     var btn = f.querySelector("button[type=submit]");
     btn.disabled = true;
     var p;
@@ -702,23 +720,32 @@
     } else {
       Object.assign(v, { jobId: x.id, jobNo: x.jobNo, customerId: x.customerId || "", company: x.company, contact: x.contact || "", phone: x.phone || "", email: x.email || "",
         address: x.area || "", status: "unpaid", createdBy: u.name, createdByUid: u.uid, createdAt: now(), history: [{ what: "Invoice made", by: u.name, at: now() }] });
+      if (pf) { v.storage = pf.storage; v.kind = "storage"; }
       var r = db().collection("invoices").doc(), year = v.date.slice(0, 4);
       p = A.S.nextNo("salescounters", "inv-" + year, "INV", year, r, v).then(function () { return r.id; });
     }
-    p.then(function (iid) { A.toast(old ? "Saved" : "Invoice " + (v.no || "") + " made"); location.hash = "#/sales/inv/" + iid; })
+    p.then(function (iid) { if (pf) Q.invPf = null; A.toast(old ? "Saved" : "Invoice " + (v.no || "") + " made"); location.hash = "#/sales/inv/" + iid; })
       .catch(function (er) { btn.disabled = false; msg.hidden = false; msg.textContent = A.S.friendly(er).message || er.message; });
   }
 
   function viewInv(id) {
     var v = findInv(id);
     if (!v) return back("#/sales", "Inquiries") + '<div class="card empty"><b>' + (Q.loaded ? "Invoice not found" : "Loading…") + "</b></div>";
-    var h = back(find(v.jobId) ? "#/sales/i/" + v.jobId : "#/sales", v.jobNo || "Invoices") + '<div class="spread"><h1>' + e(v.no) + "</h1>" + invBadge(v) + "</div>" +
-      '<p class="sub">' + e(v.company) + " · " + e(A.monthLabel(v.month)) + " · job " + e(v.jobNo) + "</p>" +
+    var h = back(find(v.jobId) ? "#/sales/i/" + v.jobId : v.storage && v.customerId && window.EZCharges && window.EZCharges.canSee() ? "#/charges" : "#/sales", v.jobNo || (v.storage ? "Storage invoices" : "Invoices")) + '<div class="spread"><h1>' + e(v.no) + "</h1>" + invBadge(v) + "</div>" +
+      '<p class="sub">' + e(v.company) + " · " + (v.storage ? "storage " + e(A.fmtDate(v.from)) + " – " + e(A.fmtDate(v.to)) : e(A.monthLabel(v.month))) + (v.jobNo ? " · job " + e(v.jobNo) : "") + "</p>" +
       '<div class="card"><div class="kv">' + kv("Invoice date", A.fmtDate(v.date)) + kv("Due date", A.fmtDate(v.dueDate)) + kv("Period", A.fmtDate(v.from) + " – " + A.fmtDate(v.to)) +
       kv("Total", "KD " + money(v.total)) + (v.status === "paid" ? kv("Paid", "KD " + money(v.paidAmount) + " on " + A.fmtDate(v.paidDate)) + kv("Payment ref.", v.paidRef) : "") + "</div></div>" +
       '<div class="card flush table-wrap" style="margin-top:12px"><table><thead><tr><th>Description</th><th class="r">Qty</th><th>Unit</th><th class="r">Rate</th><th class="r">KD</th></tr></thead><tbody>' +
-      (v.lines || []).map(function (l) { return "<tr><td>" + e(l.desc) + '</td><td class="r">' + e(l.qty) + "</td><td>" + e(l.unit) + '</td><td class="r">' + money(l.rate) + '</td><td class="r">' + money(l.amount) + "</td></tr>"; }).join("") +
+      (v.lines || []).map(function (l) { return "<tr><td>" + e(l.desc) + '</td><td class="r">' + e(l.qty) + "</td><td>" + e(l.unit) + '</td><td class="r">' + rateTxt(l.rate) + '</td><td class="r">' + money(l.amount) + "</td></tr>"; }).join("") +
       '<tr class="total"><td colspan="4"><b>Total</b></td><td class="r"><b>KD ' + money(v.total) + "</b></td></tr></tbody></table></div>" +
+      (v.storage && (v.storage.rows || []).length ? '<div class="section-title"><h2>Storage detail</h2><span class="sub" style="margin:0">' + (v.storage.mode === "month" ? "Monthly" : "Weekly") + " rate " + e(v.storage.rate) + " KD per CBM</span></div>" +
+        '<div class="card flush table-wrap"><table><thead><tr><th>Period</th><th class="r">Opening CBM</th><th class="r">Received</th><th class="r">Removed CBM</th><th class="r">Closing CBM</th><th class="r">Rate</th><th class="r">KD</th></tr></thead><tbody>' +
+        v.storage.rows.map(function (r) { return "<tr><td>" + e(r.desc.replace("STORAGE CHARGES - ", "")) + (r.days < r.full ? " (" + r.days + " d)" : "") + '</td><td class="r">' + n3s(r.open) + '</td><td class="r">' + (r.inC ? n3s(r.inC) : "") + '</td><td class="r">' + (r.outC ? n3s(r.outC) : "") + '</td><td class="r">' + n3s(r.close) + '</td><td class="r">' + rateTxt(r.rate) + '</td><td class="r">' + money(r.amount) + "</td></tr>"; }).join("") +
+        "</tbody></table></div>" : "") +
+      (v.storage && (v.storage.days || []).length ? '<div class="section-title"><h2>Shipment movement summary</h2><span class="sub" style="margin:0">Daily rate ' + e(v.storage.rate) + " KD per CBM · final CBM " + n3s(v.storage.close) + "</span></div>" +
+        '<div class="card flush table-wrap"><table><thead><tr><th>Date</th><th class="r">Opening</th><th class="r">New CBM</th><th>Shipment details</th><th class="r">Removed CBM</th><th>Removed details</th><th class="r">Closing CBM</th><th class="r">KD</th></tr></thead><tbody>' +
+        v.storage.days.map(function (r) { return "<tr><td>" + e(r.date.slice(8, 10) + "." + r.date.slice(5, 7) + "." + r.date.slice(0, 4)) + '</td><td class="r">' + n3s(r.open) + '</td><td class="r">' + (r.inC ? n3s(r.inC) : "") + "</td><td>" + e(r.inD || "") + '</td><td class="r">' + (r.outC ? n3s(r.outC) : "") + "</td><td>" + e(r.outD || "") + '</td><td class="r">' + n3s(r.close) + '</td><td class="r">' + money(r.amount) + "</td></tr>"; }).join("") +
+        "</tbody></table></div>" : "") +
       (v.notes ? '<div class="card" style="margin-top:8px;white-space:pre-wrap;font-size:13.5px">' + e(v.notes) + "</div>" : "") +
       '<div class="btn-row" style="margin-top:12px">' + (A.canShare() ? '<button class="btn primary" data-qa="inv-share" data-id="' + e(v.id) + '">' + A.ICON.whatsapp + "Send invoice</button>" : "") +
       '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-qa="inv-pdf" data-id="' + e(v.id) + '">' + A.ICON.pdf + "Invoice PDF</button>" +
@@ -731,6 +758,8 @@
     if (A.isAdmin()) h += '<button class="btn bad block" style="margin-top:14px" data-qa="inv-del" data-id="' + e(v.id) + '">Delete invoice</button>';
     return h;
   }
+  function rateTxt(x) { var n = Number(x) || 0; return Math.round(n * 1000) === n * 1000 ? money(n) : n.toFixed(4); }
+  function n3s(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function invUpd(v, f, what, note) {
     f.updatedAt = now();
     f.history = (v.history || []).concat([{ what: what, by: user().name, at: now(), note: note || "" }]);
@@ -742,7 +771,7 @@
       try {
         blob = A.P.buildInvoice({ no: v.no, date: v.date, dueDate: v.dueDate, from: v.from, to: v.to, month: A.monthLabel(v.month), jobNo: v.jobNo,
           company: v.company, contact: v.contact, phone: v.phone, email: v.email, address: v.address, lines: v.lines, total: v.total, notes: v.notes,
-          bank: lines(bank()), status: v.status, paidDate: v.paidDate, paidRef: v.paidRef,
+          bank: lines(bank()), status: v.status, storage: v.storage || null, paidDate: v.paidDate, paidRef: v.paidRef,
           co: { legalName: pc.legalName || A.C.companyName, brandTitle: pc.brandTitle || A.C.companyName, brandSub: pc.brandSub || "", office: pc.office || [], phone: pc.phone || "", email: pc.email || A.C.contactEmail || "", web: pc.web || "" },
           art: ART }, A.C).output("blob");
       } catch (er) { A.toast("Couldn't make the PDF: " + er.message); return; }
@@ -792,7 +821,34 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZSales = { prefill: function (p) { Q.prefill = p; } };
+  window.EZSales = {
+    prefill: function (p) { Q.prefill = p; },
+    /** storage charges → a new invoice for the warehouse customer (linked to their open job order when there is exactly one) */
+    storageInvoice: function (d) {
+      var c = d.customer, jobs = Q.list.filter(function (x) { return x.jobNo && x.customerId === c.id && x.jobStatus !== "cancelled" && x.jobStatus !== "completed"; });
+      var j = jobs.length === 1 ? jobs[0] : null, key = j ? j.id : "c-" + c.id;
+      Q.invPf = { key: key, from: d.from, to: d.to, lines: d.lines, storage: d.storage,
+        job: j || { id: "", jobNo: "", customerId: c.id, company: c.name, contact: c.contact || "", phone: c.phone || "", email: c.email || "", area: c.address || "" } };
+      location.hash = "#/sales/inv/new/" + key;
+    },
+    /** one touch: makes the storage invoice straight away (no form); an invoice for the same customer, days and format is opened instead */
+    createStorage: function (d) {
+      var c = d.customer, u = user(), mode = d.storage.mode;
+      var dup = Q.invs.filter(function (k) { return k.status !== "cancelled" && k.kind === "storage" && k.customerId === c.id && k.from === d.from && k.to === d.to && (k.storage || {}).mode === mode; })[0];
+      if (dup) return Promise.resolve({ id: dup.id, no: dup.no, dup: true });
+      var jobs = Q.list.filter(function (x) { return x.jobNo && x.customerId === c.id && x.jobStatus !== "cancelled" && x.jobStatus !== "completed"; }), j = jobs.length === 1 ? jobs[0] : null;
+      var lines = d.lines.map(function (l) { return { desc: l.desc, qty: l.qty, unit: l.unit, rate: l.rate, amount: Math.round((Number(l.qty) || 0) * (Number(l.rate) || 0) * 1000) / 1000 }; });
+      var v = { month: d.from.slice(0, 7), date: A.today(), from: d.from, to: d.to, dueDate: addDays(A.today(), payDays()), lines: lines, notes: "", updatedAt: now(),
+        total: Math.round(A.sum(lines, function (l) { return l.amount; }) * 1000) / 1000, kind: "storage", storage: d.storage,
+        jobId: j ? j.id : "", jobNo: j ? j.jobNo : "", customerId: c.id, company: j ? j.company : c.name, contact: (j && j.contact) || c.contact || "", phone: (j && j.phone) || c.phone || "",
+        email: (j && j.email) || c.email || "", address: (j && j.area) || c.address || "", status: "unpaid", createdBy: u.name, createdByUid: u.uid, createdAt: now(),
+        history: [{ what: "Invoice made (" + (mode === "month" ? "monthly" : "weekly") + " storage)", by: u.name, at: now() }] };
+      var r = db().collection("invoices").doc(), year = v.date.slice(0, 4);
+      return A.S.nextNo("salescounters", "inv-" + year, "INV", year, r, v).then(function () { return { id: r.id, no: v.no }; });
+    },
+    storageInvoices: function () { return Q.invs.filter(function (v) { return v.kind === "storage"; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); }); },
+    invoicesFor: function (cid) { return Q.invs.filter(function (v) { return v.customerId === cid; }).sort(function (a, b) { return String(b.from || b.month || "").localeCompare(String(a.from || a.month || "")); }); }
+  };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {

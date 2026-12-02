@@ -1094,6 +1094,84 @@
     return doc;
   }
 
+  /** 7.13 storage charges for one customer, like the owner's sheet. d = { customer, from, to, mode, rate, basis, r: {open, lines, total, inC, outC, close}, by, today } */
+  function buildCharges(dd, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var c = dd.customer, r = dd.r;
+    doc.setProperties({ title: "Storage charges " + (c.name || "") + " " + dd.from + " - " + dd.to, author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("STORAGE CHARGES STATEMENT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(11);
+    doc.text(c.name || "", M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(dd.from + "  to  " + dd.to + "  ·  " + (dd.mode === "month" ? "monthly" : "weekly") + " billing", M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var y = 36;
+    section(doc, "A. DETAILS", y);
+    y += 2;
+    [[["Customer", c.name || ""], ["Contact", [c.contact, c.phone].filter(Boolean).join(" · ")]], [["Start date", dd.from], ["End date", dd.to]],
+      [["Starting CBM", num(r.open, 3)], [dd.mode === "month" ? "Monthly rate / CBM" : "Weekly rate / CBM", num(dd.rate, 4) + " KWD"]],
+      [["Daily rate / CBM", dd.mode === "month" ? "pro rata by days" : num(dd.rate / 7, 4) + " KWD"], ["Charged on", dd.basis]]].forEach(function (row) {
+      pairRow(doc, y, 8, [[row[0][0], row[0][1], 30, 61], [row[1][0], row[1][1], 30, 61]]);
+      y += 8;
+    });
+    y += 6;
+    section(doc, "B. STORAGE CHARGES", y);
+    var rows = r.lines.map(function (l) {
+      return [l.desc.replace("STORAGE CHARGES - ", ""), num(l.open, 3), l.inC ? num(l.inC, 3) : "", l.outC ? num(l.outC, 3) : "", num(l.close, 3), num(l.basisCbm, 3), num(l.rateUsed, 4), String(l.days), num(l.amount, 3)];
+    });
+    rows.push(["TOTAL AMOUNT (KWD)", "", num(r.inC, 3), num(r.outC, 3), num(r.close, 3), "", "", "", num(r.total, 3)]);
+    y = table(doc, y + 2, [["Period", 38, "left"], ["Opening CBM", 20, "right"], ["Received", 18, "right"], ["Removed", 18, "right"], ["Closing CBM", 20, "right"], ["Charged CBM", 19, "right"], ["Rate", 15, "right"], ["Days", 11, "right"], ["Amount", 23, "right"]], rows, { boldLast: true }) + 4;
+    if (y > 250) { doc.addPage(); y = 16; }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setFillColor(FILL[0], FILL[1], FILL[2]);
+    doc.rect(M + W - 90, y, 90, 10, "F");
+    doc.text("TOTAL: " + num(r.total, 3) + " KWD", M + W - 3, y + 6.8, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    try { doc.text(doc.splitTextToSize("Amount in words: " + kdWords(r.total), W - 4), M + 1, y + 17); } catch (e) {}
+    y += 28;
+    doc.setFontSize(8);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text("Received / removed CBM are taken from the Goods IN / OUT notes. A part " + (dd.mode === "month" ? "month" : "week") + " is charged by the day.", M, y);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(9);
+    doc.text("Prepared by: " + (dd.by || ""), M, y + 10);
+    doc.text("Date: " + d(dd.today || ""), M + W, y + 10, { align: "right" });
+    footer(doc, { claimNo: "Storage charges · " + (c.name || "") + " · " + dd.from + " - " + dd.to + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+  /** 7.13 all customers' storage charges for a month. d = { month, rows: [{name, r, billing}], grand, by, today } */
+  function buildChargesAll(dd, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("STORAGE CHARGES", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(11);
+    doc.text(String(dd.month || "").toUpperCase(), M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    var rows = dd.rows.map(function (x) { return [x.name, num(x.r.open, 3), x.r.inC ? num(x.r.inC, 3) : "", x.r.outC ? num(x.r.outC, 3) : "", num(x.r.close, 3), x.billing, num(x.r.total, 3)]; });
+    rows.push(["TOTAL (KWD)", "", "", "", "", "", num(dd.grand, 3)]);
+    var y = table(doc, 34, [["Customer", 48, "left"], ["Opening CBM", 21, "right"], ["Received", 20, "right"], ["Removed", 20, "right"], ["Closing CBM", 21, "right"], ["Billing", 26, "left"], ["Amount", 26, "right"]], rows, { boldLast: true }) + 8;
+    doc.setFontSize(9);
+    doc.text("Prepared by: " + (dd.by || ""), M, y);
+    doc.text("Date: " + d(dd.today || ""), M + W, y, { align: "right" });
+    footer(doc, { claimNo: "Storage charges · " + (dd.month || "") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
   /** 7.12 one customer's goods IN / OUT for a period (warehouse notes): details, summary, movement register with running balance, goods detail.
    *  d = { c: customer, range: {from, to, label}, open: {qty, cbm}, rows: [{m: note, bq, bc}], tot, close }; o = { by, pkgName } */
   function buildWhCustomer(dd, cfg, o) {
@@ -1868,6 +1946,7 @@
     var co = p.co || {}, art = p.art || {}, PINK = [230, 184, 183];
     var T = function (t) { return String(t === undefined || t === null ? "" : t).replace(/[−–—]/g, "-").replace(/[‘’]/g, "'"); };
     var money = function (n) { n = Number(n) || 0; return n.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); };
+    var rate4 = function (n) { n = Number(n) || 0; return n.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 4 }); };
     doc.setProperties({ title: "Invoice " + p.no + " " + T(p.company), author: co.legalName || cfg.companyName || "" });
     letterhead(doc, co, art, cfg);
     doc.setFontSize(16);
@@ -1892,7 +1971,7 @@
     doc.setFont("times", "normal"); doc.setFontSize(10);
     var by = y + (doc.splitTextToSize(T(p.company).toUpperCase(), 90).length > 1 ? 23 : 18.5);
     [p.contact ? "Attn: " + T(p.contact) : "", T(p.address), [p.phone ? "Tel: " + T(p.phone) : "", T(p.email)].filter(Boolean).join("  ·  ")].filter(Boolean).forEach(function (t) { doc.text(doc.splitTextToSize(t, 90)[0], L + 3, by); by += 5; });
-    [["Invoice No.", p.no], ["Invoice date", d(p.date)], ["Due date", d(p.dueDate)], ["Job order", T(p.jobNo)], ["Period", d(p.from) + " - " + d(p.to)]].forEach(function (r, i) {
+    [["Invoice No.", p.no], ["Invoice date", d(p.date)], ["Due date", d(p.dueDate)], p.jobNo || !p.storage ? ["Job order", T(p.jobNo)] : ["Service", "Storage charges"], ["Period", d(p.from) + " - " + d(p.to)]].forEach(function (r, i) {
       doc.setFont("times", "bold"); doc.text(r[0], L + 101, y + 7 + i * 6.8);
       doc.setFont("times", "normal"); doc.text(String(r[1] || ""), L + 128, y + 7 + i * 6.8);
     });
@@ -1912,7 +1991,7 @@
       var dl = doc.splitTextToSize(T(l.desc), 78), h = Math.max(7.5, dl.length * 4.4 + 3);
       if (y + h > 225) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
       x = L;
-      var vals = [String(i + 1), dl, l.qty === "" || l.qty === undefined ? "" : String(l.qty), T(l.unit), l.rate === "" ? "" : money(l.rate), money(l.amount)];
+      var vals = [String(i + 1), dl, l.qty === "" || l.qty === undefined ? "" : String(l.qty), T(l.unit), l.rate === "" ? "" : rate4(l.rate), money(l.amount)];
       cols.forEach(function (c, k) {
         doc.rect(x, y, c[1], h);
         if (k === 1) doc.text(vals[k], x + 2, y + 5);
@@ -1936,6 +2015,65 @@
       var nl = doc.splitTextToSize(T(p.notes), 182);
       doc.text(nl, L, y);
       y += nl.length * 4.6 + 5;
+    }
+    if (p.storage && (p.storage.rows || []).length) {
+      // storage detail, like the owner's sheet: opening, received, removed, closing CBM, rate and amount per week / month
+      var sc = [["Period", 50], ["Opening CBM", 22], ["Received", 20], ["Removed CBM", 22], ["Closing CBM", 22], ["Rate", 20], ["Amount (KWD)", 26]];
+      if (y + 24 > 250) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
+      doc.setFont("times", "bold"); doc.setFontSize(10.5);
+      var st = "STORAGE CHARGES DETAIL (" + (p.storage.mode === "month" ? "MONTHLY" : "WEEKLY") + " RATE " + rate4(p.storage.rate) + " KWD PER CBM)";
+      doc.text(st, L, y); doc.line(L, y + 0.8, L + doc.getTextWidth(st), y + 0.8);
+      y += 4;
+      var hdr = function () {
+        x = L; doc.setFont("times", "bold"); doc.setFontSize(9);
+        sc.forEach(function (c) { doc.setFillColor(PINK[0], PINK[1], PINK[2]); doc.rect(x, y, c[1], 7, "FD"); doc.text(c[0], x + c[1] / 2, y + 4.7, { align: "center" }); x += c[1]; });
+        y += 7; doc.setFont("times", "normal");
+      };
+      hdr();
+      var c3 = function (n) { return (Math.round((Number(n) || 0) * 1000) / 1000).toFixed(3); };
+      p.storage.rows.forEach(function (r) {
+        if (y + 6.5 > 262) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; hdr(); }
+        var per = T(String(r.desc || "").replace("STORAGE CHARGES - ", "")) + (r.days < r.full ? " (" + r.days + " d)" : "");
+        var vals = [per, c3(r.open), r.inC ? c3(r.inC) : "", r.outC ? c3(r.outC) : "", c3(r.close), rate4(r.rate), money(r.amount)];
+        x = L;
+        sc.forEach(function (c, k) { doc.rect(x, y, c[1], 6.5); if (k === 0) doc.text(vals[k], x + 1.5, y + 4.4); else doc.text(vals[k], x + c[1] - 1.5, y + 4.4, { align: "right" }); x += c[1]; });
+        y += 6.5;
+      });
+      doc.setFontSize(10);
+      y += 8;
+    }
+    if (p.storage && (p.storage.days || []).length) {
+      // the owner's Excel "Invoice" sheet: shipment movement summary, one row per day
+      var dc = [["Date", 19], ["Opening CBM", 20], ["New CBM", 17], ["Shipment details", 33], ["Removed CBM", 19], ["Removed details", 33], ["Closing CBM", 20], ["Amount", 21]];
+      if (y + 30 > 250) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
+      doc.setFont("times", "bold"); doc.setFontSize(10.5);
+      var dt = "SHIPMENT MOVEMENT SUMMARY (DAILY RATE " + rate4(p.storage.rate) + " KWD PER CBM)";
+      doc.text(dt, L, y); doc.line(L, y + 0.8, L + doc.getTextWidth(dt), y + 0.8);
+      doc.setFont("times", "normal"); doc.setFontSize(9);
+      doc.text("Opening CBM " + (Math.round(p.storage.open * 1000) / 1000).toFixed(3) + "   ·   Final CBM " + (Math.round(p.storage.close * 1000) / 1000).toFixed(3) +
+        "   ·   Storage " + money(p.storage.storageKD) + "   ·   Offloading " + money(p.storage.offKD) + "   ·   Other " + money(p.storage.otherKD), L, y + 5);
+      y += 8;
+      var dh = function () {
+        x = L; doc.setFont("times", "bold"); doc.setFontSize(8.5);
+        dc.forEach(function (c) { doc.setFillColor(PINK[0], PINK[1], PINK[2]); doc.rect(x, y, c[1], 6.5, "FD"); doc.text(c[0], x + c[1] / 2, y + 4.4, { align: "center" }); x += c[1]; });
+        y += 6.5; doc.setFont("times", "normal");
+      };
+      dh();
+      var f3 = function (n) { return (Math.round((Number(n) || 0) * 1000) / 1000).toFixed(3); };
+      p.storage.days.forEach(function (r) {
+        if (y + 5.4 > 268) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; dh(); }
+        var cut = function (t, w) { t = T(t || ""); while (t && doc.getTextWidth(t) > w - 2) t = t.slice(0, -1); return t; };
+        var vals = [r.date.slice(8, 10) + "." + r.date.slice(5, 7) + "." + r.date.slice(0, 4), f3(r.open), r.inC ? f3(r.inC) : "", cut(r.inD, 33), r.outC ? f3(r.outC) : "", cut(r.outD, 33), f3(r.close), money(r.amount)];
+        x = L;
+        dc.forEach(function (c, k) {
+          if (r.inC || r.outC) { doc.setFillColor(r.inC ? 232 : 252, r.inC ? 246 : 236, r.inC ? 236 : 236); doc.rect(x, y, c[1], 5.4, "FD"); } else doc.rect(x, y, c[1], 5.4);
+          if (k === 0 || k === 3 || k === 5) doc.text(vals[k], x + 1, y + 3.8); else doc.text(vals[k], x + c[1] - 1, y + 3.8, { align: "right" });
+          x += c[1];
+        });
+        y += 5.4;
+      });
+      doc.setFontSize(10);
+      y += 8;
     }
     if ((p.bank || []).length) {
       if (y + 8 + p.bank.length * 5 > 232) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
@@ -2074,5 +2212,5 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildStockReport: buildStockReport, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
