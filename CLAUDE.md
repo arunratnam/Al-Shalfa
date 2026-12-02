@@ -179,6 +179,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   absent), team contacts, staff master file, live map, task / schedule / driver / docs / leave pickers (`A.staffOnly`). Their number is shown only to
   the owner and themselves; `contacts/{uid}` is written blank (name "" and phone "", so staff's Team contacts skips it) and `avatars.phone` "" (`S.syncAvatar(mgmt)`,
   `S.syncContact(u, mgmt)` on ticking, `editStaff(..., mgmt)`).
+  `dropMgmt()` keeps management's own attendance and OT (e.g. a clock-in left open from before) out of `st.allAtt` / `st.allOt` (raw lists in
+  `st.allAttRaw` / `st.allOtRaw`; re-run when users, owner, attendance or OT change), so Who's in, counts, OT to approve and payroll never show them.
 
 ## Fuel allowance (2.5)
 

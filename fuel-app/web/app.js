@@ -75,6 +75,14 @@
   /** Management (the owner, the CEO, and people the owner ticks "Management – monitors only"): they watch the staff, they are not staff –
    *  no clock in / out, not in staff lists, counts, task / team pickers or the staff master file, and their number is never shown. */
   function isMgmt(u) { return !LOCAL && !!u && (u.monitor === true || u.ceo === true || (!!st.owner && !st.owner.hidden && st.owner.uid === u.uid)); }
+  /** Management's own clock-ins (e.g. from before they were marked management) and overtime never show anywhere: Who's in, counts, OT, payroll. */
+  function dropMgmt() {
+    var mg = {};
+    (st.users || []).forEach(function (u) { if (isMgmt(u)) mg[u.uid] = true; });
+    if (st.owner && !st.owner.hidden && st.owner.uid) mg[st.owner.uid] = true;
+    if (st.allAttRaw) st.allAtt = st.allAttRaw.filter(function (e) { return !mg[e.ownerUid]; });
+    if (st.allOtRaw) st.allOt = st.allOtRaw.filter(function (o) { return !mg[o.ownerUid]; });
+  }
   function staffOnly(list) { return (list || []).filter(function (u) { return !isMgmt(u); }); }
   /** A management person's number is shown only to the owner and to themselves. */
   function showPhoneOf(u) { return !isMgmt(u) || canPeople() || (u && st.user && u.uid === st.user.uid); }
@@ -4152,9 +4160,9 @@
     st.bills = [];
     st.allBills = [];
     st.att = [];
-    st.allAtt = [];
+    st.allAtt = []; st.allAttRaw = null;
     st.ot = [];
-    st.allOt = [];
+    st.allOt = []; st.allOtRaw = null;
     st.live = [];
     st.attLoaded = false;
     st.pay = {};
@@ -4194,11 +4202,11 @@
     }
     if (isOffice()) {
       var from = new Date(); from = new Date(from.getFullYear(), from.getMonth() - 2, 1); // the 3 months the Time and Payroll pages offer
-      st.unsub.push(S.watchAttendance("all", dateOf(from.getTime()), function (list) { st.allAtt = list; refresh(); }));
-      st.unsub.push(S.watchOt("all", function (list) { st.allOt = list; refresh(); }));
+      st.unsub.push(S.watchAttendance("all", dateOf(from.getTime()), function (list) { st.allAttRaw = list; dropMgmt(); refresh(); }));
+      st.unsub.push(S.watchOt("all", function (list) { st.allOtRaw = list; dropMgmt(); refresh(); }));
       ensurePay();
       if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) {
-        st.owner = o;
+        st.owner = o; dropMgmt();
         // the owner is management: once, mark it on their account so every screen (also other admins') leaves them out of the staff lists
         if (o && !o.hidden && o.uid === st.user.uid && st.user.monitor === undefined && !st.monSet) {
           st.monSet = true;
@@ -4208,7 +4216,7 @@
       }));
       st.unsub.push(S.watchBills(function (list) { st.allBills = list; refresh(); }, "all"));
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
-      st.unsub.push(S.watchUsers(function (list) { st.users = list; refresh(); }));
+      st.unsub.push(S.watchUsers(function (list) { st.users = list; dropMgmt(); refresh(); }));
       if (S.watchCustomers) st.unsub.push(S.watchCustomers(function (list) { st.whCustomers = list; }));
       if (canSeeStaff()) st.unsub.push(S.watchLive(function (list) { st.live = list; if (mapState.map) drawMap(); }));
     }

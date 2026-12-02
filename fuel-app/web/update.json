@@ -1,8 +1,8 @@
 {
- "version": "7.12.1-a8b20f1c",
+ "version": "7.12.1-a61c4e2b",
  "files": {
   "app.css": "3c6c510d7c14dd71a7630908feedd12b5be1f98ca492dcd516486ebcf860d507",
-  "app.js": "d40b768c5fd4f7dfda0e36940d2a6a97df30fc0f3d33bfe9faa85baf148ddd1d",
+  "app.js": "2393f7e7480b361a9b4f3874cb6a8dd0b8f71855961177f79f470ed0b26dd9d7",
   "backup.js": "ab26061059f8d10e44c40c174cec10d801e2b030e9958d0aa4e807ba943394c0",
   "config.js": "16ceac3e482ba54e213832123d3dcb591a6bcb2cfe58f1f0f4f04f24e2befe14",
   "docs.js": "b1db22493a6174e95c157f8af41dff04875bd17e3363aa242b262f3a72b4fd05",
