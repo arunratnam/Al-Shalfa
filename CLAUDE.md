@@ -225,6 +225,19 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   OUT / closing × notes / pcs / CBM), C. movement register (date, note no, IN/OUT, job / ref / container, pcs and CBM IN / OUT, running balance),
   D. goods detail per note line (description, package, qty, CBM, damaged), prepared by / date.
 
+## Inventory (7.12.4)
+
+- `web/inventory.js` (More → "Inventory"; owner + CEO, or `users.inv == true` – People tick "📦 Inventory reports", owner only, rules protect `inv`):
+  stock worked out live from `whmoves` (nothing stored twice): buckets customer | warehouse | item (`itemKey` = lower-case description + package) |
+  location (`loc`, upper-case, typed on each line, suggestions from a datalist). OUT lines picked from stock carry `stk` (item key) + `loc`; older OUT
+  lines without them come off the same item FIFO by first IN date; a line without sizes takes the stock's CBM per piece.
+- `#/inv` tabs Stock on hand (per customer, negative = red warning) / Report (Daily, Weekly Sat–Fri, Monthly, Choose dates: opening, IN, OUT, closing
+  by customer and by item + location, day by day up to today) / Locations; filters warehouse, customer, search. `#/inv/i/<key>` item history.
+  PDFs `EZPdf.buildStock` (also "by location") and `EZPdf.buildStockReport`; Excel (Summary, By item, Day by day, Stock now).
+- Goods OUT form (warehouse.js): "📦 Pick from stock" sheet (`pickStock`, `EZInv.stockFor(cid, wh, excludeId)` = fresh query of the customer's notes)
+  adds read-only lines; on save `checkStock` links a typed line that matches exactly one stock item (copies its sizes) and refuses more than is in stock;
+  management (`isMgmt`) may "Save anyway" (stock from before the app). Old stock: make a Goods IN note ("Opening stock") with locations.
+
 ## Vehicles, maintenance and expenses (3.6)
 
 - `web/vehicles.js` (module, `under: "more"`): `#/veh` (office list / staff "My vehicle"), `#/veh/v/<id>`, `#/veh/new|edit/<id>`,

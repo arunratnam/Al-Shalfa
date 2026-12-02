@@ -1464,10 +1464,11 @@
       var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, payroll and salaries</label>" : "";
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
       var monTog = office ? '<label class="fuel-tog" title="Watches the staff; not staff: no attendance, not in staff lists, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
+      var invTog = office && !(u.ceo === true) ? '<label class="fuel-tog" title="Inventory pages and stock reports (the owner and the CEO always have them)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Inventory reports</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
       var pwBtn = canSetPw(u) ? '<button class="btn small" data-act="pw-help" data-uid="' + esc(u.uid) + '">🔑 Password</button>' : "";
-      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + updTog + btn;
+      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
@@ -3550,6 +3551,7 @@
       var fuid = t.getAttribute("data-uid");
       S.setUser(fuid, fo).then(function () {
         if (fl === "monitor" || fl === "ceo") { var fu = userById(fuid); if (fu) { fu[fl] = t.checked; if (S.syncContact) S.syncContact(fu, isMgmt(fu)); } }
+        if (fl === "inv") { toast(t.checked ? "Inventory reports on" : "Inventory reports off"); return; }
         toast(fl === "monitor" ? (t.checked ? "Management: monitors only – no attendance, number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR payroll step ") + (t.checked ? "on" : "off"));
       }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-empid")) {

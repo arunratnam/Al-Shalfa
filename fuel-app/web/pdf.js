@@ -622,7 +622,7 @@
     var items = m.items || [], t = m.totals || {};
     var rows = items.map(function (it, i) {
       // sizes (L × W × H) are only used to work out the volume; the note shows the volume
-      return [i + 1, it.desc || "", PKG[it.pkg] || it.pkg || "", num(it.qty, 0), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
+      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : ""), PKG[it.pkg] || it.pkg || "", num(it.qty, 0), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
     rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
     y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],
@@ -1980,5 +1980,99 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  /** 7.13 inventory: header shared by the stock PDFs */
+  function invHead(doc, title, line2, line3) {
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text(title, M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(10.5);
+    doc.text(String(line2 || ""), M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(String(line3 || ""), M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    return 38;
+  }
+  function invQ(x) { return String(Math.round((Number(x) || 0) * 100) / 100); }
+  function invEnd(doc, y, o, note) {
+    if (y > 262) { doc.addPage(); y = 16; }
+    y += 10;
+    doc.setFontSize(9);
+    doc.text("Prepared by: " + (o.by || ""), M, y);
+    doc.text("Date: " + d(o.today || ""), M + W, y, { align: "right" });
+    doc.setFontSize(8);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(note, M, y + 6);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+  }
+
+  /** 7.13 stock on hand: d = { custs: [{name, list: [bucket]}], byLoc, list }; o = { by, filter, today, pkgName, whName } */
+  function buildStock(dd, cfg, o) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: "Stock on hand " + (o.today || ""), author: cfg.companyName || "" });
+    var y = invHead(doc, dd.byLoc ? "STOCK BY LOCATION" : "STOCK ON HAND", "As of " + d(o.today || ""), o.filter || "");
+    var all = dd.list || [], tq = 0, tc = 0;
+    all.forEach(function (b) { tq += b.qty; tc += b.cbm; });
+    section(doc, "SUMMARY", y);
+    y = table(doc, y + 2, [["Customers", 46], ["Items (item × location)", 46], ["Pieces", 45], ["CBM", 45]], [[String(dd.custs.length), String(all.length), invQ(tq), num(tc, 3)]]) + 6;
+    if (dd.byLoc) {
+      if (y > 250) { doc.addPage(); y = 16; }
+      section(doc, "STOCK BY LOCATION", y);
+      y = table(doc, y + 2, [["Location", 24], ["Warehouse", 26], ["Customer", 40, "left"], ["Item", 50, "left"], ["Qty", 20, "right"], ["CBM", 22, "right"]],
+        all.map(function (b) { return [b.loc || "—", o.whName(b.wh), b.custName || "", (b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")", invQ(b.qty), num(b.cbm, 3)]; })
+          .concat([["", "", "", "Total", invQ(tq), num(tc, 3)]]), { boldLast: true }) + 2;
+    } else {
+      dd.custs.forEach(function (c) {
+        if (y > 250) { doc.addPage(); y = 16; }
+        section(doc, c.name || "", y);
+        var q = 0, cb = 0;
+        c.list.forEach(function (b) { q += b.qty; cb += b.cbm; });
+        y = table(doc, y + 2, [["Item", 64, "left"], ["Package", 26, "left"], ["Location", 24], ["Warehouse", 26], ["Qty", 20, "right"], ["CBM", 22, "right"]],
+          c.list.map(function (b) { return [b.desc || "", o.pkgName(b.pkg), b.loc || "—", o.whName(b.wh), invQ(b.qty), num(b.cbm, 3)]; })
+            .concat([["Total " + (c.name || ""), "", "", "", invQ(q), num(cb, 3)]]), { boldLast: true }) + 6;
+      });
+    }
+    invEnd(doc, y, o, "Stock is worked out from all Goods IN and OUT notes recorded in the app.");
+    footer(doc, { claimNo: (dd.byLoc ? "Stock by location" : "Stock on hand") + " · " + d(o.today || "") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
+  /** 7.13 stock report for a period: d = { range: {from, to, label, kind}, custs: [{name, rows: [{b, p}], t}], tot, days } */
+  function buildStockReport(dd, cfg, o) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var r = dd.range, t = dd.tot || {};
+    doc.setProperties({ title: "Stock report " + r.label, author: cfg.companyName || "" });
+    var y = invHead(doc, (r.kind || "").toUpperCase() + " STOCK REPORT", r.label, "Period " + d(r.from) + " to " + d(r.to) + (o.filter ? "  ·  " + o.filter : ""));
+    section(doc, "A. SUMMARY BY CUSTOMER", y);
+    var five = function (name, x) { return [name, invQ(x.oq), num(x.oc, 3), invQ(x.iq), num(x.ic, 3), invQ(x.xq), num(x.xc, 3), invQ(x.cq), num(x.cc, 3)]; };
+    y = table(doc, y + 2, [["Customer", 38, "left"], ["Open pcs", 17, "right"], ["Open CBM", 19, "right"], ["IN pcs", 17, "right"], ["IN CBM", 19, "right"], ["OUT pcs", 17, "right"],
+      ["OUT CBM", 19, "right"], ["Close pcs", 17, "right"], ["Close CBM", 19, "right"]], dd.custs.map(function (c) { return five(c.name || "", c.t); }).concat([five("Total", t)]), { boldLast: true }) + 6;
+    if (y > 250) { doc.addPage(); y = 16; }
+    section(doc, "B. BY ITEM AND LOCATION", y);
+    y += 2;
+    dd.custs.forEach(function (c) {
+      if (y > 255) { doc.addPage(); y = 16; }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.text(c.name || "", M, y + 4); doc.setFont("helvetica", "normal");
+      y = table(doc, y + 6, [["Item", 58, "left"], ["Location", 22], ["Opening", 19, "right"], ["IN", 19, "right"], ["OUT", 19, "right"], ["Closing", 20, "right"], ["Closing CBM", 25, "right"]],
+        c.rows.map(function (x) { var p = x.p; return [(x.b.desc || "") + " (" + (o.pkgName(x.b.pkg) || "") + ")", x.b.loc || "—", invQ(p.oq), p.iq ? invQ(p.iq) : "", p.xq ? invQ(p.xq) : "", invQ(p.cq), num(p.cc, 3)]; })) + 4;
+    });
+    if ((dd.days || []).length > 1) {
+      y += 2;
+      if (y > 250) { doc.addPage(); y = 16; }
+      section(doc, "C. DAY BY DAY", y);
+      y = table(doc, y + 2, [["Date", 26], ["IN pcs", 24, "right"], ["IN CBM", 26, "right"], ["OUT pcs", 24, "right"], ["OUT CBM", 26, "right"], ["Balance pcs", 26, "right"], ["Balance CBM", 30, "right"]],
+        dd.days.map(function (x) { return [d(x.date), x.iq ? invQ(x.iq) : "", x.iq ? num(x.ic, 3) : "", x.xq ? invQ(x.xq) : "", x.xq ? num(x.xc, 3) : "", invQ(x.bq), num(x.bc, 3)]; })) + 2;
+    }
+    invEnd(doc, y, o, "Opening = all notes before the period; closing = opening + IN − OUT. From the Goods IN / OUT notes in the app.");
+    footer(doc, { claimNo: "Stock report · " + r.label + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildStockReport: buildStockReport, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

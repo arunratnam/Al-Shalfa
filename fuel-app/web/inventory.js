@@ -1,0 +1,391 @@
+/*
+ * Inventory (7.13): stock on hand worked out from the warehouse IN / OUT notes – per customer, warehouse, item (description + package)
+ * and location (rack / row / bay, typed on each IN line). Nothing is stored twice: the stock is always the sum of the notes, so
+ * changing or deleting a note corrects the stock at once.
+ * - OUT notes pick their lines from the customer's stock (warehouse.js "📦 Pick from stock"; line fields stk = item key, loc);
+ *   older OUT lines without stk come off the same item FIFO (oldest location first).
+ * - Pages (owner + CEO, or users.inv == true ticked by the owner on People): #/inv (Stock on hand / Report / Locations),
+ *   #/inv/i/<bucket key> (one item at one location: history with running balance).
+ * - Report periods: day, week (Saturday–Friday), month or chosen dates: opening, IN, OUT, closing per customer and item, plus day by day.
+ *   PDFs EZPdf.buildStock / EZPdf.buildStockReport, Excel via EZBackup.xlsx.
+ * window.EZInv = { stockFor(customerId, warehouse, excludeMoveId) → Promise<[bucket]>, itemKey, locOf, canInv } for warehouse.js.
+ */
+(function () {
+  "use strict";
+  var A = null;
+  var I = { moves: null, tab: "stock", wh: "all", cust: "all", q: "", per: "week", anchor: "", from: "", to: "" };
+
+  function e(s) { return A.esc(s); }
+  function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
+  function q0(x) { return String(Math.round((Number(x) || 0) * 100) / 100); }
+  function norm(s) { return String(s || "").trim().toLowerCase().replace(/\s+/g, " "); }
+  function itemKey(desc, pkg) { return norm(desc) + "|" + (pkg || ""); }
+  function locOf(x) { return String(x || "").trim().toUpperCase().replace(/\s+/g, " "); }
+  function user() { return A.st.user || {}; }
+  function canInv() {
+    A = A || window.EZApp;
+    var u = user();
+    return !!A.st.user && !u.pending && u.active !== false && (A.canPeople() || (u.ceo === true && A.isAdmin()) || u.inv === true);
+  }
+  function whList() { return A.tcfg().warehouses || []; }
+  function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
+  function pkgName(k) { return (A.P && A.P.PKG && A.P.PKG[k]) || k || ""; }
+  function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
+  function dms(ds) { return new Date(ds + "T12:00:00"); }
+  function iso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function addDays(ds, n) { var d = dms(ds); d.setDate(d.getDate() + n); return iso(d); }
+  function weekStart(ds) { var d = dms(ds); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return iso(d); } // Saturday
+  function lastDay(mk) { return mk + "-" + ("0" + new Date(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 0).getDate()).slice(-2); }
+
+  function sortMoves(list) {
+    return list.slice().sort(function (a, b) {
+      return (a.date || "").localeCompare(b.date || "") || (a.time || "").localeCompare(b.time || "") || (a.createdAt || 0) - (b.createdAt || 0);
+    });
+  }
+
+  /**
+   * The stock engine: every note in date order; IN lines add to their bucket (customer | warehouse | item | location),
+   * OUT lines take from the bucket they were picked from (stk + loc) or, for older lines, FIFO from the same item.
+   */
+  function build(moves, exclude) {
+    var B = {};
+    function bucket(m, it, wh, ik, loc) {
+      var k = m.customerId + "|" + wh + "|" + ik + "|" + loc;
+      if (!B[k]) B[k] = { key: k, cust: m.customerId, custName: m.customerName || "", wh: wh, ik: ik, desc: it.desc || "", pkg: it.pkg || "", loc: loc,
+        qty: 0, cbm: 0, inQ: 0, inC: 0, outQ: 0, outC: 0, first: "", last: "", l: 0, w: 0, h: 0, ev: [] };
+      return B[k];
+    }
+    sortMoves(moves).forEach(function (m) {
+      if (exclude && m.id === exclude) return;
+      if (!m.customerId || !m.date) return;
+      var wh = m.warehouse || "";
+      (m.items || []).forEach(function (it) {
+        var q = Number(it.qty) || 0;
+        if (!(q > 0)) return;
+        var c = Number(it.cbm) || 0, ik = it.stk || itemKey(it.desc, it.pkg), loc = locOf(it.loc);
+        if (m.type !== "out") {
+          var b = bucket(m, it, wh, ik, loc);
+          b.qty += q; b.cbm += c; b.inQ += q; b.inC += c;
+          if (!b.first) b.first = m.date;
+          b.last = m.date;
+          if (!b.l && it.l) { b.l = it.l; b.w = it.w; b.h = it.h; }
+          if (m.customerName) b.custName = m.customerName;
+          b.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "in", qty: q, cbm: c });
+          return;
+        }
+        var per = c / q, rem = q, exact = B[m.customerId + "|" + wh + "|" + ik + "|" + loc], list;
+        if (it.stk || exact) list = [exact || bucket(m, it, wh, ik, loc)];
+        else {
+          list = Object.keys(B).map(function (k) { return B[k]; }).filter(function (x) { return x.cust === m.customerId && x.wh === wh && x.ik === ik && x.qty > 0; })
+            .sort(function (a, b2) { return (a.first || "").localeCompare(b2.first || ""); });
+          if (!list.length) list = [bucket(m, it, wh, ik, loc)];
+        }
+        list.forEach(function (x, i) {
+          if (rem <= 0) return;
+          var take = i === list.length - 1 ? rem : Math.min(rem, Math.max(x.qty, 0));
+          if (take <= 0) return;
+          // a line typed without sizes takes the CBM of the goods it comes from
+          var pp = per > 0 ? per : x.qty > 0 ? x.cbm / x.qty : 0;
+          x.qty -= take; x.cbm -= take * pp; x.outQ += take; x.outC += take * pp;
+          if (Math.abs(x.qty) < 1e-9) { x.qty = 0; x.cbm = 0; }
+          x.last = m.date;
+          x.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "out", qty: take, cbm: take * pp });
+          rem -= take;
+        });
+      });
+    });
+    return Object.keys(B).map(function (k) { return B[k]; });
+  }
+
+  /** for warehouse.js: one customer's stock at one warehouse (fresh from the server), without the note being edited */
+  function stockFor(cid, wh, exclude) {
+    A = A || window.EZApp;
+    return A.S.db().collection("whmoves").where("customerId", "==", cid).get().then(function (s) {
+      var list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      return build(list, exclude).filter(function (b) { return b.wh === wh; });
+    });
+  }
+
+  // ------------------------------------------------------------------ data for the pages
+
+  function buckets() { return Array.isArray(I.moves) ? build(I.moves) : []; }
+  function match(b) {
+    if (I.wh !== "all" && b.wh !== I.wh) return false;
+    if (I.cust !== "all" && b.cust !== I.cust) return false;
+    if (I.q) { var s = norm([b.custName, b.desc, pkgName(b.pkg), b.loc].join(" ")); if (s.indexOf(norm(I.q)) < 0) return false; }
+    return true;
+  }
+  function byCust(list) {
+    var m = {};
+    list.forEach(function (b) { (m[b.cust] = m[b.cust] || { cust: b.cust, name: b.custName, list: [] }).list.push(b); });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+  }
+  function sortB(l) { return l.slice().sort(function (a, b) { return (a.desc || "").localeCompare(b.desc || "") || (a.loc || "").localeCompare(b.loc || ""); }); }
+
+  function range() {
+    var td = A.today(), a = I.anchor || td;
+    if (I.per === "day") return { from: a, to: a, label: A.fmtDate(a), kind: "Daily" };
+    if (I.per === "month") { var mk = a.slice(0, 7); return { from: mk + "-01", to: lastDay(mk), label: A.monthLabel(mk), kind: "Monthly" }; }
+    if (I.per === "custom") { var f = I.from || td.slice(0, 7) + "-01", t = I.to || td; if (t < f) t = f; return { from: f, to: t, label: A.fmtDate(f) + " – " + A.fmtDate(t), kind: "Period" }; }
+    var ws = weekStart(a), we = addDays(ws, 6);
+    return { from: ws, to: we, label: "Week " + A.fmtDate(ws) + " – " + A.fmtDate(we), kind: "Weekly" };
+  }
+  function shift(n) {
+    var a = I.anchor || A.today();
+    if (I.per === "day") I.anchor = addDays(a, n);
+    else if (I.per === "week") I.anchor = addDays(a, 7 * n);
+    else if (I.per === "month") { var d = dms(a.slice(0, 7) + "-15"); d.setMonth(d.getMonth() + n); I.anchor = iso(d); }
+  }
+  function periodOf(b, r) {
+    var p = { oq: 0, oc: 0, iq: 0, ic: 0, xq: 0, xc: 0 };
+    b.ev.forEach(function (v) {
+      var s = v.type === "out" ? -1 : 1;
+      if (v.date < r.from) { p.oq += s * v.qty; p.oc += s * v.cbm; }
+      else if (v.date <= r.to) { if (v.type === "out") { p.xq += v.qty; p.xc += v.cbm; } else { p.iq += v.qty; p.ic += v.cbm; } }
+    });
+    p.cq = p.oq + p.iq - p.xq; p.cc = p.oc + p.ic - p.xc;
+    return p;
+  }
+  function addP(t, p) { ["oq", "oc", "iq", "ic", "xq", "xc", "cq", "cc"].forEach(function (k) { t[k] = (t[k] || 0) + p[k]; }); return t; }
+  function reportData() {
+    var r = range(), list = buckets().filter(match), tot = {};
+    var custs = byCust(list).map(function (c) {
+      var t = {}, rows = sortB(c.list).map(function (b) { var p = periodOf(b, r); addP(t, p); return { b: b, p: p }; })
+        .filter(function (x) { var p = x.p; return Math.abs(p.oq) > 1e-9 || p.iq || p.xq || Math.abs(p.cq) > 1e-9; });
+      addP(tot, t);
+      return { cust: c.cust, name: c.name, rows: rows, t: t };
+    }).filter(function (c) { return c.rows.length; });
+    // day by day (all filtered stock together)
+    var days = [], bal = { q: tot.oq || 0, c: tot.oc || 0 }, d = r.from, n = 0;
+    var per = {};
+    list.forEach(function (b) { b.ev.forEach(function (v) { if (v.date >= r.from && v.date <= r.to) { var x = per[v.date] || (per[v.date] = { iq: 0, ic: 0, xq: 0, xc: 0 }); if (v.type === "out") { x.xq += v.qty; x.xc += v.cbm; } else { x.iq += v.qty; x.ic += v.cbm; } } }); });
+    var stop = r.to < A.today() ? r.to : A.today(); // no future days
+    while (d <= stop && n < 400) {
+      var x = per[d] || { iq: 0, ic: 0, xq: 0, xc: 0 };
+      bal.q += x.iq - x.xq; bal.c += x.ic - x.xc;
+      days.push({ date: d, iq: x.iq, ic: x.ic, xq: x.xq, xc: x.xc, bq: bal.q, bc: bal.c });
+      d = addDays(d, 1); n++;
+    }
+    return { range: r, custs: custs, tot: tot, days: days };
+  }
+  function filterLabel() {
+    return [I.wh === "all" ? "All warehouses" : whName(I.wh), I.cust === "all" ? "All customers" : custName(I.cust), I.q ? "“" + I.q + "”" : ""].filter(Boolean).join(" · ");
+  }
+  function custName(id) {
+    var c = (window.EZWh && window.EZWh.customers ? window.EZWh.customers() : []).filter(function (x) { return x.id === id; })[0];
+    if (c) return c.name;
+    var b = buckets().filter(function (x) { return x.cust === id; })[0];
+    return b ? b.custName : "";
+  }
+
+  // ------------------------------------------------------------------ pages
+
+  function filters() {
+    var custs = byCust(buckets());
+    return '<div class="grid3 wh-filters" style="margin-bottom:14px">' +
+      '<select data-inv="wh" aria-label="Warehouse"><option value="all">All warehouses</option>' + whList().map(function (w) {
+        return '<option value="' + e(w.id) + '"' + (I.wh === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select>" +
+      '<select data-inv="cust" aria-label="Customer"><option value="all">All customers</option>' + custs.map(function (c) {
+        return '<option value="' + e(c.cust) + '"' + (I.cust === c.cust ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") + "</select>" +
+      '<input type="search" data-inv="q" placeholder="Search item, location, customer…" value="' + e(I.q) + '"></div>';
+  }
+  function tabs() {
+    return '<div class="chips" style="margin-bottom:12px">' + [["stock", "📦 Stock on hand"], ["report", "📊 Report"], ["loc", "📍 Locations"]].map(function (t) {
+      return '<button class="chip' + (I.tab === t[0] ? " on" : "") + '" data-inva="tab" data-v="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>";
+  }
+  function bar(kind) {
+    return '<div class="btn-row" style="margin:6px 0 14px"><button class="btn small primary" data-inva="pdf" data-k="' + kind + '">⬇ PDF</button>' +
+      (A.canShare() ? '<button class="btn small wa" data-inva="pdf" data-k="' + kind + '" data-share="1">Share PDF</button>' : "") +
+      '<button class="btn small" data-inva="xlsx" data-k="' + kind + '">⬇ Excel</button></div>';
+  }
+
+  function viewMain() {
+    if (!canInv()) return '<div class="card empty"><b>Inventory is for management.</b>Ask the owner if you need it.</div>';
+    if (!I.moves) return '<h1>Inventory</h1><div class="card empty"><b>Loading the stock…</b></div>';
+    if (I.moves.err) return '<h1>Inventory</h1><div class="banner bad">' + e(I.moves.err) + "</div>";
+    var h = '<div class="spread"><h1>Inventory</h1><span class="sub" style="margin:0">' + (A.canPeople() ? "🔒 Owner" : "🔒 Management") + "</span></div>" +
+      '<p class="sub">Live stock from every Goods IN / OUT note – by customer, item and location.</p>' + tabs() + filters();
+    if (I.tab === "report") return h + viewReport();
+    if (I.tab === "loc") return h + viewLocations();
+    return h + viewStock();
+  }
+
+  function stockRows() { return buckets().filter(function (b) { return match(b) && Math.abs(b.qty) > 1e-9; }); }
+  function viewStock() {
+    var list = stockRows(), cs = byCust(list), neg = list.filter(function (b) { return b.qty < 0; });
+    var tq = A.sum(list, function (b) { return b.qty; }), tc = A.sum(list, function (b) { return b.cbm; });
+    var h = '<div class="kpis">' + A.kpi("Customers", cs.length, "", "with stock") + A.kpi("Items", list.length, "", "item × location") +
+      A.kpi("Pieces", q0(tq), "pcs", "in stock") + A.kpi("Volume", n3(tc), "CBM", "in stock") + "</div>" + bar("stock");
+    if (neg.length) h += '<div class="banner warn" style="margin-bottom:12px">⚠ ' + neg.length + " item(s) show more OUT than IN – an IN note is missing or an OUT line was typed wrong. They are marked in red.</div>";
+    if (!cs.length) return h + '<div class="card empty"><b>No stock</b>Goods IN notes add stock; OUT notes take it away.</div>';
+    return h + cs.map(function (c) {
+      var q = A.sum(c.list, function (b) { return b.qty; }), cb = A.sum(c.list, function (b) { return b.cbm; });
+      return '<div class="section-title"><h2>' + e(c.name) + '</h2><span class="sub" style="margin:0">' + q0(q) + " pcs · " + n3(cb) + " CBM</span></div>" +
+        '<div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Item</th><th>Package</th><th>Location</th>' + (I.wh === "all" ? "<th>Warehouse</th>" : "") +
+        '<th class="r">Qty</th><th class="r">CBM</th><th>Since</th></tr></thead><tbody>' + sortB(c.list).map(function (b) {
+          return '<tr data-href="#/inv/i/' + encodeURIComponent(b.key) + '" style="cursor:pointer"' + (b.qty < 0 ? ' class="neg"' : "") + "><td><b>" + e(b.desc) + "</b></td><td>" + e(pkgName(b.pkg)) + "</td><td>" +
+            (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : '<span class="sub" style="margin:0">—</span>') + "</td>" + (I.wh === "all" ? "<td>" + e(whName(b.wh)) + "</td>" : "") +
+            '<td class="r"><b>' + q0(b.qty) + '</b></td><td class="r">' + n3(b.cbm) + "</td><td>" + e(A.fmtDate(b.first)) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    }).join("");
+  }
+
+  function viewReport() {
+    var d = reportData(), r = d.range, t = d.tot;
+    var h = '<div class="chips" style="margin-bottom:10px">' + [["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"], ["custom", "Choose dates"]].map(function (p) {
+      return '<button class="chip' + (I.per === p[0] ? " on" : "") + '" data-inva="per" data-v="' + p[0] + '">' + p[1] + "</button>"; }).join("") + "</div>";
+    h += I.per === "custom"
+      ? '<div class="grid2" style="margin-bottom:12px"><div class="field"><label>From</label><input type="date" data-inv="from" value="' + e(r.from) + '"></div><div class="field"><label>To</label><input type="date" data-inv="to" value="' + e(r.to) + '"></div></div>'
+      : '<div class="spread card" style="margin-bottom:12px;padding:10px 14px"><button class="btn small" data-inva="prev" aria-label="Earlier">‹</button><b>' + e(r.label) + '</b><button class="btn small" data-inva="next" aria-label="Later">›</button></div>';
+    var tint = function (html, type) { return html.replace('class="kpi', 'class="kpi kpi-' + type); };
+    h += '<div class="kpis">' + A.kpi("Opening", n3(t.oc || 0), "CBM", q0(t.oq || 0) + " pcs") + tint(A.kpi("IN", n3(t.ic || 0), "CBM", q0(t.iq || 0) + " pcs"), "in") +
+      tint(A.kpi("OUT", n3(t.xc || 0), "CBM", q0(t.xq || 0) + " pcs"), "out") + A.kpi("Closing", n3(t.cc || 0), "CBM", q0(t.cq || 0) + " pcs") + "</div>" + bar("report");
+    if (!d.custs.length) return h + '<div class="card empty"><b>No stock or movements in this period</b></div>';
+    h += '<div class="section-title"><h2>By customer</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Customer</th><th class="r">Opening pcs</th><th class="r">Opening CBM</th>' +
+      '<th class="r">IN pcs</th><th class="r">IN CBM</th><th class="r">OUT pcs</th><th class="r">OUT CBM</th><th class="r">Closing pcs</th><th class="r">Closing CBM</th></tr></thead><tbody>' +
+      d.custs.map(function (c) { return row5(c.name, c.t, true); }).join("") + (d.custs.length > 1 ? row5("Total", t, true, "tot") : "") + "</tbody></table></div>";
+    h += '<div class="section-title"><h2>By item</h2></div>' + d.custs.map(function (c) {
+      return '<div class="eyebrow" style="margin:10px 0 6px">' + e(c.name) + '</div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Item</th><th>Location</th>' +
+        '<th class="r">Opening</th><th class="r">IN</th><th class="r">OUT</th><th class="r">Closing</th><th class="r">Closing CBM</th></tr></thead><tbody>' + c.rows.map(function (x) {
+          var p = x.p;
+          return '<tr data-href="#/inv/i/' + encodeURIComponent(x.b.key) + '" style="cursor:pointer"><td>' + e(x.b.desc) + ' <span class="sub" style="display:inline;margin:0">' + e(pkgName(x.b.pkg)) + "</span></td><td>" + e(x.b.loc || "—") +
+            '</td><td class="r">' + q0(p.oq) + '</td><td class="r in">' + (p.iq ? q0(p.iq) : "—") + '</td><td class="r out">' + (p.xq ? q0(p.xq) : "—") + '</td><td class="r"><b>' + q0(p.cq) + '</b></td><td class="r">' + n3(p.cc) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    }).join("");
+    if (d.days.length > 1) {
+      h += '<div class="section-title"><h2>Day by day</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Date</th><th class="r">IN pcs</th><th class="r">IN CBM</th>' +
+        '<th class="r">OUT pcs</th><th class="r">OUT CBM</th><th class="r">Balance pcs</th><th class="r">Balance CBM</th></tr></thead><tbody>' + d.days.map(function (x) {
+          return "<tr><td>" + e(A.fmtDate(x.date)) + '</td><td class="r in">' + (x.iq ? q0(x.iq) : "—") + '</td><td class="r in">' + (x.iq ? n3(x.ic) : "—") + '</td><td class="r out">' + (x.xq ? q0(x.xq) : "—") +
+            '</td><td class="r out">' + (x.xq ? n3(x.xc) : "—") + '</td><td class="r"><b>' + q0(x.bq) + '</b></td><td class="r">' + n3(x.bc) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    }
+    return h;
+  }
+  function row5(name, t, bold, cls) {
+    return "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + (bold ? "<b>" + e(name) + "</b>" : e(name)) + '</td><td class="r">' + q0(t.oq || 0) + '</td><td class="r">' + n3(t.oc || 0) +
+      '</td><td class="r in">' + q0(t.iq || 0) + '</td><td class="r in">' + n3(t.ic || 0) + '</td><td class="r out">' + q0(t.xq || 0) + '</td><td class="r out">' + n3(t.xc || 0) +
+      '</td><td class="r"><b>' + q0(t.cq || 0) + '</b></td><td class="r"><b>' + n3(t.cc || 0) + "</b></td></tr>";
+  }
+
+  function viewLocations() {
+    var list = stockRows().filter(function (b) { return b.qty > 0; }), by = {};
+    list.forEach(function (b) { var k = b.wh + "|" + (b.loc || ""); (by[k] = by[k] || { wh: b.wh, loc: b.loc, list: [] }).list.push(b); });
+    var locs = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || (a.loc ? 0 : 1) - (b.loc ? 0 : 1) || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
+    var h = '<div class="kpis">' + A.kpi("Locations used", locs.filter(function (l) { return l.loc; }).length, "", "with stock") +
+      A.kpi("No location", A.sum(list.filter(function (b) { return !b.loc; }), function (b) { return b.qty; }), "pcs", "give them a location on the IN note") + "</div>" + bar("loc");
+    if (!locs.length) return h + '<div class="card empty"><b>No stock</b></div>';
+    return h + '<div class="inv-locs">' + locs.map(function (l) {
+      return '<div class="card stack inv-locc"><div class="spread"><b>' + (l.loc ? '<span class="inv-loc">' + e(l.loc) + "</span>" : "No location") + '</b><span class="sub" style="margin:0">' + e(whName(l.wh)) + "</span></div>" +
+        l.list.map(function (b) { return '<a class="inv-li" href="#/inv/i/' + encodeURIComponent(b.key) + '"><span>' + e(b.custName) + " · " + e(b.desc) + '</span><b>' + q0(b.qty) + " " + e(pkgName(b.pkg)) + "</b></a>"; }).join("") + "</div>";
+    }).join("") + "</div>";
+  }
+
+  function viewItem(key) {
+    if (!canInv()) return '<div class="card empty"><b>Inventory is for management.</b></div>';
+    if (!I.moves) return '<div class="card empty"><b>Loading…</b></div>';
+    var b = buckets().filter(function (x) { return x.key === key; })[0];
+    if (!b) return back("#/inv", "Inventory") + '<div class="card empty"><b>Item not found</b></div>';
+    var bq = 0, bc = 0, rows = b.ev.map(function (v) {
+      var s = v.type === "out" ? -1 : 1; bq += s * v.qty; bc += s * v.cbm;
+      return '<tr data-href="#/wh/m/' + e(v.id) + '" style="cursor:pointer"><td>' + e(A.fmtDate(v.date)) + "</td><td>" + e(v.no) + "</td><td>" + (v.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>') +
+        '</td><td class="r in">' + (s > 0 ? q0(v.qty) : "") + '</td><td class="r out">' + (s < 0 ? q0(v.qty) : "") + '</td><td class="r"><b>' + q0(bq) + '</b></td><td class="r">' + n3(bc) + "</td></tr>";
+    });
+    return back("#/inv", "Inventory") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
+      '<div class="kpis">' + A.kpi("In stock", q0(b.qty), "pcs", n3(b.cbm) + " CBM") + A.kpi("Received", q0(b.inQ), "pcs", "since " + A.fmtDate(b.first)) + A.kpi("Delivered", q0(b.outQ), "pcs", b.last ? "last move " + A.fmtDate(b.last) : "") +
+      (b.l ? A.kpi("Size", e(q0(b.l) + "×" + q0(b.w) + "×" + q0(b.h)), "cm", "per piece") : "") + "</div>" +
+      '<div class="section-title"><h2>Movements</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Date</th><th>Note</th><th></th><th class="r">IN</th><th class="r">OUT</th><th class="r">Balance</th><th class="r">CBM</th></tr></thead><tbody>' +
+      rows.join("") + "</tbody></table></div>";
+  }
+
+  // ------------------------------------------------------------------ PDF / Excel
+
+  function fileBase(kind) {
+    var r = range();
+    return kind === "report" ? "Stock report " + r.from + " to " + r.to : kind === "loc" ? "Stock by location " + A.today() : "Stock on hand " + A.today();
+  }
+  function pdf(kind, share) {
+    try {
+      var o = { by: user().name || "", filter: filterLabel(), today: A.today(), pkgName: pkgName, whName: whName }, doc;
+      if (kind === "report") doc = A.P.buildStockReport(reportData(), A.C, o);
+      else {
+        var list = stockRows();
+        if (kind === "loc") list = list.slice().sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || (a.loc || "~").localeCompare(b.loc || "~", undefined, { numeric: true }); });
+        doc = A.P.buildStock({ custs: byCust(list).map(function (c) { return { name: c.name, list: kind === "loc" ? c.list : sortB(c.list) }; }), byLoc: kind === "loc", list: list }, A.C, o);
+      }
+      var blob = doc.output("blob"), fn = fileBase(kind) + ".pdf";
+      if (share) A.shareFile(blob, fn, fileBase(kind)); else A.saveFile(blob, fn);
+    } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+  }
+  function xlsx(kind) {
+    if (!window.EZBackup) return;
+    var sheets = [];
+    var stock = [["Customer", "Warehouse", "Item", "Package", "Location", "Qty", "CBM", "First IN", "Last move"]].concat(sortB(stockRows()).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
+      return [b.custName, whName(b.wh), b.desc, pkgName(b.pkg), b.loc, Math.round(b.qty * 100) / 100, Math.round(b.cbm * 1000) / 1000, b.first, b.last];
+    }));
+    if (kind === "report") {
+      var d = reportData(), sum = [["Customer", "Opening pcs", "Opening CBM", "IN pcs", "IN CBM", "OUT pcs", "OUT CBM", "Closing pcs", "Closing CBM"]], items = [["Customer", "Item", "Package", "Location", "Warehouse", "Opening", "IN", "OUT", "Closing", "Closing CBM"]];
+      d.custs.forEach(function (c) {
+        var t = c.t; sum.push([c.name, t.oq, r3(t.oc), t.iq, r3(t.ic), t.xq, r3(t.xc), t.cq, r3(t.cc)]);
+        c.rows.forEach(function (x) { var p = x.p; items.push([c.name, x.b.desc, pkgName(x.b.pkg), x.b.loc, whName(x.b.wh), p.oq, p.iq, p.xq, p.cq, r3(p.cc)]); });
+      });
+      var days = [["Date", "IN pcs", "IN CBM", "OUT pcs", "OUT CBM", "Balance pcs", "Balance CBM"]].concat(d.days.map(function (x) { return [x.date, x.iq, r3(x.ic), x.xq, r3(x.xc), x.bq, r3(x.bc)]; }));
+      sheets = [{ name: "Summary", rows: sum }, { name: "By item", rows: items }, { name: "Day by day", rows: days }, { name: "Stock now", rows: stock }];
+    } else sheets = [{ name: "Stock on hand", rows: stock }];
+    A.saveFile(window.EZBackup.xlsx(sheets), fileBase(kind) + ".xlsx");
+  }
+  function r3(x) { return Math.round((Number(x) || 0) * 1000) / 1000; }
+
+  // ------------------------------------------------------------------ events
+
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest && ev.target.closest("[data-inva]");
+    if (!t || !A) return;
+    var a = t.getAttribute("data-inva");
+    if (a === "tab") I.tab = t.getAttribute("data-v");
+    else if (a === "per") { I.per = t.getAttribute("data-v"); if (I.per !== "custom") I.anchor = I.anchor || A.today(); }
+    else if (a === "prev") shift(-1);
+    else if (a === "next") shift(1);
+    else if (a === "pdf") { pdf(t.getAttribute("data-k"), !!t.getAttribute("data-share")); return; }
+    else if (a === "xlsx") { xlsx(t.getAttribute("data-k")); return; }
+    A.route();
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target, k = t.getAttribute && t.getAttribute("data-inv");
+    if (!k || !A || k === "q") return;
+    I[k] = t.value;
+    A.route();
+  });
+  document.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (!A || !t.getAttribute || t.getAttribute("data-inv") !== "q") return;
+    I.q = t.value; clearTimeout(I.qt);
+    I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
+  });
+
+  window.EZInv = { stockFor: stockFor, itemKey: itemKey, locOf: locOf, canInv: function () { return canInv(); },
+    locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
+
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: {
+      inv: function (parts) {
+        A = window.EZApp;
+        if (parts[1] === "i") return viewItem(decodeURIComponent(parts[2] || ""));
+        return viewMain();
+      }
+    },
+    menu: function () {
+      A = window.EZApp;
+      return canInv() ? [{ href: "#/inv", label: "Inventory", icon: A.ICON.box || A.ICON.list, note: "🔒 Stock by customer, item and location · weekly / monthly reports" }] : [];
+    },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      I.moves = null;
+      if (!canInv()) return;
+      add(A.S.db().collection("whmoves").onSnapshot(function (s) {
+        I.moves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        A.refresh();
+      }, function (x) { I.moves = { err: A.S.friendly ? A.S.friendly(x).message : x.message }; A.refresh(); }));
+    }
+  });
+})();

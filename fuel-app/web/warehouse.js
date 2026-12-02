@@ -286,15 +286,17 @@
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
     return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' +
-      '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '">' +
+      '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
       '<div class="wh-item-grid">' +
-      '<label>Package<select data-k="pkg">' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
+      '<label>Package<select data-k="pkg"' + (it.stk ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
       '<label>Qty<input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
       '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + "</b> CBM</div></div>" +
+      '<div class="wh-item-loc"><label>Location (rack / row / bay)<input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
+      (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
       '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
       '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
       '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
@@ -362,7 +364,10 @@
       driverField(m, isIn) + "</div></div>" +
       '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you</span></div>' +
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
-      '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' +
+      '<datalist id="wh-locs">' + knownLocs().map(function (l) { return '<option value="' + e(l) + '">'; }).join("") + "</datalist>" +
+      (isIn ? '<button type="button" class="btn" data-wa="item-add">+ Add line</button>'
+        : '<div class="btn-row"><button type="button" class="btn primary" data-wa="stk-pick">📦 Pick from stock</button><button type="button" class="btn" data-wa="item-add">+ Add line</button></div>' +
+          '<p class="sub" style="margin:0;font-size:12.5px">Pick the goods from this customer\'s stock, so the inventory stays right.</p>') +
       '<div class="card wh-total" id="wh-total"></div>' +
       '<div class="card stack"><div class="spread"><div class="eyebrow">Photos of the goods</div><span class="sub" style="margin:0;font-size:12.5px" id="wh-ph-count"></span></div>' +
       '<div class="wh-photos" id="wh-photos"></div>' +
@@ -402,6 +407,102 @@
     return m.driverName + (m.driverType === "staff" ? " (" + (A.C.companyName || "our") + " staff)" : m.driverType === "customer" ? " (customer side)" : "");
   }
 
+  /** locations already used (for the location suggestions): from the notes on this phone, plus the inventory when it is loaded */
+  function knownLocs() {
+    var m = {};
+    W.moves.forEach(function (x) { (x.items || []).forEach(function (it) { if (it.loc) m[it.loc] = true; }); });
+    if (window.EZInv && EZInv.canInv()) EZInv.locations().forEach(function (l) { m[l] = true; });
+    return Object.keys(m).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+  }
+  /**
+   * 7.13 an OUT note must come out of the customer's stock: lines picked from stock are checked against what is there now
+   * (this note itself not counted); a typed line that matches exactly one item in stock is linked to it by itself.
+   * Management may save anyway (e.g. stock that came in before the app).
+   */
+  function checkStock(v, items, editId) {
+    return EZInv.stockFor(v.customerId, v.warehouse, editId).then(function (stock) {
+      var avail = {}, probs = [], need = {};
+      var names = {};
+      stock.forEach(function (b) { avail[b.ik + "|" + b.loc] = b.qty; names[b.ik] = b.desc; });
+      var linked = items.map(function (it) {
+        var x = Object.assign({}, it);
+        if (!x.stk) {
+          var ik = EZInv.itemKey(x.desc, x.pkg), loc = EZInv.locOf(x.loc);
+          var c = stock.filter(function (b) { return b.ik === ik && b.qty > 0 && (!loc || b.loc === loc); });
+          if (c.length === 1) {
+            x.stk = ik; x.loc = c[0].loc;
+            if (!(x.cbm > 0) && c[0].l) { x.l = c[0].l; x.w = c[0].w; x.h = c[0].h; calc(x); } // sizes from the goods in stock, so the CBM is right
+          }
+        }
+        if (x.stk) { var k = x.stk + "|" + EZInv.locOf(x.loc); need[k] = (need[k] || 0) + (Number(x.qty) || 0); }
+        return x;
+      });
+      linked.forEach(function (x, i) {
+        if (!x.stk) probs.push("Line " + (i + 1) + " (" + (x.desc || "") + ") is not in this customer's stock at this warehouse – use 📦 Pick from stock.");
+      });
+      Object.keys(need).forEach(function (k) {
+        var have = avail[k] || 0;
+        if (need[k] > have + 1e-9) {
+          var p = k.split("|");
+          probs.push("Only " + Math.round(have * 100) / 100 + " in stock of “" + (names[p[0] + "|" + p[1]] || p[0]) + "”" + (p[2] ? " at " + p[2] : "") + " – the note takes " + need[k] + ".");
+        }
+      });
+      W.linked = linked;
+      if (!probs.length) return { ok: true };
+      var mgmt = A.isMgmt && A.isMgmt(A.st.user);
+      return { ok: false, html: "<b>Not enough stock</b><br>" + probs.map(function (p) { return e(p); }).join("<br>") +
+        (mgmt ? '<br><button type="button" class="btn small" id="stk-override" style="margin-top:8px">Save anyway (stock from before the app)</button>' : "<br>Ask the office if the goods really are there.") };
+    });
+  }
+  /** the "Pick from stock" sheet: the customer's stock at the chosen warehouse, tick items and type how many go out */
+  function pickStock() {
+    var f = document.getElementById("wh-form"), cid = f.querySelector('[name="customerId"]').value, wh = f.querySelector('[name="warehouse"]').value;
+    if (!cid) { A.toast("Choose the customer first."); return; }
+    if (!window.EZInv) return;
+    var editId = f.getAttribute("data-id");
+    A.sheet('<h2>📦 Pick from stock</h2><p class="sub" style="margin-top:0">' + e((findCust(cid) || {}).name || "") + " · " + e(whName(wh)) + '</p><div class="inv-pick" id="stk-list"><div class="sub">Loading the stock…</div></div>' +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Cancel</button><button class="btn primary" id="stk-add" disabled>Add to the note</button></div>', function (box, close) {
+      var already = {};
+      readItems().forEach(function (it) { if (it.stk) { var k = it.stk + "|" + EZInv.locOf(it.loc); already[k] = (already[k] || 0) + (Number(it.qty) || 0); } });
+      EZInv.stockFor(cid, wh, editId).then(function (stock) {
+        var left = function (b) { return Math.round((b.qty - (already[b.ik + "|" + b.loc] || 0)) * 100) / 100; };
+        var list = stock.filter(function (b) { return left(b) > 0; })
+          .sort(function (a, b) { return (a.desc || "").localeCompare(b.desc || "") || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
+        var el = box.querySelector("#stk-list");
+        if (!list.length) { el.innerHTML = '<div class="card empty"><b>No stock for this customer here</b>Check the warehouse, or make the Goods IN note first.</div>'; return; }
+        el.innerHTML = list.map(function (b, i) {
+          return '<label data-i="' + i + '"><input type="checkbox" data-pk="on"><span><b>' + e(b.desc) + '</b><span class="sub" style="display:block">' + e(pkgName(b.pkg)) + " · " +
+            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + left(b) + ' in stock</span></span><input type="number" data-pk="qty" min="0" max="' + left(b) +
+            '" step="1" inputmode="numeric" value="' + left(b) + '" aria-label="Qty going out"></label>';
+        }).join("");
+        var go = box.querySelector("#stk-add");
+        var sync = function () {
+          el.querySelectorAll("label").forEach(function (l) { l.classList.toggle("on", l.querySelector('[data-pk="on"]').checked); });
+          go.disabled = !el.querySelector('[data-pk="on"]:checked');
+        };
+        el.addEventListener("change", sync);
+        el.addEventListener("input", function (ev) {
+          var lab = ev.target.closest("label");
+          if (ev.target.getAttribute("data-pk") === "qty" && lab) { lab.querySelector('[data-pk="on"]').checked = Number(ev.target.value) > 0; sync(); }
+        });
+        go.addEventListener("click", function () {
+          var add = [];
+          el.querySelectorAll("label").forEach(function (l) {
+            if (!l.querySelector('[data-pk="on"]').checked) return;
+            var b = list[Number(l.getAttribute("data-i"))], q = Number(l.querySelector('[data-pk="qty"]').value) || 0;
+            if (q > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: Math.min(q, left(b)), l: b.l || "", w: b.w || "", h: b.h || "", avail: left(b) });
+          });
+          if (!add.length) return;
+          var items = document.getElementById("wh-items");
+          // drop the empty starting line
+          items.querySelectorAll(".wh-item").forEach(function (r) { if (!r.querySelector('[data-k="desc"]').value.trim() && !r.querySelector('[data-k="qty"]').value) r.remove(); });
+          items.insertAdjacentHTML("beforeend", add.map(itemRow).join(""));
+          close(); updateTotals();
+        });
+      }, function (x) { box.querySelector("#stk-list").innerHTML = '<div class="banner bad">' + e(x.message) + "</div>"; });
+    });
+  }
+
   function readItems() {
     var out = [];
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row) {
@@ -430,7 +531,8 @@
     var msg = document.getElementById("wh-msg"), btn = f.querySelector("button[type=submit]");
     var v = {};
     new FormData(f).forEach(function (val, k) { v[k] = String(val).trim(); });
-    var items = readItems().filter(function (it) { return it.desc || it.qty; });
+    var items = W.linked && f.getAttribute("data-stkok") ? W.linked : readItems().filter(function (it) { return it.desc || it.qty; });
+    if (f.getAttribute("data-stkok")) W.linked = null;
     var bad = [];
     if (!v.date) bad.push("date");
     if (!v.customerId) bad.push("customer");
@@ -443,6 +545,17 @@
     });
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
     msg.hidden = true;
+    if (f.getAttribute("data-type") === "out" && window.EZInv && !f.getAttribute("data-stkok")) {
+      btn.disabled = true; btn.textContent = "Checking stock…";
+      checkStock(v, items, f.getAttribute("data-id")).then(function (res) {
+        btn.disabled = false; btn.textContent = f.getAttribute("data-id") ? "Save changes" : "Save note";
+        if (res.ok) { f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } return; }
+        msg.hidden = false; msg.innerHTML = res.html;
+        var ov = document.getElementById("stk-override");
+        if (ov) ov.addEventListener("click", function () { f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } });
+      }, function (x) { btn.disabled = false; btn.textContent = "Save note"; msg.hidden = false; msg.textContent = "Couldn't check the stock: " + x.message; });
+      return;
+    }
     var w = whList().filter(function (x) { return x.id === v.warehouse; })[0] || {}, c = findCust(v.customerId) || {};
     var t = totals(items);
     var data = {
@@ -450,7 +563,9 @@
       jobId: v.jobId || "", jobNo: v.jobId ? ((W.jobs.filter(function (j) { return j.id === v.jobId; })[0] || {}).jobNo || "") : "",
       customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef,
       items: items.map(function (it) {
-        var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg };
+        var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg,
+          loc: window.EZInv ? EZInv.locOf(it.loc) : String(it.loc || "").trim().toUpperCase() };
+        if (it.stk) o.stk = it.stk;
         if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
         return o;
       }),
@@ -551,7 +666,7 @@
       kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM") + "</div></div>" +
       '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
-        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + "</td><td>" + e(pkgName(it.pkg)) + '</td><td class="r">' + (it.qty || 0) + "</td><td>" +
+        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + (it.loc ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + "</td><td>" + e(pkgName(it.pkg)) + '</td><td class="r">' + (it.qty || 0) + "</td><td>" +
           (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
       }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
@@ -745,6 +860,7 @@
     else if (a === "cr-pdf" || a === "cr-share" || a === "cr-xlsx") custReport(el.getAttribute("data-id"), a === "cr-pdf" ? "pdf" : a === "cr-share" ? "share" : "xlsx");
     else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
     else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
+    else if (a === "stk-pick") pickStock();
     else if (a === "item-add") {
       var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
       box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
