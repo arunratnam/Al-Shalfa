@@ -1,5 +1,6 @@
 # Publishes the EZ-STORAGES web app (fuel-app/web) to Firebase Hosting (app.ez-storages.com) on every push to the release branch.
 # Needs the repository secret FIREBASE_SERVICE_ACCOUNT (Firebase service account JSON); without it the job does nothing.
+# First publish: 2026-12-02 (owner added the FIREBASE_SERVICE_ACCOUNT secret).
 name: Publish app to Firebase Hosting
 on:
   push:
