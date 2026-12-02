@@ -333,6 +333,10 @@ service cloud.firestore {
         && request.resource.data.data is string && request.resource.data.data.size() < 900000;
       allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
+    // ---- 7.13 storage charge rates per customer: the owner only ----
+    match /storagerates/{id} {
+      allow read, write: if isOwner();
+    }
     // ---- 7.10 customer movement ledger: the owner's private record of every customer's IN / OUT by job order ----
     match /ledger/{id} {
       // the owner only – nobody else can read or change it (owner's choice)
