@@ -452,7 +452,12 @@ EZ-STORAGES 7.12.1 (APK versionCode 85; one-tap owner release of app updates; cu
   https://arunratnam.github.io/Al-Shalfa/fuel-app/preview/ for the owner's PC (noindex; same Firebase data). Staff use `/fuel-app/web/`, which is
   unchanged. Release = merge `preview/storage-charges` into this branch's `fuel-app/web`, run make-update, then delete `fuel-app/preview/`.
 
-## Own domain (in progress)
+## Own domain (live 2026-12-02)
+
+- **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
+  updates check there); `web/index.html` forwards any `*.github.io` visit to it (GitHub Pages still serves the files so older APKs keep updating;
+  `fuel-app/preview/` is not forwarded). Play privacy URL https://app.ez-storages.com/privacy.html. History below.
+
 
 - Owner's domain **ez-storages.com**; app address will be **https://app.ez-storages.com** (GitHub Pages custom domain). Root `index.html`
   forwards any `*.ez-storages.com` visit to `/fuel-app/web/`. Order: 1) DNS CNAME `app` → `arunratnam.github.io` at the registrar,

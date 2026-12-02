@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script>
+    // the app's address is https://app.ez-storages.com – the old GitHub address forwards there (the Android app is not affected)
+    if (/\.github\.io$/i.test(location.hostname)) location.replace("https://app.ez-storages.com/" + location.hash);
+  </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>EZ-STORAGES</title>

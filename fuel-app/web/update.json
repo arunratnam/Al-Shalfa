@@ -1,10 +1,10 @@
 {
- "version": "7.12.1-582de9d3",
+ "version": "7.12.1-d4e6a966",
  "files": {
   "app.css": "3c6c510d7c14dd71a7630908feedd12b5be1f98ca492dcd516486ebcf860d507",
   "app.js": "c074248ff8ca856e6543c9ea24265648cffbac9167d086e45e6e7e19769034ea",
   "backup.js": "ab26061059f8d10e44c40c174cec10d801e2b030e9958d0aa4e807ba943394c0",
-  "config.js": "8a6e050115e20aa4b9cc367eb8c29c6f8c28b6d195d397d0631ef4612452b227",
+  "config.js": "16ceac3e482ba54e213832123d3dcb591a6bcb2cfe58f1f0f4f04f24e2befe14",
   "docs.js": "561f74cefa678e5c797ceff9168a9f69c7ca55657e43fca4440b15515bca6d04",
   "i18n.js": "0593cc24ca590dfb2af76bfab236c90e153326f7a7cb5bbbf897435212fb5098",
   "img/apple-touch-icon.png": "93a38183a6331143f6590796f1a6b7b4f1d909e2f6fdb84cbb2b381c1f2d9810",
@@ -16,7 +16,7 @@
   "img/proposal/logo.jpg": "d2d45101f8f09cebc8a23ecce8945ca1d16bd9fe083aaca5ce8d0a630996808f",
   "img/proposal/qr.jpg": "8e09ce1c9668e3b95c51a1e6ef2ddd8a339547c10383d396f28840842c4e0735",
   "img/proposal/watermark.jpg": "354ded8ab485d3e63a9ac496a1a4f69a5830b804321c1297ef0e4c17e5a12b47",
-  "index.html": "45d122e4b572ccb00d2ab052a25522691b489855ae3be2ee6fd7399d739ceedc",
+  "index.html": "7c437234e997c743d30006d53ee5b684a90dfa7a3be4567bca4f858244ce96ab",
   "leave.js": "b388489d6c76176f56f4c8682b040c00e1e1c2e0aee016bdc99578cc7244d3e3",
   "ledger.js": "8d2f1eb46e73e795ab62ee4c65d450b668dc90d5d35b0cd120712a808bdeb359",
   "manifest.webmanifest": "30dcf36e94f32af2025ec3c0279b282913ddca16dcd237aff555f7b5e4b563c5",
