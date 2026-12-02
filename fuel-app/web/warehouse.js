@@ -14,7 +14,7 @@
   var DAMAGES = ["Crushed / dented", "Wet / water damage", "Torn / open packing", "Broken", "Missing / short", "Scratched", "Leaking", "Other"];
 
   // package types, with usual sizes in cm used to fill empty boxes (all can be changed)
-  var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
+  var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["pcs", "Pieces", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
     ["cs", "Carton (small)", [30, 20, 20]], ["cm", "Carton (medium)", [45, 35, 30]], ["cl", "Carton (large)", [60, 45, 45]],
     ["c20", "Container 20ft", [590, 235, 239]], ["c40", "Container 40ft", [1203, 235, 239]], ["other", "Other", ["", "", ""]]];
   /** package words from a packing list → our package type */
@@ -27,6 +27,7 @@
     if (/20/.test(t) && /cont|ft/.test(t)) return "c20";
     if (/carton|ctn|case/.test(t)) return "cm";
     if (/box|bx/.test(t)) return "box";
+    if (/pcs|piece|nos|units?\b|each/.test(t)) return "pcs";
     return "other";
   }
   function pkgName(k) { var p = PKGS.filter(function (x) { return x[0] === k; })[0]; return p ? p[1] : k || ""; }
@@ -36,7 +37,10 @@
   function n2(x) { return (Math.round((Number(x) || 0) * 100) / 100).toFixed(2); }
   function calc(it) {
     var q = (Number(it.qty) || 0) + (Number(it.per) > 1 && Number(it.loose) > 0 ? Number(it.loose) / Number(it.per) : 0), l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0;
-    it.cbm = Math.round(l * w * h / 1e6 * q * 1000) / 1000;
+    if (l * w * h > 0) it.cbm = Math.round(l * w * h / 1e6 * q * 1000) / 1000;
+    else if (Number(it.cbmEa) > 0) it.cbm = Math.round(Number(it.cbmEa) * q * 1000) / 1000;
+    else if ("cbmIn" in it) it.cbm = Math.round((Number(it.cbmIn) || 0) * 1000) / 1000; // typed straight in (no sizes)
+    else it.cbm = Number(it.cbm) || 0;
     it.sqm = Math.round(l * w / 1e4 * q * 100) / 100;
     return it;
   }
@@ -294,9 +298,10 @@
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
-      '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + "</b> CBM</div></div>" +
+      '<label>CBM<input data-k="cbmIn" type="number" inputmode="decimal" min="0" step="any" placeholder="or type" title="Worked out from L × W × H, or type the CBM when there are no sizes" value="' + (it.cbm > 0 ? n3(it.cbm) : "") + '"' + ((Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0) ? " readonly" : "") + "></label>" +
+      (Number(it.cbmEa) > 0 ? '<input type="hidden" data-k="cbmEa" value="' + e(it.cbmEa) + '">' : "") + "</div>" +
       '<div class="wh-item-loc"><label>Location (rack / row / bay)<input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
-      (W.formType !== "out" ? '<label>Pieces in each ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ' (optional)<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 12" value="' + e(it.per || "") + '"></label>'
+      (W.formType !== "out" ? '<label class="wh-per"' + (it.pkg === "pcs" ? " hidden" : "") + '>Pieces in each (optional)<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 12" value="' + e(it.per || "") + '"></label>'
         : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label>' : "")) +
       (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
       '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
@@ -365,7 +370,7 @@
       A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
       driverField(m, isIn) + "</div></div>" +
-      '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you</span></div>' +
+      '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you, or type the CBM</span></div>' +
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
       '<datalist id="wh-locs">' + knownLocs().map(function (l) { return '<option value="' + e(l) + '">'; }).join("") + "</datalist>" +
       (isIn ? '<button type="button" class="btn" data-wa="item-add">+ Add line</button>'
@@ -437,6 +442,7 @@
             x.stk = ik; x.loc = c[0].loc;
             if (c[0].per > 1 && !x.per) x.per = c[0].per;
             if (!(x.cbm > 0) && c[0].l) { x.l = c[0].l; x.w = c[0].w; x.h = c[0].h; calc(x); } // sizes from the goods in stock, so the CBM is right
+            else if (!(x.cbm > 0) && c[0].qty > 0 && c[0].cbm > 0) { x.cbmEa = c[0].cbm / c[0].qty; calc(x); }
           }
         }
         if (x.stk) { var k = x.stk + "|" + EZInv.locOf(x.loc); need[k] = (need[k] || 0) + EZInv.units(x); }
@@ -499,7 +505,7 @@
           el.querySelectorAll("label").forEach(function (l) {
             if (!l.querySelector('[data-pk="on"]').checked) return;
             var b = list[Number(l.getAttribute("data-i"))], q = Number(l.querySelector('[data-pk="qty"]').value) || 0, lo = l.querySelector('[data-pk="loose"]'), ls = lo ? Number(lo.value) || 0 : 0;
-            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", avail: EZInv.fq(left(b), b.per) });
+            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
           });
           if (!add.length) return;
           var items = document.getElementById("wh-items");
@@ -518,7 +524,8 @@
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row) {
       var it = {};
       row.querySelectorAll("[data-k]").forEach(function (i) { it[i.getAttribute("data-k")] = i.type === "checkbox" ? i.checked : i.value.trim(); });
-      ["qty", "l", "w", "h", "dmgQty", "per", "loose"].forEach(function (k) { if (k in it) it[k] = it[k] === "" ? "" : Number(it[k]); });
+      if (it.pkg === "pcs") { delete it.per; delete it.loose; }
+      ["qty", "l", "w", "h", "dmgQty", "per", "loose", "cbmIn", "cbmEa"].forEach(function (k) { if (k in it) it[k] = it[k] === "" ? "" : Number(it[k]); });
       it.key = row.getAttribute("data-key");
       calc(it);
       out.push(it);
@@ -529,7 +536,8 @@
   function updateTotals() {
     var items = readItems(), t = totals(items), box = document.getElementById("wh-total");
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
-      row.querySelector('[data-out="cbm"]').textContent = n3(items[i].cbm);
+      var it = items[i], ci = row.querySelector('[data-k="cbmIn"]'), auto = Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0;
+      if (ci) { ci.readOnly = auto; if (auto && document.activeElement !== ci) ci.value = it.cbm > 0 ? n3(it.cbm) : ""; }
     });
     var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
     if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty + (t.loose ? " + " + t.loose + " loose pcs" : "") +
@@ -1004,6 +1012,7 @@
       // fill the usual size for this package when the boxes are empty
       var p = PKGS.filter(function (x) { return x[0] === t.value; })[0], row = t.closest(".wh-item");
       if (p) ["l", "w", "h"].forEach(function (k, i) { var inp = row.querySelector('[data-k="' + k + '"]'); if (!inp.value && p[2][i] !== "") inp.value = p[2][i]; });
+      var perL = row.querySelector(".wh-per"); if (perL) { perL.hidden = t.value === "pcs"; if (perL.hidden) perL.querySelector("input").value = ""; }
       updateTotals();
     } else if (t.getAttribute && (t.getAttribute("data-wf") === "wh" || t.getAttribute("data-wf") === "cust")) {
       W.f[t.getAttribute("data-wf")] = t.value;

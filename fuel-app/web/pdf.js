@@ -579,7 +579,7 @@
 
   // ------------------------------------------------------------------ warehouse IN / OUT note
 
-  var PKG = { pallet: "Pallet", box: "Box", crate: "Crate", c20: "Container 20ft", c40: "Container 40ft", cs: "Carton (small)",
+  var PKG = { pallet: "Pallet", box: "Box", pcs: "Pieces", crate: "Crate", c20: "Container 20ft", c40: "Container 40ft", cs: "Carton (small)",
     cm: "Carton (medium)", cl: "Carton (large)", other: "Other" };
 
   /** m: a whmoves note { type, no, date, time, warehouseName, customerName, customerPhone, vehicleNo, containerNo, customerRef,
