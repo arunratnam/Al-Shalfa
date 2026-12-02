@@ -35,6 +35,9 @@ permission-denied → `{hidden:true}` → locked, no name shown).
 Update approval: `appupdate/main` {mode latest|pin|off, version} (owner writes, everyone reads). Android takes an online update only
 when allowed (`maybeUpdate`: pin = the update.json version must equal the allowed one; no doc = off). Owner card in Profile
 ("Allow this version" / "Always the latest" / "Pause updates"). iPhone/PC always load the newest website.
+7.12.1: the owner's Profile card is one choice – "🧪 I check first, then release" (pin; the owner always gets the newest version first,
+`maybeUpdate` treats `canPeople()` as early) with a big "✅ Release <version> to everyone" button when a newer version waits, or "⚡ Everyone at once"
+(latest); "Pause all updates" link.
 5.8: `users/{uid}.upd == true` (People → "Early app updates", owner-only field) = always the newest version; when the owner changes
 appupdate/main or a person's tick, open phones check at once (`maybeUpdate(false, true)`, bypasses the 30-min throttle, quiet).
 Claim status: `submitted → verified → approved → paid`, or `returned` / `rejected`.

@@ -952,3 +952,12 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .led-st td:first-child .mv-chip { display: block; width: max-content; margin-top: 3px; font-size: 11px; padding: 1px 7px; }
 .led-st td.num { white-space: nowrap !important; }
 .led-imp { border: 1.5px dashed var(--info); background: var(--info-bg); margin-bottom: 12px; }
+
+/* 7.12.1 owner's app update choice */
+.upd-choice { display: grid; gap: 8px; }
+@media (min-width: 600px) { .upd-choice { grid-template-columns: 1fr 1fr; } }
+.upd-choice button { text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; color: var(--fg); font: inherit; cursor: pointer; }
+.upd-choice button span { font-size: 12.5px; color: var(--muted); }
+.upd-choice button.on { border-color: var(--good); background: var(--good-bg); box-shadow: inset 0 0 0 1px var(--good); }
+.upd-choice button.on b::after { content: "  ✓"; color: var(--good); }
+.upd-state { font-size: 14px; }

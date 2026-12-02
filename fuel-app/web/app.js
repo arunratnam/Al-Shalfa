@@ -3236,7 +3236,12 @@
     mods().forEach(function (md) { if (md.afterRender) { try { md.afterRender(page); } catch (x) {} } });
     markWideTables();
     var ul = document.getElementById("upd-latest");
-    if (ul) latestWeb().then(function (j) { ul.textContent = j.version + (st.appUpd && st.appUpd.mode === "pin" && st.appUpd.version === j.version ? " ✓ allowed" : ""); }).catch(function () { ul.textContent = "couldn't check"; });
+    if (ul) latestWeb().then(function (j) {
+      var u = st.appUpd || {}, rel = document.getElementById("upd-release");
+      ul.textContent = j.version;
+      if (rel) rel.innerHTML = u.mode === "pin" && u.version === j.version ? '<div class="banner good" style="margin:0">✓ Everyone is on the newest version</div>' :
+        '<button class="btn good block big" data-act="upd-allow">✅ Release ' + esc(j.version) + " to everyone</button>";
+    }).catch(function () { ul.textContent = "couldn't check"; });
     if (document.getElementById("map")) openMap();
     var sig = document.getElementById("d-sig");
     if (sig) draftPad = signaturePad(sig);
@@ -3301,7 +3306,7 @@
         maybeUpdate(true);
         break;
       case "upd-allow":
-        latestWeb().then(function (j) { return S.setAppUpdate({ mode: "pin", version: j.version }).then(function () { toast("Phones may now update to " + j.version); }); })
+        latestWeb().then(function (j) { return S.setAppUpdate({ mode: "pin", version: j.version }).then(function () { toast("Released " + j.version + " – phones update by themselves"); }); })
           .catch(function (x) { toast(x.message || "Couldn't read the newest version"); });
         break;
       case "upd-mode":
@@ -4205,7 +4210,8 @@
   /** now = the person tapped "Check for updates"; instant = the owner just allowed something (check at once, quietly). */
   function maybeUpdate(now, instant) {
     if (!window.EZAndroid || !window.EZAndroid.checkUpdate || !C.updateUrl) return;
-    var cfg = st.appUpd, early = st.user && st.user.upd === true;
+    // 7.12.1: the owner always gets the newest version first (no ticking needed); people ticked "Early app updates" too
+    var cfg = st.appUpd, early = (st.user && st.user.upd === true) || canPeople();
     var go = function () { st.quietUpd = !now; try { window.EZAndroid.checkUpdate(C.updateUrl, !!(now || instant)); } catch (e) {} };
     // people the owner ticked "Early app updates" always get the newest version
     if (early || (cfg && cfg.mode === "latest")) { go(); return; }
@@ -4216,16 +4222,17 @@
       else if (now) toast(j.version === mine ? "You have the version the owner allowed" : "A newer version is waiting for the owner's approval");
     }).catch(function () { if (now) toast("Couldn't check for updates: no connection?"); });
   }
-  /** Owner only: which version the Android phones may download. */
+  /** Owner only: one simple choice – "I check first, then release" (pin) or "everyone at once" (latest). The owner always gets the newest first. */
   function updatePart() {
     if (!canPeople() || !C.updateUrl) return "";
-    var u = st.appUpd || { mode: "off" };
-    var now = u.mode === "latest" ? "Always the latest version (auto update) ✓" : u.mode === "pin" ? "Only version " + (u.version || "") : "Paused (no online updates)";
-    return '<div class="section-title"><h2>App updates (Android)</h2></div><div class="card stack" style="font-size:14px">' +
-      "<div>Phones may download: <b>" + esc(now) + "</b>" + (u.by ? '<br><span class="sub" style="margin:0;font-size:12.5px">set by ' + esc(u.by) + "</span>" : "") + "</div>" +
-      '<div>Newest version on the website: <b id="upd-latest">checking…</b></div>' +
-      '<div class="btn-row"><button class="btn small' + (u.mode === "latest" ? "" : " primary") + '" data-act="upd-mode" data-v="latest">Always the latest (auto update)</button><button class="btn small" data-act="upd-allow">Only this version</button><button class="btn small bad" data-act="upd-mode" data-v="off">Pause updates</button></div>' +
-      '<p class="sub" style="margin:0;font-size:12.5px">Only you see this. Phones that are open take the allowed version within seconds; the others when they next open the app. People with <b>Early app updates</b> ticked (People page) always get the newest version. iPhone and PC always open the newest version from the website.</p></div>';
+    var u = st.appUpd || { mode: "off" }, check = u.mode === "pin" || u.mode === "off";
+    return '<div class="section-title"><h2>App updates</h2></div><div class="card stack upd-card" style="font-size:14px">' +
+      '<div class="upd-choice"><button class="' + (check ? "on" : "") + '" data-act="upd-allow"><b>🧪 I check first, then release</b><span>You get every new version first. Staff phones wait until you tap Release.</span></button>' +
+      '<button class="' + (u.mode === "latest" ? "on" : "") + '" data-act="upd-mode" data-v="latest"><b>⚡ Everyone at once</b><span>Every new version goes to all phones straight away.</span></button></div>' +
+      (check ? '<div class="upd-state">Staff phones have: <b>' + esc(u.mode === "off" ? "paused" : u.version || "—") + '</b> · Newest: <b id="upd-latest">checking…</b></div><div id="upd-release"></div>' :
+        '<div class="upd-state">Newest version: <b id="upd-latest">checking…</b> – everyone gets it automatically.</div>') +
+      '<p class="sub" style="margin:0;font-size:12.5px">Only you see this. You always get the newest version first – no need to tick anyone. When you tap <b>Release</b>, every Android phone updates by itself within minutes (open ones at once). iPhone and PC open the website, which always shows what has been released.' +
+      (u.mode !== "off" ? ' <button class="link" data-act="upd-mode" data-v="off">Pause all updates</button>' : "") + "</p></div>";
   }
 
   /** Android: a new version was downloaded in the background. */
