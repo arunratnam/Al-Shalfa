@@ -237,6 +237,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 - Goods OUT form (warehouse.js): "📦 Pick from stock" sheet (`pickStock`, `EZInv.stockFor(cid, wh, excludeId)` = fresh query of the customer's notes)
   adds read-only lines; on save `checkStock` links a typed line that matches exactly one stock item (copies its sizes) and refuses more than is in stock;
   management (`isMgmt`) may "Save anyway" (stock from before the app). Old stock: make a Goods IN note ("Opening stock") with locations.
+- 7.12.5 **pieces per package + loose pieces**: an IN line may say `per` (pieces in each box / carton); the stock bucket keeps `per`. An OUT line
+  from such stock carries `per` and may add `loose` (pieces from an opened box): stock counts in packages, `EZInv.units(it)` = qty + loose ÷ per
+  (also CBM, `calc`); shown everywhere as "22 + 9 pcs" (`EZInv.fq(q, per)`, also PDFs via `o.fq` and Excel). Picker has Box + Pcs inputs; a
+  loose-only OUT line is allowed; notes / totals / PDF show "2 + 3 pcs".
 
 ## Vehicles, maintenance and expenses (3.6)
 

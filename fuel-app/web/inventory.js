@@ -19,6 +19,16 @@
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function q0(x) { return String(Math.round((Number(x) || 0) * 100) / 100); }
   function norm(s) { return String(s || "").trim().toLowerCase().replace(/\s+/g, " "); }
+  /** a line's quantity in packages: full packages + loose pieces / pieces per package */
+  function units(it) { var per = Number(it.per) || 0; return (Number(it.qty) || 0) + (per > 1 && Number(it.loose) > 0 ? Number(it.loose) / per : 0); }
+  /** packages (with a part package) as "24 + 9 pcs" when the package holds pieces */
+  function fq(q, per) {
+    q = Number(q) || 0; per = Number(per) || 0;
+    if (!(per > 1)) return q0(q);
+    var neg = q < 0, a = Math.abs(q), whole = Math.floor(a + 1e-6), loose = Math.round((a - whole) * per);
+    if (loose >= per) { whole += 1; loose = 0; }
+    return (neg ? "−" : "") + (loose ? whole + " + " + loose + " pcs" : String(whole));
+  }
   function itemKey(desc, pkg) { return norm(desc) + "|" + (pkg || ""); }
   function locOf(x) { return String(x || "").trim().toUpperCase().replace(/\s+/g, " "); }
   function user() { return A.st.user || {}; }
@@ -52,7 +62,7 @@
     function bucket(m, it, wh, ik, loc) {
       var k = m.customerId + "|" + wh + "|" + ik + "|" + loc;
       if (!B[k]) B[k] = { key: k, cust: m.customerId, custName: m.customerName || "", wh: wh, ik: ik, desc: it.desc || "", pkg: it.pkg || "", loc: loc,
-        qty: 0, cbm: 0, inQ: 0, inC: 0, outQ: 0, outC: 0, first: "", last: "", l: 0, w: 0, h: 0, ev: [] };
+        qty: 0, cbm: 0, inQ: 0, inC: 0, outQ: 0, outC: 0, first: "", last: "", l: 0, w: 0, h: 0, per: Number(it.per) > 1 ? Number(it.per) : 0, ev: [] };
       return B[k];
     }
     sortMoves(moves).forEach(function (m) {
@@ -60,7 +70,7 @@
       if (!m.customerId || !m.date) return;
       var wh = m.warehouse || "";
       (m.items || []).forEach(function (it) {
-        var q = Number(it.qty) || 0;
+        var q = units(it);
         if (!(q > 0)) return;
         var c = Number(it.cbm) || 0, ik = it.stk || itemKey(it.desc, it.pkg), loc = locOf(it.loc);
         if (m.type !== "out") {
@@ -69,6 +79,7 @@
           if (!b.first) b.first = m.date;
           b.last = m.date;
           if (!b.l && it.l) { b.l = it.l; b.w = it.w; b.h = it.h; }
+          if (!b.per && Number(it.per) > 1) b.per = Number(it.per);
           if (m.customerName) b.custName = m.customerName;
           b.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "in", qty: q, cbm: c });
           return;
@@ -225,7 +236,7 @@
         '<th class="r">Qty</th><th class="r">CBM</th><th>Since</th></tr></thead><tbody>' + sortB(c.list).map(function (b) {
           return '<tr data-href="#/inv/i/' + encodeURIComponent(b.key) + '" style="cursor:pointer"' + (b.qty < 0 ? ' class="neg"' : "") + "><td><b>" + e(b.desc) + "</b></td><td>" + e(pkgName(b.pkg)) + "</td><td>" +
             (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : '<span class="sub" style="margin:0">—</span>') + "</td>" + (I.wh === "all" ? "<td>" + e(whName(b.wh)) + "</td>" : "") +
-            '<td class="r"><b>' + q0(b.qty) + '</b></td><td class="r">' + n3(b.cbm) + "</td><td>" + e(A.fmtDate(b.first)) + "</td></tr>";
+            '<td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td><td>" + e(A.fmtDate(b.first)) + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     }).join("");
   }
@@ -249,7 +260,7 @@
         '<th class="r">Opening</th><th class="r">IN</th><th class="r">OUT</th><th class="r">Closing</th><th class="r">Closing CBM</th></tr></thead><tbody>' + c.rows.map(function (x) {
           var p = x.p;
           return '<tr data-href="#/inv/i/' + encodeURIComponent(x.b.key) + '" style="cursor:pointer"><td>' + e(x.b.desc) + ' <span class="sub" style="display:inline;margin:0">' + e(pkgName(x.b.pkg)) + "</span></td><td>" + e(x.b.loc || "—") +
-            '</td><td class="r">' + q0(p.oq) + '</td><td class="r in">' + (p.iq ? q0(p.iq) : "—") + '</td><td class="r out">' + (p.xq ? q0(p.xq) : "—") + '</td><td class="r"><b>' + q0(p.cq) + '</b></td><td class="r">' + n3(p.cc) + "</td></tr>";
+            '</td><td class="r">' + e(fq(p.oq, x.b.per)) + '</td><td class="r in">' + (p.iq ? e(fq(p.iq, x.b.per)) : "—") + '</td><td class="r out">' + (p.xq ? e(fq(p.xq, x.b.per)) : "—") + '</td><td class="r"><b>' + e(fq(p.cq, x.b.per)) + '</b></td><td class="r">' + n3(p.cc) + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     }).join("");
     if (d.days.length > 1) {
@@ -276,7 +287,7 @@
     if (!locs.length) return h + '<div class="card empty"><b>No stock</b></div>';
     return h + '<div class="inv-locs">' + locs.map(function (l) {
       return '<div class="card stack inv-locc"><div class="spread"><b>' + (l.loc ? '<span class="inv-loc">' + e(l.loc) + "</span>" : "No location") + '</b><span class="sub" style="margin:0">' + e(whName(l.wh)) + "</span></div>" +
-        l.list.map(function (b) { return '<a class="inv-li" href="#/inv/i/' + encodeURIComponent(b.key) + '"><span>' + e(b.custName) + " · " + e(b.desc) + '</span><b>' + q0(b.qty) + " " + e(pkgName(b.pkg)) + "</b></a>"; }).join("") + "</div>";
+        l.list.map(function (b) { return '<a class="inv-li" href="#/inv/i/' + encodeURIComponent(b.key) + '"><span>' + e(b.custName) + " · " + e(b.desc) + '</span><b>' + e(fq(b.qty, b.per)) + " " + e(pkgName(b.pkg)) + "</b></a>"; }).join("") + "</div>";
     }).join("") + "</div>";
   }
 
@@ -288,10 +299,10 @@
     var bq = 0, bc = 0, rows = b.ev.map(function (v) {
       var s = v.type === "out" ? -1 : 1; bq += s * v.qty; bc += s * v.cbm;
       return '<tr data-href="#/wh/m/' + e(v.id) + '" style="cursor:pointer"><td>' + e(A.fmtDate(v.date)) + "</td><td>" + e(v.no) + "</td><td>" + (v.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>') +
-        '</td><td class="r in">' + (s > 0 ? q0(v.qty) : "") + '</td><td class="r out">' + (s < 0 ? q0(v.qty) : "") + '</td><td class="r"><b>' + q0(bq) + '</b></td><td class="r">' + n3(bc) + "</td></tr>";
+        '</td><td class="r in">' + (s > 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r out">' + (s < 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r"><b>' + e(fq(bq, b.per)) + '</b></td><td class="r">' + n3(bc) + "</td></tr>";
     });
     return back("#/inv", "Inventory") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
-      '<div class="kpis">' + A.kpi("In stock", q0(b.qty), "pcs", n3(b.cbm) + " CBM") + A.kpi("Received", q0(b.inQ), "pcs", "since " + A.fmtDate(b.first)) + A.kpi("Delivered", q0(b.outQ), "pcs", b.last ? "last move " + A.fmtDate(b.last) : "") +
+      '<div class="kpis">' + A.kpi("In stock", e(fq(b.qty, b.per)), "", e(pkgName(b.pkg)) + (b.per > 1 ? " of " + b.per + " pcs" : "") + " · " + n3(b.cbm) + " CBM") + A.kpi("Received", e(fq(b.inQ, b.per)), "", "since " + A.fmtDate(b.first)) + A.kpi("Delivered", e(fq(b.outQ, b.per)), "", b.last ? "last move " + A.fmtDate(b.last) : "") +
       (b.l ? A.kpi("Size", e(q0(b.l) + "×" + q0(b.w) + "×" + q0(b.h)), "cm", "per piece") : "") + "</div>" +
       '<div class="section-title"><h2>Movements</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Date</th><th>Note</th><th></th><th class="r">IN</th><th class="r">OUT</th><th class="r">Balance</th><th class="r">CBM</th></tr></thead><tbody>' +
       rows.join("") + "</tbody></table></div>";
@@ -305,7 +316,7 @@
   }
   function pdf(kind, share) {
     try {
-      var o = { by: user().name || "", filter: filterLabel(), today: A.today(), pkgName: pkgName, whName: whName }, doc;
+      var o = { by: user().name || "", filter: filterLabel(), today: A.today(), pkgName: pkgName, whName: whName, fq: fq }, doc;
       if (kind === "report") doc = A.P.buildStockReport(reportData(), A.C, o);
       else {
         var list = stockRows();
@@ -320,13 +331,13 @@
     if (!window.EZBackup) return;
     var sheets = [];
     var stock = [["Customer", "Warehouse", "Item", "Package", "Location", "Qty", "CBM", "First IN", "Last move"]].concat(sortB(stockRows()).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
-      return [b.custName, whName(b.wh), b.desc, pkgName(b.pkg), b.loc, Math.round(b.qty * 100) / 100, Math.round(b.cbm * 1000) / 1000, b.first, b.last];
+      return [b.custName, whName(b.wh), b.desc, pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, b.first, b.last];
     }));
     if (kind === "report") {
       var d = reportData(), sum = [["Customer", "Opening pcs", "Opening CBM", "IN pcs", "IN CBM", "OUT pcs", "OUT CBM", "Closing pcs", "Closing CBM"]], items = [["Customer", "Item", "Package", "Location", "Warehouse", "Opening", "IN", "OUT", "Closing", "Closing CBM"]];
       d.custs.forEach(function (c) {
         var t = c.t; sum.push([c.name, t.oq, r3(t.oc), t.iq, r3(t.ic), t.xq, r3(t.xc), t.cq, r3(t.cc)]);
-        c.rows.forEach(function (x) { var p = x.p; items.push([c.name, x.b.desc, pkgName(x.b.pkg), x.b.loc, whName(x.b.wh), p.oq, p.iq, p.xq, p.cq, r3(p.cc)]); });
+        c.rows.forEach(function (x) { var p = x.p, f = function (v) { return fq(v, x.b.per); }; items.push([c.name, x.b.desc, pkgName(x.b.pkg), x.b.loc, whName(x.b.wh), f(p.oq), f(p.iq), f(p.xq), f(p.cq), r3(p.cc)]); });
       });
       var days = [["Date", "IN pcs", "IN CBM", "OUT pcs", "OUT CBM", "Balance pcs", "Balance CBM"]].concat(d.days.map(function (x) { return [x.date, x.iq, r3(x.ic), x.xq, r3(x.xc), x.bq, r3(x.bc)]; }));
       sheets = [{ name: "Summary", rows: sum }, { name: "By item", rows: items }, { name: "Day by day", rows: days }, { name: "Stock now", rows: stock }];
@@ -362,7 +373,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { stockFor: stockFor, itemKey: itemKey, locOf: locOf, canInv: function () { return canInv(); },
+  window.EZInv = { stockFor: stockFor, itemKey: itemKey, locOf: locOf, units: units, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   (window.EZModules = window.EZModules || []).push({

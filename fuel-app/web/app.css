@@ -986,3 +986,7 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .wh-item-loc input { text-transform: uppercase; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .wh-item-loc .wh-stk { margin-bottom: 6px; }
 .wh-item-loc input::placeholder { text-transform: none; font-family: inherit; }
+.inv-pq { display: flex; gap: 6px; }
+.inv-pick .inv-pq input[type=number] { width: 70px; }
+.inv-pq > span { display: flex; flex-direction: column; align-items: center; }
+.inv-pq small { font-size: 11px; color: var(--muted, #6b7280); font-weight: 600; }

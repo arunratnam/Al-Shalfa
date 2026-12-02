@@ -622,7 +622,7 @@
     var items = m.items || [], t = m.totals || {};
     var rows = items.map(function (it, i) {
       // sizes (L × W × H) are only used to work out the volume; the note shows the volume
-      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : ""), PKG[it.pkg] || it.pkg || "", num(it.qty, 0), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
+      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose + " pcs" : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
     rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
     y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],
@@ -2024,7 +2024,7 @@
       if (y > 250) { doc.addPage(); y = 16; }
       section(doc, "STOCK BY LOCATION", y);
       y = table(doc, y + 2, [["Location", 24], ["Warehouse", 26], ["Customer", 40, "left"], ["Item", 50, "left"], ["Qty", 20, "right"], ["CBM", 22, "right"]],
-        all.map(function (b) { return [b.loc || "—", o.whName(b.wh), b.custName || "", (b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")", invQ(b.qty), num(b.cbm, 3)]; })
+        all.map(function (b) { return [b.loc || "—", o.whName(b.wh), b.custName || "", (b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")", o.fq(b.qty, b.per), num(b.cbm, 3)]; })
           .concat([["", "", "", "Total", invQ(tq), num(tc, 3)]]), { boldLast: true }) + 2;
     } else {
       dd.custs.forEach(function (c) {
@@ -2033,7 +2033,7 @@
         var q = 0, cb = 0;
         c.list.forEach(function (b) { q += b.qty; cb += b.cbm; });
         y = table(doc, y + 2, [["Item", 64, "left"], ["Package", 26, "left"], ["Location", 24], ["Warehouse", 26], ["Qty", 20, "right"], ["CBM", 22, "right"]],
-          c.list.map(function (b) { return [b.desc || "", o.pkgName(b.pkg), b.loc || "—", o.whName(b.wh), invQ(b.qty), num(b.cbm, 3)]; })
+          c.list.map(function (b) { return [b.desc || "", o.pkgName(b.pkg) + (b.per > 1 ? " of " + b.per : ""), b.loc || "—", o.whName(b.wh), o.fq(b.qty, b.per), num(b.cbm, 3)]; })
             .concat([["Total " + (c.name || ""), "", "", "", invQ(q), num(cb, 3)]]), { boldLast: true }) + 6;
       });
     }
@@ -2060,7 +2060,7 @@
       if (y > 255) { doc.addPage(); y = 16; }
       doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.text(c.name || "", M, y + 4); doc.setFont("helvetica", "normal");
       y = table(doc, y + 6, [["Item", 58, "left"], ["Location", 22], ["Opening", 19, "right"], ["IN", 19, "right"], ["OUT", 19, "right"], ["Closing", 20, "right"], ["Closing CBM", 25, "right"]],
-        c.rows.map(function (x) { var p = x.p; return [(x.b.desc || "") + " (" + (o.pkgName(x.b.pkg) || "") + ")", x.b.loc || "—", invQ(p.oq), p.iq ? invQ(p.iq) : "", p.xq ? invQ(p.xq) : "", invQ(p.cq), num(p.cc, 3)]; })) + 4;
+        c.rows.map(function (x) { var p = x.p, f = function (v) { return o.fq(v, x.b.per); }; return [(x.b.desc || "") + " (" + (o.pkgName(x.b.pkg) || "") + ")", x.b.loc || "—", f(p.oq), p.iq ? f(p.iq) : "", p.xq ? f(p.xq) : "", f(p.cq), num(p.cc, 3)]; })) + 4;
     });
     if ((dd.days || []).length > 1) {
       y += 2;
