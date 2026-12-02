@@ -571,6 +571,22 @@
           });
         }, function () { throw new Error("The password server is not set up yet (Step B), or there is no connection. Use \"Send reset email\" for now."); });
       },
+      /** Owner: a staff member's new sign-in email (server function setUserEmail; needs the server deployed). */
+      setUserEmail: function (uid, email) {
+        var u = auth.currentUser;
+        if (!u) return Promise.reject(new Error("Please sign in again."));
+        var url = cfg.useEmulators || (window.EZ_CONFIG || {}).useEmulators ? "http://127.0.0.1:5001/" + cfg.projectId + "/us-central1/setUserEmail"
+          : "https://us-central1-" + cfg.projectId + ".cloudfunctions.net/setUserEmail";
+        return u.getIdToken().then(function (tok) {
+          return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ data: { uid: uid, email: email } }) });
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.ok && j.result) return j.result;
+            if (r.status === 404) throw new Error("The email server is not set up yet (Step B), so the email can't be changed yet.");
+            throw new Error((j.error && j.error.message) || "Couldn't change the email.");
+          });
+        }, function () { throw new Error("The email server is not set up yet (Step B), or there is no connection."); });
+      },
       signOut: function () {
         try { if (window.EZAndroid && window.EZAndroid.stopTracking) window.EZAndroid.stopTracking(); } catch (e) {}
         try { if (window.EZAndroid && window.EZAndroid.stopNotify) window.EZAndroid.stopNotify(); } catch (e) {}

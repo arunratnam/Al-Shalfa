@@ -163,7 +163,9 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   the person can read their own users doc, so notes are never kept there); `S.getStaffNotes`, cached in `st.staffNotes`.
   Profile "Save" goes back to Home.
   7.12.2 Profile → **Sign-in email** (owner only, `canPeople()`) (`S.changeEmail(email, pw)`: reauthenticate, `verifyBeforeUpdateEmail`; same uid, so owner / role / records stay);
-  `profileOf` copies the new Auth email into `users.email` at sign-in, allowed by `isOwner()`. Sign-up: "Management / CEO? Skip photo and number" (`st.signupMgmt` → `users.mgmt`, shown as "says: management / CEO" to the office).
+  `profileOf` copies the new Auth email into `users.email` at sign-in, allowed by `isOwner()`.
+  Staff can't change their own email (given at sign-up); the owner changes it on the staff edit page ("Sign-in email" field, not for himself) via the
+  callable `setUserEmail` (functions/index.js, `canSetEmail` in logic.js: owner only; Admin SDK `updateUser`, then `users.email`), `S.setUserEmail`. Needs Step B deployed. Sign-up: "Management / CEO? Skip photo and number" (`st.signupMgmt` → `users.mgmt`, shown as "says: management / CEO" to the office).
 - Payroll (admin only): hourly wage = salary ÷ 26 ÷ 8, OT ×1.25, rest day ×1.5, holiday ×2 (editable in
   `settings/company`). Salaries live in `pay/{uid}`, readable and writable by the admin only.
   Staff, supervisors and managers never see salaries or KD for time; supervisors and managers approve OT in hours.
