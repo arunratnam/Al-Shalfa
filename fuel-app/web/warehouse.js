@@ -384,7 +384,7 @@
 
   /** Who brought / took the goods (optional): one of our staff from the list, or the customer's own person (typed name). */
   function driverField(m, isIn) {
-    var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; })
+    var staff = A.staffOnly(A.st.users).filter(function (u) { return !u.pending && u.active !== false; })
       .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var cur = m.driverType === "staff" && m.driverUid ? "u:" + m.driverUid : m.driverName ? "cust" : "";
     var label = isIn ? "Delivered by (optional)" : "Collected by (optional)";

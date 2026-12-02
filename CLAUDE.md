@@ -170,6 +170,16 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 - Company settings (admin): warehouses with GPS location and radius, shifts (Morning 06:00–16:00, Day 08:00–18:00),
   OT rules, public holidays. Each person's shift is set on the People page.
 
+## Management = monitors only (7.12.3)
+
+- `isMgmt(u)` (app.js, exported on `EZApp` with `staffOnly(list)` / `showPhoneOf(u)`): `users.monitor == true` or `ceo == true` or the owner. The owner's
+  device sets its own `monitor: true` once (`watchOwner`), so other admins also see the owner as management. People: tick "👔 Management – monitors only"
+  (office roles, owner only; rules protect `monitor` like role). Management never clocks in (`attendanceCard()` / `myCorner()` empty; More shows
+  "My fuel bills" only with Fuel allowance), no profile banner, and is left out of: staff counts ("On site x/N"), `staffList()` (Time, OT, payroll,
+  absent), team contacts, staff master file, live map, task / schedule / driver / docs / leave pickers (`A.staffOnly`). Their number is shown only to
+  the owner and themselves; `contacts/{uid}` is written blank (name "" and phone "", so staff's Team contacts skips it) and `avatars.phone` "" (`S.syncAvatar(mgmt)`,
+  `S.syncContact(u, mgmt)` on ticking, `editStaff(..., mgmt)`).
+
 ## Fuel allowance (2.5)
 
 - `users/{uid}.fuel`: `false` means attendance only (no bills, claims or fuel on Home). New accounts start with

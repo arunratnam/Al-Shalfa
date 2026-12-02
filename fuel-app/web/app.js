@@ -72,6 +72,12 @@
   }
   /** Live location map, team contacts, other people's photos and staff details: admins and above only (admin, CEO, owner). */
   function canSeeStaff() { return !LOCAL && isAdmin(); }
+  /** Management (the owner, the CEO, and people the owner ticks "Management – monitors only"): they watch the staff, they are not staff –
+   *  no clock in / out, not in staff lists, counts, task / team pickers or the staff master file, and their number is never shown. */
+  function isMgmt(u) { return !LOCAL && !!u && (u.monitor === true || u.ceo === true || (!!st.owner && !st.owner.hidden && st.owner.uid === u.uid)); }
+  function staffOnly(list) { return (list || []).filter(function (u) { return !isMgmt(u); }); }
+  /** A management person's number is shown only to the owner and to themselves. */
+  function showPhoneOf(u) { return !isMgmt(u) || canPeople() || (u && st.user && u.uid === st.user.uid); }
   function canPeople() { return isAdmin() && (!st.owner || st.owner.uid === (st.user || {}).uid); }
   function hasFuel(u) { return LOCAL || !u || u.fuel !== false; }
   /** Warehouse IN/OUT: supervisors and above, and people the admin ticked on the People page. */
@@ -464,7 +470,8 @@
   function viewMore() {
     var tiles = [];
     mods().forEach(function (md) { if (md.menu) (md.menu() || []).forEach(function (t) { tiles.push(t); }); });
-    if (isOffice()) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
+    if (isOffice() && !isMgmt(st.user)) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
+    else if (isOffice() && hasFuel(st.user)) tiles.push({ href: "#/mine", label: "My fuel bills", icon: ICON.user, note: "Your own fuel bills and claims" });
     if (isAdmin()) tiles.push({ href: "#/settings", label: "Company settings", icon: ICON.office, note: "Warehouses, shifts, overtime, holidays" });
     if (!LOCAL) tiles.push({ href: "#/team", label: "Team contacts", icon: ICON.users, note: "Call or WhatsApp anyone in the team" });
     tiles.push({ href: "#/profile", label: "Profile", icon: ICON.user, note: "Your details, signature, language" });
@@ -598,7 +605,7 @@
   /** What a person still has to fill in on their profile. */
   function profileMissing(u) {
     if (LOCAL || !u) return [];
-    if (roleKey(u) === "ceo" || u.ceo === true || (st.owner && st.owner.uid === u.uid)) return []; // the CEO and the owner are never asked
+    if (roleKey(u) === "ceo" || u.ceo === true || isMgmt(u) || (st.owner && st.owner.uid === u.uid)) return []; // management, the CEO and the owner are never asked
     var m = [];
     if (!u.name || u.name.trim().length < 3 || u.name.trim().indexOf(" ") < 0) m.push("full name");
     if (!u.phone) m.push("mobile number");
@@ -1448,11 +1455,12 @@
       var office = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0;
       var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, payroll and salaries</label>" : "";
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
+      var monTog = office ? '<label class="fuel-tog" title="Watches the staff; not staff: no attendance, not in staff lists, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
       var pwBtn = canSetPw(u) ? '<button class="btn small" data-act="pw-help" data-uid="' + esc(u.uid) + '">🔑 Password</button>' : "";
-      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + updTog + btn;
-      var contact = [u.phone ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
+      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + updTog + btn;
+      var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
         " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + pwBtn + "</div></div>";
@@ -1463,6 +1471,7 @@
       "<b>Manager:</b> also approves claims and marks them paid.<br>" +
       "<b>Admin:</b> everything except salaries; the owner allows people and chooses roles.<br>" +
       "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts, adds it to payroll, sees and sets salaries. Only People and app updates stay with the owner.<br>" +
+      "<b>👔 Management – monitors only:</b> the owner, the CEO and anyone ticked. They watch all staff activity but are not staff: no clock in / out, not in staff counts, lists, tasks or the staff master file, and their number is not shown to anyone.<br>" +
       "<b>HR:</b> a manager who adds CEO-approved overtime to payroll and sets salaries (gets a notification when the CEO approves).<br>" +
       '<span class="sub" style="font-size:12.5px">Salaries are seen only by the owner, the CEO and HR. </span>' +
       '<span class="sub" style="font-size:12.5px">Nobody can verify or approve their own claim.</span></div>';
@@ -1499,7 +1508,7 @@
     // the office also sees people who haven't opened the newest app yet (from People)
     (st.users || []).forEach(function (u) { if (!u.pending && u.active !== false && u.phone) ids[u.uid] = true; });
     var offIds = {};
-    (st.users || []).forEach(function (u) { if (u.active === false) offIds[u.uid] = true; });
+    (st.users || []).forEach(function (u) { if (u.active === false || isMgmt(u)) offIds[u.uid] = true; }); // management is not in the team list
     var list = Object.keys(ids).filter(function (k) { return k !== st.user.uid && !offIds[k]; }).map(function (k) {
       var u = userById(k) || {}, a = av[k] || {}, c = ct[k] || {};
       return { uid: k, name: c.name || a.name || u.name || "", phone: c.phone || a.phone || u.phone || "", photo: canSeeStaff() ? a.photo || u.photo || "" : "" };
@@ -1517,7 +1526,7 @@
   /** Admins: the staff master file (everyone, all details) as PDF or Excel, saved or shared (WhatsApp …). */
   function masterBar() {
     if (!canSeeStaff()) return "";
-    return '<div class="card stack" style="margin-bottom:14px"><div><b>📁 Staff master file</b><div class="sub" style="margin:0;font-size:13px">Everyone (staff, supervisors, managers, admins, HR, CEO) with photo, contact, Civil ID, passport and all details.</div></div>' +
+    return '<div class="card stack" style="margin-bottom:14px"><div><b>📁 Staff master file</b><div class="sub" style="margin:0;font-size:13px">All staff (supervisors, managers, admins, HR – not management) with photo, contact, Civil ID, passport and all details.</div></div>' +
       '<div class="btn-row"><button class="btn small primary" data-act="master" data-kind="pdf">⬇ PDF</button><button class="btn small primary" data-act="master" data-kind="xlsx">⬇ Excel</button>' +
       '<button class="btn small wa" data-act="master" data-kind="pdf" data-share="1">Share PDF</button><button class="btn small wa" data-act="master" data-kind="xlsx" data-share="1">Share Excel</button></div></div>';
   }
@@ -1526,7 +1535,7 @@
     var docs = window.EZDocs ? EZDocs.all() : [], av = st.avatars || {}, ct = st.contacts || {};
     var docOf = function (uid, type) { return docs.filter(function (x) { return x.ownerUid === uid && x.type === type; }).sort(function (a, b) { return (b.expiry || "").localeCompare(a.expiry || ""); })[0] || null; };
     var expired = function (x) { return !!(x && x.expiry && x.expiry < today()); };
-    var people = (st.users || []).filter(function (u) { return !u.pending && u.active !== false; })
+    var people = staffOnly(st.users).filter(function (u) { return !u.pending && u.active !== false; })
       .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var rows = people.map(function (u) {
       var civ = docOf(u.uid, "Civil ID"), pas = docOf(u.uid, "Passport"), res = docOf(u.uid, "Residency (iqama)"), lic = docOf(u.uid, "Driving licence");
@@ -1632,7 +1641,7 @@
     loadNotes(uid);
     if (!u) u = { uid: uid, name: c.name || a.name || "", phone: c.phone || a.phone || "" };
     var photo = (typeof u.photo === "string" && u.photo.indexOf("data:image/") === 0 && u.photo) || (typeof a.photo === "string" && a.photo.indexOf("data:image/") === 0 && a.photo) || "";
-    var phone = u.phone || c.phone || "";
+    var phone = showPhoneOf(u) ? u.phone || c.phone || "" : "";
     var row = function (k, v) { return v ? "<div><span>" + esc(k) + "</span><b>" + v + "</b></div>" : ""; };
     var on = openEntry(st.allAtt || [], uid);
     var status = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>' : u.active === false ? '<span class="status bad">Turned off</span>' : '<span class="status good">Allowed</span>';
@@ -1641,7 +1650,7 @@
       '<div class="card staff-head">' + (photo ? '<img class="staff-photo" alt="' + esc(u.name) + '" src="' + esc((st.fullPhotos || {})[uid] || photo) + '" data-act="photo-big" data-uid="' + esc(uid) + '">' : avatar(u, "span", ' style="width:120px;height:120px;font-size:40px"')) +
       "<h1>" + esc(u.name || "—") + '</h1><div class="sub" style="margin:0">' + esc(roleName(roleKey(u))) + (u.department ? " · " + esc(u.department) : "") + "</div>" +
       '<div style="margin-top:6px">' + status + (on ? ' <span class="status good">At work now · ' + esc(whName(on.warehouse)) + "</span>" : "") + "</div>" +
-      (phone ? '<div class="staff-phone"><b>' + esc(phone) + "</b>" + contactBtns(phone) + "</div>" : '<div class="sub">No number yet</div>') + "</div>" +
+      (phone ? '<div class="staff-phone"><b>' + esc(phone) + "</b>" + contactBtns(phone) + "</div>" : isMgmt(u) ? '<div class="sub">👔 Management</div>' : '<div class="sub">No number yet</div>') + "</div>" +
       '<div class="section-title"><h2>Details</h2></div><div class="card"><div class="kv">' +
         row("Email", u.email ? '<a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" : "") + row("Employee ID", esc(u.employeeId || "")) +
         row("Nationality", esc(u.nationality || "")) + row("Vehicle", esc(u.vehicle || "")) + row("Shift", u.uid ? esc(shiftLabel(shiftOf(u))) : "") +
@@ -2099,7 +2108,7 @@
   }
 
   /** The office person's own clock in / out and fuel bills, at the top of the dashboard (same as staff have on Home). */
-  function myCorner() { return '<div class="section-title"><h2>My attendance</h2></div>' + attendanceCard(); }
+  function myCorner() { return isMgmt(st.user) ? "" : '<div class="section-title"><h2>My attendance</h2></div>' + attendanceCard(); }
   /** The person's own fuel bills (office accounts with Fuel allowance); shown at the top of the Fuel tab. */
   function myFuelCard() {
     var h = "";
@@ -2126,7 +2135,7 @@
       try { var x = md.dash(); if (!x) return; ["tiles", "actions", "feed", "stats", "quick"].forEach(function (k) { if (x[k]) d[k] = d[k].concat(x[k]); }); if (x.sites) d.sites = x.sites; } catch (e) {}
     });
     var inNow = st.allAtt.filter(function (e) { return !e.outAt; });
-    var people = st.users.filter(function (u) { return !u.pending && u.active !== false; }).length;
+    var people = staffOnly(st.users).filter(function (u) { return !u.pending && u.active !== false; }).length;
     var otMine = st.allOt.filter(function (o) { return otStep(o) && o.ownerUid !== st.user.uid; });
     var forMe = st.all.filter(function (cl) { var a = claimActions(cl); return a.indexOf("verify") >= 0 || a.indexOf("approve") >= 0; });
     var toPay = canApprove() ? st.all.filter(function (cl) { return cl.status === "approved"; }) : [];
@@ -2513,7 +2522,7 @@
   // ---- staff: clock in / out card ----
 
   function attendanceCard() {
-    if (LOCAL) return "";
+    if (LOCAL || isMgmt(st.user)) return ""; // management doesn't clock in
     var c = tcfg(), sh = shiftOf(st.user), open = openEntry(st.att, st.user.uid), td = today();
     var dc = dayCalc(st.att, st.user, td, false), type = dayType(td);
     var h = '<div class="card stack att-card' + (open ? " on" : "") + '"><div class="spread"><div><div class="eyebrow">Attendance · ' + esc(shiftLabel(sh)) + "</div>";
@@ -2699,7 +2708,7 @@
   // ---- office: time ----
 
   function staffList() {
-    return st.users.filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    return staffOnly(st.users).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
   }
 
   function viewTimeOffice(tab, m) {
@@ -3530,7 +3539,11 @@
     } else if (t.hasAttribute("data-flag")) {
       var fl = t.getAttribute("data-flag"), fo = {};
       fo[fl] = t.checked;
-      S.setUser(t.getAttribute("data-uid"), fo).then(function () { toast((fl === "ceo" ? "CEO approval " : "HR payroll step ") + (t.checked ? "on" : "off")); }).catch(function (x) { toast(x.message); });
+      var fuid = t.getAttribute("data-uid");
+      S.setUser(fuid, fo).then(function () {
+        if (fl === "monitor" || fl === "ceo") { var fu = userById(fuid); if (fu) { fu[fl] = t.checked; if (S.syncContact) S.syncContact(fu, isMgmt(fu)); } }
+        toast(fl === "monitor" ? (t.checked ? "Management: monitors only – no attendance, number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR payroll step ") + (t.checked ? "on" : "off"));
+      }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-empid")) {
       S.setUser(t.getAttribute("data-empid"), { employeeId: t.value.trim() }).then(function () { toast("Employee ID saved"); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-updtog")) {
@@ -3646,7 +3659,7 @@
       if (ph.thumb) q.photo = ph.thumb;
       var eb = f.querySelector("button[type=submit]");
       eb.disabled = true; eb.textContent = "Saving…";
-      S.editStaff(suid, q, ph.full || "").then(function () {
+      S.editStaff(suid, q, ph.full || "", isMgmt(userById(suid))).then(function () {
         st.staffPh = null;
         if (st.fullPhotos && ph.full) st.fullPhotos[suid] = ph.full;
         if (st.staffNotes && "staffNotes" in q) st.staffNotes[suid] = q.staffNotes;
@@ -3921,7 +3934,7 @@
   function mapPeople() {
     var date = mapState.date || today(), isToday = date === today();
     var byUid = {};
-    st.users.forEach(function (u) { if (hasTrack(u) && !u.pending) byUid[u.uid] = { uid: u.uid, name: u.name || u.email, live: null, open: null }; });
+    st.users.forEach(function (u) { if (hasTrack(u) && !u.pending && !isMgmt(u)) byUid[u.uid] = { uid: u.uid, name: u.name || u.email, live: null, open: null }; });
     st.live.forEach(function (l) {
       if (!byUid[l.ownerUid]) byUid[l.ownerUid] = { uid: l.ownerUid, name: l.name || "", live: null, open: null };
       byUid[l.ownerUid].live = l;
@@ -4159,15 +4172,17 @@
     if (!LOCAL && S.watchContacts && st.user.active !== false) st.unsub.push(S.watchContacts(function (m) {
       st.contacts = m;
       var mine = m[st.user.uid] || {};
-      if (!st.avSynced && ((mine.phone || "") !== (st.user.phone || "") || (mine.name || "") !== (st.user.name || ""))) { st.avSynced = true; S.syncAvatar(); }
+      var mg = isMgmt(st.user);
+      if (!st.avSynced && ((mine.phone || "") !== (mg ? "" : st.user.phone || "") || (mine.name || "") !== (mg ? "" : st.user.name || ""))) { st.avSynced = true; S.syncAvatar(mg); }
       refresh();
     }));
-    if (!LOCAL && !canSeeStaff() && st.user.active !== false && !st.avSynced && S.syncAvatar && st.user.photo) { st.avSynced = true; S.syncAvatar(); } // keep my photo for the office
+    if (!LOCAL && !canSeeStaff() && st.user.active !== false && !st.avSynced && S.syncAvatar && st.user.photo) { st.avSynced = true; S.syncAvatar(isMgmt(st.user)); } // keep my photo for the office
     if (canSeeStaff() && S.watchAvatars) st.unsub.push(S.watchAvatars(function (m) {
       st.avatars = m;
       // first time after being allowed (or an older entry): put this person's picture and number in the team list
       var mine = m[st.user.uid] || {};
-      if (st.user.active !== false && (mine.phone || "") !== (st.user.phone || "") || (st.user.photo && mine.photo !== st.user.photo) || (mine.name || "") !== (st.user.name || "")) S.syncAvatar();
+      var mg2 = isMgmt(st.user);
+      if (st.user.active !== false && (mine.phone || "") !== (mg2 ? "" : st.user.phone || "") || (st.user.photo && mine.photo !== st.user.photo) || (mine.name || "") !== (st.user.name || "")) S.syncAvatar(mg2);
       refresh();
     }));
     st.unsub.push(S.watchClaims("mine", function (list) { st.mine = list; refresh(); }));
@@ -4182,7 +4197,15 @@
       st.unsub.push(S.watchAttendance("all", dateOf(from.getTime()), function (list) { st.allAtt = list; refresh(); }));
       st.unsub.push(S.watchOt("all", function (list) { st.allOt = list; refresh(); }));
       ensurePay();
-      if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) { st.owner = o; ensurePay(); refresh(); }));
+      if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) {
+        st.owner = o;
+        // the owner is management: once, mark it on their account so every screen (also other admins') leaves them out of the staff lists
+        if (o && !o.hidden && o.uid === st.user.uid && st.user.monitor === undefined && !st.monSet) {
+          st.monSet = true;
+          S.setUser(st.user.uid, { monitor: true }).then(function () { st.user.monitor = true; S.syncAvatar(true); }).catch(function () {});
+        }
+        ensurePay(); refresh();
+      }));
       st.unsub.push(S.watchBills(function (list) { st.allBills = list; refresh(); }, "all"));
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
       st.unsub.push(S.watchUsers(function (list) { st.users = list; refresh(); }));
@@ -4212,6 +4235,7 @@
 
   // helpers the section files (warehouse.js ...) use
   window.EZApp = {
+    isMgmt: isMgmt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,

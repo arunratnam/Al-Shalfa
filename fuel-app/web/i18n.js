@@ -384,7 +384,7 @@
         "I understand": "فهمت", "Not now": "ليس الآن", "Delete my account": "حذف حسابي", "Delete your account?": "حذف حسابك؟", "Keep my account": "إبقاء حسابي",
     "Ask to delete": "طلب الحذف", "Request sent to the admin": "تم إرسال الطلب إلى المسؤول", "Cancel the request": "إلغاء الطلب", "Request cancelled": "تم إلغاء الطلب",
     "Privacy policy": "سياسة الخصوصية", "Asked to delete account": "طلب حذف الحساب", "Delete account": "حذف الحساب", "Account deleted": "تم حذف الحساب",
-        "More": "المزيد", "My time & fuel": "وقتي ووقودي", "Your own attendance, bills and claims": "حضورك وفواتيرك ومطالباتك",
+        "More": "المزيد", "👔 Management – monitors only": "👔 الإدارة – متابعة فقط", "👔 Management": "👔 الإدارة", "My fuel bills": "فواتير الوقود الخاصة بي", "Your own fuel bills and claims": "فواتير الوقود والمطالبات الخاصة بك", "My time & fuel": "وقتي ووقودي", "Your own attendance, bills and claims": "حضورك وفواتيرك ومطالباتك",
     "Warehouses, shifts, overtime, holidays": "المستودعات، الورديات، العمل الإضافي، العطل", "Your details, signature, language": "بياناتك، توقيعك، اللغة",
     "Vehicles": "المركبات", "My vehicle": "مركبتي", "Expenses": "المصاريف", "Service, registration, insurance, repairs": "الصيانة، التسجيل، التأمين، الإصلاحات",
     "Staff expenses to approve and pay": "مصاريف الموظفين للموافقة والدفع", "Paid for something? Claim it back": "دفعت شيئاً؟ استرد المبلغ",

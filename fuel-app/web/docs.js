@@ -46,7 +46,7 @@
       '<div class="card empty"><b>' + (D.loaded ? "No documents yet" : "Loading…") + "</b>Add your Civil ID, residency, passport and driving licence with their expiry dates. You get a reminder " + WARN_DAYS + " days before they expire.</div>");
     var myPdf = my.length ? '<div class="btn-row" style="margin-top:10px"><button class="btn small" data-da="ppdf" data-uid="' + e(user().uid) + '">⬇ Download my documents (PDF)</button></div>' : "";
     if (!hr()) return h + '<p class="sub">Your documents and their expiry dates. Only you and the managers can see them.</p>' + myPart + myPdf;
-    var s = soon(D.list), staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var s = soon(D.list), staff = A.staffOnly(A.st.users).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     h += '<p class="sub">Staff and company documents. Reminders start ' + WARN_DAYS + " days before expiry.</p>" +
       '<div class="kpis">' + A.kpi("Expired", s.filter(function (x) { return state(x).d < 0; }).length, "", "", s.some(function (x) { return state(x).d < 0; })) +
       A.kpi("Expire in 30 days", s.filter(function (x) { var d = state(x).d; return d >= 0 && d <= 30; }).length, "", "") + A.kpi("Expire in 60 days", s.filter(function (x) { return state(x).d >= 0; }).length, "", "") +
