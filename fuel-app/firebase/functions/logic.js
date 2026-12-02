@@ -35,12 +35,4 @@ function canSetPassword(callerUid, caller, targetUid, target, ownerUid) {
   return "";
 }
 
-/** Only the owner changes someone's sign-in email (staff give it when they register and can't change it themselves). */
-function canSetEmail(callerUid, caller, targetUid, target, ownerUid, email) {
-  if (!ownerUid || callerUid !== ownerUid || !caller || caller.active === false) return "Only the owner can change sign-in emails.";
-  if (!target) return "That person was not found.";
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email || ""))) return "That email address doesn't look right.";
-  return "";
-}
-
-module.exports = { newItems: newItems, recipients: recipients, canSetPassword: canSetPassword, canSetEmail: canSetEmail };
+module.exports = { newItems: newItems, recipients: recipients, canSetPassword: canSetPassword };

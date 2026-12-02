@@ -1678,8 +1678,6 @@
       '<div class="stack" style="gap:6px"><b>Profile photo</b><div class="row"><label class="btn small primary">' + ICON.camera + 'Take photo<input type="file" accept="image/*" capture="user" data-se-photo="1" hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" data-se-photo="1" hidden></label></div></div></div>' +
       field("name", "Full name", "text", u.name || "", 'required minlength="3"') +
-      (uid === st.user.uid ? "" : '<div class="field" data-f="signEmail"><label for="f-signEmail">Sign-in email</label><input id="f-signEmail" name="signEmail" type="email" value="' + esc(u.email || "") + '" data-was="' + esc(u.email || "") + '" autocomplete="off">' +
-        '<span class="sub" style="margin:0;font-size:12px">Only you can change it. They sign in with the new email and the same password.</span></div>') +
       '<div class="grid2">' + field("employeeId", "Employee ID", "text", u.employeeId || "", "") + field("jobTitle", "Job title / position", "text", u.jobTitle || "", 'placeholder="e.g. Forklift operator"') + "</div>" +
       '<div class="grid2">' + selectField("department", "Department", C.departments, u.department || "") + field("joinedOn", "Joining date", "date", u.joinedOn || (u.createdAt ? dateOf(u.createdAt) : ""), "") + "</div>" +
       phoneField("phone", "Mobile number (WhatsApp)", u.phone || "", "") +
@@ -3646,14 +3644,9 @@
       q.editedBy = st.user.name || ""; q.editedAt = Date.now();
       var ph = st.staffPh && st.staffPh.uid === suid ? st.staffPh : {};
       if (ph.thumb) q.photo = ph.thumb;
-      var seIn = f.querySelector('[name="signEmail"]'), newEmail = String(q.signEmail || "").toLowerCase();
-      delete q.signEmail;
-      var emailChanged = !!seIn && newEmail !== String(seIn.getAttribute("data-was") || "").toLowerCase();
-      if (emailChanged && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) { toast("That email address doesn't look right."); return; }
       var eb = f.querySelector("button[type=submit]");
       eb.disabled = true; eb.textContent = "Saving…";
-      (emailChanged ? S.setUserEmail(suid, newEmail) : Promise.resolve()).then(function () { return S.editStaff(suid, q, ph.full || ""); }).then(function () {
-        if (emailChanged) (st.users || []).forEach(function (x) { if (x.uid === suid) x.email = newEmail; });
+      S.editStaff(suid, q, ph.full || "").then(function () {
         st.staffPh = null;
         if (st.fullPhotos && ph.full) st.fullPhotos[suid] = ph.full;
         if (st.staffNotes && "staffNotes" in q) st.staffNotes[suid] = q.staffNotes;
