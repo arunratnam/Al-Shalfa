@@ -978,6 +978,9 @@
 
   // ------------------------------------------------------------------ registration
 
+  // shared with the customer movement ledger import (ledger.js)
+  window.EZSheet = { xlsx: readXlsx, csv: readCsv, docx: readDocx };
+
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {

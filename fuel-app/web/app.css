@@ -951,3 +951,4 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .led-st td:first-child { white-space: nowrap !important; }
 .led-st td:first-child .mv-chip { display: block; width: max-content; margin-top: 3px; font-size: 11px; padding: 1px 7px; }
 .led-st td.num { white-space: nowrap !important; }
+.led-imp { border: 1.5px dashed var(--info); background: var(--info-bg); margin-bottom: 12px; }
