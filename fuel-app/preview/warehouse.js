@@ -1,0 +1,963 @@
+/*
+ * Warehouse: goods IN and OUT notes with customers, items (package, qty, L × W × H → CBM; SQM is kept in the data but not shown: box footprints don't give floor space) and a PDF to share.
+ * Who: supervisors and above, and staff the admin ticked "Warehouse IN/OUT" on the People page.
+ * Data: customers/{id}, whmoves/{id} (numbered IN-2026-0001 / OUT-2026-0001 through whcounters/{type-year}).
+ */
+(function () {
+  "use strict";
+
+  var A; // window.EZApp (helpers from app.js), set on first use
+  var W = { customers: [], moves: [], jobs: [], loaded: false, err: null, extra: {}, history: {},
+    f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "",
+    ph: { keep: [], add: [] }, dph: {}, photoCache: {}, day: "", months: {}, rwh: "all" };
+  var MAX_PHOTOS = 12, MAX_DMG_PHOTOS = 6;
+  var DAMAGES = ["Crushed / dented", "Wet / water damage", "Torn / open packing", "Broken", "Missing / short", "Scratched", "Leaking", "Other"];
+
+  // package types, with usual sizes in cm used to fill empty boxes (all can be changed)
+  var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
+    ["cs", "Carton (small)", [30, 20, 20]], ["cm", "Carton (medium)", [45, 35, 30]], ["cl", "Carton (large)", [60, 45, 45]],
+    ["c20", "Container 20ft", [590, 235, 239]], ["c40", "Container 40ft", [1203, 235, 239]], ["other", "Other", ["", "", ""]]];
+  /** package words from a packing list → our package type */
+  function pkgKey(t) {
+    t = String(t || "").toLowerCase();
+    if (!t) return "pallet";
+    if (/pallet|plt/.test(t)) return "pallet";
+    if (/crate/.test(t)) return "crate";
+    if (/40/.test(t) && /cont|ft/.test(t)) return "c40";
+    if (/20/.test(t) && /cont|ft/.test(t)) return "c20";
+    if (/carton|ctn|case/.test(t)) return "cm";
+    if (/box|bx/.test(t)) return "box";
+    return "other";
+  }
+  function pkgName(k) { var p = PKGS.filter(function (x) { return x[0] === k; })[0]; return p ? p[1] : k || ""; }
+
+  function e(s) { return A.esc(s); }
+  function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
+  function n2(x) { return (Math.round((Number(x) || 0) * 100) / 100).toFixed(2); }
+  function calc(it) {
+    var q = Number(it.qty) || 0, l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0;
+    it.cbm = Math.round(l * w * h / 1e6 * q * 1000) / 1000;
+    it.sqm = Math.round(l * w / 1e4 * q * 100) / 100;
+    return it;
+  }
+  function totals(items) {
+    return items.reduce(function (t, it) {
+      t.qty += Number(it.qty) || 0; t.cbm += Number(it.cbm) || 0; t.sqm += Number(it.sqm) || 0; return t;
+    }, { qty: 0, cbm: 0, sqm: 0 });
+  }
+  function nowHM() { var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function canEdit(m) { return A.isOffice() || (A.st.user && m.createdByUid === A.st.user.uid); }
+  function findMove(id) { return W.moves.filter(function (m) { return m.id === id; })[0] || W.extra[id] || null; }
+  function findCust(id) { return W.customers.filter(function (c) { return c.id === id; })[0] || null; }
+  /** A saved photo (cached). */
+  function photo(id) {
+    if (W.photoCache[id]) return Promise.resolve(W.photoCache[id]);
+    return A.S.getWhPhoto(id).then(function (d) { if (d) W.photoCache[id] = d; return d; });
+  }
+  function photoGrid(ids, removable) {
+    return ids.map(function (id) {
+      return '<div class="wh-ph"><img alt="Photo" data-whph="' + e(id) + '"' + (W.photoCache[id] ? ' src="' + W.photoCache[id] + '"' : "") + ">" +
+        (removable ? '<button type="button" class="wh-ph-x" data-wa="ph-del" data-id="' + e(id) + '" aria-label="Remove photo">×</button>' : "") + "</div>";
+    }).join("");
+  }
+  /** Photos on the form: saved ones (keep) and new ones (add, not uploaded yet). */
+  function drawFormPhotos() {
+    var box = document.getElementById("wh-photos");
+    if (!box) return;
+    box.innerHTML = photoGrid(W.ph.keep, true) + W.ph.add.map(function (d, i) {
+      return '<div class="wh-ph"><img alt="New photo" src="' + d + '"><button type="button" class="wh-ph-x" data-wa="ph-del-new" data-i="' + i + '" aria-label="Remove photo">×</button></div>';
+    }).join("");
+    var n = W.ph.keep.length + W.ph.add.length, cnt = document.getElementById("wh-ph-count");
+    if (cnt) cnt.textContent = n ? n + " of " + MAX_PHOTOS + " photos" : "No photos yet";
+    loadPhotos(box);
+  }
+  function loadPhotos(root) {
+    (root || document).querySelectorAll("img[data-whph]:not([src])").forEach(function (img) {
+      photo(img.getAttribute("data-whph")).then(function (d) { if (d) img.src = d; else img.alt = "Photo not found"; });
+    });
+  }
+  function allPhotoIds(m) {
+    var ids = (m.photoIds || []).slice();
+    (m.items || []).forEach(function (it) { (it.dmgPhotoIds || []).forEach(function (x) { ids.push(x); }); });
+    return ids;
+  }
+  function damaged(m) { return (m.items || []).filter(function (it) { return it.dmg; }); }
+  function custList() {
+    return W.customers.filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+  }
+  function whList() { return A.tcfg().warehouses; }
+  function badge(m) { return m.type === "in" ? '<span class="status mv-chip in">▼ IN</span>' : '<span class="status mv-chip out">▲ OUT</span>'; }
+  /** Light green for IN, light red for OUT (rows, chips and the KPI cards). */
+  function tint(html, type) { return html.replace('class="kpi', 'class="kpi kpi-' + type); }
+  function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
+
+  // ------------------------------------------------------------------ list
+
+  function filtered() {
+    var f = W.f;
+    return W.moves.filter(function (m) {
+      if (f.type === "dmg" ? !m.hasDamage : f.type !== "all" && m.type !== f.type) return false;
+      if (f.month && A.monthOf(m.date) !== f.month) return false;
+      if (f.wh !== "all" && m.warehouse !== f.wh) return false;
+      if (f.cust !== "all" && m.customerId !== f.cust) return false;
+      if (f.q) {
+        var hay = [m.no, m.customerName, m.vehicleNo, m.containerNo, m.customerRef, m.driverName,
+          (m.items || []).map(function (i) { return i.desc; }).join(" ")].join(" ").toLowerCase();
+        if (hay.indexOf(f.q.toLowerCase()) < 0) return false;
+      }
+      return true;
+    }).sort(function (a, b) { return (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")) || (b.createdAt || 0) - (a.createdAt || 0); });
+  }
+
+  function moveRow(m) {
+    var t = m.totals || {};
+    return '<a class="item mv-' + (m.type === "in" ? "in" : "out") + '" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + badge(m) + " " + e(m.no) + " · " + e(m.customerName || "") + "</b>" +
+      "<span>" + e(m.warehouseName || "") + " · " + e(A.fmtDate(m.date)) + (m.time ? " " + e(m.time) : "") +
+      (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + ((m.photoIds || []).length ? " · 📷 " + m.photoIds.length : "") + "</span>" +
+      (m.hasDamage ? '<span class="warnline">⚠ Damaged: ' + ((m.totals || {}).dmgQty || 0) + " pcs</span>" : "") + "</div>" +
+      '<div class="side"><span class="amt">' + n3(t.cbm) + " CBM</span><span class=\"sub\" style=\"margin:0;font-size:12px\">" + (Number(t.qty) || 0) + " pcs</span></div></a>";
+  }
+
+  // ------------------------------------------------------------------ dashboard and reports
+
+  /** Per customer: IN and OUT notes, pieces, CBM, SQM, damaged pieces. */
+  function agg(list) {
+    var by = {};
+    list.forEach(function (m) {
+      var k = m.customerId || m.customerName || "?", t = m.totals || {};
+      var r = by[k] = by[k] || { id: m.customerId, name: m.customerName || "", inN: 0, inQty: 0, inCbm: 0, inSqm: 0, outN: 0, outQty: 0, outCbm: 0, outSqm: 0, dmg: 0 };
+      var p = m.type === "in" ? "in" : "out";
+      r[p + "N"]++; r[p + "Qty"] += Number(t.qty) || 0; r[p + "Cbm"] += Number(t.cbm) || 0; r[p + "Sqm"] += Number(t.sqm) || 0;
+      r.dmg += Number(t.dmgQty) || 0;
+    });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+  function aggTotal(rows) {
+    var t = { name: "Total", inN: 0, inQty: 0, inCbm: 0, inSqm: 0, outN: 0, outQty: 0, outCbm: 0, outSqm: 0, dmg: 0 };
+    rows.forEach(function (r) { Object.keys(t).forEach(function (k) { if (k !== "name") t[k] += r[k]; }); });
+    return t;
+  }
+  function aggTable(rows) {
+    var t = aggTotal(rows);
+    var tr = function (r, cls) {
+      return "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + (cls ? "<b>" + e(r.name) + "</b>" : e(r.name)) + '</td><td class="r">' + (r.inN || "—") + '</td><td class="r">' + (r.inQty || "—") +
+        '</td><td class="r">' + (r.inN ? n3(r.inCbm) : "—") + '</td><td class="r">' + (r.outN || "—") + '</td><td class="r">' + (r.outQty || "—") + '</td><td class="r">' + (r.outN ? n3(r.outCbm) : "—") +
+        '</td><td class="r">' + (r.dmg ? '<b class="warnline">' + r.dmg + "</b>" : "—") + "</td></tr>";
+    };
+    return '<div class="card flush table-wrap"><table class="inout"><thead><tr><th>Customer</th><th class="r">IN notes</th><th class="r">IN pcs</th><th class="r">IN CBM</th>' +
+      '<th class="r">OUT notes</th><th class="r">OUT pcs</th><th class="r">OUT CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
+      rows.map(function (r) { return tr(r); }).join("") + (rows.length > 1 ? tr(t, "tot") : "") + "</tbody></table></div>";
+  }
+  function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : "All warehouses"; }
+  function dayMoves() {
+    var day = W.day || A.today();
+    return W.moves.filter(function (m) { return m.date === day && (W.f.wh === "all" || m.warehouse === W.f.wh); })
+      .sort(function (a, b) { return (a.time || "").localeCompare(b.time || ""); });
+  }
+
+  /** Today (or a chosen day): IN and OUT per customer, with a PDF for WhatsApp. */
+  function dayBoard() {
+    var day = W.day || A.today(), list = dayMoves(), rows = agg(list), t = aggTotal(rows);
+    return '<div class="card stack wh-day"><div class="spread"><div><div class="eyebrow">Daily movement</div><b>' + e(A.fmtDate(day)) + (day === A.today() ? " · Today" : "") +
+      (W.f.wh !== "all" ? " · " + e(whName(W.f.wh)) : "") + "</b></div>" +
+      '<input type="date" class="mini-date" data-wa-day="1" value="' + e(day) + '" max="' + e(A.today()) + '" aria-label="Day"></div>' +
+      '<div class="kpis">' + tint(A.kpi("IN", t.inN, "notes", t.inQty + " pcs · " + n3(t.inCbm) + " CBM"), "in") + tint(A.kpi("OUT", t.outN, "notes", t.outQty + " pcs · " + n3(t.outCbm) + " CBM"), "out") +
+      A.kpi("Customers", rows.length, "", "") + A.kpi("Damaged", t.dmg, "pcs", "", t.dmg > 0) + "</div>" +
+      (rows.length ? aggTable(rows) : '<div class="sub" style="margin:0">No goods IN or OUT on this day.</div>') +
+      (rows.length ? '<div class="btn-row">' + (A.canShare() ? '<button class="btn primary" data-wa="rep-day-share">Share daily report</button>' : "") +
+        '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="rep-day-pdf">Daily report PDF</button></div>' : "") + "</div>";
+  }
+  function dayReportData() {
+    var day = W.day || A.today(), list = dayMoves(), rows = agg(list);
+    return { title: "DAILY WAREHOUSE REPORT", label: A.fmtDate(day), sub: W.f.wh === "all" ? "All warehouses" : whName(W.f.wh), rows: rows, total: aggTotal(rows),
+      notes: list, by: A.st.user.name, file: "Warehouse daily " + day };
+  }
+
+  /** Monthly movement: all customers or one, any of the last 12 months (read from the database when needed). */
+  function monthMoves(mk) {
+    var c = W.months[mk];
+    if (c && c !== "loading") return c;
+    if (!c) {
+      W.months[mk] = "loading";
+      var p = mk.split("-"), last = new Date(+p[0], +p[1], 0).getDate();
+      A.S.movesBetween(mk + "-01", mk + "-" + ("0" + last).slice(-2)).then(function (l) { W.months[mk] = l; A.refresh(); })
+        .catch(function (x) { W.months[mk] = { err: x.message }; A.refresh(); });
+    }
+    return null;
+  }
+  function viewReports(mk, cid) {
+    var months = A.lastMonths(12);
+    if (!mk || months.indexOf(mk) < 0) mk = months[0];
+    cid = cid && cid !== "all" ? cid : "";
+    var data = monthMoves(mk), cust = cid ? findCust(cid) : null;
+    var h = back("#/wh", "Warehouse") + "<h1>Movement reports</h1>" +
+      '<p class="sub">Every Goods IN and OUT in a month, for all customers or one customer. Share the PDF on WhatsApp.</p>' +
+      '<div class="grid3 wh-filters" style="margin-bottom:14px">' +
+      '<select data-wr="month" aria-label="Month">' + months.map(function (k) { return '<option value="' + k + '"' + (k === mk ? " selected" : "") + ">" + e(A.monthLabel(k)) + "</option>"; }).join("") + "</select>" +
+      '<select data-wr="cust" aria-label="Customer"><option value="all">All customers</option>' + custList().map(function (c) {
+        return '<option value="' + e(c.id) + '"' + (c.id === cid ? " selected" : "") + ">" + e(c.name) + "</option>";
+      }).join("") + "</select>" +
+      '<select data-wr="wh" aria-label="Warehouse"><option value="all">All warehouses</option>' + whList().map(function (w) {
+        return '<option value="' + e(w.id) + '"' + (W.rwh === w.id ? " selected" : "") + ">" + e(w.name) + "</option>";
+      }).join("") + "</select></div>";
+    if (!data) return h + '<div class="card empty"><b>Loading…</b></div>';
+    if (data.err) return h + '<div class="banner bad">' + e(data.err) + "</div>";
+    var list = repList(data, cid), rows = agg(list), t = aggTotal(rows);
+    list.forEach(function (m) { W.extra[m.id] = m; }); // so older notes open from here
+    h += '<div class="kpis">' + A.kpi("Goods IN", t.inN, "notes", t.inQty + " pcs · " + n3(t.inCbm) + " CBM") + A.kpi("Goods OUT", t.outN, "notes", t.outQty + " pcs · " + n3(t.outCbm) + " CBM") +
+      A.kpi("Net volume", n3(t.inCbm - t.outCbm), "CBM", "IN minus OUT this month") + A.kpi("Damaged", t.dmg, "pcs", "", t.dmg > 0) + "</div>" +
+      (list.length ? '<div class="btn-row" style="margin-bottom:14px">' + (A.canShare() ? '<button class="btn primary" data-wa="rep-month-share" data-m="' + mk + '" data-c="' + e(cid) + '">Share report on WhatsApp</button>' : "") +
+        '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="rep-month-pdf" data-m="' + mk + '" data-c="' + e(cid) + '">Monthly report PDF</button></div>' : "");
+    if (!list.length) return h + '<div class="card empty"><b>No movement</b>' + (cust ? e(cust.name) + " had no goods IN or OUT in " : "Nothing came in or went out in ") + e(A.monthLabel(mk)) + ".</div>";
+    if (!cid) h += '<div class="section-title"><h2>By customer</h2></div>' + aggTable(rows);
+    h += '<div class="section-title"><h2>All notes</h2></div><div class="card flush list">' + list.map(moveRow).join("") + "</div>";
+    return h;
+  }
+  function repList(data, cid) {
+    return data.filter(function (m) { return (!cid || m.customerId === cid) && (W.rwh === "all" || m.warehouse === W.rwh); })
+      .sort(function (a, b) { return (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")) || (a.no || "").localeCompare(b.no || ""); });
+  }
+  function monthReportData(mk, cid) {
+    var list = repList(monthMoves(mk) || [], cid), rows = agg(list), cust = cid ? findCust(cid) : null;
+    list.forEach(function (m) { W.extra[m.id] = m; });
+    return { title: "MONTHLY MOVEMENT REPORT", label: A.monthLabel(mk), sub: (cust ? cust.name : "All customers") + " · " + (W.rwh === "all" ? "All warehouses" : whName(W.rwh)),
+      customer: cust, rows: rows, total: aggTotal(rows), notes: list, by: A.st.user.name,
+      file: "Warehouse " + A.monthLabel(mk) + (cust ? " " + cust.name : " all customers") };
+  }
+  function sendReport(d, share) {
+    try {
+      var blob = A.P.buildWhReport(d, A.C).output("blob"), name = d.file + ".pdf";
+      if (share) A.shareFile(blob, name, d.title.charAt(0) + d.title.slice(1).toLowerCase() + " · " + d.label); else A.saveFile(blob, name);
+    } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+  }
+
+  function viewList() {
+    var f = W.f, months = A.lastMonths(3);
+    if (!f.month || months.indexOf(f.month) < 0) f.month = months[0];
+    var all = filtered(), ins = all.filter(function (m) { return m.type === "in"; }), outs = all.filter(function (m) { return m.type === "out"; });
+    var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
+    var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
+      '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
+      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a></div>' +
+      dayBoard() +
+      '<div class="section-title"><h2>All notes</h2></div>' +
+      '<div class="chips" style="margin-bottom:10px">' + [["all", "All"], ["in", "IN"], ["out", "OUT"], ["dmg", "⚠ Damaged"]].map(function (t) {
+        return '<button class="chip' + (f.type === t[0] ? " on" : "") + '" data-wa="f-type" data-v="' + t[0] + '">' + t[1] + "</button>";
+      }).join("") + months.map(function (k) {
+        return '<button class="chip' + (f.month === k ? " on" : "") + '" data-wa="f-month" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="grid3 wh-filters" style="margin-bottom:14px">' +
+      '<select data-wf="wh" aria-label="Warehouse"><option value="all">All warehouses</option>' + whList().map(function (w) {
+        return '<option value="' + e(w.id) + '"' + (f.wh === w.id ? " selected" : "") + ">" + e(w.name) + "</option>";
+      }).join("") + "</select>" +
+      '<select data-wf="cust" aria-label="Customer"><option value="all">All customers</option>' + custList().map(function (c) {
+        return '<option value="' + e(c.id) + '"' + (f.cust === c.id ? " selected" : "") + ">" + e(c.name) + "</option>";
+      }).join("") + "</select>" +
+      '<input type="search" data-wf="q" placeholder="Search note, vehicle, container, item…" value="' + e(f.q) + '"></div>' +
+      '<div class="kpis">' + tint(A.kpi("Goods IN", ins.length, "notes", n3(sumc(ins)) + " CBM"), "in") + tint(A.kpi("Goods OUT", outs.length, "notes", n3(sumc(outs)) + " CBM"), "out") +
+      tint(A.kpi("IN volume", n3(sumc(ins)), "CBM", A.sum(ins, function (m) { return (m.totals || {}).qty || 0; }) + " pcs"), "in") +
+      tint(A.kpi("OUT volume", n3(sumc(outs)), "CBM", A.sum(outs, function (m) { return (m.totals || {}).qty || 0; }) + " pcs"), "out") + "</div>" +
+      '<div class="section-title"><h2>Notes</h2>' + (all.length ? '<button class="link" data-wa="csv">Excel (CSV)</button>' : "") + "</div>";
+    if (W.err) h += '<div class="banner bad">' + e(W.err) + "</div>";
+    h += all.length ? '<div class="card flush list">' + all.map(moveRow).join("") + "</div>"
+      : '<div class="card empty"><b>' + (W.loaded ? "No notes" : "Loading…") + "</b>" + (W.loaded ? "Tap + Goods IN when goods arrive, or + Goods OUT when they leave." : "") + "</div>";
+    return h;
+  }
+
+  function csv() {
+    var rows = [["Note No", "IN/OUT", "Date", "Time", "Warehouse", "Customer", "Vehicle No", "Container No", "Customer Ref", "Driver",
+      "Line", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "Damaged qty", "Damage", "Damage details", "Notes", "Created by"]];
+    filtered().slice().reverse().forEach(function (m) {
+      (m.items && m.items.length ? m.items : [{}]).forEach(function (it, i) {
+        rows.push([m.no, m.type === "in" ? "IN" : "OUT", m.date, m.time || "", m.warehouseName || "", m.customerName || "", m.vehicleNo || "", m.containerNo || "",
+          m.customerRef || "", m.driverName || "", i + 1, it.desc || "", pkgName(it.pkg), it.qty || "", it.l || "", it.w || "", it.h || "",
+          it.cbm != null ? n3(it.cbm) : "", it.dmg ? it.dmgQty || 0 : "", it.dmg ? it.dmgType || "" : "", it.dmg ? it.dmgNote || "" : "",
+          i ? "" : m.notes || "", m.createdBy || ""]);
+      });
+    });
+    A.saveFile(new Blob(["﻿" + rows.map(A.csvLine).join("\r\n")], { type: "text/csv" }), "Warehouse " + A.monthLabel(W.f.month) + ".csv");
+  }
+
+  // ------------------------------------------------------------------ IN / OUT form
+
+  function itemRow(it) {
+    it = it || {};
+    calc(it);
+    var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
+    if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
+    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' +
+      '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '">' +
+      '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
+      '<div class="wh-item-grid">' +
+      '<label>Package<select data-k="pkg">' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
+      '<label>Qty<input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
+      '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
+      '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
+      '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
+      '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + "</b> CBM</div></div>" +
+      '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
+      '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
+      '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
+      '<label>What is wrong<select data-k="dmgType">' + DAMAGES.map(function (d) { return "<option" + (it.dmgType === d ? " selected" : "") + ">" + d + "</option>"; }).join("") + "</select></label></div>" +
+      '<input data-k="dmgNote" placeholder="Damage details (e.g. 3 cartons crushed at the bottom, found on arrival)" aria-label="Damage details" value="' + e(it.dmgNote || "") + '">' +
+      '<div class="wh-photos" data-dph="' + key + '"></div>' +
+      '<div class="row"><label class="btn small bad">' + A.ICON.camera + 'Damage photo<input type="file" accept="image/*" capture="environment" data-wa-file="dmg" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="dmg" hidden></label></div></div></div>';
+  }
+  /** Damage photos of one line (saved ones and new ones). */
+  function drawDmgPhotos(key) {
+    var box = document.querySelector('[data-dph="' + key + '"]'), d = W.dph[key];
+    if (!box || !d) return;
+    box.innerHTML = d.keep.map(function (id) {
+      return '<div class="wh-ph"><img alt="Damage photo" data-whph="' + e(id) + '"' + (W.photoCache[id] ? ' src="' + W.photoCache[id] + '"' : "") + '><button type="button" class="wh-ph-x" data-wa="dph-del" data-id="' + e(id) + '" aria-label="Remove photo">×</button></div>';
+    }).join("") + d.add.map(function (src, i) {
+      return '<div class="wh-ph"><img alt="New damage photo" src="' + src + '"><button type="button" class="wh-ph-x" data-wa="dph-del-new" data-i="' + i + '" aria-label="Remove photo">×</button></div>';
+    }).join("");
+    loadPhotos(box);
+  }
+
+  /** Confirmed job orders of a customer (and the one already on the note), for linking the note to the job. */
+  function jobOptions(custId, cur) {
+    var c = findCust(custId), low = c ? String(c.name || "").trim().toLowerCase() : "";
+    var list = W.jobs.filter(function (j) {
+      if (j.id === cur) return true;
+      if (j.jobStatus === "completed" || j.jobStatus === "cancelled") return false;
+      return custId && (j.customerId === custId || (!j.customerId && String(j.company || "").trim().toLowerCase() === low));
+    }).sort(function (a, b) { return (b.jobNo || "").localeCompare(a.jobNo || ""); });
+    return '<option value="">' + (list.length ? "No job order" : custId ? "No open job order for this customer" : "Choose the customer first") + "</option>" + list.map(function (j) {
+      return '<option value="' + e(j.id) + '"' + (j.id === cur ? " selected" : "") + ">" + e(j.jobNo) + " · " + e(j.company) + "</option>";
+    }).join("");
+  }
+
+  function viewForm(type, id, custId) {
+    var m = id ? findMove(id) : null;
+    if (id && !m) return '<div class="card empty"><b>Note not found</b></div>';
+    if (m && !canEdit(m)) return '<div class="card empty"><b>Only the person who made this note, or the office, can change it.</b></div>';
+    W.dph = {}; // damage photos of this form's lines, filled by itemRow
+    type = m ? m.type : type === "out" ? "out" : "in";
+    m = m || { type: type, date: A.today(), time: nowHM(), warehouse: (whList()[0] || {}).id, customerId: custId || "", items: [{ pkg: "pallet" }] };
+    // 7.8: opened from a schedule order – fill the note from the booking (expected goods, containers, truck)
+    var pf = !id && W.prefill && W.prefill.type === type ? W.prefill : null;
+    if (pf) {
+      m = Object.assign({}, m, { warehouse: pf.warehouse || m.warehouse, customerId: pf.customerId || m.customerId, jobId: pf.jobId || "", vehicleNo: pf.vehicleNo, containerNo: pf.containerNo,
+        customerRef: pf.customerRef, notes: pf.notes, driverType: pf.driverName ? "customer" : "", driverName: pf.driverName || "",
+        items: pf.items && pf.items.length ? pf.items.map(function (it) { return { desc: it.desc, pkg: pkgKey(it.pkgText), qty: it.qty || "", l: it.l || "", w: it.w || "", h: it.h || "" }; }) : m.items });
+    }
+    var isIn = type === "in", u = A.st.user;
+    var h = back(id ? "#/wh/m/" + e(id) : "#/wh", id ? m.no : "Warehouse") +
+      "<h1>" + (id ? "Edit " + e(m.no) : isIn ? "Goods IN" : "Goods OUT") + '</h1><p class="sub">' +
+      (isIn ? "Goods received into the warehouse." : "Goods delivered or collected from the warehouse.") + "</p>" +
+      (pf ? '<div class="banner info">🗓️ From schedule order ' + e(pf.schedNo || "") + ": check the goods as they really are – counts, sizes, damages – then save.</div>" : "") +
+      '<form id="wh-form" class="stack" novalidate data-type="' + type + '"' + (id ? ' data-id="' + e(id) + '"' : "") + (pf ? ' data-sched="' + e(pf.schedId) + '"' : "") + ">" +
+      '<div class="card stack"><div class="grid2">' + A.field("date", "Date", "date", m.date, "required") + A.field("time", "Time", "time", m.time || "", "") + "</div>" +
+      '<div class="field" data-f="warehouse"><label for="f-warehouse">Warehouse</label><select id="f-warehouse" name="warehouse">' +
+      whList().map(function (w) { return '<option value="' + e(w.id) + '"' + (m.warehouse === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field" data-f="customerId"><label for="f-customerId">Customer</label><div class="wh-cust"><select id="f-customerId" name="customerId"><option value="">Choose…</option>' +
+      custList().map(function (c) { return '<option value="' + e(c.id) + '"' + (m.customerId === c.id ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") +
+      '</select><button type="button" class="btn small" data-wa="cust-new-inline">+ New customer</button></div></div>' +
+      '<div class="field" data-f="jobId"><label for="f-jobId">Job order (optional)</label><select id="f-jobId" name="jobId">' + jobOptions(m.customerId, m.jobId) + "</select></div>" +
+      '<div class="grid2">' + A.field("vehicleNo", "Vehicle number", "text", m.vehicleNo || "", 'placeholder="e.g. KWT 12-34567"') +
+      A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
+      '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
+      driverField(m, isIn) + "</div></div>" +
+      '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you</span></div>' +
+      '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
+      '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' +
+      '<div class="card wh-total" id="wh-total"></div>' +
+      '<div class="card stack"><div class="spread"><div class="eyebrow">Photos of the goods</div><span class="sub" style="margin:0;font-size:12.5px" id="wh-ph-count"></span></div>' +
+      '<div class="wh-photos" id="wh-photos"></div>' +
+      '<div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-wa-file="1" hidden></label>' +
+      '<label class="btn small">Choose photos<input type="file" accept="image/*" multiple data-wa-file="1" hidden></label></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">Pallets, labels, seals, damages… Up to ' + MAX_PHOTOS + ' photos. They go on the PDF too.</p></div>' +
+      '<div class="card stack"><div class="field" data-f="notes"><label for="f-notes">Notes (optional)</label><textarea id="f-notes" name="notes" placeholder="Condition of goods, seal numbers, damages…">' + e(m.notes || "") + "</textarea></div>" +
+      '<div class="eyebrow">' + (isIn ? "Driver / customer handing over" : "Driver / customer receiving") + "</div>" +
+      A.field("otherName", "Name (if not the person above)", "text", m.otherName && m.otherName !== m.driverName ? m.otherName : "", "") +
+      (m.otherSig ? '<div><img class="sig-img" alt="Signature" src="' + e(m.otherSig) + '"> <button type="button" class="link" data-wa="sig-redo">Sign again</button></div>' : "") +
+      '<div class="sig" id="wh-sig"' + (m.otherSig ? " hidden" : "") + '><canvas></canvas><div class="base"></div><div class="ph">Driver / customer signs here (optional)</div></div>' +
+      '<button type="button" class="link" data-wa="sig-clear"' + (m.otherSig ? " hidden" : "") + ">Clear signature</button>" +
+      '<p class="sub" style="margin:0;font-size:12.5px">' + (u.signature ? "Your saved signature goes on the PDF as " + (isIn ? "received" : "issued") + " by " + e(u.name) + "." :
+        "Tip: add your signature in Profile and it goes on every note.") + "</p></div>" +
+      '<div id="wh-msg" class="banner bad" hidden></div>' +
+      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/wh/m/" + e(id) : "#/wh") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save changes" : "Save note") + "</button></div></form>";
+    return h;
+  }
+
+  /** Who brought / took the goods (optional): one of our staff from the list, or the customer's own person (typed name). */
+  function driverField(m, isIn) {
+    var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; })
+      .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var cur = m.driverType === "staff" && m.driverUid ? "u:" + m.driverUid : m.driverName ? "cust" : "";
+    var label = isIn ? "Delivered by (optional)" : "Collected by (optional)";
+    return '<div class="field" data-f="driverSel"><label for="f-driverSel">' + label + '</label><select id="f-driverSel" name="driverSel">' +
+      '<option value=""' + (cur === "" ? " selected" : "") + ">— Not needed —</option>" +
+      '<option value="cust"' + (cur === "cust" ? " selected" : "") + ">Customer's own person / other (type name)</option>" +
+      (staff.length ? '<optgroup label="Our staff">' + staff.map(function (u) {
+        return '<option value="u:' + e(u.uid) + '"' + (cur === "u:" + u.uid ? " selected" : "") + ">" + e(u.name) + (u.vehicle ? " · " + e(u.vehicle) : "") + "</option>";
+      }).join("") + "</optgroup>" : "") + "</select>" +
+      '<input id="f-driverName" name="driverName" placeholder="Name of the person" aria-label="Name of the person" value="' +
+      e(m.driverType === "staff" ? "" : m.driverName || "") + '"' + (cur === "cust" ? "" : " hidden") + ' style="margin-top:8px"></div>';
+  }
+  function driverLabel(m) {
+    if (!m.driverName) return "";
+    return m.driverName + (m.driverType === "staff" ? " (" + (A.C.companyName || "our") + " staff)" : m.driverType === "customer" ? " (customer side)" : "");
+  }
+
+  function readItems() {
+    var out = [];
+    document.querySelectorAll("#wh-items .wh-item").forEach(function (row) {
+      var it = {};
+      row.querySelectorAll("[data-k]").forEach(function (i) { it[i.getAttribute("data-k")] = i.type === "checkbox" ? i.checked : i.value.trim(); });
+      ["qty", "l", "w", "h", "dmgQty"].forEach(function (k) { it[k] = it[k] === "" ? "" : Number(it[k]); });
+      it.key = row.getAttribute("data-key");
+      calc(it);
+      out.push(it);
+    });
+    return out;
+  }
+
+  function updateTotals() {
+    var items = readItems(), t = totals(items), box = document.getElementById("wh-total");
+    document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
+      row.querySelector('[data-out="cbm"]').textContent = n3(items[i].cbm);
+    });
+    var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
+    if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty +
+      "</b></div><div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div>" +
+      (dq ? '<div><span>Damaged</span><b class="warnline">' + dq + "</b></div>" : "") + "</div>";
+  }
+
+  function submitForm(f) {
+    var msg = document.getElementById("wh-msg"), btn = f.querySelector("button[type=submit]");
+    var v = {};
+    new FormData(f).forEach(function (val, k) { v[k] = String(val).trim(); });
+    var items = readItems().filter(function (it) { return it.desc || it.qty; });
+    var bad = [];
+    if (!v.date) bad.push("date");
+    if (!v.customerId) bad.push("customer");
+    if (!items.length) bad.push("at least one line of goods");
+    items.forEach(function (it, i) {
+      if (!it.desc) bad.push("description on line " + (i + 1));
+      if (!(it.qty > 0)) bad.push("quantity on line " + (i + 1));
+      if (it.dmg && !(it.dmgQty > 0)) bad.push("damaged quantity on line " + (i + 1));
+      if (it.dmg && it.dmgQty > it.qty) bad.push("damaged quantity on line " + (i + 1) + " (not more than " + it.qty + ")");
+    });
+    if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
+    msg.hidden = true;
+    var w = whList().filter(function (x) { return x.id === v.warehouse; })[0] || {}, c = findCust(v.customerId) || {};
+    var t = totals(items);
+    var data = {
+      date: v.date, time: v.time || "", warehouse: v.warehouse, warehouseName: w.name || "", customerId: v.customerId, customerName: c.name || "",
+      jobId: v.jobId || "", jobNo: v.jobId ? ((W.jobs.filter(function (j) { return j.id === v.jobId; })[0] || {}).jobNo || "") : "",
+      customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef,
+      items: items.map(function (it) {
+        var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg };
+        if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
+        return o;
+      }),
+      totals: { qty: t.qty, cbm: Math.round(t.cbm * 1000) / 1000, sqm: Math.round(t.sqm * 100) / 100, lines: items.length,
+        dmgQty: A.sum(items, function (it) { return it.dmg ? it.dmgQty || 0 : 0; }) },
+      hasDamage: items.some(function (it) { return it.dmg; }),
+      notes: v.notes, otherName: v.otherName || v.driverName
+    };
+    var schedId = f.getAttribute("data-sched");
+    if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || ""; }
+    // delivered / collected by: our staff member, the customer's person (typed), or nobody
+    var sel = v.driverSel || "";
+    if (sel.indexOf("u:") === 0) {
+      var du = (A.st.users || []).filter(function (u) { return u.uid === sel.slice(2); })[0] || {};
+      data.driverType = "staff"; data.driverUid = du.uid || sel.slice(2); data.driverName = du.name || "";
+    } else if (sel === "cust" && v.driverName) {
+      data.driverType = "customer"; data.driverUid = ""; data.driverName = v.driverName;
+    } else {
+      data.driverType = ""; data.driverUid = ""; data.driverName = "";
+    }
+    data.driverLabel = driverLabel(data);
+    if (!v.otherName) data.otherName = data.driverName;
+    var id = f.getAttribute("data-id");
+    if (W.pad && !W.pad.isEmpty()) data.otherSig = W.pad.toDataURL();
+    else if (!id) data.otherSig = "";
+    if (A.st.user.signature && !id) data.staffSig = A.st.user.signature;
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    var newIds = [], before = id ? allPhotoIds(findMove(id) || {}) : [];
+    // every photo to upload: the note's own, then each damaged line's
+    var jobs = W.ph.add.map(function (d) { return { d: d, to: newIds }; });
+    data.items.forEach(function (it) {
+      var dp = W.dph[it.key] || { keep: [], add: [] };
+      it.dmgPhotoIds = it.dmg ? dp.keep.slice() : [];
+      if (it.dmg) dp.add.forEach(function (d) { jobs.push({ d: d, to: it.dmgPhotoIds }); });
+    });
+    var up = jobs.reduce(function (chain, j, i) {
+      return chain.then(function () {
+        btn.textContent = "Uploading photo " + (i + 1) + " of " + jobs.length + "…";
+        return A.S.saveWhPhoto(j.d).then(function (pid) { W.photoCache[pid] = j.d; j.to.push(pid); });
+      });
+    }, Promise.resolve());
+    var p = up.then(function () {
+      btn.textContent = "Saving…";
+      data.photoIds = W.ph.keep.concat(newIds);
+      return id ? A.S.updateMove(id, data).then(function () { return { id: id }; }) : A.S.createMove(Object.assign({ type: f.getAttribute("data-type") }, data));
+    });
+    p.then(function (r) {
+      // photos taken off an existing note are removed from storage
+      if (id) {
+        var after = allPhotoIds(data);
+        before.forEach(function (pid) { if (after.indexOf(pid) < 0) A.S.deleteWhPhoto(pid); });
+      }
+      W.ph = { keep: [], add: [] };
+      W.dph = {};
+      if (schedId && !id) {
+        // close the schedule order: link the note and record what really came / went (expected vs actual)
+        var so = A.S.db().collection("schedorders").doc(schedId);
+        so.get().then(function (snap) {
+          var o = snap.exists ? snap.data() : {};
+          return so.update({ status: "done", doneAt: Date.now(), doneBy: A.st.user.name || "", moveId: r.id, moveNo: r.no, updatedAt: Date.now(),
+            arrivedAt: o.arrivedAt || Date.now(), arrivedBy: o.arrivedBy || A.st.user.name || "",
+            actual: { qty: data.totals.qty, cbm: data.totals.cbm, dmgQty: data.totals.dmgQty || 0, lines: data.totals.lines },
+            history: (o.history || []).concat([{ what: "Done · " + r.no, by: A.st.user.name || "", at: Date.now() }]) }).then(function () {
+            var to = [o.createdByUid, o.leadUid].filter(function (x, i, a) { return x && x !== A.st.user.uid && a.indexOf(x) === i; });
+            if (A.ping && to.length) A.ping(to, { title: "✅ Done: " + (o.customerName || "") + " · " + r.no, body: (o.no || "") + " · " + data.totals.qty + " pcs (" + ((o.totals || {}).qty || 0) + " expected)" + (data.totals.dmgQty ? " · ⚠ " + data.totals.dmgQty + " damaged" : ""), href: "#/sched/o/" + schedId });
+          });
+        }).catch(function (x) { A.toast("Note saved, but the schedule order could not be closed: " + (A.S.friendly(x).message || x.message)); });
+        W.prefill = null;
+      }
+      A.toast(id ? "Changes saved" : "Saved as " + r.no);
+      location.hash = "#/wh/m/" + r.id;
+    }).catch(function (x) {
+      btn.disabled = false;
+      btn.textContent = id ? "Save changes" : "Save note";
+      msg.hidden = false;
+      msg.textContent = x.message;
+    });
+  }
+
+  // ------------------------------------------------------------------ one note
+
+  function viewMove(id) {
+    var m = findMove(id);
+    if (!m) return back("#/wh", "Warehouse") + '<div class="card empty"><b>' + (W.loaded ? "Note not found" : "Loading…") + "</b>" +
+      (W.loaded ? "Notes older than 3 months open from the customer's page." : "") + "</div>";
+    var t = m.totals || {}, isIn = m.type === "in";
+    var kv = function (k, val) { return "<div><span>" + e(k) + "</span><b>" + e(val || "—") + "</b></div>"; };
+    var h = back("#/wh", "Warehouse") + '<div class="spread"><h1>' + e(m.no) + "</h1>" + badge(m) + "</div>" +
+      '<p class="sub">' + (isIn ? "Goods received" : "Goods delivered") + " · " + e(A.fmtDate(m.date)) + (m.time ? " " + e(m.time) : "") + " · " + e(m.warehouseName || "") + "</p>" +
+      '<div class="btn-row" style="margin-bottom:16px">' +
+      (A.canShare() ? '<button class="btn primary" data-wa="pdf-share" data-id="' + e(m.id) + '">Share on WhatsApp</button>' : "") +
+      '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="pdf" data-id="' + e(m.id) + '">Download PDF</button>' +
+      (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") + "</div>" +
+      '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
+      (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
+      kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
+      kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM") + "</div></div>" +
+      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
+      (m.items || []).map(function (it, i) {
+        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + "</td><td>" + e(pkgName(it.pkg)) + '</td><td class="r">' + (it.qty || 0) + "</td><td>" +
+          (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
+      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
+      (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
+        var ln = (m.items || []).indexOf(it) + 1;
+        return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged</span></div>" +
+          '<div class="sub" style="margin:0">' + e(it.dmgType || "") + (it.dmgNote ? " · " + e(it.dmgNote) : "") + "</div>" +
+          ((it.dmgPhotoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.dmgPhotoIds, false) + "</div>" : '<span class="sub" style="margin:0;font-size:12.5px">No damage photos</span>') + "</div>";
+      }).join("") : "") +
+      (m.notes ? '<div class="section-title"><h2>Notes</h2></div><div class="card" style="white-space:pre-wrap">' + e(m.notes) + "</div>" : "") +
+      ((m.photoIds || []).length ? '<div class="section-title"><h2>Photos</h2><span class="sub" style="margin:0">' + m.photoIds.length + '</span></div><div class="card"><div class="wh-photos view">' + photoGrid(m.photoIds, false) + "</div></div>" : "") +
+      '<div class="section-title"><h2>Signatures</h2></div><div class="card sig-row">' +
+      '<div><div class="eyebrow">' + (isIn ? "Received by" : "Issued by") + " " + e(m.createdBy || "") + "</div>" + (m.staffSig ? '<img class="sig-img" alt="Staff signature" src="' + e(m.staffSig) + '">' : '<span class="sub" style="margin:0">No signature</span>') + "</div>" +
+      '<div><div class="eyebrow">' + (isIn ? "Delivered by" : "Received by") + " " + e(m.otherName || "") + "</div>" + (m.otherSig ? '<img class="sig-img" alt="Driver or customer signature" src="' + e(m.otherSig) + '">' : '<span class="sub" style="margin:0">No signature</span>') + "</div></div>" +
+      '<p class="sub" style="font-size:12px;margin-top:14px">Made by ' + e(m.createdBy || "") + (m.updatedBy ? " · last changed by " + e(m.updatedBy) : "") + "</p>" +
+      (A.isAdmin() ? '<button class="btn bad block" style="margin-top:10px" data-wa="move-del" data-id="' + e(m.id) + '">Delete note</button>' : "");
+    return h;
+  }
+
+  function pdfOf(m) {
+    // damage photos first (with the line they prove), then the note's other photos
+    var list = [];
+    (m.items || []).forEach(function (it, i) {
+      if (it.dmg) (it.dmgPhotoIds || []).forEach(function (id) { list.push({ id: id, caption: "DAMAGE – line " + (i + 1) + ": " + (it.desc || "") + " (" + (it.dmgQty || 0) + " " + (it.dmgType || "") + ")" }); });
+    });
+    (m.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "" }); });
+    return Promise.all(list.map(function (x) { return photo(x.id); })).then(function (data) {
+      var photos = [];
+      data.forEach(function (d, i) { if (d) photos.push({ img: d, caption: list[i].caption }); });
+      return A.P.buildWhNote(m, A.C, photos);
+    });
+  }
+
+  // ------------------------------------------------------------------ customers
+
+  function viewCustomers() {
+    var q = W.cq.toLowerCase();
+    var list = W.customers.slice().sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }).filter(function (c) {
+      return !q || [c.name, c.contact, c.phone, c.email].join(" ").toLowerCase().indexOf(q) >= 0;
+    });
+    var counts = {};
+    W.moves.forEach(function (m) { counts[m.customerId] = (counts[m.customerId] || 0) + 1; });
+    return back("#/wh", "Warehouse") + '<div class="spread"><h1>Customers</h1><button class="btn small primary" data-wa="cust-new">+ New customer</button></div>' +
+      '<p class="sub">Everyone whose goods you keep. Tap a customer for their details and all their IN / OUT notes.</p>' +
+      '<input type="search" class="wh-search" data-wa-input="cq" placeholder="Search name, contact, phone…" value="' + e(W.cq) + '">' +
+      (list.length ? '<div class="card flush list">' + list.map(function (c) {
+        return '<a class="item" href="#/wh/customer/' + e(c.id) + '"><span class="avatar">' + e(A.initials(c.name)) + '</span><div class="main"><b>' + e(c.name) +
+          (c.active === false ? " (inactive)" : "") + "</b><span>" + e([c.contact, c.phone].filter(Boolean).join(" · ") || "No contact details") + "</span></div>" +
+          '<div class="side"><span class="sub" style="margin:0;font-size:12px">' + (counts[c.id] || 0) + " notes (3 months)</span></div></a>";
+      }).join("") + "</div>" : '<div class="card empty"><b>' + (W.customers.length ? "No matching customers" : "No customers yet") + "</b>Tap + New customer to add one.</div>");
+  }
+
+  function viewCustomer(id) {
+    var c = findCust(id);
+    if (!c) return back("#/wh/customers", "Customers") + '<div class="card empty"><b>' + (W.loaded ? "Customer not found" : "Loading…") + "</b></div>";
+    var hist = W.history[id];
+    if (!hist) {
+      W.history[id] = "loading";
+      A.S.customerMoves(id).then(function (list) {
+        W.history[id] = list;
+        list.forEach(function (m) { W.extra[m.id] = m; });
+        A.refresh();
+      }).catch(function (x) { W.history[id] = { err: x.message }; A.refresh(); });
+    }
+    var list = Array.isArray(hist) ? hist.slice().sort(function (a, b) { return (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")); }) : [];
+    var ins = list.filter(function (m) { return m.type === "in"; }), outs = list.filter(function (m) { return m.type === "out"; });
+    var cb = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
+    var kv = function (k, val) { return "<div><span>" + e(k) + "</span><b>" + e(val || "—") + "</b></div>"; };
+    return back("#/wh/customers", "Customers") + '<div class="spread"><h1>' + e(c.name) + '</h1><button class="btn small" data-wa="cust-edit" data-id="' + e(c.id) + '">Edit</button></div>' +
+      '<div class="card"><div class="kv">' + kv("Contact person", c.contact) + kv("Phone", c.phone) + kv("Email", c.email) + kv("Address", c.address) +
+      kv("CR / Civil ID", c.crNo) + kv("Status", c.active === false ? "Inactive" : "Active") + "</div>" +
+      (c.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(c.notes) + "</p>" : "") + "</div>" +
+      '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a>' +
+      '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a>' +
+      (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") + "</div>" +
+      '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
+      (Array.isArray(hist) ? custReportCard(c, hist) : "") +
+      '<div class="section-title"><h2>All notes</h2></div>' +
+      (hist === "loading" || !hist ? '<div class="card empty"><b>Loading…</b></div>' : hist.err ? '<div class="banner bad">' + e(hist.err) + "</div>" :
+        list.length ? '<div class="card flush list">' + list.map(moveRow).join("") + "</div>" : '<div class="card empty"><b>No notes yet</b></div>');
+  }
+
+  // ------------------------------------------------------------------ 7.12 customer movement report (any period, PDF / share / Excel)
+
+  var CR_PERIODS = [["month", "This month"], ["last", "Last month"], ["3m", "Last 3 months"], ["year", "This year"], ["all", "All time"], ["custom", "Choose dates"]];
+  function addMonthsW(mk, n) { var y = Number(mk.slice(0, 4)), m = Number(mk.slice(5, 7)) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + ("0" + (m + 1)).slice(-2); }
+  function lastDay(mk) { return mk + "-" + ("0" + new Date(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 0).getDate()).slice(-2); }
+  function crRange(hist) {
+    var p = W.crep.period, mk = A.monthOf(A.today());
+    if (p === "last") { var lm = addMonthsW(mk, -1); return { from: lm + "-01", to: lastDay(lm), label: A.monthLabel(lm) }; }
+    if (p === "3m") { var f3 = addMonthsW(mk, -2); return { from: f3 + "-01", to: A.today(), label: A.monthLabel(f3) + " – " + A.fmtDate(A.today()) }; }
+    if (p === "year") return { from: mk.slice(0, 4) + "-01-01", to: A.today(), label: "Year " + mk.slice(0, 4) + " (to " + A.fmtDate(A.today()) + ")" };
+    if (p === "all") { var first = hist.map(function (m) { return m.date; }).filter(Boolean).sort()[0] || A.today(); return { from: first, to: A.today(), label: "All time (" + A.fmtDate(first) + " – " + A.fmtDate(A.today()) + ")" }; }
+    if (p === "custom" && W.crep.from && W.crep.to) { var a = W.crep.from <= W.crep.to ? W.crep.from : W.crep.to, b = W.crep.from <= W.crep.to ? W.crep.to : W.crep.from; return { from: a, to: b, label: A.fmtDate(a) + " – " + A.fmtDate(b) }; }
+    return { from: mk + "-01", to: lastDay(mk), label: A.monthLabel(mk) };
+  }
+  /** opening balance (before the period), the period's notes in date order with running balance, and totals */
+  function crData(c, hist) {
+    var r = crRange(hist), sorted = hist.slice().sort(function (a, b) { return (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")) || (a.no || "").localeCompare(b.no || ""); });
+    var t = function (m) { return m.totals || {}; }, sg = function (m) { return m.type === "out" ? -1 : 1; };
+    var op = { qty: 0, cbm: 0 };
+    sorted.forEach(function (m) { if (m.date < r.from) { op.qty += sg(m) * (t(m).qty || 0); op.cbm += sg(m) * (t(m).cbm || 0); } });
+    var bq = op.qty, bc = op.cbm, tot = { inN: 0, outN: 0, inQ: 0, outQ: 0, inC: 0, outC: 0, dmg: 0 };
+    var rows = sorted.filter(function (m) { return m.date >= r.from && m.date <= r.to; }).map(function (m) {
+      var q = t(m).qty || 0, cc = t(m).cbm || 0;
+      bq += sg(m) * q; bc += sg(m) * cc;
+      if (m.type === "out") { tot.outN++; tot.outQ += q; tot.outC += cc; } else { tot.inN++; tot.inQ += q; tot.inC += cc; }
+      tot.dmg += t(m).dmgQty || 0;
+      return { m: m, bq: bq, bc: bc };
+    });
+    return { c: c, range: r, open: op, rows: rows, tot: tot, close: { qty: bq, cbm: bc } };
+  }
+  function custReportCard(c, hist) {
+    if (!W.crep || W.crep.cid !== c.id) W.crep = { cid: c.id, period: "month", from: "", to: "" };
+    var d = crData(c, hist), T = d.tot;
+    return '<div class="section-title"><h2>Customer report</h2><span class="sub" style="margin:0">' + e(d.range.label) + "</span></div>" +
+      '<div class="card stack wh-crep"><div class="chips">' + CR_PERIODS.map(function (p) { return '<button class="chip' + (W.crep.period === p[0] ? " on" : "") + '" data-wa="cr-p" data-v="' + p[0] + '">' + e(p[1]) + "</button>"; }).join("") + "</div>" +
+      (W.crep.period === "custom" ? '<div class="grid2"><div class="field"><label>From</label><input type="date" data-wa-cr="from" value="' + e(W.crep.from) + '"></div><div class="field"><label>To</label><input type="date" data-wa-cr="to" value="' + e(W.crep.to) + '"></div></div>' : "") +
+      '<div class="kpis">' + A.kpi("Opening", n3(d.open.cbm), "CBM", Math.round(d.open.qty) + " pcs") +
+      tint(A.kpi("IN", n3(T.inC), "CBM", T.inN + " notes · " + T.inQ + " pcs"), "in") + tint(A.kpi("OUT", n3(T.outC), "CBM", T.outN + " notes · " + T.outQ + " pcs"), "out") +
+      A.kpi("Closing", n3(d.close.cbm), "CBM", Math.round(d.close.qty) + " pcs") + "</div>" +
+      (T.dmg ? '<p class="warnline" style="margin:0">⚠ ' + T.dmg + " pcs recorded as damaged in this period</p>" : "") +
+      '<div class="btn-row">' + (A.canShare() ? '<button class="btn good" data-wa="cr-share" data-id="' + e(c.id) + '">' + (A.ICON.whatsapp || "") + "Share report</button>" : "") +
+      '<button class="btn primary" data-wa="cr-pdf" data-id="' + e(c.id) + '">⬇ Download PDF</button><button class="btn" data-wa="cr-xlsx" data-id="' + e(c.id) + '">Excel</button></div>' +
+      (!d.rows.length ? '<p class="sub" style="margin:0">No IN / OUT notes in this period – the report shows the balance only.</p>' : "") + "</div>";
+  }
+  function custReport(cid, kind) {
+    var c = findCust(cid), hist = W.history[cid];
+    if (!c || !Array.isArray(hist)) return;
+    var d = crData(c, hist), fn = "Customer report " + c.name + " " + d.range.from + " to " + d.range.to;
+    if (kind === "xlsx") {
+      var rows = [["Date", "Time", "Note No", "IN/OUT", "Warehouse", "Job order", "Vehicle", "Container", "Customer ref", "Pcs IN", "Pcs OUT", "CBM IN", "CBM OUT", "Balance pcs", "Balance CBM", "Damaged pcs"]];
+      rows.push(["Opening balance", "", "", "", "", "", "", "", "", "", "", "", "", Math.round(d.open.qty), Math.round(d.open.cbm * 1000) / 1000, ""]);
+      d.rows.forEach(function (x) { var m = x.m, t = m.totals || {};
+        rows.push([m.date, m.time || "", m.no || "", m.type === "out" ? "OUT" : "IN", m.warehouseName || "", m.jobNo || "", m.vehicleNo || "", m.containerNo || "", m.customerRef || "",
+          m.type === "out" ? "" : t.qty || 0, m.type === "out" ? t.qty || 0 : "", m.type === "out" ? "" : t.cbm || 0, m.type === "out" ? t.cbm || 0 : "", Math.round(x.bq), Math.round(x.bc * 1000) / 1000, t.dmgQty || ""]); });
+      rows.push(["Closing balance", "", "", "", "", "", "", "", "", d.tot.inQ, d.tot.outQ, Math.round(d.tot.inC * 1000) / 1000, Math.round(d.tot.outC * 1000) / 1000, Math.round(d.close.qty), Math.round(d.close.cbm * 1000) / 1000, d.tot.dmg || ""]);
+      var lines = [["Date", "Note No", "IN/OUT", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "Damaged"]];
+      d.rows.forEach(function (x) { (x.m.items || []).forEach(function (it) { lines.push([x.m.date, x.m.no || "", x.m.type === "out" ? "OUT" : "IN", it.desc || "", pkgName(it.pkg), it.qty || 0, it.l || "", it.w || "", it.h || "", it.cbm || 0, it.dmg ? it.dmgQty || 0 : ""]); }); });
+      if (window.EZBackup) A.saveFile(window.EZBackup.xlsx([{ name: "Movements", rows: rows }, { name: "Goods lines", rows: lines }]), fn + ".xlsx");
+      return;
+    }
+    try {
+      var blob = A.P.buildWhCustomer(d, A.C, { by: (A.st.user || {}).name || "", pkgName: pkgName, today: A.today() }).output("blob");
+      if (kind === "share") A.shareFile(blob, fn + ".pdf", c.name + " · " + d.range.label); else A.saveFile(blob, fn + ".pdf");
+    } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+  }
+
+  /** Add / edit customer in a sheet. onSaved(id) after saving. */
+  function customerSheet(c, onSaved) {
+    c = c || {};
+    A.sheet('<h2 style="margin:0 0 12px">' + (c.id ? "Edit customer" : "New customer") + '</h2><form id="cust-form" class="stack" novalidate>' +
+      A.field("name", "Customer / company name", "text", c.name || "", "required") +
+      '<div class="grid2">' + A.field("contact", "Contact person", "text", c.contact || "", "") + A.field("phone", "Phone", "tel", c.phone || "", 'inputmode="tel"') + "</div>" +
+      '<div class="grid2">' + A.field("email", "Email (optional)", "email", c.email || "", "") + A.field("crNo", "CR / Civil ID (optional)", "text", c.crNo || "", "") + "</div>" +
+      A.field("address", "Address (optional)", "text", c.address || "", "") +
+      '<div class="field"><label for="f-cnotes">Notes (optional)</label><textarea id="f-cnotes" name="notes">' + e(c.notes || "") + "</textarea></div>" +
+      (c.id ? '<label class="check"><input type="checkbox" name="active"' + (c.active === false ? "" : " checked") + "><span>Active customer</span></label>" : "") +
+      '<div id="cust-msg" class="banner bad" hidden></div>' +
+      '<div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
+      box.querySelector("#cust-form").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var f = ev.target, v = {};
+        ["name", "contact", "phone", "email", "crNo", "address", "notes"].forEach(function (k) { var x = f.querySelector('[name="' + k + '"]'); v[k] = x ? x.value.trim() : ""; });
+        if (c.id) v.active = !!f.querySelector('[name="active"]').checked;
+        else v.active = true;
+        var msg = f.querySelector("#cust-msg");
+        if (!v.name) { msg.hidden = false; msg.textContent = "Please enter the customer's name."; return; }
+        var dup = W.customers.filter(function (x) { return x.id !== c.id && (x.name || "").trim().toLowerCase() === v.name.toLowerCase(); })[0];
+        if (dup) { msg.hidden = false; msg.textContent = "There is already a customer called " + dup.name + "."; return; }
+        f.querySelector("button[type=submit]").disabled = true;
+        A.S.saveCustomer(c.id, v).then(function (id) {
+          if (!c.id) W.customers.push(Object.assign({ id: id }, v));
+          A.toast("Customer saved");
+          close();
+          if (onSaved) onSaved(id, v);
+        }).catch(function (x) { f.querySelector("button[type=submit]").disabled = false; msg.hidden = false; msg.textContent = x.message; });
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ events
+
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-wa]");
+    if (!el || !A) return;
+    var a = el.getAttribute("data-wa");
+    if (a === "f-type") { W.f.type = el.getAttribute("data-v"); A.route(); }
+    else if (a === "f-month") { W.f.month = el.getAttribute("data-v"); A.route(); }
+    else if (a === "csv") csv();
+    else if (a === "cr-p") { W.crep.period = el.getAttribute("data-v"); A.route(); }
+    else if (a === "cr-pdf" || a === "cr-share" || a === "cr-xlsx") custReport(el.getAttribute("data-id"), a === "cr-pdf" ? "pdf" : a === "cr-share" ? "share" : "xlsx");
+    else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
+    else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
+    else if (a === "item-add") {
+      var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
+      box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
+      box.lastElementChild.querySelector('[data-k="desc"]').focus();
+      updateTotals();
+    } else if (a === "item-del") {
+      var rowsAll = document.querySelectorAll("#wh-items .wh-item");
+      if (rowsAll.length > 1) el.closest(".wh-item").remove();
+      else el.closest(".wh-item").querySelectorAll("input").forEach(function (i) { i.value = ""; });
+      updateTotals();
+    } else if (a === "ph-del") {
+      var pid = el.getAttribute("data-id");
+      W.ph.keep = W.ph.keep.filter(function (x) { return x !== pid; });
+      drawFormPhotos();
+    } else if (a === "ph-del-new") {
+      W.ph.add.splice(Number(el.getAttribute("data-i")), 1);
+      drawFormPhotos();
+    } else if (a === "dph-del" || a === "dph-del-new") {
+      var key = el.closest(".wh-item").getAttribute("data-key"), dp = W.dph[key];
+      if (a === "dph-del") { var did = el.getAttribute("data-id"); dp.keep = dp.keep.filter(function (x) { return x !== did; }); }
+      else dp.add.splice(Number(el.getAttribute("data-i")), 1);
+      drawDmgPhotos(key);
+    } else if (a === "sig-clear") { if (W.pad) W.pad.clear(); }
+    else if (a === "sig-redo") {
+      el.parentNode.remove();
+      document.getElementById("wh-sig").hidden = false;
+      document.querySelector('[data-wa="sig-clear"]').hidden = false;
+      W.pad = A.signaturePad(document.getElementById("wh-sig"));
+    } else if (a === "cust-new" || a === "cust-new-inline") {
+      customerSheet(null, function (id, v) {
+        var sel = document.getElementById("f-customerId");
+        if (a === "cust-new-inline" && sel) {
+          sel.insertAdjacentHTML("beforeend", '<option value="' + e(id) + '">' + e(v.name) + "</option>");
+          sel.value = id;
+        } else if (a === "cust-new") location.hash = "#/wh/customer/" + id;
+      });
+    } else if (a === "cust-edit") {
+      customerSheet(findCust(el.getAttribute("data-id")), function () { A.refresh(); });
+    } else if (a === "pdf" || a === "pdf-share") {
+      var m = findMove(el.getAttribute("data-id"));
+      if (!m) return;
+      if (allPhotoIds(m).length) A.toast("Preparing PDF…");
+      pdfOf(m).then(function (doc) {
+        var blob = doc.output("blob"), name = m.no + " " + (m.customerName || "") + ".pdf";
+        if (a === "pdf-share") A.shareFile(blob, name, m.no + " · " + (m.customerName || "")); else A.saveFile(blob, name);
+      }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
+    } else if (a === "move-del") {
+      var mid = el.getAttribute("data-id"), mv = findMove(mid);
+      A.sheet('<h2 style="margin:0 0 8px">Delete ' + e(mv ? mv.no : "") + '?</h2><p class="sub">The note is removed for everyone. Its number is not used again.</p>' +
+        '<div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="wh-del-go">Delete</button></div>', function (box, close) {
+        box.querySelector("#wh-del-go").addEventListener("click", function () {
+          A.S.deleteMove(mid).then(function () { close(); A.toast("Note deleted"); location.hash = "#/wh"; }).catch(function (x) { A.toast(x.message); });
+        });
+      });
+    }
+  });
+
+  document.addEventListener("click", function (ev) {
+    var img = ev.target.closest && ev.target.closest(".wh-photos.view img[src]");
+    if (!img || !A) return;
+    A.sheet('<img class="wh-ph-big" alt="Photo" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
+  });
+
+  document.addEventListener("change", function (ev) {
+    var t = ev.target, k = t.getAttribute && t.getAttribute("data-wa-cr");
+    if (k && W.crep && A) { W.crep[k] = t.value; A.route(); }
+  });
+  document.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (t.closest && t.closest("#wh-items")) updateTotals();
+    else if (t.getAttribute && t.getAttribute("data-wf") === "q") {
+      W.f.q = t.value;
+      clearTimeout(W.qt);
+      W.qt = setTimeout(function () { A.route(); var i = document.querySelector('[data-wf="q"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350);
+    } else if (t.getAttribute && t.getAttribute("data-wa-input") === "cq") {
+      W.cq = t.value;
+      clearTimeout(W.qt);
+      W.qt = setTimeout(function () { A.route(); var i = document.querySelector('[data-wa-input="cq"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350);
+    }
+  });
+
+  document.addEventListener("change", function (ev) {
+    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); }
+    var t = ev.target;
+    if (t.getAttribute && t.getAttribute("data-wa-file") === "dmg" && t.files && t.files.length) {
+      var dkey = t.closest(".wh-item").getAttribute("data-key"), dp = W.dph[dkey], dfiles = Array.prototype.slice.call(t.files);
+      var droom = MAX_DMG_PHOTOS - dp.keep.length - dp.add.length;
+      if (dfiles.length > droom) A.toast("Up to " + MAX_DMG_PHOTOS + " damage photos per line");
+      dfiles.slice(0, Math.max(0, droom)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { dp.add.push(d); drawDmgPhotos(dkey); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+      return;
+    }
+    if (t.getAttribute && t.getAttribute("data-wa-day")) { W.day = t.value || A.today(); A.route(); return; }
+    if (t.getAttribute && t.getAttribute("data-wr")) {
+      var parts = (location.hash.split("/").slice(2)), mk = parts[1] || A.lastMonths(1)[0], cc = parts[2] || "all", wr = t.getAttribute("data-wr");
+      if (wr === "month") mk = t.value; else if (wr === "cust") cc = t.value; else { W.rwh = t.value; A.route(); return; }
+      location.hash = "#/wh/reports/" + mk + "/" + cc;
+      return;
+    }
+    if (t.id === "f-driverSel") {
+      var dn = document.getElementById("f-driverName");
+      dn.hidden = t.value !== "cust";
+      if (t.value === "cust") dn.focus();
+      return;
+    }
+    if (t.getAttribute && t.getAttribute("data-k") === "dmg") {
+      var drow = t.closest(".wh-item");
+      drow.classList.toggle("damaged", t.checked);
+      drow.querySelector(".wh-dmg").hidden = !t.checked;
+      if (t.checked) {
+        var dqi = drow.querySelector('[data-k="dmgQty"]');
+        if (!dqi.value) dqi.focus();
+      }
+      updateTotals();
+      return;
+    }
+    if (t.getAttribute && t.getAttribute("data-wa-file") && t.files && t.files.length) {
+      var files = Array.prototype.slice.call(t.files), room = MAX_PHOTOS - W.ph.keep.length - W.ph.add.length;
+      if (files.length > room) A.toast("Up to " + MAX_PHOTOS + " photos per note");
+      files.slice(0, Math.max(0, room)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { W.ph.add.push(d); drawFormPhotos(); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+      return;
+    }
+    if (t.getAttribute && t.getAttribute("data-k") === "pkg" && t.closest("#wh-items")) {
+      // fill the usual size for this package when the boxes are empty
+      var p = PKGS.filter(function (x) { return x[0] === t.value; })[0], row = t.closest(".wh-item");
+      if (p) ["l", "w", "h"].forEach(function (k, i) { var inp = row.querySelector('[data-k="' + k + '"]'); if (!inp.value && p[2][i] !== "") inp.value = p[2][i]; });
+      updateTotals();
+    } else if (t.getAttribute && (t.getAttribute("data-wf") === "wh" || t.getAttribute("data-wf") === "cust")) {
+      W.f[t.getAttribute("data-wf")] = t.value;
+      A.route();
+    }
+  });
+
+  document.addEventListener("submit", function (ev) {
+    if (ev.target.id === "wh-form") { ev.preventDefault(); submitForm(ev.target); }
+  });
+
+  // ------------------------------------------------------------------ registration
+
+  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; } };
+  (window.EZModules = window.EZModules || []).push({
+    /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
+    dash: function () {
+      A = window.EZApp;
+      if (!A.hasWh()) return null;
+      var day = A.today(), list = W.moves.filter(function (m) { return m.date === day; }), sites = {};
+      var add = function (m) {
+        var s = sites[m.warehouse] = sites[m.warehouse] || { inN: 0, outN: 0, inCbm: 0, outCbm: 0 }, t = m.totals || {};
+        if (m.type === "in") { s.inN++; s.inCbm += Number(t.cbm) || 0; } else { s.outN++; s.outCbm += Number(t.cbm) || 0; }
+      };
+      list.forEach(add);
+      var ins = list.filter(function (m) { return m.type === "in"; }), outs = list.filter(function (m) { return m.type !== "in"; });
+      var cbm = function (l) { return l.reduce(function (a, m) { return a + (Number((m.totals || {}).cbm) || 0); }, 0); };
+      var pcs = function (l) { return l.reduce(function (a, m) { return a + (Number((m.totals || {}).qty) || 0); }, 0); };
+      return {
+        tiles: [{ key: "in", label: "Goods IN today", value: n3(cbm(ins)), unit: "CBM", note: A.plural(ins.length, "note") + " · " + pcs(ins) + " pcs", href: "#/wh", icon: "box", tone: "in" },
+          { key: "out", label: "Goods OUT today", value: n3(cbm(outs)), unit: "CBM", note: A.plural(outs.length, "note") + " · " + pcs(outs) + " pcs", href: "#/wh", icon: "box", tone: "out" }],
+        sites: sites,
+        feed: list.map(function (m) {
+          return { at: m.createdAt || 0, time: m.time || "", icon: m.type === "in" ? "▼" : "▲", tone: m.type === "in" ? "in" : "out",
+            text: (m.type === "in" ? "Goods IN " : "Goods OUT ") + (m.no || "") + " · " + (m.customerName || "") + " · " + n3((m.totals || {}).cbm) + " CBM", href: "#/wh/m/" + m.id };
+        }),
+        quick: [{ href: "#/wh/new/in", label: "Goods IN", icon: "plus" }, { href: "#/wh/new/out", label: "Goods OUT", icon: "plus" }]
+      };
+    },
+    pages: {
+      wh: function (parts) {
+        A = window.EZApp;
+        if (!A.hasWh()) return '<div class="card empty"><b>Warehouse is not switched on for your account</b>Ask the admin to tick Warehouse IN/OUT for you on the People page.</div>';
+        // parts: ["wh", sub, id, extra] from #/wh/sub/id/extra
+        var sub = parts[1] || "";
+        if (sub === "new") return viewForm(parts[2], null, parts[3]);
+        if (sub === "edit") return viewForm(null, parts[2]);
+        if (sub === "m") return viewMove(parts[2]);
+        if (sub === "customers") return viewCustomers();
+        if (sub === "customer") return viewCustomer(parts[2]);
+        if (sub === "reports") return viewReports(parts[2], parts[3]);
+        return viewList();
+      }
+    },
+    afterRender: function () {
+      var form = document.getElementById("wh-form");
+      if (form) {
+        var mv = form.getAttribute("data-id") ? findMove(form.getAttribute("data-id")) : null;
+        W.ph = { keep: mv ? (mv.photoIds || []).slice() : [], add: [] };
+        drawFormPhotos();
+        Object.keys(W.dph).forEach(drawDmgPhotos);
+      }
+      loadPhotos(document.getElementById("main"));
+      var host = document.getElementById("wh-sig");
+      W.pad = host && !host.hidden ? A.signaturePad(host) : null;
+      if (document.getElementById("wh-items")) updateTotals();
+    },
+    // keep a half-filled note on screen while new data arrives
+    holdRefresh: function (hash) { return /^#\/wh\/(new|edit)\b/.test(hash); },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      W.loaded = false;
+      W.moves = [];
+      W.customers = [];
+      W.history = {};
+      if (!A.hasWh()) return;
+      var now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+      var fromIso = from.getFullYear() + "-" + ("0" + (from.getMonth() + 1)).slice(-2) + "-01";
+      add(A.S.watchCustomers(function (list) { W.customers = list; A.refresh(); }));
+      add(A.S.db().collection("jobs").onSnapshot(function (s) { W.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); }, function () {}));
+      add(A.S.watchMoves(fromIso, function (list, err) { W.moves = list; W.err = err ? err.message : null; W.loaded = true; W.history = {}; W.months = {}; A.refresh(); }));
+    }
+  });
+})();
