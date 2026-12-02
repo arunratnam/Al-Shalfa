@@ -1704,6 +1704,10 @@
       '<button class="btn primary" type="submit">Save profile</button></form>' +
       (LOCAL ? "" : '<div class="section-title"><h2>Civil ID and documents</h2></div><a class="card spread" href="#/docs" style="text-decoration:none;color:inherit"><span><b>🪪 My documents</b>' +
         '<span class="sub" style="display:block;margin:0;font-size:13px">Add your Civil ID (front and back), residency, passport and licence with expiry dates. Only you and the office can see them.</span></span><span class="btn small">Open</span></a>') +
+      (LOCAL ? "" : '<div class="section-title"><h2>Sign-in email</h2></div><form id="myemail-form" class="card stack" novalidate>' +
+        '<div class="sub" style="margin:0;font-size:13px">Now: <b data-notr>' + esc(u.email || "") + '</b>. Your account, role and all records stay the same – only the email you sign in with changes.</div>' +
+        '<div class="grid2">' + field("email", "New email", "email", "", 'autocomplete="email" placeholder="e.g. office@company.com"') + field("pw", "Your current password", "password", "", 'autocomplete="current-password"') + "</div>" +
+        '<div class="banner bad" hidden></div><button class="btn" type="submit" style="align-self:flex-start">Send confirmation link</button></form>') +
       (LOCAL ? "" : '<div class="section-title"><h2>Change password</h2></div><form id="mypw-form" class="card stack" novalidate>' +
         '<div class="grid2">' + field("pw1", "New password", "password", "", 'autocomplete="new-password" minlength="6"') + field("pw2", "Type it again", "password", "", 'autocomplete="new-password" minlength="6"') + "</div>" +
         '<div class="banner bad" hidden></div><button class="btn" type="submit" style="align-self:flex-start">Change password</button></form>') +
@@ -3618,6 +3622,17 @@
       S.changePassword(p1).then(function () { return st.user.mustChangePw ? S.updateProfile({ mustChangePw: false }) : null; })
         .then(function () { toast("Password saved ✓"); f.reset(); if (f.id === "newpw-form") { location.hash = "#/home"; route(); } })
         .catch(function (x) { sbtn.disabled = false; show(x.message); });
+    } else if (f.id === "myemail-form") {
+      var ne = f.querySelector('[name="email"]').value.trim().toLowerCase(), epw = f.querySelector('[name="pw"]').value, em = f.querySelector(".banner");
+      var eshow = function (t, ok) { em.hidden = false; em.className = "banner " + (ok ? "good" : "bad"); em.textContent = t; };
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ne)) { eshow("That email address doesn't look right."); return; }
+      if (ne === String(st.user.email || "").toLowerCase()) { eshow("That is already your sign-in email."); return; }
+      if (!epw) { eshow("Please type your current password."); return; }
+      var ebtn = f.querySelector("button[type=submit]"); ebtn.disabled = true;
+      S.changeEmail(ne, epw).then(function () {
+        f.reset(); ebtn.disabled = false;
+        eshow("✓ Link sent to " + ne + ". Open that mailbox (check Spam too) and tap the link. Then sign in here with " + ne + " and the same password.", true);
+      }).catch(function (x) { ebtn.disabled = false; eshow(x.message); });
     } else if (f.id === "staffedit-form") {
       var q = {}, suid = f.getAttribute("data-uid");
       new FormData(f).forEach(function (val, k) { q[k] = String(val).trim(); });

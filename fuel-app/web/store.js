@@ -438,6 +438,11 @@
         if (snap.exists) {
           var p = snap.data();
           p.uid = user.uid;
+          // the sign-in email was changed (Profile → Sign-in email): keep the users doc in step
+          if (user.email && p.email !== user.email) {
+            p.email = user.email;
+            db.collection("users").doc(user.uid).update({ email: user.email }).catch(function () {});
+          }
           return p;
         }
         var f = JSON.parse(sessionStorage.getItem("ezfuel-signup") || "{}");
@@ -533,6 +538,20 @@
         if (!u) return Promise.reject(new Error("Please sign in again."));
         return u.updatePassword(pw).catch(function (e) {
           if (e && e.code === "auth/requires-recent-login") throw new Error("For safety, sign out and sign in again, then change your password.");
+          throw friendly(e);
+        });
+      },
+      /** Your own new sign-in email: checks your password, then Firebase emails a link to the new address;
+       *  the email changes only when that link is opened (then sign in again with the new email). */
+      changeEmail: function (email, pw) {
+        var u = auth.currentUser;
+        if (!u) return Promise.reject(new Error("Please sign in again."));
+        var cred = firebase.auth.EmailAuthProvider.credential(u.email, pw);
+        return u.reauthenticateWithCredential(cred).then(function () {
+          return u.verifyBeforeUpdateEmail(email);
+        }).catch(function (e) {
+          if (e && e.code === "auth/requires-recent-login") throw new Error("For safety, sign out and sign in again, then try again.");
+          if (e && e.code === "auth/email-already-in-use") throw new Error("Another account already uses this email. Ask for that account to be deleted first, or use a different email.");
           throw friendly(e);
         });
       },

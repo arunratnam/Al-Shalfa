@@ -62,6 +62,8 @@ service cloud.firestore {
       allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId']))
         || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId']))
         || isOwner()
+        // your own sign-in email, after you changed it in Firebase Auth (Profile → Sign-in email)
+        || (signedIn() && request.auth.uid == uid && changes().hasOnly(['email']) && request.resource.data.email == request.auth.token.email)
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
         || (canApprove() && request.auth.uid != uid && resource.data.get('pending', false) == true && resource.data.active == false
           && changes().hasOnly(['active', 'pending', 'allowedAt', 'allowedBy']) && request.resource.data.active == true && request.resource.data.pending == false);

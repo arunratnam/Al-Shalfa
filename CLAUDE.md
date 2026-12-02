@@ -161,7 +161,9 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   nationality, vehicle, emergency contact, office notes. `S.editStaff(uid, fields, full)` updates `users` and keeps `contacts`, `avatars`, `photos`
   in step (rules: the owner may now write those three for anyone). Office notes live in `staffnotes/{uid}` {text, by, at} (office read, owner write –
   the person can read their own users doc, so notes are never kept there); `S.getStaffNotes`, cached in `st.staffNotes`.
-  Profile "Save" goes back to Home. Sign-up: "Management / CEO? Skip photo and number" (`st.signupMgmt` → `users.mgmt`, shown as "says: management / CEO" to the office).
+  Profile "Save" goes back to Home.
+  7.12.2 Profile → **Sign-in email** (`S.changeEmail(email, pw)`: reauthenticate, `verifyBeforeUpdateEmail`; same uid, so owner / role / records stay);
+  `profileOf` copies the new Auth email into `users.email` at sign-in (rules: self may change only `email`, equal to `request.auth.token.email`). Sign-up: "Management / CEO? Skip photo and number" (`st.signupMgmt` → `users.mgmt`, shown as "says: management / CEO" to the office).
 - Payroll (admin only): hourly wage = salary ÷ 26 ÷ 8, OT ×1.25, rest day ×1.5, holiday ×2 (editable in
   `settings/company`). Salaries live in `pay/{uid}`, readable and writable by the admin only.
   Staff, supervisors and managers never see salaries or KD for time; supervisors and managers approve OT in hours.
