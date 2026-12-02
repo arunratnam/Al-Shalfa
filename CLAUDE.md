@@ -454,7 +454,7 @@ EZ-STORAGES 7.12.1 (APK versionCode 85; one-tap owner release of app updates; cu
 
 ## Own domain (in progress)
 
-- Owner bought **ezstorage-kw.com**; app address will be **https://app.ezstorage-kw.com** (GitHub Pages custom domain). Root `index.html`
-  forwards any `*.ezstorage-kw.com` visit to `/fuel-app/web/`. Order: 1) DNS CNAME `app` → `arunratnam.github.io` at the registrar,
-  2) once it resolves, GitHub repo Settings → Pages → Custom domain `app.ezstorage-kw.com` (writes `CNAME`; github.io links then redirect),
+- Owner's domain **ez-storages.com**; app address will be **https://app.ez-storages.com** (GitHub Pages custom domain). Root `index.html`
+  forwards any `*.ez-storages.com` visit to `/fuel-app/web/`. Order: 1) DNS CNAME `app` → `arunratnam.github.io` at the registrar,
+  2) once it resolves, GitHub repo Settings → Pages → Custom domain `app.ez-storages.com` (writes `CNAME`; github.io links then redirect),
   Enforce HTTPS, 3) then config.js `updateUrl`, privacy link, Firebase Auth authorized domains and the Maps key referrer get the new address.
