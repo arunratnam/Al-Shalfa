@@ -333,6 +333,12 @@ service cloud.firestore {
         && request.resource.data.data is string && request.resource.data.data.size() < 900000;
       allow delete: if isOwner() || (signedIn() && request.auth.uid == uid);
     }
+    // ---- 7.10 customer movement ledger: the owner's private record of every customer's IN / OUT by job order ----
+    match /ledger/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && request.resource.data.custKey is string && request.resource.data.date is string
+        && request.resource.data.type in ['in', 'out'] && request.resource.data.qty is number && request.resource.data.cbm is number;
+    }
     // ---- 7.9 office notes about a person (the person can't read them): office reads, the owner writes ----
     match /staffnotes/{uid} {
       allow read: if isOffice();

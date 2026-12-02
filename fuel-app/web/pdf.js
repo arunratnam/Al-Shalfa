@@ -1094,6 +1094,71 @@
     return doc;
   }
 
+  /** 7.10 one customer's month statement by job order. d: { customer, month, jobs: [{jobNo, b: {oq, oc, iq, ic, xq, xc, cq, cc}, moves: [{date, type, ref, desc, unit, qty, cbm, bq, bc}]}], total } */
+  function buildLedger(dd, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: "Movement statement " + dd.customer + " " + dd.month, author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    var q = function (x) { return String(Math.round((Number(x) || 0) * 100) / 100); };
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("CUSTOMER MOVEMENT STATEMENT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(12);
+    doc.text(dd.customer || "", M + W, 23, { align: "right" });
+    doc.setFontSize(10);
+    doc.text(String(dd.month || "").toUpperCase(), M + W, 29, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    var y = 38, t = dd.total;
+    section(doc, "SUMMARY", y);
+    y = table(doc, y + 2, [["", 42, "left"], ["Opening", 35, "right"], ["IN", 35, "right"], ["OUT", 35, "right"], ["Closing", 35, "right"]],
+      [["Quantity", q(t.oq), q(t.iq), q(t.xq), q(t.cq)], ["CBM", num(t.oc, 3), num(t.ic, 3), num(t.xc, 3), num(t.cc, 3)]]) + 4;
+    dd.jobs.forEach(function (j) {
+      if (y > 245) { doc.addPage(); y = 16; }
+      y += 4;
+      section(doc, "JOB ORDER " + j.jobNo, y);
+      var rows = [["", "", "Opening balance", "", "", "", q(j.b.oq), num(j.b.oc, 3)]].concat(j.moves.map(function (m) {
+        return [m.date, m.type, m.ref, m.desc + (m.unit && m.unit !== "pcs" ? " (" + m.unit + ")" : ""), (m.type === "OUT" ? "-" : "+") + q(m.qty), m.cbm ? num(m.cbm, 3) : "", q(m.bq), num(m.bc, 3)];
+      })).concat([["", "", "Closing balance", "", "", "", q(j.b.cq), num(j.b.cc, 3)]]);
+      y = table(doc, y + 2, [["Date", 22], ["", 12], ["Ref", 26, "left"], ["Description", 50, "left"], ["Qty", 17, "right"], ["CBM", 17, "right"], ["Bal. qty", 19, "right"], ["Bal. CBM", 19, "right"]], rows, { boldLast: true }) + 2;
+    });
+    footer(doc, { claimNo: "Movement statement · " + (dd.customer || "") + " · " + (dd.month || "") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
+  /** 7.10 all customers' month summary. d: { month, rows: [{name, b, jobs: [{jobNo, b}]}] } */
+  function buildLedgerSummary(dd, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    var q = function (x) { return String(Math.round((Number(x) || 0) * 100) / 100); };
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("CUSTOMER MOVEMENTS", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(11);
+    doc.text(String(dd.month || "").toUpperCase(), M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(dd.rows.length + " customers  ·  quantity / CBM", M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var tot = { oq: 0, oc: 0, iq: 0, ic: 0, xq: 0, xc: 0, cq: 0, cc: 0 }, rows = [];
+    dd.rows.forEach(function (r) {
+      Object.keys(tot).forEach(function (k) { tot[k] += r.b[k]; });
+      (r.jobs.length ? r.jobs : [{ jobNo: "", b: r.b }]).forEach(function (j, i) {
+        rows.push([i ? "" : r.name, j.jobNo, q(j.b.oq) + " / " + num(j.b.oc, 3), q(j.b.iq) + " / " + num(j.b.ic, 3), q(j.b.xq) + " / " + num(j.b.xc, 3), q(j.b.cq) + " / " + num(j.b.cc, 3)]);
+      });
+    });
+    rows.push(["Total", "", q(tot.oq) + " / " + num(tot.oc, 3), q(tot.iq) + " / " + num(tot.ic, 3), q(tot.xq) + " / " + num(tot.xc, 3), q(tot.cq) + " / " + num(tot.cc, 3)]);
+    table(doc, 36, [["Customer", 42, "left"], ["Job order", 28, "left"], ["Opening", 28, "right"], ["IN", 28, "right"], ["OUT", 28, "right"], ["Closing", 28, "right"]], rows, { boldLast: true });
+    footer(doc, { claimNo: "Customer movements · " + (dd.month || "") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
   /** 7.9 site visit report. info: { purpose, branch, status, arrived, left, onSite, gps, checks: [[question, answer]] }; photos: data URLs */
   function buildSiteVisit(o, info, cfg, photos) {
     var jsPDF = window.jspdf.jsPDF;
@@ -1852,5 +1917,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

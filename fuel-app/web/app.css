@@ -934,3 +934,20 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .sch-ck td { white-space: normal !important; vertical-align: top; }
 .sch-ck td:first-child { color: var(--muted); width: 48%; }
 .se-photo { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; display: block; }
+
+/* 7.10 customer movement ledger */
+.led-tab td small, .led-tab th small { display: block; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.led-tab td.num.in { color: var(--in-fg); } .led-tab td.num.out { color: var(--out-fg); }
+.led-tab tr.tot td, .led-tab tr.open td { background: var(--surface-2); font-weight: 600; }
+.led-tab tr[data-href] { cursor: pointer; }
+.led-line { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 40px 10px 10px; }
+.led-line .wh-x { position: absolute; top: 8px; right: 8px; }
+.led-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.led-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); }
+.led-grid input, .led-grid select { width: 100%; min-width: 0; }
+.led-grid .w2 { grid-column: span 3; }
+@media (min-width: 700px) { .led-grid { grid-template-columns: 1.2fr .9fr 1fr 2fr .7fr .8fr .8fr; } .led-grid .w2 { grid-column: auto; } }
+.led-st td, .led-st th { white-space: normal !important; padding-left: 10px; padding-right: 10px; }
+.led-st td:first-child { white-space: nowrap !important; }
+.led-st td:first-child .mv-chip { display: block; width: max-content; margin-top: 3px; font-size: 11px; padding: 1px 7px; }
+.led-st td.num { white-space: nowrap !important; }
