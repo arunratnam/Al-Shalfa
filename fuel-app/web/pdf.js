@@ -1094,6 +1094,69 @@
     return doc;
   }
 
+  /** 7.12 one customer's goods IN / OUT for a period (warehouse notes): details, summary, movement register with running balance, goods detail.
+   *  d = { c: customer, range: {from, to, label}, open: {qty, cbm}, rows: [{m: note, bq, bc}], tot, close }; o = { by, pkgName } */
+  function buildWhCustomer(dd, cfg, o) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var c = dd.c, T = dd.tot, q = function (x) { return String(Math.round(Number(x) || 0)); };
+    doc.setProperties({ title: "Customer movement report " + (c.name || "") + " " + dd.range.label, author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("CUSTOMER MOVEMENT REPORT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(11);
+    doc.text(String(dd.range.label || ""), M + W, 22.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text("Period " + d(dd.range.from) + " to " + d(dd.range.to), M + W, 28, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var y = 36;
+    section(doc, "A. CUSTOMER", y);
+    y += 2;
+    [[["Customer", c.name || ""], ["Contact", c.contact || ""]], [["Phone", c.phone || ""], ["Email", c.email || ""]], [["CR / Civil ID", c.crNo || ""], ["Address", c.address || ""]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
+      y += 8;
+    });
+    y += 6;
+    section(doc, "B. SUMMARY", y);
+    y = table(doc, y + 2, [["", 46, "left"], ["Opening", 34, "right"], ["IN", 34, "right"], ["OUT", 34, "right"], ["Closing", 34, "right"]],
+      [["Notes", "", String(T.inN), String(T.outN), ""], ["Pieces", q(dd.open.qty), q(T.inQ), q(T.outQ), q(dd.close.qty)], ["CBM", num(dd.open.cbm, 3), num(T.inC, 3), num(T.outC, 3), num(dd.close.cbm, 3)]]) + 2;
+    if (T.dmg) { doc.setFontSize(9); doc.setTextColor(185, 28, 28); doc.text("Damaged in this period: " + T.dmg + " pcs (see the notes for details).", M + 1, y + 4); doc.setTextColor(INK[0], INK[1], INK[2]); y += 7; }
+    y += 6;
+    if (y > 250) { doc.addPage(); y = 16; }
+    section(doc, "C. MOVEMENT REGISTER", y);
+    var rows = [["", "", "", "Opening balance", "", "", "", "", q(dd.open.qty), num(dd.open.cbm, 3)]].concat(dd.rows.map(function (x) {
+      var m = x.m, t = m.totals || {}, out = m.type === "out";
+      return [d(m.date), m.no || "", out ? "OUT" : "IN", [m.jobNo, m.customerRef, m.containerNo || m.vehicleNo].filter(Boolean).join(" / "),
+        out ? "" : q(t.qty), out ? q(t.qty) : "", out ? "" : num(t.cbm || 0, 3), out ? num(t.cbm || 0, 3) : "", q(x.bq), num(x.bc, 3)];
+    })).concat([["", "", "", "Total / closing", q(T.inQ), q(T.outQ), num(T.inC, 3), num(T.outC, 3), q(dd.close.qty), num(dd.close.cbm, 3)]]);
+    y = table(doc, y + 2, [["Date", 19], ["Note No", 23], ["", 10], ["Job / ref / container", 38, "left"], ["Pcs IN", 14, "right"], ["Pcs OUT", 15, "right"], ["CBM IN", 16, "right"], ["CBM OUT", 16, "right"], ["Bal. pcs", 15, "right"], ["Bal. CBM", 16, "right"]], rows, { boldLast: true }) + 2;
+    // goods detail per note
+    var gl = [];
+    dd.rows.forEach(function (x) { (x.m.items || []).forEach(function (it, i) { gl.push([i ? "" : d(x.m.date), i ? "" : (x.m.no || ""), it.desc || "", (o.pkgName ? o.pkgName(it.pkg) : it.pkg) || "", q(it.qty), num(it.cbm || 0, 3), it.dmg ? String(it.dmgQty || 0) : ""]); }); });
+    if (gl.length) {
+      y += 6;
+      if (y > 250) { doc.addPage(); y = 16; }
+      section(doc, "D. GOODS DETAIL", y);
+      y = table(doc, y + 2, [["Date", 19], ["Note No", 23], ["Description", 62, "left"], ["Package", 26, "left"], ["Qty", 16, "right"], ["CBM", 18, "right"], ["Damaged", 18, "right"]], gl) + 2;
+    }
+    if (y > 255) { doc.addPage(); y = 16; }
+    y += 10;
+    doc.setFontSize(9);
+    doc.text("Prepared by: " + (o.by || ""), M, y);
+    doc.text("Date: " + d(o.today || ""), M + W, y, { align: "right" });
+    doc.setFontSize(8);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text("Balances are worked out from all IN and OUT notes recorded for this customer.", M, y + 6);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    footer(doc, { claimNo: "Customer movement report · " + (c.name || "") + " · " + dd.range.label + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
   /** 7.10 one customer's month statement by job order. d: { customer, month, jobs: [{jobNo, b: {oq, oc, iq, ic, xq, xc, cq, cc}, moves: [{date, type, ref, desc, unit, qty, cbm, bq, bc}]}], total } */
   function buildLedger(dd, cfg) {
     var jsPDF = window.jspdf.jsPDF;
@@ -1917,5 +1980,5 @@
   }
   function dRange(a, b) { return (a ? d(a) : "") + " - " + (b ? d(b) : ""); }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

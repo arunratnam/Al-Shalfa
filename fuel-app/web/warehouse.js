@@ -626,9 +626,76 @@
       '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a>' +
       '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a></div>' +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
+      (Array.isArray(hist) ? custReportCard(c, hist) : "") +
       '<div class="section-title"><h2>All notes</h2></div>' +
       (hist === "loading" || !hist ? '<div class="card empty"><b>Loading…</b></div>' : hist.err ? '<div class="banner bad">' + e(hist.err) + "</div>" :
         list.length ? '<div class="card flush list">' + list.map(moveRow).join("") + "</div>" : '<div class="card empty"><b>No notes yet</b></div>');
+  }
+
+  // ------------------------------------------------------------------ 7.12 customer movement report (any period, PDF / share / Excel)
+
+  var CR_PERIODS = [["month", "This month"], ["last", "Last month"], ["3m", "Last 3 months"], ["year", "This year"], ["all", "All time"], ["custom", "Choose dates"]];
+  function addMonthsW(mk, n) { var y = Number(mk.slice(0, 4)), m = Number(mk.slice(5, 7)) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + ("0" + (m + 1)).slice(-2); }
+  function lastDay(mk) { return mk + "-" + ("0" + new Date(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 0).getDate()).slice(-2); }
+  function crRange(hist) {
+    var p = W.crep.period, mk = A.monthOf(A.today());
+    if (p === "last") { var lm = addMonthsW(mk, -1); return { from: lm + "-01", to: lastDay(lm), label: A.monthLabel(lm) }; }
+    if (p === "3m") { var f3 = addMonthsW(mk, -2); return { from: f3 + "-01", to: A.today(), label: A.monthLabel(f3) + " – " + A.fmtDate(A.today()) }; }
+    if (p === "year") return { from: mk.slice(0, 4) + "-01-01", to: A.today(), label: "Year " + mk.slice(0, 4) + " (to " + A.fmtDate(A.today()) + ")" };
+    if (p === "all") { var first = hist.map(function (m) { return m.date; }).filter(Boolean).sort()[0] || A.today(); return { from: first, to: A.today(), label: "All time (" + A.fmtDate(first) + " – " + A.fmtDate(A.today()) + ")" }; }
+    if (p === "custom" && W.crep.from && W.crep.to) { var a = W.crep.from <= W.crep.to ? W.crep.from : W.crep.to, b = W.crep.from <= W.crep.to ? W.crep.to : W.crep.from; return { from: a, to: b, label: A.fmtDate(a) + " – " + A.fmtDate(b) }; }
+    return { from: mk + "-01", to: lastDay(mk), label: A.monthLabel(mk) };
+  }
+  /** opening balance (before the period), the period's notes in date order with running balance, and totals */
+  function crData(c, hist) {
+    var r = crRange(hist), sorted = hist.slice().sort(function (a, b) { return (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")) || (a.no || "").localeCompare(b.no || ""); });
+    var t = function (m) { return m.totals || {}; }, sg = function (m) { return m.type === "out" ? -1 : 1; };
+    var op = { qty: 0, cbm: 0 };
+    sorted.forEach(function (m) { if (m.date < r.from) { op.qty += sg(m) * (t(m).qty || 0); op.cbm += sg(m) * (t(m).cbm || 0); } });
+    var bq = op.qty, bc = op.cbm, tot = { inN: 0, outN: 0, inQ: 0, outQ: 0, inC: 0, outC: 0, dmg: 0 };
+    var rows = sorted.filter(function (m) { return m.date >= r.from && m.date <= r.to; }).map(function (m) {
+      var q = t(m).qty || 0, cc = t(m).cbm || 0;
+      bq += sg(m) * q; bc += sg(m) * cc;
+      if (m.type === "out") { tot.outN++; tot.outQ += q; tot.outC += cc; } else { tot.inN++; tot.inQ += q; tot.inC += cc; }
+      tot.dmg += t(m).dmgQty || 0;
+      return { m: m, bq: bq, bc: bc };
+    });
+    return { c: c, range: r, open: op, rows: rows, tot: tot, close: { qty: bq, cbm: bc } };
+  }
+  function custReportCard(c, hist) {
+    if (!W.crep || W.crep.cid !== c.id) W.crep = { cid: c.id, period: "month", from: "", to: "" };
+    var d = crData(c, hist), T = d.tot;
+    return '<div class="section-title"><h2>Customer report</h2><span class="sub" style="margin:0">' + e(d.range.label) + "</span></div>" +
+      '<div class="card stack wh-crep"><div class="chips">' + CR_PERIODS.map(function (p) { return '<button class="chip' + (W.crep.period === p[0] ? " on" : "") + '" data-wa="cr-p" data-v="' + p[0] + '">' + e(p[1]) + "</button>"; }).join("") + "</div>" +
+      (W.crep.period === "custom" ? '<div class="grid2"><div class="field"><label>From</label><input type="date" data-wa-cr="from" value="' + e(W.crep.from) + '"></div><div class="field"><label>To</label><input type="date" data-wa-cr="to" value="' + e(W.crep.to) + '"></div></div>' : "") +
+      '<div class="kpis">' + A.kpi("Opening", n3(d.open.cbm), "CBM", Math.round(d.open.qty) + " pcs") +
+      tint(A.kpi("IN", n3(T.inC), "CBM", T.inN + " notes · " + T.inQ + " pcs"), "in") + tint(A.kpi("OUT", n3(T.outC), "CBM", T.outN + " notes · " + T.outQ + " pcs"), "out") +
+      A.kpi("Closing", n3(d.close.cbm), "CBM", Math.round(d.close.qty) + " pcs") + "</div>" +
+      (T.dmg ? '<p class="warnline" style="margin:0">⚠ ' + T.dmg + " pcs recorded as damaged in this period</p>" : "") +
+      '<div class="btn-row">' + (A.canShare() ? '<button class="btn good" data-wa="cr-share" data-id="' + e(c.id) + '">' + (A.ICON.whatsapp || "") + "Share report</button>" : "") +
+      '<button class="btn primary" data-wa="cr-pdf" data-id="' + e(c.id) + '">⬇ Download PDF</button><button class="btn" data-wa="cr-xlsx" data-id="' + e(c.id) + '">Excel</button></div>' +
+      (!d.rows.length ? '<p class="sub" style="margin:0">No IN / OUT notes in this period – the report shows the balance only.</p>' : "") + "</div>";
+  }
+  function custReport(cid, kind) {
+    var c = findCust(cid), hist = W.history[cid];
+    if (!c || !Array.isArray(hist)) return;
+    var d = crData(c, hist), fn = "Customer report " + c.name + " " + d.range.from + " to " + d.range.to;
+    if (kind === "xlsx") {
+      var rows = [["Date", "Time", "Note No", "IN/OUT", "Warehouse", "Job order", "Vehicle", "Container", "Customer ref", "Pcs IN", "Pcs OUT", "CBM IN", "CBM OUT", "Balance pcs", "Balance CBM", "Damaged pcs"]];
+      rows.push(["Opening balance", "", "", "", "", "", "", "", "", "", "", "", "", Math.round(d.open.qty), Math.round(d.open.cbm * 1000) / 1000, ""]);
+      d.rows.forEach(function (x) { var m = x.m, t = m.totals || {};
+        rows.push([m.date, m.time || "", m.no || "", m.type === "out" ? "OUT" : "IN", m.warehouseName || "", m.jobNo || "", m.vehicleNo || "", m.containerNo || "", m.customerRef || "",
+          m.type === "out" ? "" : t.qty || 0, m.type === "out" ? t.qty || 0 : "", m.type === "out" ? "" : t.cbm || 0, m.type === "out" ? t.cbm || 0 : "", Math.round(x.bq), Math.round(x.bc * 1000) / 1000, t.dmgQty || ""]); });
+      rows.push(["Closing balance", "", "", "", "", "", "", "", "", d.tot.inQ, d.tot.outQ, Math.round(d.tot.inC * 1000) / 1000, Math.round(d.tot.outC * 1000) / 1000, Math.round(d.close.qty), Math.round(d.close.cbm * 1000) / 1000, d.tot.dmg || ""]);
+      var lines = [["Date", "Note No", "IN/OUT", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "Damaged"]];
+      d.rows.forEach(function (x) { (x.m.items || []).forEach(function (it) { lines.push([x.m.date, x.m.no || "", x.m.type === "out" ? "OUT" : "IN", it.desc || "", pkgName(it.pkg), it.qty || 0, it.l || "", it.w || "", it.h || "", it.cbm || 0, it.dmg ? it.dmgQty || 0 : ""]); }); });
+      if (window.EZBackup) A.saveFile(window.EZBackup.xlsx([{ name: "Movements", rows: rows }, { name: "Goods lines", rows: lines }]), fn + ".xlsx");
+      return;
+    }
+    try {
+      var blob = A.P.buildWhCustomer(d, A.C, { by: (A.st.user || {}).name || "", pkgName: pkgName, today: A.today() }).output("blob");
+      if (kind === "share") A.shareFile(blob, fn + ".pdf", c.name + " · " + d.range.label); else A.saveFile(blob, fn + ".pdf");
+    } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
   }
 
   /** Add / edit customer in a sheet. onSaved(id) after saving. */
@@ -674,6 +741,8 @@
     if (a === "f-type") { W.f.type = el.getAttribute("data-v"); A.route(); }
     else if (a === "f-month") { W.f.month = el.getAttribute("data-v"); A.route(); }
     else if (a === "csv") csv();
+    else if (a === "cr-p") { W.crep.period = el.getAttribute("data-v"); A.route(); }
+    else if (a === "cr-pdf" || a === "cr-share" || a === "cr-xlsx") custReport(el.getAttribute("data-id"), a === "cr-pdf" ? "pdf" : a === "cr-share" ? "share" : "xlsx");
     else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
     else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
     else if (a === "item-add") {
@@ -739,6 +808,10 @@
     A.sheet('<img class="wh-ph-big" alt="Photo" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
   });
 
+  document.addEventListener("change", function (ev) {
+    var t = ev.target, k = t.getAttribute && t.getAttribute("data-wa-cr");
+    if (k && W.crep && A) { W.crep[k] = t.value; A.route(); }
+  });
   document.addEventListener("input", function (ev) {
     var t = ev.target;
     if (t.closest && t.closest("#wh-items")) updateTotals();
