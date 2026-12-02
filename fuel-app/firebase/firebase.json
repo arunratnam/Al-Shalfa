@@ -5,7 +5,8 @@
   "hosting": {
     "public": "../web",
     "ignore": [
-      "**/.*"
+      "**/.*",
+      "update.json.bak"
     ],
     "headers": [
       {
@@ -19,6 +20,33 @@
       },
       {
         "source": "config.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "update.json",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/",
         "headers": [
           {
             "key": "Cache-Control",

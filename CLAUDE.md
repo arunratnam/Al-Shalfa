@@ -458,3 +458,9 @@ EZ-STORAGES 7.12.1 (APK versionCode 85; one-tap owner release of app updates; cu
   forwards any `*.ez-storages.com` visit to `/fuel-app/web/`. Order: 1) DNS CNAME `app` → `arunratnam.github.io` at the registrar,
   2) once it resolves, GitHub repo Settings → Pages → Custom domain `app.ez-storages.com` (writes `CNAME`; github.io links then redirect),
   Enforce HTTPS, 3) then config.js `updateUrl`, privacy link, Firebase Auth authorized domains and the Maps key referrer get the new address.
+- Owner chose **Firebase Hosting** (no GitHub / no name in DNS): Firebase Hosting custom domain `app.ez-storages.com` → Namecheap CNAME
+  `app` → `ezfuel-20933.web.app`. `.github/workflows/firebase-hosting.yml` publishes `fuel-app/web` on every push to the release branch
+  (copies it to `fuel-app/firebase/public`, `FirebaseExtended/action-hosting-deploy@v0`, channel live, project ezfuel-20933); it does nothing
+  until the repo secret `FIREBASE_SERVICE_ACCOUNT` (service account JSON from Firebase → Project settings → Service accounts) is added.
+  The GitHub Pages custom-domain plan above is dropped (no CNAME file). After go-live: config.js `updateUrl` → https://app.ez-storages.com/,
+  Firebase Auth authorized domain + Maps key referrer `app.ez-storages.com/*`.
