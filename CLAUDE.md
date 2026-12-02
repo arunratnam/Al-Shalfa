@@ -451,3 +451,10 @@ EZ-STORAGES 7.12.1 (APK versionCode 85; one-tap owner release of app updates; cu
 - `fuel-app/preview/` = a copy of branch `preview/storage-charges` (`fuel-app/web` with storage charges), served by GitHub Pages at
   https://arunratnam.github.io/Al-Shalfa/fuel-app/preview/ for the owner's PC (noindex; same Firebase data). Staff use `/fuel-app/web/`, which is
   unchanged. Release = merge `preview/storage-charges` into this branch's `fuel-app/web`, run make-update, then delete `fuel-app/preview/`.
+
+## Own domain (in progress)
+
+- Owner bought **ezstorage-kw.com**; app address will be **https://app.ezstorage-kw.com** (GitHub Pages custom domain). Root `index.html`
+  forwards any `*.ezstorage-kw.com` visit to `/fuel-app/web/`. Order: 1) DNS CNAME `app` → `arunratnam.github.io` at the registrar,
+  2) once it resolves, GitHub repo Settings → Pages → Custom domain `app.ezstorage-kw.com` (writes `CNAME`; github.io links then redirect),
+  Enforce HTTPS, 3) then config.js `updateUrl`, privacy link, Firebase Auth authorized domains and the Maps key referrer get the new address.

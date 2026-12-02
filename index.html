@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script>
+      // EZ-STORAGES app domain: app.ezstorage-kw.com (and the bare domain) open the app straight away
+      if (/(^|\.)ezstorage-kw\.com$/i.test(location.hostname)) location.replace("/fuel-app/web/" + location.hash);
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Al Shalfa</title>
