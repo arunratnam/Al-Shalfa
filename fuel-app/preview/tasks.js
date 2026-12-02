@@ -158,7 +158,7 @@
     var t = id ? findT(id) : copyId ? Object.assign({}, findT(copyId) || {}, { date: A.today() }) : { date: T.day || A.today(), priority: "normal", assignees: [], needPhoto: true };
     if (id && !t) return '<div class="card empty"><b>Task not found</b></div>';
     if (id && !canManage(t)) return '<div class="card empty"><b>Only ' + e(t.createdBy || "whoever gave this task") + " or an admin can change it.</b></div>";
-    var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var staff = A.staffOnly(A.st.users).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var here = hereNow();
     return back(id ? "#/task/t/" + e(id) : "#/task", id ? "Task" : "Tasks") + "<h1>" + (id ? "Edit task" : "New task") + "</h1>" +
       '<form id="task-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +

@@ -118,8 +118,37 @@
       }).join("") + '<tr class="tot"><td colspan="7">TOTAL AMOUNT</td><td class="num"><b>' + kd(r.total) + "</b></td></tr></tbody></table></div>";
     h += '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn good" data-ca="share" data-cid="' + e(cid) + '">' + (A.ICON.whatsapp || "") + "Share PDF</button>" : "") +
       '<button class="btn primary" data-ca="pdf" data-cid="' + e(cid) + '">⬇ PDF</button><button class="btn" data-ca="xlsx" data-cid="' + e(cid) + '">Excel</button></div>' +
+      (rate && r.total > 0 ? '<button class="btn good block" style="margin-top:10px" data-ca="invoice" data-cid="' + e(cid) + '">🧾 Make invoice from these charges</button>' : "") +
+      invList(cid) +
       '<p class="sub" style="margin-top:10px">Rate column = the rate for that line (a part ' + (p.mode === "month" ? "month" : "week") + ' is reduced by the day). Received = Goods IN notes, Removed = Goods OUT notes in that period.</p>';
     return h;
+  }
+
+  /** this customer's invoices (from the sales module) */
+  function invList(cid) {
+    var list = window.EZSales && window.EZSales.invoicesFor ? window.EZSales.invoicesFor(cid) : [];
+    if (!list.length) return "";
+    return '<div class="section-title"><h2>Invoices</h2></div><div class="card flush list">' + list.map(function (v) {
+      return '<a class="item" href="#/sales/inv/' + e(v.id) + '"><div class="main"><b>' + e(v.no || "") + "</b><span>" + e(dmy(v.from)) + " – " + e(dmy(v.to)) + " · " + e(v.date ? A.fmtDate(v.date) : "") +
+        '</span></div><div class="side"><span class="status ' + (v.status === "paid" ? "good" : v.status === "cancelled" ? "muted" : "warn") + '">' + e(v.status === "paid" ? "Paid" : v.status === "cancelled" ? "Cancelled" : "Unpaid") +
+        '</span><span class="sub" style="margin:0;font-size:12.5px">KD ' + kd(v.total) + "</span></div></a>";
+    }).join("") + "</div>";
+  }
+  /** hands the worked-out charges to the invoice form (sales.js): one invoice line per week / month, plus the detail table for the PDF */
+  function makeInvoice(cid) {
+    var c = findCust(cid), p = params(cid);
+    if (!c || !Array.isArray(C.moves) || !window.EZSales || !window.EZSales.storageInvoice) return;
+    var r = compute(movesOf(cid), p), rate = Number(p.mode === "month" ? p.monthly : p.weekly) || 0;
+    var lines = r.lines.filter(function (l) { return l.amount > 0; }).map(function (l) {
+      var q = Math.round(l.basisCbm * 1000) / 1000, rt = Math.round(l.rateUsed * 10000) / 10000;
+      return { desc: l.desc + (l.days < l.full ? " (" + l.days + " days)" : ""), qty: q, unit: "CBM", rate: rt };
+    });
+    window.EZSales.storageInvoice({
+      customer: c, from: p.from, to: p.to,
+      lines: lines,
+      storage: { mode: p.mode, rate: rate, basis: p.basis, open: round3(r.open), close: round3(r.close),
+        rows: r.lines.map(function (l) { return { desc: l.desc, open: round3(l.open), inC: round3(l.inC), outC: round3(l.outC), close: round3(l.close), cbm: round3(l.basisCbm), rate: Math.round(l.rateUsed * 10000) / 10000, days: l.days, full: l.full, amount: round3(l.amount) }; }) }
+    });
   }
 
   // ------------------------------------------------------------------ all customers for one month
@@ -223,6 +252,7 @@
       db().collection("storagerates").doc(cid2).set(data).then(function () { C.rates[cid2] = data; A.toast("Rate saved for this customer"); A.route(); }).catch(function (x) { A.toast(A.S.friendly(x).message); });
     }
     else if (a === "pdf" || a === "share" || a === "xlsx") custFile(el.getAttribute("data-cid"), a);
+    else if (a === "invoice") makeInvoice(el.getAttribute("data-cid"));
     else if (a === "all-pdf" || a === "all-share" || a === "all-xlsx") allFile(a.slice(4));
   });
 

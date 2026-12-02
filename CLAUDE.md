@@ -485,6 +485,11 @@ EZ-STORAGES 7.12.6 (APK versionCode 87; Pieces package and typed CBM; inventory 
 - `fuel-app/preview/` = a copy of branch `preview/storage-charges` (`fuel-app/web` with storage charges), served by GitHub Pages at
   https://arunratnam.github.io/Al-Shalfa/fuel-app/preview/ for the owner's PC (noindex; same Firebase data). Staff use `/fuel-app/web/`, which is
   unchanged. Release = merge `preview/storage-charges` into this branch's `fuel-app/web`, run make-update, then delete `fuel-app/preview/`.
+- Preview 7.13 (later): **🧾 Make invoice from these charges** on `#/charges/c/<id>` → `EZSales.storageInvoice(d)` → invoice form (`#/sales/inv/new/<jobId|c-<customerId>>`,
+  `Q.invPf`): one line per week / month (qty = charged CBM, unit CBM, rate = weekly rate or weekly × days ÷ 7 for a part week, 4 decimals); linked to the
+  customer's only open job order, else saved without a job (`jobLike()`, `customerId`). Invoice keeps `kind: "storage"` + `storage` {mode, rate, basis, open,
+  close, rows [{desc, open, inC, outC, close, cbm, rate, days, full, amount}]}; page + PDF (`buildInvoice` "STORAGE CHARGES DETAIL" table) show it like the
+  owner's sheet. The charges page lists the customer's invoices (`EZSales.invoicesFor`). No rules change (invoices don't need a jobId).
 
 ## Own domain (live 2026-12-02)
 

@@ -80,7 +80,7 @@
         '<div class="section-title"><h2>Next 30 days</h2></div>' + (upcoming.length ? '<div class="card flush list">' + upcoming.map(function (x) { return row(x, true); }).join("") + "</div>" : '<div class="card empty"><b>No leave planned</b></div>');
     }
     if (L.tab === "bal") {
-      var staff = (A.st.users || []).filter(function (x) { return !x.pending && x.active !== false; }).sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
+      var staff = A.staffOnly(A.st.users).filter(function (x) { return !x.pending && x.active !== false; }).sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
       return h + '<p class="sub" style="font-size:13px">Annual leave for ' + A.today().slice(0, 4) + ". " + (A.canPeople() ? "Tap Set to change someone's yearly entitlement." : "") + "</p>" +
         '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th><th class="r">Per year</th><th class="r">Used</th><th class="r">Waiting</th><th class="r">Left</th><th class="r">Sick</th><th class="r">Unpaid</th><th></th></tr></thead><tbody>' +
         staff.map(function (s) {

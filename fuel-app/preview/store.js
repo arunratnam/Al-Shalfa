@@ -438,6 +438,11 @@
         if (snap.exists) {
           var p = snap.data();
           p.uid = user.uid;
+          // the sign-in email was changed (Profile → Sign-in email): keep the users doc in step
+          if (user.email && p.email !== user.email) {
+            p.email = user.email;
+            db.collection("users").doc(user.uid).update({ email: user.email }).catch(function () {});
+          }
           return p;
         }
         var f = JSON.parse(sessionStorage.getItem("ezfuel-signup") || "{}");
@@ -536,6 +541,20 @@
           throw friendly(e);
         });
       },
+      /** Your own new sign-in email: checks your password, then Firebase emails a link to the new address;
+       *  the email changes only when that link is opened (then sign in again with the new email). */
+      changeEmail: function (email, pw) {
+        var u = auth.currentUser;
+        if (!u) return Promise.reject(new Error("Please sign in again."));
+        var cred = firebase.auth.EmailAuthProvider.credential(u.email, pw);
+        return u.reauthenticateWithCredential(cred).then(function () {
+          return u.verifyBeforeUpdateEmail(email);
+        }).catch(function (e) {
+          if (e && e.code === "auth/requires-recent-login") throw new Error("For safety, sign out and sign in again, then try again.");
+          if (e && e.code === "auth/email-already-in-use") throw new Error("Another account already uses this email. Ask for that account to be deleted first, or use a different email.");
+          throw friendly(e);
+        });
+      },
       /** Admins: a new password for someone, without email (server function setUserPassword; needs the server deployed). */
       setUserPassword: function (uid, pw) {
         var u = auth.currentUser;
@@ -611,7 +630,7 @@
         return db.collection("users").doc(uid).update(fields).catch(function (e) { throw friendly(e); });
       },
       /** 7.9 the owner edits a staff member's details; their team-contact / photo copies are kept in step. */
-      editStaff: function (uid, fields, full) {
+      editStaff: function (uid, fields, full, mgmt) {
         fields = clean(fields);
         // office notes live apart (the person can read their own users doc): staffnotes/{uid}, office only
         var notes = fields.staffNotes; delete fields.staffNotes;
@@ -620,8 +639,8 @@
           var a = { name: fields.name || "", phone: fields.phone || "", at: now() };
           if (typeof fields.photo === "string" && fields.photo.length < 80000) a.photo = fields.photo;
           return Promise.all([
-            db.collection("contacts").doc(uid).set({ name: a.name, phone: a.phone, at: a.at }).catch(function () {}),
-            db.collection("avatars").doc(uid).set(a, { merge: true }).catch(function () {}),
+            db.collection("contacts").doc(uid).set({ name: mgmt ? "" : a.name, phone: mgmt ? "" : a.phone, at: a.at }).catch(function () {}),
+            db.collection("avatars").doc(uid).set(mgmt ? Object.assign({}, a, { phone: "" }) : a, { merge: true }).catch(function () {}),
             full ? db.collection("photos").doc(uid).set({ data: full, at: now() }) : null
           ]);
         }).catch(function (e) { throw friendly(e); });
@@ -962,13 +981,23 @@
         }, function () { cb({}); });
       },
       /** Keeps this person's entries up to date (only once they are allowed in): photo for admins, name + number for everyone. */
-      syncAvatar: function () {
+      /** mgmt = management (monitors only): their number is kept out of the team list and the office's photo list. */
+      syncAvatar: function (mgmt) {
         if (!current || current.active === false) return Promise.resolve();
-        var a = { name: current.name || "", phone: current.phone || "", at: now() };
+        if (mgmt === undefined) mgmt = current.monitor === true || current.ceo === true;
+        var a = { name: current.name || "", phone: mgmt ? "" : current.phone || "", at: now() };
         if (typeof current.photo === "string" && current.photo.length < 80000) a.photo = current.photo;
         return Promise.all([
           db.collection("avatars").doc(current.uid).set(a).catch(function () {}),
-          db.collection("contacts").doc(current.uid).set({ name: a.name, phone: a.phone, at: a.at }).catch(function () {})
+          db.collection("contacts").doc(current.uid).set({ name: mgmt ? "" : a.name, phone: a.phone, at: a.at }).catch(function () {})
+        ]);
+      },
+      /** Owner: after ticking / unticking "Management", take the number out of (or put it back in) the team list. */
+      syncContact: function (u, mgmt) {
+        var t = now();
+        return Promise.all([
+          db.collection("contacts").doc(u.uid).set({ name: mgmt ? "" : u.name || "", phone: mgmt ? "" : u.phone || "", at: t }).catch(function () {}),
+          db.collection("avatars").doc(u.uid).set({ name: u.name || "", phone: mgmt ? "" : u.phone || "", at: t }, { merge: true }).catch(function () {})
         ]);
       },
       watchPay: function (cb) {

@@ -14,7 +14,7 @@
   var DAMAGES = ["Crushed / dented", "Wet / water damage", "Torn / open packing", "Broken", "Missing / short", "Scratched", "Leaking", "Other"];
 
   // package types, with usual sizes in cm used to fill empty boxes (all can be changed)
-  var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
+  var PKGS = [["pallet", "Pallet", [120, 100, ""]], ["box", "Box", ["", "", ""]], ["pcs", "Pieces", ["", "", ""]], ["crate", "Crate", ["", "", ""]],
     ["cs", "Carton (small)", [30, 20, 20]], ["cm", "Carton (medium)", [45, 35, 30]], ["cl", "Carton (large)", [60, 45, 45]],
     ["c20", "Container 20ft", [590, 235, 239]], ["c40", "Container 40ft", [1203, 235, 239]], ["other", "Other", ["", "", ""]]];
   /** package words from a packing list → our package type */
@@ -27,6 +27,7 @@
     if (/20/.test(t) && /cont|ft/.test(t)) return "c20";
     if (/carton|ctn|case/.test(t)) return "cm";
     if (/box|bx/.test(t)) return "box";
+    if (/pcs|piece|nos|units?\b|each/.test(t)) return "pcs";
     return "other";
   }
   function pkgName(k) { var p = PKGS.filter(function (x) { return x[0] === k; })[0]; return p ? p[1] : k || ""; }
@@ -35,15 +36,18 @@
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function n2(x) { return (Math.round((Number(x) || 0) * 100) / 100).toFixed(2); }
   function calc(it) {
-    var q = Number(it.qty) || 0, l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0;
-    it.cbm = Math.round(l * w * h / 1e6 * q * 1000) / 1000;
+    var q = (Number(it.qty) || 0) + (Number(it.per) > 1 && Number(it.loose) > 0 ? Number(it.loose) / Number(it.per) : 0), l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0;
+    if (l * w * h > 0) it.cbm = Math.round(l * w * h / 1e6 * q * 1000) / 1000;
+    else if (Number(it.cbmEa) > 0) it.cbm = Math.round(Number(it.cbmEa) * q * 1000) / 1000;
+    else if ("cbmIn" in it) it.cbm = Math.round((Number(it.cbmIn) || 0) * 1000) / 1000; // typed straight in (no sizes)
+    else it.cbm = Number(it.cbm) || 0;
     it.sqm = Math.round(l * w / 1e4 * q * 100) / 100;
     return it;
   }
   function totals(items) {
     return items.reduce(function (t, it) {
-      t.qty += Number(it.qty) || 0; t.cbm += Number(it.cbm) || 0; t.sqm += Number(it.sqm) || 0; return t;
-    }, { qty: 0, cbm: 0, sqm: 0 });
+      t.qty += Number(it.qty) || 0; t.loose += Number(it.loose) || 0; t.cbm += Number(it.cbm) || 0; t.sqm += Number(it.sqm) || 0; return t;
+    }, { qty: 0, loose: 0, cbm: 0, sqm: 0 });
   }
   function nowHM() { var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function canEdit(m) { return A.isOffice() || (A.st.user && m.createdByUid === A.st.user.uid); }
@@ -286,15 +290,20 @@
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
     return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' +
-      '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '">' +
+      '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
       '<div class="wh-item-grid">' +
-      '<label>Package<select data-k="pkg">' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
+      '<label>Package<select data-k="pkg"' + (it.stk ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
       '<label>Qty<input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
-      '<div class="wh-calc"><b data-out="cbm">' + n3(it.cbm) + "</b> CBM</div></div>" +
+      '<label>CBM<input data-k="cbmIn" type="number" inputmode="decimal" min="0" step="any" placeholder="or type" title="Worked out from L × W × H, or type the CBM when there are no sizes" value="' + (it.cbm > 0 ? n3(it.cbm) : "") + '"' + ((Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0) ? " readonly" : "") + "></label>" +
+      (Number(it.cbmEa) > 0 ? '<input type="hidden" data-k="cbmEa" value="' + e(it.cbmEa) + '">' : "") + "</div>" +
+      '<div class="wh-item-loc"><label>Location (rack / row / bay)<input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
+      (W.formType !== "out" ? '<label class="wh-per"' + (it.pkg === "pcs" ? " hidden" : "") + '>Pieces in each (optional)<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 12" value="' + e(it.per || "") + '"></label>'
+        : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label>' : "")) +
+      (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
       '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
       '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
       '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
@@ -335,6 +344,7 @@
     if (m && !canEdit(m)) return '<div class="card empty"><b>Only the person who made this note, or the office, can change it.</b></div>';
     W.dph = {}; // damage photos of this form's lines, filled by itemRow
     type = m ? m.type : type === "out" ? "out" : "in";
+    W.formType = type;
     m = m || { type: type, date: A.today(), time: nowHM(), warehouse: (whList()[0] || {}).id, customerId: custId || "", items: [{ pkg: "pallet" }] };
     // 7.8: opened from a schedule order – fill the note from the booking (expected goods, containers, truck)
     var pf = !id && W.prefill && W.prefill.type === type ? W.prefill : null;
@@ -360,9 +370,12 @@
       A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
       driverField(m, isIn) + "</div></div>" +
-      '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you</span></div>' +
+      '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you, or type the CBM</span></div>' +
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
-      '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' +
+      '<datalist id="wh-locs">' + knownLocs().map(function (l) { return '<option value="' + e(l) + '">'; }).join("") + "</datalist>" +
+      (isIn ? '<button type="button" class="btn" data-wa="item-add">+ Add line</button>'
+        : '<div class="btn-row"><button type="button" class="btn primary" data-wa="stk-pick">📦 Pick from stock</button><button type="button" class="btn" data-wa="item-add">+ Add line</button></div>' +
+          '<p class="sub" style="margin:0;font-size:12.5px">Pick the goods from this customer\'s stock, so the inventory stays right.</p>') +
       '<div class="card wh-total" id="wh-total"></div>' +
       '<div class="card stack"><div class="spread"><div class="eyebrow">Photos of the goods</div><span class="sub" style="margin:0;font-size:12.5px" id="wh-ph-count"></span></div>' +
       '<div class="wh-photos" id="wh-photos"></div>' +
@@ -384,7 +397,7 @@
 
   /** Who brought / took the goods (optional): one of our staff from the list, or the customer's own person (typed name). */
   function driverField(m, isIn) {
-    var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; })
+    var staff = A.staffOnly(A.st.users).filter(function (u) { return !u.pending && u.active !== false; })
       .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var cur = m.driverType === "staff" && m.driverUid ? "u:" + m.driverUid : m.driverName ? "cust" : "";
     var label = isIn ? "Delivered by (optional)" : "Collected by (optional)";
@@ -402,12 +415,117 @@
     return m.driverName + (m.driverType === "staff" ? " (" + (A.C.companyName || "our") + " staff)" : m.driverType === "customer" ? " (customer side)" : "");
   }
 
+  /** locations already used (for the location suggestions): from the notes on this phone, plus the inventory when it is loaded */
+  function knownLocs() {
+    var m = {};
+    W.moves.forEach(function (x) { (x.items || []).forEach(function (it) { if (it.loc) m[it.loc] = true; }); });
+    if (window.EZInv && EZInv.canInv()) EZInv.locations().forEach(function (l) { m[l] = true; });
+    return Object.keys(m).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+  }
+  /**
+   * 7.13 an OUT note must come out of the customer's stock: lines picked from stock are checked against what is there now
+   * (this note itself not counted); a typed line that matches exactly one item in stock is linked to it by itself.
+   * Management may save anyway (e.g. stock that came in before the app).
+   */
+  function checkStock(v, items, editId) {
+    return EZInv.stockFor(v.customerId, v.warehouse, editId).then(function (stock) {
+      var avail = {}, probs = [], need = {};
+      var names = {};
+      var pers = {};
+      stock.forEach(function (b) { avail[b.ik + "|" + b.loc] = b.qty; names[b.ik] = b.desc; pers[b.ik + "|" + b.loc] = b.per; });
+      var linked = items.map(function (it) {
+        var x = Object.assign({}, it);
+        if (!x.stk) {
+          var ik = EZInv.itemKey(x.desc, x.pkg), loc = EZInv.locOf(x.loc);
+          var c = stock.filter(function (b) { return b.ik === ik && b.qty > 0 && (!loc || b.loc === loc); });
+          if (c.length === 1) {
+            x.stk = ik; x.loc = c[0].loc;
+            if (c[0].per > 1 && !x.per) x.per = c[0].per;
+            if (!(x.cbm > 0) && c[0].l) { x.l = c[0].l; x.w = c[0].w; x.h = c[0].h; calc(x); } // sizes from the goods in stock, so the CBM is right
+            else if (!(x.cbm > 0) && c[0].qty > 0 && c[0].cbm > 0) { x.cbmEa = c[0].cbm / c[0].qty; calc(x); }
+          }
+        }
+        if (x.stk) { var k = x.stk + "|" + EZInv.locOf(x.loc); need[k] = (need[k] || 0) + EZInv.units(x); }
+        return x;
+      });
+      linked.forEach(function (x, i) {
+        if (!x.stk) probs.push("Line " + (i + 1) + " (" + (x.desc || "") + ") is not in this customer's stock at this warehouse – use 📦 Pick from stock.");
+      });
+      Object.keys(need).forEach(function (k) {
+        var have = avail[k] || 0;
+        if (need[k] > have + 1e-9) {
+          var p = k.split("|");
+          probs.push("Only " + EZInv.fq(have, pers[k]) + " in stock of “" + (names[p[0] + "|" + p[1]] || p[0]) + "”" + (p[2] ? " at " + p[2] : "") + " – the note takes " + EZInv.fq(need[k], pers[k]) + ".");
+        }
+      });
+      W.linked = linked;
+      if (!probs.length) return { ok: true };
+      var mgmt = A.isMgmt && A.isMgmt(A.st.user);
+      return { ok: false, html: "<b>Not enough stock</b><br>" + probs.map(function (p) { return e(p); }).join("<br>") +
+        (mgmt ? '<br><button type="button" class="btn small" id="stk-override" style="margin-top:8px">Save anyway (stock from before the app)</button>' : "<br>Ask the office if the goods really are there.") };
+    });
+  }
+  /** the "Pick from stock" sheet: the customer's stock at the chosen warehouse, tick items and type how many go out */
+  function pickStock() {
+    var f = document.getElementById("wh-form"), cid = f.querySelector('[name="customerId"]').value, wh = f.querySelector('[name="warehouse"]').value;
+    if (!cid) { A.toast("Choose the customer first."); return; }
+    if (!window.EZInv) return;
+    var editId = f.getAttribute("data-id");
+    A.sheet('<h2>📦 Pick from stock</h2><p class="sub" style="margin-top:0">' + e((findCust(cid) || {}).name || "") + " · " + e(whName(wh)) + '</p><div class="inv-pick" id="stk-list"><div class="sub">Loading the stock…</div></div>' +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Cancel</button><button class="btn primary" id="stk-add" disabled>Add to the note</button></div>', function (box, close) {
+      var already = {};
+      readItems().forEach(function (it) { if (it.stk) { var k = it.stk + "|" + EZInv.locOf(it.loc); already[k] = (already[k] || 0) + EZInv.units(it); } });
+      EZInv.stockFor(cid, wh, editId).then(function (stock) {
+        var left = function (b) { return Math.round((b.qty - (already[b.ik + "|" + b.loc] || 0)) * 10000) / 10000; };
+        var list = stock.filter(function (b) { return left(b) > 0; })
+          .sort(function (a, b) { return (a.desc || "").localeCompare(b.desc || "") || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
+        var el = box.querySelector("#stk-list");
+        if (!list.length) { el.innerHTML = '<div class="card empty"><b>No stock for this customer here</b>Check the warehouse, or make the Goods IN note first.</div>'; return; }
+        el.innerHTML = list.map(function (b, i) {
+          return '<label data-i="' + i + '"><input type="checkbox" data-pk="on"><span><b>' + e(b.desc) + '</b><span class="sub" style="display:block">' + e(pkgName(b.pkg)) + " · " +
+            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " (" + b.per + " pcs each)" : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
+            '<input type="number" data-pk="qty" min="0" max="' + Math.floor(left(b) + 1e-6) + '" step="1" inputmode="numeric" value="' + Math.floor(left(b) + 1e-6) + '" aria-label="' + e(pkgName(b.pkg)) + ' going out"></span>' +
+            (b.per > 1 ? '<span><small>+ Pcs</small><input type="number" data-pk="loose" min="0" max="' + (b.per - 1) + '" step="1" inputmode="numeric" placeholder="0" aria-label="Loose pieces going out"></span>' : "") + "</span></label>";
+        }).join("");
+        var go = box.querySelector("#stk-add");
+        var sync = function () {
+          el.querySelectorAll("label").forEach(function (l) { l.classList.toggle("on", l.querySelector('[data-pk="on"]').checked); });
+          go.disabled = !el.querySelector('[data-pk="on"]:checked');
+        };
+        el.addEventListener("change", sync);
+        el.addEventListener("input", function (ev) {
+          var lab = ev.target.closest("label");
+          if ((ev.target.getAttribute("data-pk") === "qty" || ev.target.getAttribute("data-pk") === "loose") && lab) {
+            var lo = lab.querySelector('[data-pk="loose"]');
+            lab.querySelector('[data-pk="on"]').checked = Number(lab.querySelector('[data-pk="qty"]').value) > 0 || (lo && Number(lo.value) > 0); sync();
+          }
+        });
+        go.addEventListener("click", function () {
+          var add = [];
+          el.querySelectorAll("label").forEach(function (l) {
+            if (!l.querySelector('[data-pk="on"]').checked) return;
+            var b = list[Number(l.getAttribute("data-i"))], q = Number(l.querySelector('[data-pk="qty"]').value) || 0, lo = l.querySelector('[data-pk="loose"]'), ls = lo ? Number(lo.value) || 0 : 0;
+            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
+          });
+          if (!add.length) return;
+          var items = document.getElementById("wh-items");
+          // drop the empty starting line
+          items.querySelectorAll(".wh-item").forEach(function (r) { if (!r.querySelector('[data-k="desc"]').value.trim() && !r.querySelector('[data-k="qty"]').value) r.remove(); });
+          W.formType = "out";
+          items.insertAdjacentHTML("beforeend", add.map(itemRow).join(""));
+          close(); updateTotals();
+        });
+      }, function (x) { box.querySelector("#stk-list").innerHTML = '<div class="banner bad">' + e(x.message) + "</div>"; });
+    });
+  }
+
   function readItems() {
     var out = [];
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row) {
       var it = {};
       row.querySelectorAll("[data-k]").forEach(function (i) { it[i.getAttribute("data-k")] = i.type === "checkbox" ? i.checked : i.value.trim(); });
-      ["qty", "l", "w", "h", "dmgQty"].forEach(function (k) { it[k] = it[k] === "" ? "" : Number(it[k]); });
+      if (it.pkg === "pcs") { delete it.per; delete it.loose; }
+      ["qty", "l", "w", "h", "dmgQty", "per", "loose", "cbmIn", "cbmEa"].forEach(function (k) { if (k in it) it[k] = it[k] === "" ? "" : Number(it[k]); });
       it.key = row.getAttribute("data-key");
       calc(it);
       out.push(it);
@@ -418,10 +536,11 @@
   function updateTotals() {
     var items = readItems(), t = totals(items), box = document.getElementById("wh-total");
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
-      row.querySelector('[data-out="cbm"]').textContent = n3(items[i].cbm);
+      var it = items[i], ci = row.querySelector('[data-k="cbmIn"]'), auto = Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0;
+      if (ci) { ci.readOnly = auto; if (auto && document.activeElement !== ci) ci.value = it.cbm > 0 ? n3(it.cbm) : ""; }
     });
     var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
-    if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty +
+    if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty + (t.loose ? " + " + t.loose + " loose pcs" : "") +
       "</b></div><div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div>" +
       (dq ? '<div><span>Damaged</span><b class="warnline">' + dq + "</b></div>" : "") + "</div>";
   }
@@ -430,19 +549,31 @@
     var msg = document.getElementById("wh-msg"), btn = f.querySelector("button[type=submit]");
     var v = {};
     new FormData(f).forEach(function (val, k) { v[k] = String(val).trim(); });
-    var items = readItems().filter(function (it) { return it.desc || it.qty; });
+    var items = W.linked && f.getAttribute("data-stkok") ? W.linked : readItems().filter(function (it) { return it.desc || it.qty; });
+    if (f.getAttribute("data-stkok")) W.linked = null;
     var bad = [];
     if (!v.date) bad.push("date");
     if (!v.customerId) bad.push("customer");
     if (!items.length) bad.push("at least one line of goods");
     items.forEach(function (it, i) {
       if (!it.desc) bad.push("description on line " + (i + 1));
-      if (!(it.qty > 0)) bad.push("quantity on line " + (i + 1));
+      if (!(it.qty > 0) && !(it.loose > 0)) bad.push("quantity on line " + (i + 1));
       if (it.dmg && !(it.dmgQty > 0)) bad.push("damaged quantity on line " + (i + 1));
       if (it.dmg && it.dmgQty > it.qty) bad.push("damaged quantity on line " + (i + 1) + " (not more than " + it.qty + ")");
     });
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
     msg.hidden = true;
+    if (f.getAttribute("data-type") === "out" && window.EZInv && !f.getAttribute("data-stkok")) {
+      btn.disabled = true; btn.textContent = "Checking stock…";
+      checkStock(v, items, f.getAttribute("data-id")).then(function (res) {
+        btn.disabled = false; btn.textContent = f.getAttribute("data-id") ? "Save changes" : "Save note";
+        if (res.ok) { f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } return; }
+        msg.hidden = false; msg.innerHTML = res.html;
+        var ov = document.getElementById("stk-override");
+        if (ov) ov.addEventListener("click", function () { f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } });
+      }, function (x) { btn.disabled = false; btn.textContent = "Save note"; msg.hidden = false; msg.textContent = "Couldn't check the stock: " + x.message; });
+      return;
+    }
     var w = whList().filter(function (x) { return x.id === v.warehouse; })[0] || {}, c = findCust(v.customerId) || {};
     var t = totals(items);
     var data = {
@@ -450,11 +581,15 @@
       jobId: v.jobId || "", jobNo: v.jobId ? ((W.jobs.filter(function (j) { return j.id === v.jobId; })[0] || {}).jobNo || "") : "",
       customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef,
       items: items.map(function (it) {
-        var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg };
+        var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg,
+          loc: window.EZInv ? EZInv.locOf(it.loc) : String(it.loc || "").trim().toUpperCase() };
+        if (it.stk) o.stk = it.stk;
+        if (Number(it.per) > 1) o.per = Number(it.per);
+        if (Number(it.per) > 1 && Number(it.loose) > 0) o.loose = Number(it.loose);
         if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
         return o;
       }),
-      totals: { qty: t.qty, cbm: Math.round(t.cbm * 1000) / 1000, sqm: Math.round(t.sqm * 100) / 100, lines: items.length,
+      totals: { qty: t.qty, loose: t.loose || 0, cbm: Math.round(t.cbm * 1000) / 1000, sqm: Math.round(t.sqm * 100) / 100, lines: items.length,
         dmgQty: A.sum(items, function (it) { return it.dmg ? it.dmgQty || 0 : 0; }) },
       hasDamage: items.some(function (it) { return it.dmg; }),
       notes: v.notes, otherName: v.otherName || v.driverName
@@ -551,9 +686,9 @@
       kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM") + "</div></div>" +
       '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
-        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + "</td><td>" + e(pkgName(it.pkg)) + '</td><td class="r">' + (it.qty || 0) + "</td><td>" +
+        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + (it.loc ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + "</td><td>" +
           (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
-      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
+      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + (t.loose ? " + " + t.loose + " pcs" : "") + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
         var ln = (m.items || []).indexOf(it) + 1;
         return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged</span></div>" +
@@ -746,6 +881,7 @@
     else if (a === "cr-pdf" || a === "cr-share" || a === "cr-xlsx") custReport(el.getAttribute("data-id"), a === "cr-pdf" ? "pdf" : a === "cr-share" ? "share" : "xlsx");
     else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
     else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
+    else if (a === "stk-pick") pickStock();
     else if (a === "item-add") {
       var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
       box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
@@ -877,6 +1013,7 @@
       // fill the usual size for this package when the boxes are empty
       var p = PKGS.filter(function (x) { return x[0] === t.value; })[0], row = t.closest(".wh-item");
       if (p) ["l", "w", "h"].forEach(function (k, i) { var inp = row.querySelector('[data-k="' + k + '"]'); if (!inp.value && p[2][i] !== "") inp.value = p[2][i]; });
+      var perL = row.querySelector(".wh-per"); if (perL) { perL.hidden = t.value === "pcs"; if (perL.hidden) perL.querySelector("input").value = ""; }
       updateTotals();
     } else if (t.getAttribute && (t.getAttribute("data-wf") === "wh" || t.getAttribute("data-wf") === "cust")) {
       W.f[t.getAttribute("data-wf")] = t.value;

@@ -14,7 +14,7 @@ window.EZ_CONFIG = {
     appId: "1:996581712381:web:3d530d3d26d2b04c80f994"
   },
 
-  // Google Maps for the Live map. Restricted in Google Cloud to arunratnam.github.io and the Android app, so it can be public.
+  // Google Maps for the Live map. Restricted in Google Cloud to app.ez-storages.com, the old address and the Android app, so it can be public.
   // The admin can replace it in Company settings.
   mapsKey: "AIzaSyAhttQVTyZn6-jDKTcUkfYNS-9nbWuh3dE",
 
@@ -22,7 +22,7 @@ window.EZ_CONFIG = {
   companyName: "EZ Storage",
   contactEmail: "sales@ezstorages.com",
   // the Android app downloads newer app files from here (online updates, no new APK needed)
-  updateUrl: "https://arunratnam.github.io/Al-Shalfa/fuel-app/web/",
+  updateUrl: "https://app.ez-storages.com/",
   // customer proposals (Inquiries & jobs): letterhead details; the PDF artwork is in img/proposal/
   proposal: {
     "legalName": "EASY GLOBAL STORAGE AND WAREHOUSING COMPANY W.L.L",

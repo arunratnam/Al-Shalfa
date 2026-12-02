@@ -449,7 +449,7 @@
     if (id && !o) return '<div class="card empty"><b>Order not found</b></div>';
     o = o || { type: "in", date: O.day && O.day >= A.today() ? O.day : A.today(), time: "", warehouse: (whList()[0] || {}).id, containers: [{}], items: [{}], team: [] };
     O.files = (o.fileIds || []).map(function (fid, i) { return { id: fid, name: (o.fileNames || [])[i] || "Document" }; });
-    var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var staff = A.staffOnly(A.st.users).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var cs = customers().filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     return back(id ? "#/sched/o/" + e(id) : "#/sched", id ? "Order" : "Schedule") + "<h1>" + (id ? "Edit " + e(o.no || "order") : "Schedule order") + "</h1>" +
       '<form id="sch-form" class="stack" novalidate data-kind="' + (o.type === "visit" ? "visit" : "goods") + '"' + (id ? ' data-id="' + e(id) + '"' : "") + ">" +
