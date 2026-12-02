@@ -2042,6 +2042,39 @@
       doc.setFontSize(10);
       y += 8;
     }
+    if (p.storage && (p.storage.days || []).length) {
+      // the owner's Excel "Invoice" sheet: shipment movement summary, one row per day
+      var dc = [["Date", 19], ["Opening CBM", 20], ["New CBM", 17], ["Shipment details", 33], ["Removed CBM", 19], ["Removed details", 33], ["Closing CBM", 20], ["Amount", 21]];
+      if (y + 30 > 250) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
+      doc.setFont("times", "bold"); doc.setFontSize(10.5);
+      var dt = "SHIPMENT MOVEMENT SUMMARY (DAILY RATE " + rate4(p.storage.rate) + " KWD PER CBM)";
+      doc.text(dt, L, y); doc.line(L, y + 0.8, L + doc.getTextWidth(dt), y + 0.8);
+      doc.setFont("times", "normal"); doc.setFontSize(9);
+      doc.text("Opening CBM " + (Math.round(p.storage.open * 1000) / 1000).toFixed(3) + "   ·   Final CBM " + (Math.round(p.storage.close * 1000) / 1000).toFixed(3) +
+        "   ·   Storage " + money(p.storage.storageKD) + "   ·   Offloading " + money(p.storage.offKD) + "   ·   Other " + money(p.storage.otherKD), L, y + 5);
+      y += 8;
+      var dh = function () {
+        x = L; doc.setFont("times", "bold"); doc.setFontSize(8.5);
+        dc.forEach(function (c) { doc.setFillColor(PINK[0], PINK[1], PINK[2]); doc.rect(x, y, c[1], 6.5, "FD"); doc.text(c[0], x + c[1] / 2, y + 4.4, { align: "center" }); x += c[1]; });
+        y += 6.5; doc.setFont("times", "normal");
+      };
+      dh();
+      var f3 = function (n) { return (Math.round((Number(n) || 0) * 1000) / 1000).toFixed(3); };
+      p.storage.days.forEach(function (r) {
+        if (y + 5.4 > 268) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; dh(); }
+        var cut = function (t, w) { t = T(t || ""); while (t && doc.getTextWidth(t) > w - 2) t = t.slice(0, -1); return t; };
+        var vals = [r.date.slice(8, 10) + "." + r.date.slice(5, 7) + "." + r.date.slice(0, 4), f3(r.open), r.inC ? f3(r.inC) : "", cut(r.inD, 33), r.outC ? f3(r.outC) : "", cut(r.outD, 33), f3(r.close), money(r.amount)];
+        x = L;
+        dc.forEach(function (c, k) {
+          if (r.inC || r.outC) { doc.setFillColor(r.inC ? 232 : 252, r.inC ? 246 : 236, r.inC ? 236 : 236); doc.rect(x, y, c[1], 5.4, "FD"); } else doc.rect(x, y, c[1], 5.4);
+          if (k === 0 || k === 3 || k === 5) doc.text(vals[k], x + 1, y + 3.8); else doc.text(vals[k], x + c[1] - 1, y + 3.8, { align: "right" });
+          x += c[1];
+        });
+        y += 5.4;
+      });
+      doc.setFontSize(10);
+      y += 8;
+    }
     if ((p.bank || []).length) {
       if (y + 8 + p.bank.length * 5 > 232) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
       doc.setFont("times", "bold"); doc.text("PAYMENT DETAILS", L, y);

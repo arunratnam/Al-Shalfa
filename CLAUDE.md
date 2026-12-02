@@ -485,12 +485,14 @@ EZ-STORAGES 7.12.6 (APK versionCode 87; Pieces package and typed CBM; inventory 
 - `fuel-app/preview/` = a copy of branch `preview/storage-charges` (`fuel-app/web` with storage charges), served by GitHub Pages at
   https://arunratnam.github.io/Al-Shalfa/fuel-app/preview/ for the owner's PC (noindex; same Firebase data). Staff use `/fuel-app/web/`, which is
   unchanged. Release = merge `preview/storage-charges` into this branch's `fuel-app/web`, run make-update, then delete `fuel-app/preview/`.
-- Preview 7.13 (simplified at the owner's request): More → **Storage invoices** `#/charges` = month ‹ › + one card per customer with two one-touch buttons
-  **🧾 Weekly invoice** / **🧾 Monthly invoice** (`make()` → `EZSales.createStorage(d)` saves the invoice at once, no form; first time asks the rate in a sheet
-  and saves it in `storagerates`; a made one shows "✓ INV-…") + **Created invoices** list (`EZSales.storageInvoices()`). Always the whole month, charged on the
-  opening CBM of each week / month (part week by the day), opening from all notes before. `#/charges/c/<id>` (Details) = the two rates (saved on change) +
-  both calculations + that customer's invoices. Invoice `kind: "storage"`, `storage` {mode, rate, rows…} → "STORAGE CHARGES DETAIL" table on the PDF;
-  linked to the customer's only open job order, else no job. No rules change.
+- Preview 7.13 (owner's Excel "DAILY SALES AND STOCK" format): More → **Storage invoices** `#/charges` = month ‹ › + one card per customer (billing period,
+  amount, **🧾 Make invoice** or "✓ INV-…") + **Created invoices**. `#/charges/c/<id>` = daily rate (`storagerates.daily`; older `weekly` ÷ 7) and billing
+  day (`billDay` 1–28: period day N → day N−1 next month, 1 = calendar month, so 28–31 days by themselves) + the day-by-day table like the Excel
+  "Storage Data" sheet (`bill()`: opening from all notes before, each day new shipment CBM / details from IN notes, removed CBM / details from OUT notes,
+  closing, storage = closing × daily rate (exact per day, total rounded – matches Excel: ADELCO 14.03–13.04 at 0.177 = 746.878), offloading, other).
+  Every cell can be changed before saving (`C.adj`, yellow rows, "Undo my changes"); **✅ Save invoice** → `EZSales.createStorage` (lines: storage,
+  offloading, other; `storage` {mode "daily", rate, open, close, storageKD, offKD, otherKD, days[…]}); invoice page + PDF "SHIPMENT MOVEMENT SUMMARY" per day;
+  Excel (sheets Storage Data + Invoice). A made invoice is changed by cancelling it and making it again. No rules change.
 
 ## Own domain (live 2026-12-02)
 

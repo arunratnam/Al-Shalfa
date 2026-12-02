@@ -1,11 +1,9 @@
 /*
- * Storage charges (7.13, owner only): works out each customer's storage charges from the warehouse IN / OUT notes, week by week
- * or month by month, like the owner's Excel: for each period the opening CBM, goods received, goods removed, closing CBM, the
- * rate and the amount; a part week / part month is charged by the day (rate ÷ 7, or ÷ days in the month, × days).
- * Charged on (basis): "open" = opening CBM of the period (the owner's sheet), "peak" = opening + goods received in the period,
- * "avg" = the daily average CBM. The opening CBM at the start date comes from all notes before it, or a typed "starting CBM".
- * storagerates/{customerId}: weekly, monthly (KD per CBM), basis, mode (week|month), startCbm, startDate, updatedAt/By – owner only.
- * Routes: #/charges = Storage invoices: month, one touch Weekly / Monthly invoice per customer, created invoices; #/charges/c/<customerId> = rates + the calculation.
+ * Storage invoices (7.13, owner only) – the owner's Excel "Storage Data" sheet: day by day from the warehouse IN / OUT notes.
+ * Each day: opening CBM, new shipment CBM, removed CBM, closing CBM, storage = closing × daily rate, offloading, other charges.
+ * Billing period = from the customer's billing day to the day before it next month (or the calendar month), so 28–31 days by themselves.
+ * storagerates/{customerId}: daily (KD per CBM a day), billDay (1–28), older weekly / monthly fields, updatedAt/By – owner only.
+ * Routes: #/charges (month, one card per customer, created invoices), #/charges/c/<customerId> (the month's table: check, change, save, Excel).
  */
 (function () {
   "use strict";
@@ -77,128 +75,202 @@
     }
     return { open: open, fromNotes: before, lines: lines, total: tot, inC: inOf(p.from, p.to), outC: outOf(p.from, p.to), close: bal };
   }
-  // ------------------------------------------------------------------ one page: pick the month, one touch per customer, created invoices
+  // ------------------------------------------------------------------ daily storage billing (the owner's Excel "Storage Data" sheet)
+  // Every day of the billing period: opening CBM, new shipment CBM (+ details), removed CBM (+ details), closing = opening + new − removed,
+  // storage = closing × daily rate, plus offloading and other charges. The period runs from the customer's billing day to the day before it
+  // the next month (14 Mar – 13 Apr), or the whole calendar month when the billing day is 1, so 28 / 29 / 30 / 31 days come out by themselves.
+  // Shipments come from the IN / OUT notes; any number can be changed before the invoice is saved (C.adj).
 
-  function rateIn(cid, kind) { var v = Number(rateOf(cid)[kind === "month" ? "monthly" : "weekly"]); return v > 0 ? v : 0; }
-  function calcFor(cid, mk, kind) {
-    return compute(movesOf(cid), { from: mk + "-01", to: lastDay(mk), mode: kind, weekly: rateIn(cid, "week"), monthly: rateIn(cid, "month"), basis: "open", startCbm: "" });
+  function pad(n) { return ("0" + n).slice(-2); }
+  function billDay(cid) { var d = Number(rateOf(cid).billDay) || 1; return d >= 1 && d <= 28 ? Math.floor(d) : 1; }
+  function dailyRate(cid) { var r = rateOf(cid), d = Number(r.daily); if (d > 0) return d; var w = Number(r.weekly); return w > 0 ? Math.round(w / 7 * 10000) / 10000 : 0; }
+  function periodOf(cid, mk) {
+    var bd = billDay(cid), from = mk + "-" + pad(bd);
+    return { from: from, to: bd === 1 ? lastDay(mk) : addDays(addMonths(mk, 1) + "-" + pad(bd), -1) };
+  }
+  function noteTxt(m) { return (m.no || "") + (m.customerRef ? " (" + m.customerRef + ")" : m.containerNo ? " (" + m.containerNo + ")" : ""); }
+  function adjOf(cid, mk) { C.adj = C.adj || {}; var k = cid + "|" + mk; return C.adj[k] || (C.adj[k] = { days: {} }); }
+
+  /** the day-by-day table, from the notes and the owner's changes */
+  function bill(cid, mk) {
+    var p = periodOf(cid, mk), adj = adjOf(cid, mk), before = 0, byDay = {};
+    movesOf(cid).forEach(function (m) {
+      if (!m.date) return;
+      var c = Number((m.totals || {}).cbm) || 0;
+      if (m.date < p.from) { before += m.type === "out" ? -c : c; return; }
+      if (m.date > p.to) return;
+      var d = byDay[m.date] || (byDay[m.date] = { inC: 0, outC: 0, inD: [], outD: [] });
+      if (m.type === "out") { d.outC += c; d.outD.push(noteTxt(m)); } else { d.inC += c; d.inD.push(noteTxt(m)); }
+    });
+    var rate = adj.rate !== undefined ? adj.rate : dailyRate(cid);
+    var open = adj.open !== undefined ? adj.open : round3(before), bal = open, days = [];
+    for (var d = p.from; d <= p.to && days.length < 40; d = addDays(d, 1)) {
+      var n = byDay[d] || { inC: 0, outC: 0, inD: [], outD: [] }, o = adj.days[d] || {};
+      var x = { date: d, open: round3(bal), inC: round3(o.inC !== undefined ? o.inC : n.inC), inD: o.inD !== undefined ? o.inD : n.inD.join(", "),
+        outC: round3(o.outC !== undefined ? o.outC : n.outC), outD: o.outD !== undefined ? o.outD : n.outD.join(", "), off: Number(o.off) || 0, other: Number(o.other) || 0,
+        changed: Object.keys(o).length > 0 };
+      x.close = round3(x.open + x.inC - x.outC);
+      x.amount = Math.max(0, x.close) * rate; // like the Excel: each day exact, only the total is rounded
+      bal = x.close; days.push(x);
+    }
+    var t = { storage: 0, off: 0, other: 0, cbmDays: 0, inC: 0, outC: 0 };
+    days.forEach(function (x) { t.storage += x.amount; t.off += x.off; t.other += x.other; t.cbmDays += Math.max(0, x.close); t.inC += x.inC; t.outC += x.outC; });
+    ["storage", "off", "other", "cbmDays", "inC", "outC"].forEach(function (k) { t[k] = round3(t[k]); });
+    t.grand = round3(t.storage + t.off + t.other);
+    return { from: p.from, to: p.to, rate: rate, open: open, close: round3(bal), days: days, t: t, edited: adj.rate !== undefined || adj.open !== undefined || Object.keys(adj.days).length > 0 };
+  }
+
+  function madeFor(cid, from, to) {
+    var made = window.EZSales && window.EZSales.storageInvoices ? window.EZSales.storageInvoices() : [];
+    return made.filter(function (v) { return v.customerId === cid && v.status !== "cancelled" && v.from === from && v.to === to; })[0] || null;
   }
   function invCard(v) {
     var st = v.status === "paid" ? ["Paid", "good"] : v.status === "cancelled" ? ["Cancelled", "muted"] : v.dueDate && v.dueDate < A.today() ? ["Overdue", "bad"] : ["Unpaid", "warn"];
-    return '<a class="item" href="#/sales/inv/' + e(v.id) + '"><div class="main"><b>' + e(v.no || "") + " · " + e(v.company || "") + "</b><span>" + ((v.storage || {}).mode === "month" ? "Monthly" : "Weekly") + " · " +
-      e(dmy(v.from)) + " – " + e(dmy(v.to)) + '</span></div><div class="side"><span class="status ' + st[1] + '">' + st[0] + '</span><span class="sub" style="margin:0;font-size:12.5px">KD ' + kd(v.total) + "</span></div></a>";
+    return '<a class="item" href="#/sales/inv/' + e(v.id) + '"><div class="main"><b>' + e(v.no || "") + " · " + e(v.company || "") + "</b><span>" + e(dmy(v.from)) + " – " + e(dmy(v.to)) +
+      '</span></div><div class="side"><span class="status ' + st[1] + '">' + st[0] + '</span><span class="sub" style="margin:0;font-size:12.5px">KD ' + kd(v.total) + "</span></div></a>";
   }
+  function monthBar() {
+    var mk = C.month || A.monthOf(A.today());
+    return '<div class="row chg-month"><button class="btn small" data-ca="mo" data-v="-1" aria-label="Month before">‹</button><b>' + e(A.monthLabel(mk)) +
+      '</b><button class="btn small" data-ca="mo" data-v="1" aria-label="Next month">›</button></div>';
+  }
+
+  // ------------------------------------------------------------------ page 1: customers + created invoices
 
   function viewAll() {
     if (!mine()) return '<div class="card empty"><b>Only the owner can see storage invoices.</b></div>';
     loadMoves();
     var mk = C.month || A.monthOf(A.today());
-    var h = back("#/more", "More") + '<div class="spread"><h1>Storage invoices</h1><span class="sub" style="margin:0">🔒 Only you</span></div>' +
-      '<div class="row chg-month"><button class="btn small" data-ca="mo" data-v="-1" aria-label="Month before">‹</button><b>' + e(A.monthLabel(mk)) + '</b><button class="btn small" data-ca="mo" data-v="1" aria-label="Next month">›</button></div>';
+    var h = back("#/more", "More") + '<div class="spread"><h1>Storage invoices</h1><span class="sub" style="margin:0">🔒 Only you</span></div>' + monthBar();
     if (!Array.isArray(C.moves) || !C.ratesLoaded) return h + (C.moves && C.moves.err ? '<div class="banner bad">' + e(C.moves.err) + "</div>" : '<div class="card empty"><b>Loading…</b></div>');
-    var made = window.EZSales && window.EZSales.storageInvoices ? window.EZSales.storageInvoices() : [];
-    var cs = customers().filter(function (c) { return movesOf(c.id).length || rateIn(c.id, "week") || rateIn(c.id, "month"); }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var cs = customers().filter(function (c) { return movesOf(c.id).length || dailyRate(c.id); }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     h += cs.length ? '<div class="stack chg-list">' + cs.map(function (c) {
-      var btn = function (kind) {
-        var has = made.filter(function (v) { return v.customerId === c.id && v.status !== "cancelled" && v.from === mk + "-01" && v.to === lastDay(mk) && (v.storage || {}).mode === kind; })[0];
-        if (has) return '<a class="btn chg-btn made" href="#/sales/inv/' + e(has.id) + '">✓ ' + e(has.no) + "<small>KD " + kd(has.total) + "</small></a>";
-        var rt = rateIn(c.id, kind), amt = rt ? calcFor(c.id, mk, kind).total : 0;
-        return '<button class="btn chg-btn ' + (rt ? "primary" : "") + '" data-ca="make" data-cid="' + e(c.id) + '" data-kind="' + kind + '">🧾 ' + (kind === "month" ? "Monthly" : "Weekly") + " invoice<small>" +
-          (rt ? "KD " + kd(amt) + " · rate " + rt : "set the rate") + "</small></button>";
-      };
-      return '<div class="card chg-row"><div class="spread"><b>' + e(c.name) + '</b><a class="sub" style="margin:0;font-size:12.5px" href="#/charges/c/' + e(c.id) + '">Details ›</a></div>' +
-        '<div class="chg-btns">' + btn("week") + btn("month") + "</div></div>";
+      var p = periodOf(c.id, mk), has = madeFor(c.id, p.from, p.to), rate = dailyRate(c.id), b = rate ? bill(c.id, mk) : null;
+      return '<div class="card chg-row"><div class="spread"><b>' + e(c.name) + '</b><span class="sub" style="margin:0;font-size:12.5px">' + e(dmy(p.from)) + " – " + e(dmy(p.to)) + "</span></div>" +
+        (has ? '<a class="btn chg-btn made" href="#/sales/inv/' + e(has.id) + '">✓ ' + e(has.no) + "<small>KD " + kd(has.total) + " · open the invoice</small></a>"
+          : '<a class="btn chg-btn ' + (rate ? "primary" : "") + '" href="#/charges/c/' + e(c.id) + '">🧾 Make invoice<small>' +
+            (rate ? "KD " + kd(b.t.grand) + " · " + b.days.length + " days · " + rate + " per CBM a day" : "set the daily rate") + "</small></a>") + "</div>";
     }).join("") + "</div>" : '<div class="card empty"><b>No customers yet</b>Customers appear here once they have IN / OUT notes.</div>';
+    var made = window.EZSales && window.EZSales.storageInvoices ? window.EZSales.storageInvoices() : [];
     h += '<div class="section-title"><h2>Created invoices</h2></div>' + (made.length ? '<div class="card flush list">' + made.slice(0, 60).map(invCard).join("") + "</div>" :
-      '<div class="card empty"><b>No storage invoices yet</b>Tap Weekly invoice or Monthly invoice above.</div>');
+      '<div class="card empty"><b>No storage invoices yet</b>Tap Make invoice above.</div>');
     return h;
   }
 
-  /** a customer's calculation for the month, both formats, and their invoices */
+  // ------------------------------------------------------------------ page 2: one customer's month, check / adjust, save
+
+  function num(v, cls, attrs) { return '<input class="chg-in ' + (cls || "") + '" type="number" step="any" inputmode="decimal" ' + attrs + ' value="' + (v ? e(v) : "") + '" placeholder="0">'; }
   function viewCust(cid) {
     if (!mine()) return '<div class="card empty"><b>Only the owner can see storage invoices.</b></div>';
     var c = findCust(cid);
     if (!c) return back("#/charges", "Storage invoices") + '<div class="card empty"><b>' + (customers().length ? "Customer not found" : "Loading…") + "</b></div>";
     loadMoves();
     var mk = C.month || A.monthOf(A.today()), r = rateOf(cid);
-    var h = back("#/charges", "Storage invoices") + "<h1>" + e(c.name) + "</h1>" +
-      '<div class="row chg-month"><button class="btn small" data-ca="mo" data-v="-1" aria-label="Month before">‹</button><b>' + e(A.monthLabel(mk)) + '</b><button class="btn small" data-ca="mo" data-v="1" aria-label="Next month">›</button></div>' +
-      '<form id="chg-rates" class="card grid2" data-cid="' + e(cid) + '">' +
-      A.field("weekly", "Weekly rate per CBM (KD)", "number", r.weekly || "", 'step="any" inputmode="decimal" placeholder="e.g. 1.0731"') +
-      A.field("monthly", "Monthly rate per CBM (KD)", "number", r.monthly || "", 'step="any" inputmode="decimal" placeholder="e.g. 4.500"') + "</form>";
+    var h = back("#/charges", "Storage invoices") + "<h1>" + e(c.name) + "</h1>" + monthBar() +
+      '<form id="chg-rates" class="card chg-set" data-cid="' + e(cid) + '">' +
+      A.field("daily", "Daily rate per CBM (KD)", "number", r.daily || (r.weekly ? Math.round(r.weekly / 7 * 10000) / 10000 : ""), 'step="any" inputmode="decimal" placeholder="e.g. 0.177"') +
+      '<div class="field"><label for="f-billDay">Billing starts on day</label><select id="f-billDay" name="billDay">' +
+      Array.apply(null, Array(28)).map(function (_, i) { return '<option value="' + (i + 1) + '"' + (billDay(cid) === i + 1 ? " selected" : "") + ">" + (i + 1) + (i === 0 ? " (calendar month)" : " → day " + i + " next month") + "</option>"; }).join("") +
+      "</select></div></form>";
     if (!Array.isArray(C.moves)) return h + '<div class="card empty"><b>Loading…</b></div>';
-    ["week", "month"].forEach(function (kind) {
-      var rt = rateIn(cid, kind);
-      if (!rt) return;
-      var x = calcFor(cid, mk, kind);
-      h += '<div class="section-title"><h2>' + (kind === "month" ? "Monthly" : "Weekly") + '</h2><b>KD ' + kd(x.total) + "</b></div>" +
-        '<div class="card flush table-wrap"><table class="table chg-tab"><thead><tr><th>Period</th><th class="num">Opening CBM</th><th class="num">Removed</th><th class="num">Closing CBM</th><th class="num">Rate</th><th class="num">KD</th></tr></thead><tbody>' +
-        x.lines.map(function (l) {
-          return "<tr><td>" + e(dmy(l.from)) + " – " + e(dmy(l.to)) + (l.days < l.full ? " <small>" + l.days + " days</small>" : "") + '</td><td class="num">' + n3(l.open) + '</td><td class="num out">' + (l.outC ? n3(l.outC) : "") +
-            '</td><td class="num">' + n3(l.close) + '</td><td class="num">' + (Math.round(l.rateUsed * 10000) / 10000) + '</td><td class="num"><b>' + kd(l.amount) + "</b></td></tr>";
-        }).join("") + "</tbody></table></div>";
-    });
-    if (!rateIn(cid, "week") && !rateIn(cid, "month")) h += '<div class="card empty"><b>Type the weekly or monthly rate above</b>It is saved for this customer.</div>';
+    var b = bill(cid, mk), has = madeFor(cid, b.from, b.to);
+    if (!b.rate) return h + '<div class="card empty"><b>Type the daily rate above</b>It is saved for this customer (weekly 1.0731 = 0.1533 a day).</div>';
+    var save = has ? '<a class="btn block chg-btn made" href="#/sales/inv/' + e(has.id) + '">✓ ' + e(has.no) + " made · open it<small>To change it: cancel that invoice, then make it again</small></a>"
+      : '<button class="btn primary block chg-save" data-ca="save" data-cid="' + e(cid) + '">✅ Save invoice · KD ' + kd(b.t.grand) + "</button>";
+    h += '<div class="kpis">' + A.kpi("Opening CBM", n3(b.open), "", dmy(b.from)) + A.kpi("Storage", kd(b.t.storage), "KD", b.days.length + " days × " + b.rate) +
+      A.kpi("Offloading + other", kd(b.t.off + b.t.other), "KD", "") + A.kpi("Final CBM", n3(b.close), "", dmy(b.to)) + "</div>" + save +
+      '<p class="sub" style="margin:10px 0 6px">Filled from the IN / OUT notes. Change any number in the table before saving' + (b.edited ? ' · <button type="button" class="link" data-ca="reset" data-cid="' + e(cid) + '">Undo my changes</button>' : "") + ".</p>" +
+      '<div class="card flush table-wrap"><table class="table chg-day" id="chg-day" data-cid="' + e(cid) + '"><thead><tr><th>Date</th><th>Description</th><th class="num">Opening CBM</th><th class="num">New shipment CBM</th><th>Shipment details</th><th class="num">Removed CBM</th><th>Removed details</th><th class="num">Closing CBM</th><th class="num">Storage KD</th><th class="num">Offloading</th><th class="num">Other</th></tr></thead><tbody>' +
+      '<tr class="op"><td colspan="2"><b>Opening CBM</b></td><td class="num">' + num(b.open, "w", 'data-cf="open"') + '</td><td colspan="8" class="sub">Daily rate ' + b.rate + " KD per CBM</td></tr>" +
+      b.days.map(function (x) {
+        var dsc = x.inC > 0 ? "NEW SHIPMENT RECEIVED" : x.outC > 0 ? "SHIPMENT REMOVED" : "STORAGE CHARGES";
+        return '<tr data-d="' + x.date + '"' + (x.changed ? ' class="chg"' : x.inC > 0 ? ' class="in"' : x.outC > 0 ? ' class="out"' : "") + "><td>" + e(dmy(x.date)) + "</td><td><small>" + dsc + '</small></td><td class="num">' + n3(x.open) +
+          '</td><td class="num">' + num(x.inC, "", 'data-cf="inC"') + '</td><td><input class="chg-in t" data-cf="inD" value="' + e(x.inD) + '"></td><td class="num">' + num(x.outC, "", 'data-cf="outC"') +
+          '</td><td><input class="chg-in t" data-cf="outD" value="' + e(x.outD) + '"></td><td class="num"><b>' + n3(x.close) + '</b></td><td class="num">' + kd(x.amount) +
+          '</td><td class="num">' + num(x.off, "", 'data-cf="off"') + '</td><td class="num">' + num(x.other, "", 'data-cf="other"') + "</td></tr>";
+      }).join("") +
+      '<tr class="tot"><td colspan="3">TOTAL</td><td class="num">' + n3(b.t.inC) + '</td><td></td><td class="num">' + n3(b.t.outC) + '</td><td></td><td class="num">' + n3(b.close) + '</td><td class="num">' + kd(b.t.storage) +
+      '</td><td class="num">' + kd(b.t.off) + '</td><td class="num">' + kd(b.t.other) + "</td></tr></tbody></table></div>" +
+      '<div class="card chg-sum"><div><span>Total storage charges</span><b>' + kd(b.t.storage) + '</b></div><div><span>Total offloading</span><b>' + kd(b.t.off) + '</b></div><div><span>Total other charges</span><b>' + kd(b.t.other) +
+      '</b></div><div><span>Final CBM</span><b>' + n3(b.close) + '</b></div><div class="g"><span>GRAND TOTAL (KWD)</span><b>' + kd(b.t.grand) + "</b></div></div>" +
+      (has ? "" : '<button class="btn primary block chg-save" data-ca="save" data-cid="' + e(cid) + '">✅ Save invoice · KD ' + kd(b.t.grand) + "</button>") +
+      '<button class="btn block" style="margin-top:8px" data-ca="xlsx" data-cid="' + e(cid) + '">⬇ Excel (Storage Data + Invoice)</button>';
     var list = window.EZSales && window.EZSales.invoicesFor ? window.EZSales.invoicesFor(cid) : [];
-    h += '<div class="section-title"><h2>Invoices</h2></div>' + (list.length ? '<div class="card flush list">' + list.map(invCard).join("") + "</div>" : '<div class="card empty"><b>No invoices yet</b></div>');
+    if (list.length) h += '<div class="section-title"><h2>Invoices</h2></div><div class="card flush list">' + list.map(invCard).join("") + "</div>";
     return h;
   }
 
-  // ------------------------------------------------------------------ one touch
+  // ------------------------------------------------------------------ save / Excel
 
   function saveRate(cid, patch) {
     var u = A.st.user || {}, data = Object.assign({}, rateOf(cid), patch, { updatedAt: Date.now(), updatedBy: u.name || "" });
     return db().collection("storagerates").doc(cid).set(data).then(function () { C.rates[cid] = data; });
   }
-  function make(cid, kind, btn) {
+  function save(cid, btn) {
     var c = findCust(cid), mk = C.month || A.monthOf(A.today());
     if (!c || !Array.isArray(C.moves) || !window.EZSales || !window.EZSales.createStorage) return;
-    if (!rateIn(cid, kind)) return askRate(cid, kind, btn);
-    var x = calcFor(cid, mk, kind), rate = rateIn(cid, kind);
-    var lines = x.lines.filter(function (l) { return l.amount > 0; }).map(function (l) {
-      return { desc: l.desc + (l.days < l.full ? " (" + l.days + " days)" : ""), qty: round3(l.basisCbm), unit: "CBM", rate: Math.round(l.rateUsed * 10000) / 10000 };
-    });
-    if (!lines.length) { A.toast("Nothing to charge in " + A.monthLabel(mk) + " – no goods in store"); return; }
-    if (btn) btn.disabled = true;
-    window.EZSales.createStorage({ customer: c, from: mk + "-01", to: lastDay(mk), lines: lines,
-      storage: { mode: kind, rate: rate, basis: "open", open: round3(x.open), close: round3(x.close),
-        rows: x.lines.map(function (l) { return { desc: l.desc, open: round3(l.open), inC: round3(l.inC), outC: round3(l.outC), close: round3(l.close), cbm: round3(l.basisCbm), rate: Math.round(l.rateUsed * 10000) / 10000, days: l.days, full: l.full, amount: round3(l.amount) }; }) }
+    var b = bill(cid, mk);
+    if (!(b.t.grand > 0)) { A.toast("Nothing to charge for these days"); return; }
+    var lines = [{ desc: "Storage charges " + dmy(b.from) + " to " + dmy(b.to) + " – daily CBM storage, " + b.days.length + " days (" + n3(b.t.cbmDays) + " CBM-days × " + b.rate + " KD)", qty: 1, unit: "", rate: b.t.storage }];
+    if (b.t.off) lines.push({ desc: "Offloading charges", qty: 1, unit: "", rate: b.t.off });
+    if (b.t.other) lines.push({ desc: "Other charges (transport / labour / misc.)", qty: 1, unit: "", rate: b.t.other });
+    btn.disabled = true;
+    window.EZSales.createStorage({ customer: c, from: b.from, to: b.to, lines: lines,
+      storage: { mode: "daily", rate: b.rate, open: b.open, close: b.close, storageKD: b.t.storage, offKD: b.t.off, otherKD: b.t.other,
+        days: b.days.map(function (x) { return { date: x.date, open: x.open, inC: x.inC, inD: x.inD, outC: x.outC, outD: x.outD, close: x.close, amount: round3(x.amount), off: x.off, other: x.other }; }) }
     }).then(function (res) {
+      delete C.adj[cid + "|" + mk];
       A.toast(res.dup ? res.no + " was already made" : "Invoice " + res.no + " made");
       location.hash = "#/sales/inv/" + res.id;
-    }).catch(function (x2) { if (btn) btn.disabled = false; A.toast(A.S.friendly(x2).message || x2.message); });
+    }).catch(function (x2) { btn.disabled = false; A.toast(A.S.friendly(x2).message || x2.message); });
   }
-  function askRate(cid, kind, btn) {
-    var c = findCust(cid), k = kind === "month" ? "monthly" : "weekly";
-    A.sheet('<h2 style="margin:0 0 6px">' + (kind === "month" ? "Monthly" : "Weekly") + " rate · " + e(c.name) + "</h2>" +
-      A.field("rt", "KD per CBM per " + (kind === "month" ? "month" : "week"), "number", "", 'step="any" inputmode="decimal" placeholder="' + (kind === "month" ? "e.g. 4.500" : "e.g. 1.0731") + '"') +
-      '<p class="sub" style="margin:0 0 10px">Saved for this customer, so next time it is one touch.</p>' +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rt-go">🧾 Make invoice</button></div>', function (box, close) {
-      var inp = box.querySelector("#f-rt"); setTimeout(function () { inp.focus(); }, 50);
-      box.querySelector("#rt-go").addEventListener("click", function () {
-        var v = Number(inp.value);
-        if (!(v > 0)) { inp.focus(); return; }
-        var patch = {}; patch[k] = v;
-        saveRate(cid, patch).then(function () { close(); make(cid, kind, btn); }).catch(function (x) { A.toast(A.S.friendly(x).message); });
-      });
+  function excel(cid) {
+    var c = findCust(cid), mk = C.month || A.monthOf(A.today()), b = bill(cid, mk);
+    if (!c || !window.EZBackup) return;
+    var data = [["STORAGE BILLING"], [], ["Customer Name", c.name], ["Billing Month", A.monthLabel(mk)], ["Period", dmy(b.from) + " - " + dmy(b.to)], ["Daily Rate / CBM", b.rate], ["Opening CBM", b.open], [],
+      ["Date", "Description", "Opening CBM", "New Shipment CBM", "Shipment Details", "Removed CBM", "Removed Details", "Closing CBM", "Daily Rate", "Storage Amount", "Offloading", "Other Charges"]];
+    b.days.forEach(function (x) {
+      data.push([dmy(x.date), x.inC > 0 ? "NEW SHIPMENT RECEIVED" : x.outC > 0 ? "SHIPMENT REMOVED" : "STORAGE CHARGES", x.open, x.inC, x.inD, x.outC, x.outD, x.close, b.rate, x.amount, x.off, x.other]);
     });
+    data.push([], ["TOTAL STORAGE CHARGES", b.t.storage], ["TOTAL OFFLOADING", b.t.off], ["TOTAL OTHER CHARGES", b.t.other], ["FINAL CBM", b.close], ["GRAND TOTAL", b.t.grand]);
+    var inv = [["WAREHOUSE STORAGE INVOICE"], [], ["Customer", c.name], ["Billing Month", A.monthLabel(mk)], ["Final CBM", b.close], [], ["Description", "Details", "Amount (KWD)"],
+      ["Storage Charges", "daily CBM storage", b.t.storage], ["Offloading Charges", "OFFLOADING", b.t.off], ["Other Charges", "Transport / labor / misc.", b.t.other], [], ["GRAND TOTAL", "", b.t.grand], [],
+      ["SHIPMENT MOVEMENT SUMMARY"], ["Date", "New Shipment CBM", "Shipment Details", "Removed CBM", "Removed Details", "Closing CBM"]];
+    b.days.forEach(function (x) { inv.push([dmy(x.date), x.inC, x.inD, x.outC, x.outD, x.close]); });
+    A.saveFile(window.EZBackup.xlsx([{ name: "Storage Data", rows: data }, { name: "Invoice", rows: inv }]), "Storage " + c.name + " " + b.from + " to " + b.to + ".xlsx");
   }
   function round3(x) { return Math.round((Number(x) || 0) * 1000) / 1000; }
 
   // ------------------------------------------------------------------ events
 
   document.addEventListener("change", function (ev) {
-    var f = ev.target.closest && ev.target.closest("#chg-rates");
-    if (!f || !A) return;
-    var patch = {}; patch[ev.target.name] = Number(ev.target.value) || 0;
-    saveRate(f.getAttribute("data-cid"), patch).then(function () { A.toast("Rate saved"); A.route(); }).catch(function (x) { A.toast(A.S.friendly(x).message); });
+    if (!A) return;
+    var t = ev.target, f = t.closest && t.closest("#chg-rates");
+    if (f) {
+      var cid = f.getAttribute("data-cid"), patch = {};
+      patch[t.name] = Number(t.value) || 0;
+      if (t.name === "daily") delete C.adj[cid + "|" + (C.month || A.monthOf(A.today()))];
+      saveRate(cid, patch).then(function () { A.toast("Saved for this customer"); A.route(); }).catch(function (x) { A.toast(A.S.friendly(x).message); });
+      return;
+    }
+    var tb = t.closest && t.closest("#chg-day"), k = t.getAttribute && t.getAttribute("data-cf");
+    if (!tb || !k) return;
+    var adj = adjOf(tb.getAttribute("data-cid"), C.month || A.monthOf(A.today()));
+    if (k === "open") adj.open = Number(t.value) || 0;
+    else {
+      var d = t.closest("tr").getAttribute("data-d"), o = adj.days[d] || (adj.days[d] = {});
+      o[k] = k === "inD" || k === "outD" ? t.value : Number(t.value) || 0;
+    }
+    A.route();
   });
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest && ev.target.closest("[data-ca]");
     if (!el || !A) return;
     var a = el.getAttribute("data-ca");
     if (a === "mo") { C.month = addMonths(C.month || A.monthOf(A.today()), Number(el.getAttribute("data-v"))); A.route(); }
-    else if (a === "make") make(el.getAttribute("data-cid"), el.getAttribute("data-kind"), el);
+    else if (a === "save") save(el.getAttribute("data-cid"), el);
+    else if (a === "xlsx") excel(el.getAttribute("data-cid"));
+    else if (a === "reset") { delete C.adj[el.getAttribute("data-cid") + "|" + (C.month || A.monthOf(A.today()))]; A.route(); }
   });
 
   // ------------------------------------------------------------------ registration
@@ -212,18 +284,19 @@
         return viewAll();
       }
     },
+    holdRefresh: function (h) { return /^#\/charges\/c\//.test(h) && document.activeElement && document.activeElement.classList.contains("chg-in"); },
     menu: function () {
       A = window.EZApp;
-      return mine() ? [{ href: "#/charges", label: "Storage invoices", icon: A.ICON.money || A.ICON.box, note: "🔒 Only you · weekly / monthly, one touch" }] : [];
+      return mine() ? [{ href: "#/charges", label: "Storage invoices", icon: A.ICON.money || A.ICON.box, note: "🔒 Only you · day by day from IN / OUT" }] : [];
     },
     subscribe: function (st, add) {
       A = window.EZApp;
-      C.rates = {}; C.ratesLoaded = false; C.moves = null; C.calc = {};
+      C.rates = {}; C.ratesLoaded = false; C.moves = null; C.adj = C.adj || {};
       if (!mine()) return;
       add(db().collection("storagerates").onSnapshot(function (s) {
         C.rates = {}; s.docs.forEach(function (d) { C.rates[d.id] = d.data(); }); C.ratesLoaded = true; A.refresh();
       }, function () { C.ratesLoaded = true; A.refresh(); }));
-      // new IN / OUT notes change the amounts: read the notes again when the owner comes back to the page
+      // new IN / OUT notes change the amounts: read the notes again
       add(db().collection("whmoves").orderBy("createdAt", "desc").limit(1).onSnapshot(function () { if (Array.isArray(C.moves)) loadMoves(true); }, function () {}));
     }
   });
