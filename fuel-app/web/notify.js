@@ -90,7 +90,7 @@
       var bg = isPhoto(n.photo) ? ' style="background-image:linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,.72) 100%),url(\'' + n.photo + '\')"' : "";
       return '<a class="ann-slide ' + kind + (bg ? " has-photo" : "") + '"' + bg + ' href="#/news" aria-label="Announcement ' + (i + 1) + " of " + list.length + '"><div class="ann-top">' + tag + '<span class="ann-when">' + e(ago(n.at)) + "</span></div>" +
         '<div class="ann-title">' + e(n.title) + "</div>" + (n.body ? '<div class="ann-body">' + e(n.body) + "</div>" : "") +
-        '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>" + (needsAck(n) ? "✅ Tap to confirm →" : "Read more →") + "</span></div></a>";
+        '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>" + (needsAck(n) ? '<span class="ack-slide" role="button" data-ack="' + e(n.id) + '">✅ Tap to confirm</span>' : "Read more →") + "</span></div></a>";
     }).join("") + "</div>" + (list.length > 1 ? '<div class="ann-dots">' + list.map(function (n, i) { return '<button type="button" class="ann-dot" data-ann="' + i + '" aria-label="Show announcement ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
   }
   /** Plays the slider: moves to the next announcement every 5 s (right to left, like turning pages), stops while touched. */
@@ -289,10 +289,13 @@
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-ack]");
     if (b && A) {
-      var u = user(), aid = b.getAttribute("data-ack");
-      b.disabled = true; b.textContent = "Saving…";
+      ev.preventDefault(); ev.stopPropagation(); // on the slider it sits inside the link: confirm in one tap, stay on Home
+      if (b.disabled || b.getAttribute("data-busy")) return;
+      var u = user(), aid = b.getAttribute("data-ack"), was = b.textContent;
+      b.disabled = true; b.setAttribute("data-busy", "1"); b.textContent = "Saving…";
       db().collection("annacks").doc(aid + "_" + u.uid).set({ annId: aid, uid: u.uid, name: u.name || "", at: Date.now() })
-        .then(function () { A.toast("Confirmed ✓"); }).catch(function (x) { b.disabled = false; b.textContent = "✅ Noticed – I confirm"; A.toast(A.S.friendly(x).message); });
+        .then(function () { A.toast("Confirmed ✓"); }).catch(function (x) { b.disabled = false; b.removeAttribute("data-busy"); b.textContent = was;
+          A.toast(x && x.code === "permission-denied" ? "Could not confirm: the new Firebase rules are not published yet – tell the owner." : A.S.friendly(x).message); });
       return;
     }
     var el = ev.target.closest("[data-na]");

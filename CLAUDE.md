@@ -294,6 +294,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   (`ackBox`), slider foot "✅ Tap to confirm →", bell to-do "Please confirm you noticed: …" until done. `annacks/{annId_uid}` {annId, uid, name, at}
   (rules: create only your own, id = annId_uid, fields fixed; read own or office; delete admin). Office / poster see "✅ Confirmed 5 / 8" with a bar,
   confirmed names + time and "Not yet" names (`ackList`, `recipients(n)` from audience: all / staff = not office roles / office / people).
+  7.16.13: the slider's "✅ Tap to confirm" is a white pill (`.ack-slide[data-ack]`) that confirms in one tap and stays on Home (preventDefault inside the link);
+  permission-denied = "the new Firebase rules are not published yet – tell the owner".
 
 ## Pop-up notifications (4.2, free plan, no server)
 

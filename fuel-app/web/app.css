@@ -1344,3 +1344,6 @@ button.cq-fit { border: 0; font: inherit; text-align: left; cursor: pointer; wid
 .ack-h { margin: 10px 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .ack-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .ack-row small { color: var(--muted); } .ack-row.no span { color: var(--muted); }
+
+/* 7.16.13 one-tap confirm on the announcement slider */
+.ann-foot .ack-slide { background: #fff; color: #15803d; font-weight: 800; padding: 7px 14px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: pointer; }
