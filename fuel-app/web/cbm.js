@@ -96,18 +96,18 @@
 
   function viewCont() {
     var tot = { n: 0, cbm: 0, pal: 0, kg: 0 };
-    var cards = CONT.map(function (c) {
-      var n = Math.max(0, Math.floor(Number(K.n[c.id]) || 0)), cb = cbmOf(c);
+    var rows = CONT.map(function (c) {
+      var n = Math.max(0, Math.floor(Number(K.n[c.id]) || 0)), cb = cbmOf(c) * FILL;
       tot.n += n; tot.cbm += cb * n; tot.pal += c.std * n; tot.kg += c.kg * n;
       return '<div class="cq-ct cq-' + c.id + (n ? "" : " off") + '">' +
-        '<div class="cq-ct-top"><div><b>' + c.name + '</b><small>' + f(c.L / 100, 2) + " × " + f(c.W / 100, 2) + " × " + f(c.H / 100, 2) + ' m inside</small></div>' +
-        '<div class="cq-step light"><button type="button" data-cq="cm" data-v="' + c.id + '">−</button><input type="number" min="0" step="1" inputmode="numeric" data-cqn="' + c.id + '" value="' + n + '" aria-label="How many ' + c.name + '"><button type="button" data-cq="cp" data-v="' + c.id + '">+</button></div></div>' +
-        '<div class="cq-ct-nums"><div><b>' + f(cb * FILL, 1) + '</b><small>Load CBM</small></div><div><b>' + c.std + '</b><small>pallets<br>(Euro ' + c.euro + ')</small></div><div><b>' + f(c.kg / 1000, 1) + '</b><small>tons max</small></div></div>' +
-         (n > 1 ? '<div class="cq-ct-x">× ' + n + " = <b>" + f(cb * FILL * n, 1) + " Load CBM</b> · " + i0(c.std * n) + " pallets</div>" : "") + "</div>";
+        '<div class="cq-ct-l"><b>' + c.name + '</b><span><b>' + f(cb, 1) + '</b> CBM · <b>' + c.std + '</b> pallets · <b>' + f(c.kg / 1000, 1) + '</b> t</span>' +
+        (n > 1 ? '<em>× ' + n + " = " + f(cb * n, 1) + " CBM · " + i0(c.std * n) + " pallets</em>" : "") + "</div>" +
+        '<div class="cq-step light"><button type="button" data-cq="cm" data-v="' + c.id + '">−</button><input type="number" min="0" step="1" inputmode="numeric" data-cqn="' + c.id + '" value="' + n + '" aria-label="How many ' + c.name + '"><button type="button" data-cq="cp" data-v="' + c.id + '">+</button></div></div>';
     }).join("");
-    return '<div class="cq-conts">' + cards + "</div>" +
-      '<div class="cq-result"><small>' + tot.n + " container" + (tot.n === 1 ? "" : "s") + " · Load CBM</small><b>" + f(tot.cbm * FILL, 1) + '</b><em>' + i0(tot.pal) + " pallets (120 × 100) · " + f(tot.kg / 1000, 1) + " tons max</em></div>" +
-      '<p class="cq-note">Load CBM = what really goes in (about 85% of the container). Depends on the goods and packing.</p>';
+    return '<div class="cq-tot"><div><small>' + tot.n + " container" + (tot.n === 1 ? "" : "s") + '</small><b>' + f(tot.cbm, 1) + '</b><small>Load CBM</small></div>' +
+      '<div class="cq-tot-r"><span><b>' + i0(tot.pal) + '</b> pallets</span><span><b>' + f(tot.kg / 1000, 1) + '</b> tons max</span></div></div>' +
+      '<div class="cq-conts">' + rows + "</div>" +
+      '<p class="cq-note">Load CBM = what really goes in (about 85% of the container). Pallets 120 × 100 (Euro: 11 / 24 / 24).</p>';
   }
 
   function calc() { var o = document.getElementById("cq-out"); if (o) o.innerHTML = outCbm(); save(); }

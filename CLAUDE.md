@@ -543,7 +543,7 @@ EZ-STORAGES 7.16 (APK versionCode 93; payroll removed – Hours & OT report for 
   no page header, no home-screen button (only the dedicated tab), containers show **Load CBM** only (`FILL` 85 % of the full volume). Two tabs (`K.tab`):
   **📦 CBM** – unit cm / m / inch, lines L × W × H with a − / + quantity (+ Add another size, Clear), each line's CBM, big total CBM + pieces + CFT,
   "Fits in" 20ft / 40ft / 40ft HC: containers needed at the load CBM and % full.
-  **🚢 Containers** – coloured cards 20ft / 40ft / 40ft HC (`CONT`: inside size, Load CBM 28.2 / 57.6 / 64.9, pallets 120 × 100 10 / 21 / 21 (Euro 11 / 24 / 24),
+  **🚢 Containers** (7.16.4: one screen – total card `.cq-tot` on top, one compact row per type) – coloured rows 20ft / 40ft / 40ft HC (`CONT`: inside size, Load CBM 28.2 / 57.6 / 64.9, pallets 120 × 100 10 / 21 / 21 (Euro 11 / 24 / 24),
   tons max) with − / + counts, "× N = Load CBM · pallets", and a total card (Load CBM, pallets, tons). CSS `.cq-*`. No share button (owner's choice).
   Inputs remembered on the phone (localStorage `ezstaff-cbm`); nothing stored online, no rules.
 
