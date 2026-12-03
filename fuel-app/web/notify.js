@@ -63,18 +63,28 @@
     }
     return "";
   }
-  function ackList(n) {
-    if (!n.confirm || !(isOffice() || n.byUid === user().uid)) return "";
+  function canSeeAcks(n) { return !!n.confirm && (isOffice() || n.byUid === user().uid); }
+  function ackData(n) {
     var rs = recipients(n), yes = [], no = [];
     rs.forEach(function (u) { var a = N.acks[n.id + "_" + u.uid]; if (a) yes.push({ u: u, a: a }); else no.push(u); });
     // people who confirmed but are no longer in the list (e.g. role changed) still count
     Object.keys(N.acks).forEach(function (k) { var a = N.acks[k]; if (a.annId === n.id && !rs.some(function (u) { return u.uid === a.uid; }) && a.uid !== n.byUid) yes.push({ u: { uid: a.uid, name: a.name }, a: a }); });
     yes.sort(function (x, y) { return x.a.at - y.a.at; });
+    return { yes: yes, no: no };
+  }
+  function ackList(n, open) {
+    if (!canSeeAcks(n)) return "";
+    var d = ackData(n), yes = d.yes, no = d.no;
     var tot = yes.length + no.length, pct = tot ? Math.round(yes.length / tot * 100) : 0;
-    return '<details class="ack-list"><summary><span class="ack-sum">✅ Confirmed <b>' + yes.length + " / " + tot + "</b></span>" +
+    return '<details class="ack-list"' + (open ? " open" : "") + '><summary><span class="ack-sum">✅ Confirmed <b>' + yes.length + " / " + tot + "</b></span>" +
       '<span class="ack-bar"><i style="width:' + pct + '%"></i></span>' + (no.length ? '<span class="ack-wait">' + no.length + " not yet</span>" : '<span class="ack-all">Everyone ✓</span>') + "</summary>" +
       (yes.length ? '<div class="ack-h">Confirmed</div>' + yes.map(function (x) { return '<div class="ack-row yes"><span>✓ ' + e(x.u.name || "") + "</span><small>" + e(A.fmtDate(A.dateOf(x.a.at))) + " " + e(new Date(x.a.at).toTimeString().slice(0, 5)) + "</small></div>"; }).join("") : "") +
       (no.length ? '<div class="ack-h">Not yet</div>' + no.map(function (u) { return '<div class="ack-row no"><span>⏳ ' + e(u.name || "") + "</span><small>" + e(A.S.ROLE_LABELS[u.role] || u.role || "") + "</small></div>"; }).join("") : "") + "</details>";
+  }
+  // 7.16.14: office / the poster see "✅ 3 / 8 confirmed" on the slide; tap = who confirmed and who not yet
+  function ackPill(n) {
+    var d = ackData(n), tot = d.yes.length + d.no.length;
+    return '<span class="ack-slide ack-cnt' + (d.no.length ? "" : " all") + '" role="button" data-acks="' + e(n.id) + '">✅ ' + d.yes.length + " / " + tot + " confirmed</span>";
   }
   function isPhoto(p) { return typeof p === "string" && p.indexOf("data:image/") === 0; }
   function slideNews() {
@@ -90,7 +100,7 @@
       var bg = isPhoto(n.photo) ? ' style="background-image:linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,.72) 100%),url(\'' + n.photo + '\')"' : "";
       return '<a class="ann-slide ' + kind + (bg ? " has-photo" : "") + '"' + bg + ' href="#/news" aria-label="Announcement ' + (i + 1) + " of " + list.length + '"><div class="ann-top">' + tag + '<span class="ann-when">' + e(ago(n.at)) + "</span></div>" +
         '<div class="ann-title">' + e(n.title) + "</div>" + (n.body ? '<div class="ann-body">' + e(n.body) + "</div>" : "") +
-        '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>" + (needsAck(n) ? '<span class="ack-slide" role="button" data-ack="' + e(n.id) + '">✅ Tap to confirm</span>' : "Read more →") + "</span></div></a>";
+        '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>" + (needsAck(n) ? '<span class="ack-slide" role="button" data-ack="' + e(n.id) + '">✅ Tap to confirm</span>' : canSeeAcks(n) ? ackPill(n) : "Read more →") + "</span></div></a>";
     }).join("") + "</div>" + (list.length > 1 ? '<div class="ann-dots">' + list.map(function (n, i) { return '<button type="button" class="ann-dot" data-ann="' + i + '" aria-label="Show announcement ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
   }
   /** Plays the slider: moves to the next announcement every 5 s (right to left, like turning pages), stops while touched. */
@@ -296,6 +306,14 @@
       db().collection("annacks").doc(aid + "_" + u.uid).set({ annId: aid, uid: u.uid, name: u.name || "", at: Date.now() })
         .then(function () { A.toast("Confirmed ✓"); }).catch(function (x) { b.disabled = false; b.removeAttribute("data-busy"); b.textContent = was;
           A.toast(x && x.code === "permission-denied" ? "Could not confirm: the new Firebase rules are not published yet – tell the owner." : A.S.friendly(x).message); });
+      return;
+    }
+    var ak = ev.target.closest("[data-acks]");
+    if (ak && A) {
+      ev.preventDefault(); ev.stopPropagation();
+      var an = N.news.filter(function (x) { return x.id === ak.getAttribute("data-acks"); })[0];
+      if (an) A.sheet('<h2 style="margin:0 0 4px">' + e(an.title) + '</h2><p class="sub">Who confirmed they noticed it</p>' + ackList(an, true) +
+        '<div class="btn-row" style="margin-top:12px"><a class="btn" href="#/news" data-close>Open announcements</a><button class="btn" type="button" data-close>Close</button></div>', function () {});
       return;
     }
     var el = ev.target.closest("[data-na]");

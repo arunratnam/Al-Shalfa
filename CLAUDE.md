@@ -296,6 +296,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   confirmed names + time and "Not yet" names (`ackList`, `recipients(n)` from audience: all / staff = not office roles / office / people).
   7.16.13: the slider's "✅ Tap to confirm" is a white pill (`.ack-slide[data-ack]`) that confirms in one tap and stays on Home (preventDefault inside the link);
   permission-denied = "the new Firebase rules are not published yet – tell the owner".
+  7.16.14: office / the poster see a pill "✅ 3 / 8 confirmed" on the slide itself (`ackPill`, `[data-acks]`); tap = sheet with Confirmed (name, time)
+  and Not yet (`ackList(n, true)`, data from `ackData(n)`).
 
 ## Pop-up notifications (4.2, free plan, no server)
 

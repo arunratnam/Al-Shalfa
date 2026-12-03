@@ -1347,3 +1347,5 @@ button.cq-fit { border: 0; font: inherit; text-align: left; cursor: pointer; wid
 
 /* 7.16.13 one-tap confirm on the announcement slider */
 .ann-foot .ack-slide { background: #fff; color: #15803d; font-weight: 800; padding: 7px 14px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: pointer; }
+.ann-foot .ack-cnt { color: #b45309; }
+.ann-foot .ack-cnt.all { color: #15803d; }
