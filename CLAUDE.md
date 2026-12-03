@@ -537,13 +537,14 @@ EZ-STORAGES 7.16 (APK versionCode 93; payroll removed – Hours & OT report for 
   waiting; warnings for waiting OT and open clock-ins. Person page = every day (warehouses, in / out, hours, OT asked / approved / status).
   PDF / Share via `EZPdf.buildAttendanceReport` (summary + every clock in / out), Excel sheets Summary, Attendance, Overtime (`hoursXls`).
 
-## CBM & container calculator (7.16)
+## Cargo Calculator (7.16, made simple in 7.16.2 at the owner's request: "easy, quick, emergency use")
 
-- `web/cbm.js` (`#/cbm`; tab bar "Calculator" (page "Cargo Calculator") for office, and for staff where it fits – not fuel + warehouse staff, 7 tabs already –, More → "Cargo Calculator" for everyone, and a big blue "Cargo Calculator" button `.cb-home` on every home screen / dashboard via the module's `banners()`): 1. containers 20ft / 40ft / 40ft HC with
-  −/+ counts (`CONT`: inside sizes, payload, pallets on the floor standard 10 / 21 / 21, Euro 11 / 24 / 24) → CBM (full + practical load %, default 85),
-  floor SQM, pallets (× 2 high when "stack" is on and pallet 15 cm + goods height fits the inside height twice, else a hint), max kg, per type and total, CFT.
-  2. goods lines L × W × H (cm / m / mm / inch / ft) × qty + kg → CBM, SQM, kg, cartons per pallet and per container (kept upright, `fitUpright`),
-  pallets. 3. containers needed per type by CBM, pallets and weight, % full. 4. warehouse space: pallet positions, SQM (× 1.7 with aisles), CBM.
+- `web/cbm.js` (`#/cbm`): tab bar "Calculator" for office and for staff where it fits, More → "Cargo Calculator" for everyone, and a big blue
+  button `.cb-home` on every home screen / dashboard (module `banners()`). Two tabs (`K.tab`):
+  **📦 CBM** – unit cm / m / inch, lines L × W × H with a − / + quantity (+ Add another size, Clear), each line's CBM, big total CBM + pieces + CFT,
+  "Fits in" 20ft / 40ft / 40ft HC: containers needed at 85 % practical load (`FILL`) and % full.
+  **🚢 Containers** – coloured cards 20ft / 40ft / 40ft HC (`CONT`: inside size, CBM, pallets 120 × 100 10 / 21 / 21 (Euro 11 / 24 / 24), tons max)
+  with − / + counts, "× N = CBM · pallets", and a total card (CBM, pallets, tons, practical load). CSS `.cq-*`. No share button (owner's choice).
   Inputs remembered on the phone (localStorage `ezstaff-cbm`); nothing stored online, no rules.
 
 ## Storage invoices (7.13, owner only)
