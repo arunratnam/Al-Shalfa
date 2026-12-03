@@ -59,8 +59,8 @@
     A = window.EZApp;
     var tab = K.tab === "cont" ? "cont" : "cbm";
     return '<div class="cq">' +
-      '<div class="cq-tabs"><button type="button" class="' + (tab === "cbm" ? "on" : "") + '" data-cq="tab" data-v="cbm">📦 CBM</button>' +
-      '<button type="button" class="' + (tab === "cont" ? "on" : "") + '" data-cq="tab" data-v="cont">🚢 Containers</button></div>' +
+      '<div class="cq-top"><div class="cq-tabs"><button type="button" class="' + (tab === "cbm" ? "on" : "") + '" data-cq="tab" data-v="cbm">📦 CBM</button>' +
+      '<button type="button" class="' + (tab === "cont" ? "on" : "") + '" data-cq="tab" data-v="cont">🚢 Containers</button></div><button type="button" class="cq-new" data-cq="clearall">↺ Clear all</button></div>' +
       (tab === "cbm" ? viewCbm() : viewCont()) + "</div>";
   }
 
@@ -77,7 +77,7 @@
           '<div class="cq-qrow"><small>Quantity</small><div class="cq-step"><button type="button" data-cq="qm" data-v="' + i + '">−</button>' + inp("q", "1") + '<button type="button" data-cq="qp" data-v="' + i + '">+</button></div>' +
           '<span class="cq-each" data-each="' + i + '"></span></div></div>';
       }).join("") +
-      '<div class="cq-acts"><button type="button" class="cq-link" data-cq="add">+ Add another size</button><button type="button" class="cq-link muted" data-cq="clear">Clear</button></div></div>' +
+      '<div class="cq-acts"><button type="button" class="cq-link" data-cq="add">+ Add another size</button></div></div>' +
       '<div id="cq-out"></div>';
   }
   // 7.16.19 decorative art (owner: "more attractive"): a 3D box for the total, a corrugated container for each container card
@@ -100,9 +100,9 @@
   // 7.16.7 (owner): choose the container – All shows the three, one type shows just that one, big, with how many are needed
   function fitsView(t) {
     var sel = K.fit && K.fit !== "all" && CONT.some(function (c) { return c.id === K.fit; }) ? K.fit : "all";
-    var pick = '<div class="cq-sub">Fits in</div><div class="cq-seg cq-fitsel">' + [["all", "All"]].concat(CONT.map(function (c) { return [c.id, c.name]; })).map(function (o) {
+    var pick = '<div class="cq-fitrow"><span class="cq-sub">Fits in</span><div class="cq-seg cq-fitsel">' + [["all", "All"]].concat(CONT.map(function (c) { return [c.id, c.name]; })).map(function (o) {
       return '<button type="button" class="' + (sel === o[0] ? "on" : "") + '" data-cq="fit" data-v="' + o[0] + '">' + o[1] + "</button>";
-    }).join("") + "</div>";
+    }).join("") + "</div></div>";
     function fit(c) {
       var cap = cbmOf(c) * FILL, need = Math.max(1, Math.ceil(t.cbm / cap - 1e-9)), pct = Math.min(100, t.cbm / (cap * need) * 100);
       return { cap: cap, need: need, pct: pct, last: Math.min(100, (t.cbm - cap * (need - 1)) / cap * 100), left: cap * need - t.cbm };
@@ -166,9 +166,9 @@
     else if (k === "unit") K.unit = v;
     else if (k === "add") K.lines.push(blank());
     else if (k === "del") K.lines.splice(Number(v), 1);
-    else if (k === "clear") K.lines = [blank()];
+    else if (k === "clear" || k === "clearall") { K.lines = [blank()]; if (k === "clearall") { K.n = { c20: 0, c40: 0, c40hc: 0 }; K.fit = "all"; } }
     save(); A.route();
-    if (k === "add" || k === "clear") setTimeout(function () { var x = document.querySelectorAll('[data-k="l"]'); if (x.length) x[x.length - 1].focus(); }, 30);
+    if (k === "add" || (k === "clearall" && K.tab !== "cont")) setTimeout(function () { var x = document.querySelectorAll('[data-k="l"]'); if (x.length) x[x.length - 1].focus(); }, 30);
   });
 
   (window.EZModules = window.EZModules || []).push({

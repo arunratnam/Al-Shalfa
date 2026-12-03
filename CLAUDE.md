@@ -574,6 +574,9 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
 - 7.16.20 (owner: "too spread out, not organised" / "sharp and crystal clear"): compact layout (smaller tabs, inputs, steppers, gaps; Total CBM =
   one row with pieces / CFT on the right), container rows show "20ft max 28.0 t" + "CBM · pallets" on two tidy lines, unused rows no longer faded,
   drawings faint behind text, solid white numbers with a slight text edge, antialiased text.
+- 7.16.21 (owner: "fit all in one page" + "one clear button"): everything on one phone screen without scrolling (tabs and a red-outlined
+  "↺ Clear all" button in one top row, smaller inputs, "Fits in" label beside its choice, compact cards); Clear all (`data-cq="clearall"`) empties
+  every size, sets container counts to 0 and Fits in to All; the old "Clear" link is gone. Empty total = the same dark card.
 
 ## Operations schedule on the dashboard (7.16.5)
 
