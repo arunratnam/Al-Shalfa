@@ -424,6 +424,14 @@ service cloud.firestore {
           && request.resource.data.items.size() < resource.data.items.size() && request.resource.data.items.size() >= 20);
     }
 
+    // 7.16.10 confirm back: each person writes only their own "noticed" tick, once; the office reads all, others only their own
+    match /annacks/{id} {
+      allow read: if active() && (resource.data.uid == request.auth.uid || isOffice());
+      allow create: if active() && request.resource.data.uid == request.auth.uid && id == request.resource.data.annId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['annId', 'uid', 'name', 'at']) && request.resource.data.at is number;
+      allow delete: if isAdmin();
+    }
+
     match /announcements/{id} {
       allow read: if active() && (resource.data.audience in ['all', 'staff'] || isOffice() || request.auth.uid in resource.data.get('toUids', []));
       allow create: if isOffice() && request.resource.data.byUid == request.auth.uid && request.resource.data.title is string

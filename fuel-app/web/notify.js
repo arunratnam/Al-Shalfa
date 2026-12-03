@@ -10,7 +10,7 @@
   "use strict";
 
   var A;
-  var N = { news: [], loaded: false };
+  var N = { news: [], loaded: false, acks: {} };
 
   function e(s) { return A.esc(s); }
   function user() { return A.st.user || {}; }
@@ -43,6 +43,39 @@
     var s = A.st.settings || {};
     return { speed: [3, 5, 8, 12].indexOf(Number(s.annSpeed)) >= 0 ? Number(s.annSpeed) : 5, max: [5, 8, 12, 20].indexOf(Number(s.annMax)) >= 0 ? Number(s.annMax) : 8 };
   }
+  // 7.16.10 confirm back: announcements with `confirm: true` get a "✅ Noticed – I confirm" button; annacks/{annId_uid} {annId, uid, name, at}
+  function myAck(n) { return N.acks[n.id + "_" + user().uid]; }
+  function needsAck(n) { return !!n.confirm && n.byUid !== user().uid && !myAck(n); }
+  function officeRole(u) { return ["supervisor", "manager", "admin"].indexOf(u.role) >= 0; }
+  function recipients(n) {
+    var us = (A.st.users || []).filter(function (u) { return u.uid && !u.pending && u.active !== false && u.uid !== n.byUid; });
+    if (n.audience === "people") return us.filter(function (u) { return (n.toUids || []).indexOf(u.uid) >= 0; });
+    if (n.audience === "office") return us.filter(officeRole);
+    if (n.audience === "staff") return us.filter(function (u) { return !officeRole(u); });
+    return us;
+  }
+  function ackBox(n) {
+    if (!n.confirm) return "";
+    if (n.byUid !== user().uid) {
+      var a = myAck(n);
+      return a ? '<div class="ack-done">✓ You confirmed · ' + e(A.fmtDate(A.dateOf(a.at))) + " " + e(new Date(a.at).toTimeString().slice(0, 5)) + "</div>"
+        : '<button type="button" class="btn good ack-btn" data-ack="' + e(n.id) + '">✅ Noticed – I confirm</button>';
+    }
+    return "";
+  }
+  function ackList(n) {
+    if (!n.confirm || !(isOffice() || n.byUid === user().uid)) return "";
+    var rs = recipients(n), yes = [], no = [];
+    rs.forEach(function (u) { var a = N.acks[n.id + "_" + u.uid]; if (a) yes.push({ u: u, a: a }); else no.push(u); });
+    // people who confirmed but are no longer in the list (e.g. role changed) still count
+    Object.keys(N.acks).forEach(function (k) { var a = N.acks[k]; if (a.annId === n.id && !rs.some(function (u) { return u.uid === a.uid; }) && a.uid !== n.byUid) yes.push({ u: { uid: a.uid, name: a.name }, a: a }); });
+    yes.sort(function (x, y) { return x.a.at - y.a.at; });
+    var tot = yes.length + no.length, pct = tot ? Math.round(yes.length / tot * 100) : 0;
+    return '<details class="ack-list"><summary><span class="ack-sum">✅ Confirmed <b>' + yes.length + " / " + tot + "</b></span>" +
+      '<span class="ack-bar"><i style="width:' + pct + '%"></i></span>' + (no.length ? '<span class="ack-wait">' + no.length + " not yet</span>" : '<span class="ack-all">Everyone ✓</span>') + "</summary>" +
+      (yes.length ? '<div class="ack-h">Confirmed</div>' + yes.map(function (x) { return '<div class="ack-row yes"><span>✓ ' + e(x.u.name || "") + "</span><small>" + e(A.fmtDate(A.dateOf(x.a.at))) + " " + e(new Date(x.a.at).toTimeString().slice(0, 5)) + "</small></div>"; }).join("") : "") +
+      (no.length ? '<div class="ack-h">Not yet</div>' + no.map(function (u) { return '<div class="ack-row no"><span>⏳ ' + e(u.name || "") + "</span><small>" + e(A.S.ROLE_LABELS[u.role] || u.role || "") + "</small></div>"; }).join("") : "") + "</details>";
+  }
   function isPhoto(p) { return typeof p === "string" && p.indexOf("data:image/") === 0; }
   function slideNews() {
     var weekAgo = Date.now() - 7 * 864e5;
@@ -57,7 +90,7 @@
       var bg = isPhoto(n.photo) ? ' style="background-image:linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,.72) 100%),url(\'' + n.photo + '\')"' : "";
       return '<a class="ann-slide ' + kind + (bg ? " has-photo" : "") + '"' + bg + ' href="#/news" aria-label="Announcement ' + (i + 1) + " of " + list.length + '"><div class="ann-top">' + tag + '<span class="ann-when">' + e(ago(n.at)) + "</span></div>" +
         '<div class="ann-title">' + e(n.title) + "</div>" + (n.body ? '<div class="ann-body">' + e(n.body) + "</div>" : "") +
-        '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>Read more →</span></div></a>";
+        '<div class="ann-foot"><span>' + e(n.byName || "") + "</span><span>" + (needsAck(n) ? "✅ Tap to confirm →" : "Read more →") + "</span></div></a>";
     }).join("") + "</div>" + (list.length > 1 ? '<div class="ann-dots">' + list.map(function (n, i) { return '<button type="button" class="ann-dot" data-ann="' + i + '" aria-label="Show announcement ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
   }
   /** Plays the slider: moves to the next announcement every 5 s (right to left, like turning pages), stops while touched. */
@@ -122,6 +155,7 @@
       var what = o.status === "approved" ? "approved" + (o.approvedMin !== undefined && o.approvedMin !== o.otMin ? " (changed to " + hm(o.approvedMin) + ")" : "") : o.status === "rejected" ? "rejected" : o.status;
       events.push({ at: o.decidedAt, icon: "⏱", text: "Overtime on " + A.fmtDate(o.date) + " " + what + (o.decidedBy ? " by " + o.decidedBy : "") + (o.note ? ": " + o.note : ""), href: "#/time" });
     });
+    liveNews().filter(needsAck).forEach(function (n) { todo.push({ text: "Please confirm you noticed: " + n.title, href: "#/news", n: "✅" }); });
     liveNews().forEach(function (n) {
       if (n.byUid === me) return;
       events.push({ at: n.at, icon: "📢", text: n.title, href: "#/news" });
@@ -182,7 +216,7 @@
       (canEditNews(n) ? '<span class="row"><button class="link" data-na="edit" data-id="' + e(n.id) + '">Edit</button><button class="link" data-na="del" data-id="' + e(n.id) + '">Delete</button></span>' : "") + "</div>" +
       (isPhoto(n.photo) ? '<img class="news-img" alt="" src="' + n.photo + '">' : "") +
       (n.body ? '<div class="news-b">' + e(n.body) + "</div>" : "") +
-      '<div class="sub row" style="margin:0;font-size:12.5px;gap:8px;align-items:center">' + (A.avatar ? A.avatar({ uid: n.byUid, name: n.byName }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div></div>";
+      '<div class="sub row" style="margin:0;font-size:12.5px;gap:8px;align-items:center">' + (A.avatar ? A.avatar({ uid: n.byUid, name: n.byName }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div>" + ackBox(n) + ackList(n) + "</div>";
   }
   function newsSheet(n) {
     n = n || { audience: "all" };
@@ -202,6 +236,7 @@
       '<button type="button" class="btn small" id="n-ph-x"' + (isPhoto(n.photo) ? "" : " hidden") + ">Remove</button></span></div>" +
       '<label class="check"><input type="checkbox" name="pinned"' + (n.pinned ? " checked" : "") + "><span>📌 Pin it: stays in the slider on everyone's Home screen until you unpin it</span></label>" +
       '<label class="check"><input type="checkbox" name="important"' + (n.important ? " checked" : "") + "><span>⚠ Important: red, shown first, and an urgent pop-up on phones</span></label>" +
+      '<label class="check"><input type="checkbox" name="confirm"' + (n.confirm ? " checked" : "") + "><span>✅ Ask them to confirm: each person taps “Noticed – I confirm” and you see who did</span></label>" +
       '<div id="n-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">' + (n.id ? "Save" : "Send") + "</button></div></form>", function (box, close) {
       box.querySelector("#f-aud").addEventListener("change", function () { box.querySelector("#n-people").hidden = this.value !== "people"; });
       var photo = isPhoto(n.photo) ? n.photo : "";
@@ -216,7 +251,7 @@
         ev.stopPropagation();
         var f = ev.target, title = f.title.value.trim();
         if (!title) { var m = f.querySelector("#n-msg"); m.hidden = false; m.textContent = "Please write a title."; return; }
-        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, important: f.important.checked, photo: photo, updatedAt: Date.now(), toUids: [], toNames: [] };
+        var data = { title: title, body: f.body.value.trim(), audience: f.audience.value, until: f.until.value, pinned: f.pinned.checked, important: f.important.checked, confirm: f.confirm.checked, photo: photo, updatedAt: Date.now(), toUids: [], toNames: [] };
         if (data.audience === "people") {
           f.querySelectorAll('[name="to"]:checked').forEach(function (i) {
             data.toUids.push(i.value);
@@ -252,6 +287,14 @@
     A.S.saveSettings(c).then(function () { A.toast("Slider updated"); }).catch(function (x) { A.toast(x.message); });
   });
   document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-ack]");
+    if (b && A) {
+      var u = user(), aid = b.getAttribute("data-ack");
+      b.disabled = true; b.textContent = "Saving…";
+      db().collection("annacks").doc(aid + "_" + u.uid).set({ annId: aid, uid: u.uid, name: u.name || "", at: Date.now() })
+        .then(function () { A.toast("Confirmed ✓"); }).catch(function (x) { b.disabled = false; b.textContent = "✅ Noticed – I confirm"; A.toast(A.S.friendly(x).message); });
+      return;
+    }
     var el = ev.target.closest("[data-na]");
     if (!el || !A) return;
     var a = el.getAttribute("data-na"), id = el.getAttribute("data-id"), n = N.news.filter(function (x) { return x.id === id; })[0];
@@ -305,6 +348,9 @@
       A = window.EZApp;
       N.news = [];
       N.loaded = false;
+      N.acks = {};
+      var ackSnap = function (s) { var m = {}; s.docs.forEach(function (d) { m[d.id] = d.data(); }); N.acks = m; A.refresh(); };
+      add((isOffice() ? db().collection("annacks").where("at", ">", Date.now() - 120 * 864e5) : db().collection("annacks").where("uid", "==", user().uid)).onSnapshot(ackSnap, function () {}));
       // staff: messages for everyone / staff, plus those sent to them by name
       var parts = { a: [], b: [] }, merge = function () {
         var seen = {};

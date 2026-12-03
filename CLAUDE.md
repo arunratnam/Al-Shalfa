@@ -290,6 +290,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   `announcements.important` (checkbox "⚠ Important"): red, sorted after pinned, urgent pop-up (`prio: "high"`).
   Optional `announcements.photo` (data URL ≤ ~200 KB, 1000 px) → slide background with a dark shade, and on the announcement card.
   Admins set `settings/company.annSpeed` (3/5/8/12 s) and `annMax` (5/8/12/20 slides) on the Announcements page (`annCfg()`).
+- 7.16.10 **confirm back**: form tick "✅ Ask them to confirm" (`announcements.confirm`); each recipient gets "✅ Noticed – I confirm" on the card
+  (`ackBox`), slider foot "✅ Tap to confirm →", bell to-do "Please confirm you noticed: …" until done. `annacks/{annId_uid}` {annId, uid, name, at}
+  (rules: create only your own, id = annId_uid, fields fixed; read own or office; delete admin). Office / poster see "✅ Confirmed 5 / 8" with a bar,
+  confirmed names + time and "Not yet" names (`ackList`, `recipients(n)` from audience: all / staff = not office roles / office / people).
 
 ## Pop-up notifications (4.2, free plan, no server)
 
