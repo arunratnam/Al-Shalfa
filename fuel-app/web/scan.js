@@ -381,12 +381,26 @@
         return '<label class="lb-line"><span><b>' + e(x.it.desc || "Line " + (x.i + 1)) + '</b><small>' + e(fq(x.it.qty, x.it.per)) + " " + e(pkgName(x.it.pkg)) + (x.it.loc ? " · " + e(x.it.loc) : "") + "</small></span>" +
           '<input type="number" min="0" max="500" step="1" inputmode="numeric" data-i="' + x.i + '" data-q="' + (Number(x.it.qty) || 0) + '" value="' + (each ? Math.min(Number(x.it.qty) || 1, 500) : 1) + '" aria-label="Labels for this line"></label>';
       }).join("") + '</div><p class="sub lb-sum" style="font-size:12.5px"></p>' +
-      '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" data-lb="share">Share</button>' : "") + '<button class="btn primary" data-lb="pdf">⬇ Labels PDF</button></div>', function (box, closeSheet) {
+      '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" data-lb="share">Share</button>' : "") + '<button class="btn primary" data-lb="pdf">⬇ Labels PDF</button></div>' + zebraBox("pal"), function (box, closeSheet) {
       var sum = function () {
         var n = 0;
         box.querySelectorAll("[data-i]").forEach(function (i) { n += Number(i.value) || 0; });
         box.querySelector(".lb-sum").textContent = n + " label" + (n === 1 ? "" : "s") + " · " + Math.ceil(n / 4) + " page" + (Math.ceil(n / 4) === 1 ? "" : "s");
       };
+      var buildList = function () {
+        var list = [];
+        box.querySelectorAll("[data-i]").forEach(function (i) {
+          var n = Math.min(Number(i.value) || 0, 500), line = Number(i.getAttribute("data-i")), it = m.items[line], q = Number(it.qty) || 0;
+          for (var k = 1; k <= n; k++) list.push({ it: it, line: line, k: k, n: n, q: n === 1 ? q : n === q ? 1 : 0 });
+        });
+        return list;
+      };
+      zebraWire(box, "pal", function () {
+        var list = buildList();
+        if (!list.length) { A.toast("Choose how many labels."); return null; }
+        var its = palletItems(m, list);
+        return { items: its, csv: [PCSV].concat(its.map(function (x) { return x.row; })), name: "Labels-" + (m.no || "note") };
+      }, closeSheet);
       box.addEventListener("input", sum);
       box.addEventListener("click", function (ev) {
         var b = ev.target.closest("[data-lb]");
@@ -398,11 +412,7 @@
           sum();
           return;
         }
-        var list = [];
-        box.querySelectorAll("[data-i]").forEach(function (i) {
-          var n = Math.min(Number(i.value) || 0, 500), line = Number(i.getAttribute("data-i")), it = m.items[line], q = Number(it.qty) || 0;
-          for (var k = 1; k <= n; k++) list.push({ it: it, line: line, k: k, n: n, q: n === 1 ? q : n === q ? 1 : 0 });
-        });
+        var list = buildList();
         if (!list.length) { A.toast("Choose how many labels."); return; }
         var blob = labelsPdf(m, list), name = "Labels-" + (m.no || "note") + ".pdf";
         if (a === "share") A.shareFile(blob, name, "Pallet labels " + (m.no || "")); else A.saveFile(blob, name);
@@ -585,7 +595,7 @@
       '<div class="field"><label for="ll-wh">Warehouse</label><select id="ll-wh">' + whs.map(function (w) { return '<option value="' + e(w.id) + '"' + (w.id === wh0 ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="ll-codes">Location codes</label><textarea id="ll-codes" rows="5" placeholder="A-01-01..A-01-12&#10;B-01&#10;COLD-1">' + e(one || "") + "</textarea></div>" +
       '<button type="button" class="link" id="ll-used">+ Add every location in use at this warehouse</button><p class="sub ll-sum" style="font-size:12.5px"></p>' +
-      '<div class="btn-row" style="margin-top:8px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" id="ll-share">Share</button>' : "") + '<button class="btn primary" id="ll-pdf">⬇ PDF</button></div>', function (box, closeSheet) {
+      '<div class="btn-row" style="margin-top:8px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" id="ll-share">Share</button>' : "") + '<button class="btn primary" id="ll-pdf">⬇ PDF (A4)</button></div>' + zebraBox("loc"), function (box, closeSheet) {
       var ta = box.querySelector("#ll-codes"), sel = box.querySelector("#ll-wh");
       var sum = function () { var n = expand(ta.value).length; box.querySelector(".ll-sum").textContent = n + " code" + (n === 1 ? "" : "s") + " · " + Math.ceil(n / 4) + " page" + (Math.ceil(n / 4) === 1 ? "" : "s"); };
       ta.addEventListener("input", sum);
@@ -606,6 +616,12 @@
         if (share) A.shareFile(blob, name, "Location codes " + (w.name || "")); else A.saveFile(blob, name);
         closeSheet();
       };
+      zebraWire(box, "loc", function () {
+        var codes = expand(ta.value);
+        if (!codes.length) { A.toast("Type at least one location code."); return null; }
+        var w = whOf(sel.value) || {}, its = locItems(w, codes);
+        return { items: its, csv: [["Location", "Warehouse", "QR"]].concat(its.map(function (x) { return x.row; })), name: "Location-codes-" + (w.name || "") };
+      }, closeSheet);
       box.querySelector("#ll-pdf").onclick = function () { go(false); };
       var sh = box.querySelector("#ll-share"); if (sh) sh.onclick = function () { go(true); };
       sum();
@@ -634,7 +650,129 @@
     return doc.output("blob");
   }
 
-  window.EZScan = { open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
+
+  // ------------------------------------------------------------------ Zebra label printers (ZPL + CSV)
+  // ZT411 and other Zebra printers print a .zpl file as it is: no driver, no design needed.
+
+  var ZSIZES = [["102x152", "4 × 6 in (102 × 152 mm)"], ["102x76", "4 × 3 in (102 × 76 mm)"], ["102x51", "4 × 2 in (102 × 51 mm)"], ["76x51", "3 × 2 in (76 × 51 mm)"], ["51x25", "2 × 1 in (51 × 25 mm)"]];
+  function zcfg(kind) {
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}")[kind] || {}; } catch (er) { c = {}; }
+    return { size: c.size || (kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both" };
+  }
+  function zsave(kind, c) {
+    try { var all = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}"); all[kind] = c; localStorage.setItem("ezstaff-zebra", JSON.stringify(all)); } catch (er) {}
+  }
+  function zebraBox(kind) {
+    var c = zcfg(kind), opt = function (list, v) { return list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? " selected" : "") + ">" + o[1] + "</option>"; }).join(""); };
+    return '<details class="zb"' + (c.open ? " open" : "") + '><summary>🦓 Zebra label printer (ZPL)</summary>' +
+      '<div class="zb-grid"><div class="field"><label>Label size</label><select data-zb="size">' + opt(ZSIZES, c.size) + "</select></div>" +
+      '<div class="field"><label>Printer dpi</label><select data-zb="dpi">' + opt([["203", "203 dpi (8 dots/mm)"], ["300", "300 dpi (12 dots/mm)"], ["600", "600 dpi (24 dots/mm)"]], c.dpi) + "</select></div>" +
+      '<div class="field"><label>Code on the label</label><select data-zb="code">' + opt([["both", "QR + barcode"], ["qr", "QR only"], ["bar", "Barcode only (Code 128)"]], c.code) + "</select></div></div>" +
+      '<div class="btn-row"><button type="button" class="btn primary" data-zb-go="zpl">⬇ ZPL file</button>' + (A.canShare() ? '<button type="button" class="btn" data-zb-go="share">Share ZPL</button>' : "") +
+      '<button type="button" class="btn" data-zb-go="csv">⬇ CSV for ZebraDesigner</button></div>' +
+      '<p class="sub" style="font-size:12px;margin:8px 0 0">ZT411: copy the .zpl file to a USB stick → front USB port → Print from USB. From a PC: Zebra Setup Utilities → Open printer tools → Send file. ' +
+      "On Android: share the file to the Zebra Printer Setup app. Check the dpi on the printer's settings label.</p></details>";
+  }
+  /** Wire the Zebra box: get() returns {items: [label], csv: [[...]], name}. */
+  function zebraWire(box, kind, get, closeSheet) {
+    var read = function () {
+      var c = { open: true };
+      box.querySelectorAll("[data-zb]").forEach(function (s) { c[s.getAttribute("data-zb")] = s.value; });
+      zsave(kind, c);
+      return c;
+    };
+    box.querySelectorAll("[data-zb]").forEach(function (s) { s.addEventListener("change", read); });
+    box.querySelectorAll("[data-zb-go]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var d = get();
+        if (!d) return;
+        var c = read(), how = b.getAttribute("data-zb-go"), blob, name;
+        if (how === "csv") {
+          blob = new Blob(["﻿" + d.csv.map(function (r) { return r.map(function (v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(","); }).join("\r\n")], { type: "text/csv" });
+          name = d.name + ".csv";
+        } else {
+          blob = new Blob([zpl(d.items, c)], { type: "text/plain" });
+          name = d.name + "-" + c.size + "-" + c.dpi + "dpi.zpl";
+        }
+        if (how === "share") A.shareFile(blob, name, d.name); else A.saveFile(blob, name);
+        A.toast(d.items.length + " label" + (d.items.length === 1 ? "" : "s") + " · " + name);
+        if (closeSheet) closeSheet();
+      });
+    });
+  }
+  function zs(t) { return String(t == null ? "" : t).replace(/[\^~\\]/g, " ").replace(/\s+/g, " ").trim(); }
+  /** ZPL for a list of labels {head, big, lines[], qr, bar, mid}. */
+  function zpl(items, c) {
+    var sz = c.size.split("x"), d = { "203": 8, "300": 12, "600": 24 }[c.dpi] || 8;
+    var W = Math.round(Number(sz[0]) * d), H = Math.round(Number(sz[1]) * d), m = 2 * d, gap = Math.round(1.5 * d);
+    var useQr = c.code !== "bar", useBar = c.code !== "qr";
+    var text = function (x, y, w, h, t, lines, al) { t = zs(t); return t ? "^FO" + x + "," + y + "^A0N," + h + "," + h + "^FB" + w + "," + (lines || 1) + ",0," + (al || "L") + "^FD" + t + "^FS\n" : ""; };
+    var fitH = function (t, w, max, min) { var n = Math.max(1, zs(t).length); return Math.max(min, Math.min(max, Math.floor(w / (n * 0.64)))); };
+    var bar = function (x, y, w, h, t) {
+      t = zs(t); if (!t) return "";
+      var mod = 11 * t.length + 35, bw = Math.max(1, Math.min(Math.round(d / 2.6), Math.floor(w / mod)));
+      return "^FO" + (x + Math.max(0, Math.floor((w - mod * bw) / 2))) + "," + y + "^BY" + bw + ",3^BCN," + h + ",N,N,N^FD" + t + "^FS\n";
+    };
+    var qrc = function (x, y, s, t) {
+      var n = qr(t).getModuleCount(), mag = Math.max(1, Math.min(10, Math.floor(s / (n + 2))));
+      return "^FO" + (x + Math.floor((s - n * mag) / 2) ) + "," + y + "^BQN,2," + mag + "^FDMA," + t + "^FS\n";
+    };
+    return items.map(function (L) {
+      var z = "^XA\n^CI28\n^PW" + W + "\n^LL" + H + "\n^LH0,0\n", land = W >= H * 1.25;
+      var hh = Math.round(Math.min(H, W) * (H < 40 * d ? 0.1 : 0.065)), small = Math.max(Math.round(2.2 * d), Math.round(hh * 0.85));
+      var bh = useBar && L.bar ? Math.round(Math.min(14 * d, H * (land ? 0.24 : 0.1))) : 0;
+      if (land) {
+        var fw = W - 2 * m, y = m;
+        z += "^FO" + m + "," + m + "^GB" + fw + "," + (hh + gap) + "," + (hh + gap) + "^FS\n" + "^FO" + (m + d) + "," + (m + Math.round(gap / 2)) + "^A0N," + hh + "," + hh + "^FR^FB" + (fw - 2 * d) + ",1,0,L^FD" + zs(L.head) + "^FS\n";
+        y += hh + gap * 2;
+        var big = fitH(L.big, fw, Math.round(H * 0.3), Math.round(2.5 * d));
+        z += text(m, y, fw, big, L.big, 1, "C"); y += big + gap;
+        var rest = H - m - y, qs = useQr && L.qr ? Math.min(rest, Math.round(fw * 0.42)) : 0, x0 = m + (qs ? qs + gap : 0), tw = W - m - x0;
+        if (qs > 8 * d) z += qrc(m, y, qs, L.qr); else { qs = 0; x0 = m; tw = fw; }
+        var yb = H - m - (bh ? bh + small + 4 : 0);
+        if (L.mid) { var mh = Math.min(fitH(L.mid, tw, Math.round(H * 0.14), Math.round(2 * d)), Math.round(rest * 0.3)); if (y + mh <= yb) { z += text(x0, y, tw, mh, L.mid); y += mh + gap; } }
+        (L.lines || []).forEach(function (t) { var lh = Math.min(small, fitH(t, tw, small, Math.round(1.8 * d))); if (y + lh <= yb - 2) { z += text(x0, y, tw, lh, t); y += lh + Math.round(d * 0.6); } });
+        if (bh) { bh = Math.min(bh, Math.max(4 * d, H - m - y - small - 6)); z += bar(x0, H - m - bh - small - 4, tw, bh, L.bar); z += text(x0, H - m - small, tw, small, L.bar, 1, "C"); }
+      } else {
+        var w = W - 2 * m, yy = m;
+        z += "^FO" + m + "," + m + "^GB" + w + "," + (hh + gap) + "," + (hh + gap) + "^FS\n" + "^FO" + m + "," + (m + Math.round(gap / 2)) + "^A0N," + hh + "," + hh + "^FR^FB" + w + ",1,0,C^FD" + zs(L.head) + "^FS\n";
+        yy += hh + gap * 2;
+        var bigp = fitH(L.big, w, Math.round(W * 0.16), Math.round(4 * d));
+        z += text(m, yy, w, bigp, L.big, 2, "C"); yy += bigp * (zs(L.big).length * bigp * 0.6 > w ? 2 : 1) + gap;
+        if (L.mid) { var mh = fitH(L.mid, w - 4 * d, Math.round(W * 0.12), Math.round(3 * d)); z += "^FO" + m + "," + yy + "^GB" + w + "," + (mh + 3 * d) + ",4^FS\n" + text(m, yy + Math.round(1.6 * d), w, mh, L.mid, 1, "C"); yy += mh + 3 * d + gap; }
+        (L.lines || []).forEach(function (t) { var lh = Math.min(small, fitH(t, w, small, Math.round(1.8 * d))); z += text(m, yy, w, lh, t); yy += lh + Math.round(d * 0.8); });
+        yy += gap;
+        var bottom = H - m - (bh ? bh + small + gap * 2 : 0), qsz = useQr && L.qr ? Math.min(w * 0.7, bottom - yy) : 0;
+        if (qsz > 12 * d) z += qrc(m + Math.floor((w - qsz) / 2), yy, qsz, L.qr);
+        if (bh) { z += bar(m, H - m - bh - small - 2, w, bh, L.bar); z += text(m, H - m - small, w, small, L.bar, 1, "C"); }
+      }
+      return z + "^PQ1\n^XZ\n";
+    }).join("");
+  }
+  function palletItems(m, list) {
+    return list.map(function (x) {
+      var it = x.it, pid = pidOf(m, x.line, x.k), loc = it.loc ? String(it.loc).toUpperCase() : "";
+      var qtxt = x.q ? fq(x.q, it.per) + " " + pkgName(it.pkg) : "Line total " + fq(it.qty, it.per) + " " + pkgName(it.pkg);
+      var cbm = n3(x.q && it.qty ? it.cbm / it.qty * x.q : it.cbm);
+      return {
+        head: (A.C.companyName || "") + " · " + (it.pkg === "pallet" ? "PALLET " : "LABEL ") + x.k + "/" + x.n,
+        big: (m.customerName || "").toUpperCase(), mid: loc ? "LOC " + loc : "",
+        lines: [it.desc || "", qtxt + " · " + cbm + " CBM", (m.no || "") + " · " + A.fmtDate(m.date) + " · " + (m.warehouseName || ""), m.jobNo ? "Job " + m.jobNo : "", m.containerNo ? "Cont " + m.containerNo : ""].filter(Boolean),
+        qr: url("l", [m.id, x.line, x.q, x.k, x.n]), bar: pid,
+        row: [pid, m.customerName || "", it.desc || "", x.q || it.qty || "", pkgName(it.pkg), cbm, loc, m.no || "", m.date || "", m.warehouseName || "", m.jobNo || "", m.containerNo || "", x.k + "/" + x.n, url("l", [m.id, x.line, x.q, x.k, x.n])]
+      };
+    });
+  }
+  var PCSV = ["PalletID", "Customer", "Item", "Qty", "Package", "CBM", "Location", "GoodsIn", "Received", "Warehouse", "JobOrder", "Container", "Label", "QR"];
+  function locItems(w, codes) {
+    return codes.map(function (c) {
+      return { head: "LOCATION · " + String(w.name || "").toUpperCase(), big: c, lines: [A.C.companyName || ""], qr: url("loc", [w.id || "_", c]), bar: c,
+        row: [c, w.name || "", url("loc", [w.id || "_", c])] };
+    });
+  }
+
+  window.EZScan = { zpl: zpl, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
 
   (window.EZModules = window.EZModules || []).push({
     pages: {

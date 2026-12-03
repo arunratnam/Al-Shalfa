@@ -508,6 +508,13 @@ EZ-STORAGES 7.16 (APK versionCode 93; payroll removed – Hours & OT report for 
 - Android: CAMERA permission (`uses-feature camera required=false`; `framework/gen.py` has the `required` attr), `onPermissionRequest` grants video only to
   appassets / app.ez-storages.com; with CAMERA listed Android blocks the photo camera until it is allowed, so `onShowFileChooser` asks first (`REQ_FILE_CAMERA`).
 
+- 7.16.1 **Zebra label printers** (owner's ZT411, 4-inch, ZPL): the Location codes and Pallet labels sheets have a "🦓 Zebra label printer (ZPL)" box:
+  label size (4×6, 4×3, 4×2, 3×2, 2×1 in), 203 / 300 / 600 dpi, QR + barcode / QR only / Code 128 only (remembered, localStorage `ezstaff-zebra`
+  per kind `loc` / `pal`) → ⬇ / Share a `.zpl` file (`EZScan.zpl(items, cfg)`: one ^XA…^XZ per label, ^CI28, black head band, big code / customer,
+  `LOC` box, lines shrunk to fit, ^BQN QR = the same app link as the PDF, ^BC Code 128 = location code or pallet ID) or a CSV for ZebraDesigner
+  (pallets: PalletID, Customer, Item, Qty, Package, CBM, Location, GoodsIn, Received, Warehouse, JobOrder, Container, Label, QR). Print: USB stick
+  in the ZT411's front port, Zebra Setup Utilities → Send file, or the Zebra Printer Setup app on Android. A4 PDFs unchanged.
+
 ## Live warehouse map (7.15)
 
 - `web/whmap.js` (`window.EZMap` {parts, shape}; More → "Warehouse map", Warehouse page "🗺️ Warehouse map", location page "🗺️ See on the map"; access `hasWh()`):

@@ -1259,3 +1259,10 @@ body.map-tv .map-kpis { grid-template-columns: repeat(6, 1fr); }
 .cb-need small { opacity: .9; font-size: 12px; }
 .cb-bar { height: 8px; background: rgba(255,255,255,.25); border-radius: 8px; overflow: hidden; margin: 8px 0 4px; }
 .cb-bar i { display: block; height: 100%; background: #fff; border-radius: 8px; }
+
+/* Zebra label printer box (7.16.1) */
+.zb { margin-top: 14px; border: 1px solid var(--line, #ddd); border-radius: 12px; padding: 10px 12px; background: var(--surface); }
+.zb summary { cursor: pointer; font-weight: 700; font-size: 14.5px; }
+.zb[open] summary { margin-bottom: 8px; }
+.zb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; }
+.zb .btn-row { flex-wrap: wrap; }
