@@ -126,7 +126,7 @@
       var n = Math.max(0, Math.floor(Number(K.n[c.id]) || 0)), cb = cbmOf(c) * FILL;
       tot.n += n; tot.cbm += cb * n; tot.pal += c.std * n; tot.kg += c.kg * n;
       return '<div class="cq-ct cq-' + c.id + (n ? "" : " off") + '">' + contArt() +
-        '<div class="cq-ct-l"><b>' + c.name + '</b><span><b>' + f(cb, 1) + '</b> CBM · <b>' + c.std + '</b> pallets · <b>' + f(c.kg / 1000, 1) + '</b> t</span>' +
+        '<div class="cq-ct-l"><b>' + c.name + ' <i class="cq-t">max ' + f(c.kg / 1000, 1) + ' t</i></b><span><b>' + f(cb, 1) + '</b> CBM · <b>' + c.std + '</b> pallets</span>' +
         (n > 1 ? '<em>× ' + n + " = " + f(cb * n, 1) + " CBM · " + i0(c.std * n) + " pallets</em>" : "") + "</div>" +
         '<div class="cq-step light"><button type="button" data-cq="cm" data-v="' + c.id + '">−</button><input type="number" min="0" step="1" inputmode="numeric" data-cqn="' + c.id + '" value="' + n + '" aria-label="How many ' + c.name + '"><button type="button" data-cq="cp" data-v="' + c.id + '">+</button></div></div>';
     }).join("");

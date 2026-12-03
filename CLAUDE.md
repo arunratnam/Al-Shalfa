@@ -571,6 +571,9 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   chip; inputs with inset depth and red focus glow; round red 3D − / + buttons (white on container rows); Total CBM and the Containers total card
   are a dark burgundy-to-navy glass card with a red glow and a line-drawn 3D box (`BOXART`); container cards are glossy 3D with a corrugated
   container drawing (`contArt()`) and a glowing fill bar.
+- 7.16.20 (owner: "too spread out, not organised" / "sharp and crystal clear"): compact layout (smaller tabs, inputs, steppers, gaps; Total CBM =
+  one row with pieces / CFT on the right), container rows show "20ft max 28.0 t" + "CBM · pallets" on two tidy lines, unused rows no longer faded,
+  drawings faint behind text, solid white numbers with a slight text edge, antialiased text.
 
 ## Operations schedule on the dashboard (7.16.5)
 
