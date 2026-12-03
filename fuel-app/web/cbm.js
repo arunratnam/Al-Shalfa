@@ -205,6 +205,13 @@
       A = window.EZApp;
       return A.st.user && A.st.user.active !== false && !A.st.user.pending ? [{ href: "#/cbm", label: "Cargo Calculator", icon: A.ICON.cube || A.ICON.box, note: "Containers 20ft / 40ft, pallets, CBM and SQM" }] : [];
     },
+    // a big easy button on every home screen / dashboard
+    banners: function () {
+      A = window.EZApp;
+      var u = A.st.user;
+      if (!u || u.active === false || u.pending) return "";
+      return '<a class="cb-home" href="#/cbm"><span class="cb-home-ic">' + (A.ICON.cube || A.ICON.box) + '</span><span class="cb-home-tx"><b>Cargo Calculator</b><small>CBM · SQM · pallets · 20ft / 40ft containers</small></span><span class="cb-home-go">›</span></a>';
+    },
     // keep the page still while someone is typing
     holdRefresh: function (hash) { var a = document.activeElement; return /^#\/cbm/.test(hash) && !!a && a.tagName === "INPUT"; },
     afterRender: function (page) { A = window.EZApp; if (page === "cbm") calc(); }
