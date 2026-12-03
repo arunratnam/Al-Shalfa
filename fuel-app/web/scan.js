@@ -559,7 +559,8 @@
             '<button class="btn primary small" data-scan="take-b" data-i="' + i + '">📤 Goods OUT</button></div>';
         }).join("") : '<div class="card empty" style="margin-top:12px"><b>Nothing stored here now</b>When a Goods IN note puts goods at ' + e(L.loc) + " they show here.</div>") +
         '<div class="btn-row" style="margin-top:12px"><button class="btn" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Scan another</button>' +
-        '<button class="btn" data-scan="loc-relabel" data-wh="' + e(L.wh) + '" data-loc="' + e(L.loc) + '">🏷️ Print this location code</button></div>';
+        '<button class="btn" data-scan="loc-relabel" data-wh="' + e(L.wh) + '" data-loc="' + e(L.loc) + '">🏷️ Print this location code</button>' +
+          (window.EZMap && L.wh ? '<a class="btn" href="#/map/' + encodeURIComponent(L.wh) + "/" + encodeURIComponent(L.loc) + '">🗺️ See on the map</a>' : "") + "</div>";
     }).catch(function (x) { host.innerHTML = '<div class="card empty"><b>Couldn\'t read the stock</b>' + e(x.message) + "</div>"; });
   }
   function expand(text) {
