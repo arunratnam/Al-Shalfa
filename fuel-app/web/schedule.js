@@ -230,14 +230,16 @@
 
   // owner first (7.16.8): only the owner sets the link; the button shows to the owner only until the owner picks "Supervisors, managers and admins"
   function isOwnerNow() { return !!(A.canPeople && A.canPeople()); }
-  function sheetSee() { return isOwnerNow() || ((O.sheet.who === "office" || O.sheet.who === "all") && A.isOffice()) || (O.sheet.who === "all" && canSee()); }
+  // 7.16.12: the owner, or an admin the owner ticked on People ("📊 Changes the schedule sheet link", users.sheet)
+  function sheetEdit() { return isOwnerNow() || (A.isAdmin() && (user() || {}).sheet === true); }
+  function sheetSee() { return sheetEdit() || ((O.sheet.who === "office" || O.sheet.who === "all") && A.isOffice()) || (O.sheet.who === "all" && canSee()); }
   // 7.16.9: staff (not office) get the read-only view of the sheet (Google's /preview page); editing stays with supervisors / managers / admins
   function sheetView() { return !isOwnerNow() && !A.isOffice(); }
   function previewUrl(u) { var m = /^(https:\/\/docs\.google\.com\/spreadsheets\/d\/[^\/?#]+)/.exec(u || ""); return m ? m[1] + "/preview" : u; }
   function sheetBox() {
     var url = O.sheet.url || "", h = "";
     if (url && sheetSee()) h += '<a class="ops-sheet" href="' + e(sheetView() ? previewUrl(url) : url) + '" target="_blank" rel="noopener"><span class="ops-sheet-i">📊</span><span><b>' + e(O.sheet.name || "Schedule sheet") + "</b><small>" + (sheetView() ? "View the full schedule (read only)" : "Open in Google Sheets · full schedule details") + "</small></span><i>↗</i></a>";
-    if (isOwnerNow()) h += '<button type="button" class="ops-sheet-set" data-ssheet="1">' + (url ? "✏️ Change sheet link · " + (O.sheet.who === "all" ? "everyone sees it, office edits" : O.sheet.who === "office" ? "seen by supervisors, managers, admins" : "only you see it") : "🔗 Add Google Sheet link") + "</button>";
+    if (sheetEdit()) h += '<button type="button" class="ops-sheet-set" data-ssheet="1">' + (url ? "✏️ Change sheet link · " + (O.sheet.who === "all" ? "everyone sees it, office edits" : O.sheet.who === "office" ? "seen by supervisors, managers, admins" : "only the owner and sheet editors see it") : "🔗 Add Google Sheet link") + "</button>";
     return h;
   }
   function editSheet() {
@@ -245,7 +247,7 @@
     A.sheet('<h2 style="margin:0 0 4px">Schedule sheet (Google Sheets)</h2><p class="sub">Paste the link of the Google Sheet with the operations schedule. Choose who sees the button below. In Google Sheets → Share, give them access (or “Anyone with the link”).</p>' +
       '<form id="ss-form" class="stack">' + A.field("ssname", "Name on the button", "text", cur.name || "Schedule sheet", 'maxlength="40"') +
       A.field("ssurl", "Google Sheet link", "url", cur.url || "", 'placeholder="https://docs.google.com/spreadsheets/d/…" inputmode="url"') +
-      '<div class="field"><label>Who sees the button</label><label class="check"><input type="radio" name="sswho" value="owner"' + (cur.who === "office" ? "" : " checked") + '><span>Only me (check it first)</span></label>' +
+      '<div class="field"><label>Who sees the button</label><label class="check"><input type="radio" name="sswho" value="owner"' + (cur.who === "office" || cur.who === "all" ? "" : " checked") + '><span>' + (isOwnerNow() ? "Only me (check it first)" : "Only the owner and sheet editors (check it first)") + '</span></label>' +
       '<label class="check"><input type="radio" name="sswho" value="office"' + (cur.who === "office" ? " checked" : "") + "><span>Supervisors, managers and admins</span></label>" +
       '<label class="check"><input type="radio" name="sswho" value="all"' + (cur.who === "all" ? " checked" : "") + "><span>Everyone – supervisors, managers and admins work on it, other staff only view it</span></label></div>" +
       '<p class="msg error" id="ss-msg" hidden></p><div class="btn-row"><button class="btn primary" type="submit">Save link</button>' +
@@ -262,7 +264,7 @@
       if (del) del.addEventListener("click", function () { put({ url: "", name: "", who: "owner", by: u.name || "", byUid: u.uid, at: Date.now() }); });
     });
   }
-  document.addEventListener("click", function (ev) { if (ev.target.closest("[data-ssheet]") && A && isOwnerNow()) editSheet(); });
+  document.addEventListener("click", function (ev) { if (ev.target.closest("[data-ssheet]") && A && sheetEdit()) editSheet(); });
 
   // ------------------------------------------------------------------ one order
 
