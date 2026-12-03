@@ -437,11 +437,13 @@
     } else if (!hasFuel(st.user)) {
       items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
+      items.push(["cbm", "Calculator", ICON.cube || ICON.box]);
       items.push(["more", "More", ICON.grid]);
     } else if (true) {
       items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
         ["bills", "Bills", ICON.fuel], ["claims", "Claims", ICON.list]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
+      else items.push(["cbm", "Calculator", ICON.cube || ICON.box]);
       items.push(["more", "More", ICON.grid]);
     } else {
       items = [["home", "Home", ICON.home], ["claims", "My claims", ICON.list], ["new", "New claim", '<span class="plus">' + ICON.plus + "</span>"]];

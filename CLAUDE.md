@@ -539,7 +539,7 @@ EZ-STORAGES 7.16 (APK versionCode 93; payroll removed – Hours & OT report for 
 
 ## CBM & container calculator (7.16)
 
-- `web/cbm.js` (`#/cbm`; office tab bar "Calculator" (page "Cargo Calculator") in Payroll's place, More → "Cargo Calculator" for everyone): 1. containers 20ft / 40ft / 40ft HC with
+- `web/cbm.js` (`#/cbm`; tab bar "Calculator" (page "Cargo Calculator") for office, and for staff where it fits – not fuel + warehouse staff, 7 tabs already –, More → "Cargo Calculator" for everyone): 1. containers 20ft / 40ft / 40ft HC with
   −/+ counts (`CONT`: inside sizes, payload, pallets on the floor standard 10 / 21 / 21, Euro 11 / 24 / 24) → CBM (full + practical load %, default 85),
   floor SQM, pallets (× 2 high when "stack" is on and pallet 15 cm + goods height fits the inside height twice, else a hint), max kg, per type and total, CFT.
   2. goods lines L × W × H (cm / m / mm / inch / ft) × qty + kg → CBM, SQM, kg, cartons per pallet and per container (kept upright, `fitUpright`),
