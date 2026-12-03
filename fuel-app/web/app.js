@@ -426,30 +426,30 @@
     var r = (location.hash || "#/home").split("/")[1] || "home";
     var items;
     if (isOffice()) {
-      items = [["home", "Dashboard", ICON.office], ["time", "Time", ICON.clock], ["claims", "Fuel", ICON.fuel]];
-      if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
-      items.push(["cbm", "Calculator", ICON.cube || ICON.box]);
-      if (isAdmin()) items.push(["users", "People", ICON.users]);
-      items.push(["more", "More", ICON.grid]);
+      items = [["home", "Dashboard", NAVI.dash], ["time", "Time", NAVI.time], ["claims", "Fuel", NAVI.fuel]];
+      if (hasWh()) items.push(["wh", "Warehouse", NAVI.wh]);
+      items.push(["cbm", "Calculator", NAVI.calc]);
+      if (isAdmin()) items.push(["users", "People", NAVI.people]);
+      items.push(["more", "More", NAVI.more]);
     } else if (LOCAL) {
-      items = [["home", "Home", ICON.home], ["bills", "Bills", ICON.fuel], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
-        ["claims", "Claims", ICON.list], ["reports", "Monthly", ICON.office]];
+      items = [["home", "Home", NAVI.home], ["bills", "Bills", NAVI.bills], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
+        ["claims", "Claims", NAVI.list], ["reports", "Monthly", NAVI.chart]];
     } else if (!hasFuel(st.user)) {
-      items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock]];
-      if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
-      items.push(["cbm", "Calculator", ICON.cube || ICON.box]);
-      items.push(["more", "More", ICON.grid]);
+      items = [["home", "Home", NAVI.home], ["time", "My time", NAVI.time]];
+      if (hasWh()) items.push(["wh", "Warehouse", NAVI.wh]);
+      items.push(["cbm", "Calculator", NAVI.calc]);
+      items.push(["more", "More", NAVI.more]);
     } else if (true) {
-      items = [["home", "Home", ICON.home], ["time", "My time", ICON.clock], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
-        ["bills", "Bills", ICON.fuel], ["claims", "Claims", ICON.list]];
-      if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
-      else items.push(["cbm", "Calculator", ICON.cube || ICON.box]);
-      items.push(["more", "More", ICON.grid]);
+      items = [["home", "Home", NAVI.home], ["time", "My time", NAVI.time], ["add", "Add bill", '<span class="plus">' + ICON.plus + "</span>"],
+        ["bills", "Bills", NAVI.bills], ["claims", "Claims", NAVI.list]];
+      if (hasWh()) items.push(["wh", "Warehouse", NAVI.wh]);
+      else items.push(["cbm", "Calculator", NAVI.calc]);
+      items.push(["more", "More", NAVI.more]);
     } else {
-      items = [["home", "Home", ICON.home], ["claims", "My claims", ICON.list], ["new", "New claim", '<span class="plus">' + ICON.plus + "</span>"]];
-      if (isStaff()) items.push(["office", "Office", ICON.office]);
-      if (st.user.role === "admin") items.push(["users", "Staff", ICON.users]);
-      items.push(["profile", "Profile", ICON.user]);
+      items = [["home", "Home", NAVI.home], ["claims", "My claims", NAVI.list], ["new", "New claim", '<span class="plus">' + ICON.plus + "</span>"]];
+      if (isStaff()) items.push(["office", "Office", NAVI.chart]);
+      if (st.user.role === "admin") items.push(["users", "Staff", NAVI.people]);
+      items.push(["profile", "Profile", NAVI.user]);
     }
     $nav.classList.toggle("many", items.length > 6);
     $nav.innerHTML = items.map(function (it) {
@@ -463,6 +463,38 @@
     }).join("");
     movePill();
   }
+
+
+  // 7.16.17 iPhone-style tab bar icons (SF Symbols look): thin outline when not selected, solid when selected (.o / .f groups);
+  // "K" = knock-out colour cut into a solid icon (white on the light bar, see --nav-knock)
+  var K = 'style="stroke:var(--nav-knock)"', KF = 'style="fill:var(--nav-knock)"';
+  function ti(o, f) { return '<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><g class="o">' + o + '</g><g class="f">' + f + "</g></svg>"; }
+  var NAVI = {
+    dash: ti('<rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5"/><path d="M8 16.2v-3.4M12 16.2V7.8M16 16.2v-5.6"/>',
+      '<rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5" fill="currentColor"/><path d="M8 16.2v-3.4M12 16.2V7.8M16 16.2v-5.6" stroke-width="2.2" ' + K + '/>'),
+    home: ti('<path d="M3.5 10.6 12 3.8l8.5 6.8V19a2 2 0 0 1-2 2h-3.3v-5.6a1.2 1.2 0 0 0-1.2-1.2h-4a1.2 1.2 0 0 0-1.2 1.2V21H5.5a2 2 0 0 1-2-2z"/>',
+      '<path d="M3.5 10.6 12 3.8l8.5 6.8V19a2 2 0 0 1-2 2h-3.3v-5.6a1.2 1.2 0 0 0-1.2-1.2h-4a1.2 1.2 0 0 0-1.2 1.2V21H5.5a2 2 0 0 1-2-2z" fill="currentColor"/>'),
+    time: ti('<circle cx="12" cy="12" r="8.8"/><path d="M12 7.2V12l3.2 2.1"/>',
+      '<circle cx="12" cy="12" r="9.2" fill="currentColor"/><path d="M12 7.2V12l3.2 2.1" stroke-width="2.1" ' + K + '/>'),
+    fuel: ti('<path d="M5 21V5.5A2.5 2.5 0 0 1 7.5 3h5A2.5 2.5 0 0 1 15 5.5V21M3.5 21h13"/><rect x="7.6" y="5.8" width="4.8" height="4" rx="1"/><path d="M15 9.5h1.6a1.6 1.6 0 0 1 1.6 1.6v5.2a1.4 1.4 0 0 0 2.8 0V8.6L18.4 6"/>',
+      '<path d="M5 21V5.5A2.5 2.5 0 0 1 7.5 3h5A2.5 2.5 0 0 1 15 5.5V21z" fill="currentColor"/><path d="M3.5 21h13M15 9.5h1.6a1.6 1.6 0 0 1 1.6 1.6v5.2a1.4 1.4 0 0 0 2.8 0V8.6L18.4 6"/><rect x="7.6" y="5.8" width="4.8" height="4" rx="1" stroke="none" ' + KF + '/>'),
+    wh: ti('<path d="M2.8 9.6 12 4l9.2 5.6V19.5a1.5 1.5 0 0 1-1.5 1.5H4.3a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M7.2 21v-7.4h9.6V21M7.2 16.2h9.6M7.2 18.7h9.6"/>',
+      '<path d="M2.8 9.6 12 4l9.2 5.6V19.5a1.5 1.5 0 0 1-1.5 1.5H4.3a1.5 1.5 0 0 1-1.5-1.5z" fill="currentColor"/><path d="M7.2 21v-7.4h9.6V21M7.2 16.2h9.6M7.2 18.7h9.6" stroke-width="1.6" ' + K + '/>'),
+    calc: ti('<rect x="4.8" y="2.6" width="14.4" height="18.8" rx="3.6"/><rect x="7.8" y="5.6" width="8.4" height="3.6" rx="1"/><g fill="currentColor" stroke="none"><circle cx="8.9" cy="12.9" r="1.05"/><circle cx="12" cy="12.9" r="1.05"/><circle cx="15.1" cy="12.9" r="1.05"/><circle cx="8.9" cy="16.6" r="1.05"/><circle cx="12" cy="16.6" r="1.05"/><circle cx="15.1" cy="16.6" r="1.05"/></g>',
+      '<rect x="4.8" y="2.6" width="14.4" height="18.8" rx="3.6" fill="currentColor"/><g stroke="none" ' + KF + '><rect x="7.8" y="5.6" width="8.4" height="3.6" rx="1"/><circle cx="8.9" cy="12.9" r="1.15"/><circle cx="12" cy="12.9" r="1.15"/><circle cx="15.1" cy="12.9" r="1.15"/><circle cx="8.9" cy="16.6" r="1.15"/><circle cx="12" cy="16.6" r="1.15"/><circle cx="15.1" cy="16.6" r="1.15"/></g>'),
+    people: ti('<circle cx="9.2" cy="8.2" r="3.4"/><path d="M3 19.6c.5-3.4 3-5.4 6.2-5.4s5.7 2 6.2 5.4z"/><path d="M15.6 5.2a3 3 0 0 1 0 6M17.4 14.6c2 .6 3.3 2.3 3.6 5"/>',
+      '<circle cx="9.2" cy="8.2" r="3.6" fill="currentColor"/><path d="M3 19.6c.5-3.4 3-5.4 6.2-5.4s5.7 2 6.2 5.4z" fill="currentColor"/><circle cx="16.6" cy="8.4" r="2.8" fill="currentColor" stroke="none"/><path d="M16.9 13.8c2.4.4 3.9 2.4 4.1 5.8h-4.2c-.1-2.4-.9-4.3-2.4-5.6.7-.2 1.6-.3 2.5-.2z" fill="currentColor" stroke="none"/>'),
+    more: ti('<rect x="3.4" y="3.4" width="7.2" height="7.2" rx="2.2"/><rect x="13.4" y="3.4" width="7.2" height="7.2" rx="2.2"/><rect x="3.4" y="13.4" width="7.2" height="7.2" rx="2.2"/><circle cx="17" cy="17" r="3.7"/>',
+      '<g fill="currentColor"><rect x="3.4" y="3.4" width="7.2" height="7.2" rx="2.2"/><rect x="13.4" y="3.4" width="7.2" height="7.2" rx="2.2"/><rect x="3.4" y="13.4" width="7.2" height="7.2" rx="2.2"/><circle cx="17" cy="17" r="3.7"/></g>'),
+    list: ti('<path d="M7 3h7.5L19 7.5V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14.5 3v4.5H19M8.5 12.5h7M8.5 16h5"/>',
+      '<path d="M7 3h7.5L19 7.5V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="currentColor"/><path d="M8.5 12.5h7M8.5 16h5" stroke-width="1.9" ' + K + '/>'),
+    bills: ti('<path d="M6 3h12v18l-2.5-1.6L13 21l-2.5-1.6L8 21l-2-1.4z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/>',
+      '<path d="M6 3h12v18l-2.5-1.6L13 21l-2.5-1.6L8 21l-2-1.4z" fill="currentColor"/><path d="M9 8h6M9 11.5h6M9 15h3.5" stroke-width="1.9" ' + K + '/>'),
+    chart: ti('<path d="M4 4v15.5A.5.5 0 0 0 4.5 20H20"/><path d="M7.5 15.5l3.8-4.3 3 2.6 4.7-5.8"/>',
+      '<rect x="3" y="3" width="18" height="18" rx="5" fill="currentColor"/><path d="M7 16l3.6-4 3 2.6L17.5 9" stroke-width="2" ' + K + '/>'),
+    user: ti('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3.2"/><path d="M6.3 18.6c1.2-2.3 3.2-3.5 5.7-3.5s4.5 1.2 5.7 3.5"/>',
+      '<circle cx="12" cy="12" r="9.2" fill="currentColor"/><circle cx="12" cy="10" r="3.3" stroke="none" ' + KF + '/><path d="M6.3 18.6c1.2-2.3 3.2-3.5 5.7-3.5s4.5 1.2 5.7 3.5c-1.6 1.5-3.6 2.3-5.7 2.3s-4.1-.8-5.7-2.3z" stroke="none" ' + KF + '/>')
+  };
 
   function renderTop() {
     var top = document.getElementById("topbar");

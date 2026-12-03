@@ -273,6 +273,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   the open tab gets a wider soft red pill (`--nav-pill`, `flex-grow: 1.3`), press shrink; `--nav-h` 78px on phones so pages clear it. PC sidebar unchanged.
   High-graphics pass: glossy glass, a red gradient pill with glow (`.nav-pill`, added by `movePill()` in renderNav) slides from the
   last open tab to the new one, the icon pops; Quick actions get coloured gradient icon chips (cycle of 6 colours) and a press effect.
+  7.16.17 (owner: "stylish, modern, match iPhone"): tab bar icons are `NAVI` in app.js (SF-Symbols look, `ti(outline, solid)`: thin outline
+  `.o` when not selected, solid `.f` when selected, knock-outs in `--nav-knock`; own icons for Dashboard, Warehouse (building with roll-up door),
+  Calculator (keypad), People, More …); the selected tab sits in a frosted white glass bubble (`--nav-bubble`) with a red icon + label instead of
+  the red gradient block; grey `--nav-ink` labels; with 7 tabs the selected one grows only 1.08 so "Warehouse" fits.
   4.5: the office dashboard starts with `myCorner()` = their own clock in / out card and "My fuel bills" (Add fuel bill) when they have
   Fuel allowance (office accounts need the tick too; the admin can tick themselves on People).
 

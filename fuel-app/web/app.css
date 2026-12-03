@@ -1349,3 +1349,38 @@ button.cq-fit { border: 0; font: inherit; text-align: left; cursor: pointer; wid
 .ann-foot .ack-slide { background: #fff; color: #15803d; font-weight: 800; padding: 7px 14px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: pointer; }
 .ann-foot .ack-cnt { color: #b45309; }
 .ann-foot .ack-cnt.all { color: #15803d; }
+
+/* 7.16.17 iPhone-style tab bar: SF-Symbols-like icons (outline → solid when selected), frosted glass bubble instead of the red block */
+:root { --nav-knock: #fff; --nav-ink: #8a8f98; --nav-bubble: rgba(255, 255, 255, .92); --nav-bubble-edge: rgba(16, 24, 40, .07); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --nav-knock: #2b2e35; --nav-ink: #9aa0aa; --nav-bubble: rgba(255, 255, 255, .13); --nav-bubble-edge: rgba(255, 255, 255, .14); } }
+:root[data-theme="dark"] { --nav-knock: #2b2e35; --nav-ink: #9aa0aa; --nav-bubble: rgba(255, 255, 255, .13); --nav-bubble-edge: rgba(255, 255, 255, .14); }
+.ti .f { display: none; }
+.nav a.on .ti .o { display: none; }
+.nav a.on .ti .f { display: inline; }
+.nav a .ti { stroke-width: 1.75; }
+@media (max-width: 899px) {
+  .nav a { color: var(--nav-ink); font-size: 10px; font-weight: 600; letter-spacing: -.25px; gap: 3px; padding-left: 1px; padding-right: 1px; }
+  .nav a svg.ti { width: 26px; height: 26px; }
+  .nav a.on { color: var(--brand); font-weight: 700; }
+  .nav a.on span { text-shadow: none; }
+  .nav a.on svg.ti { filter: none; stroke-width: 1.75; }
+  .nav-pill {
+    background: var(--nav-bubble);
+    border: 1px solid var(--nav-bubble-edge);
+    box-shadow: 0 4px 14px rgba(16, 24, 40, .12), inset 0 1px 0 rgba(255, 255, 255, .9);
+  }
+  .nav-pill::after { background: linear-gradient(180deg, rgba(200, 16, 46, .07), rgba(200, 16, 46, 0)); border-radius: 24px; inset: 0; }
+}
+@media (max-width: 899px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .nav-pill { box-shadow: 0 4px 14px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .16); }
+  :root:not([data-theme="light"]) .nav a.on { color: #ff4d67; }
+}
+@media (max-width: 899px) {
+  :root[data-theme="dark"] .nav-pill { box-shadow: 0 4px 14px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .16); }
+  :root[data-theme="dark"] .nav a.on { color: #ff4d67; }
+}
+@media (max-width: 899px) {
+  .nav.many a.on { flex-grow: 1.08; }
+  .nav.many a span { font-size: 9.8px; letter-spacing: -.35px; overflow: visible; text-overflow: clip; }
+  .nav.many a svg.ti { width: 25px; height: 25px; }
+}
