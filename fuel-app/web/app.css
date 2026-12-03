@@ -1107,3 +1107,9 @@ body.scan-on { overflow: hidden; }
 .loc-item .btn { justify-self: start; }
 .wh-item.just-added { animation: justadded 1.6s ease-out; }
 @keyframes justadded { 0% { box-shadow: 0 0 0 3px var(--good); background: var(--good-bg); } 100% { box-shadow: 0 0 0 0 transparent; } }
+/* QR icon in scan buttons (7.14.2) */
+.qi { display: inline-flex; vertical-align: -0.22em; margin-right: 7px; }
+.qi svg { width: 1.2em; height: 1.2em; }
+html[dir="rtl"] .qi { margin-right: 0; margin-left: 7px; }
+.qr-chip .qi, .who .qi { margin-right: 3px; }
+[data-wa="loc-scan"] svg { width: 20px; height: 20px; }

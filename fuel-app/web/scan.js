@@ -282,9 +282,9 @@
       return;
     }
     if (code.kind === "w") {
-      if (!fromScan) { location.hash = "#/scan/w/" + code.wh; return; }
-      A.toast("Getting your location…");
-      A.qrClock(code.wh).then(done, function (x) { beep(false); A.toast(x.message, 6000); });
+      // 7.14.2: clocking in is by tapping the warehouse on Home again (owner's choice) – an old poster just opens Home
+      A.toast("Clock in by tapping your warehouse on the Home screen.", 5000);
+      location.hash = "#/home";
     }
   }
   /** The big "you're clocked in" card. */
@@ -295,7 +295,7 @@
     A.sheet('<div class="scan-done' + (r.far ? " far" : "") + '"><div class="scan-tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>' +
       "<h2>" + (r.kind === "switch" ? "Moved to " + e(r.wh.name) : "Clocked in at " + e(r.wh.name)) + '</h2><div class="scan-time">' + t + "</div>" +
       (r.kind === "switch" ? '<p class="sub">Left ' + e(r.from) + " at " + t + ".</p>" : "") +
-      '<p class="scan-gps">' + e(gps) + '</p><p class="sub" style="font-size:12.5px">📷 QR scan saved with your clock in.</p>' +
+      '<p class="scan-gps">' + e(gps) + '</p><p class="sub" style="font-size:12.5px"><i class="qi">' + A.ICON.qr + '</i>QR scan saved with your clock in.</p>' +
       '<button class="btn primary block" data-close>OK</button></div>');
   }
 
@@ -304,10 +304,9 @@
   function viewHome() {
     var u = A.st.user, isAdmin = A.isAdmin(), wh = A.hasWh(), clocks = !A.isMgmt(u);
     var card = function (icon, title, text) { return '<div class="scan-use"><span>' + icon + "</span><div><b>" + title + "</b><p>" + text + "</p></div></div>"; };
-    return '<div class="scan-hero"><div class="scan-hero-ico">' + A.ICON.scan + "</div><h1>EZ Scan</h1><p>One scanner for everything with a QR code.</p>" +
-      '<button class="btn big block scan-go" data-scan="go">📷 Start scanning</button></div>' +
+    return '<div class="scan-hero"><div class="scan-hero-ico">' + A.ICON.qr + "</div><h1>EZ Scan</h1><p>One scanner for everything with a QR code.</p>" +
+      '<button class="btn big block scan-go" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Start scanning</button></div>' +
       '<div class="section-title"><h2>What you can scan</h2></div><div class="card stack">' +
-      (clocks ? card("🕘", "The QR poster at the warehouse", "Clock in with one scan. Scan again to switch warehouse or clock out. Your GPS is saved too.") : "") +
       (wh ? card("🏷️", "Pallet labels", "See whose goods, what, where, how many are left and every movement. On a Goods OUT note, scan the pallets going out and the note fills itself.") +
         card("📍", "Location codes", "Stick one on every rack / bay. Scan it to see everything stored there, or on a Goods IN line to fill the location.") +
         card("📄", "Goods IN / OUT note PDFs", "Opens the note in the app, so anyone can check a paper note is real.") : "") + "</div>" +
@@ -315,8 +314,7 @@
         '<button class="btn primary block" data-scan="to-out">📤 Scan → Goods OUT</button>' +
         '<p class="sub" style="margin:0;font-size:12.5px">Scan a pallet or a location: the Goods OUT note opens with the customer, warehouse, date and goods filled in – you only type how many go out.</p>' +
         '<button class="btn block" data-scan="loc-labels">📍 Print location codes (QR)</button></div>' : "") +
-      (isAdmin ? '<div class="section-title"><h2>For the office</h2></div><div class="card stack"><p class="sub" style="margin:0">Print one poster for each warehouse and stick it at the entrance. Staff scan it to clock in.</p>' +
-        '<div class="btn-row"><button class="btn primary" data-scan="posters">🖨️ Clock-in QR posters (PDF)</button>' + (A.canShare() ? '<button class="btn" data-scan="posters-share">Share</button>' : "") + "</div>" +
+      (isAdmin ? '<div class="section-title"><h2>For the office</h2></div><div class="card stack">' +
         '<p class="sub" style="margin:0;font-size:12.5px">Pallet labels: open any Goods IN note → 🏷️ Pallet labels.</p></div>' : "");
   }
 
@@ -325,7 +323,7 @@
     var w = whOf(wh);
     if (!w) return '<div class="card empty"><b>Unknown warehouse</b>This QR is for a warehouse that is not in the app.</div>';
     return '<div class="scan-hero"><div class="scan-hero-ico">📍</div><h1>' + e(w.name) + "</h1><p>Clock-in point</p>" +
-      '<button class="btn big block scan-go" data-scan="clock" data-wh="' + e(w.id) + '">📷 Clock in / out here</button></div>' +
+      '<button class="btn big block scan-go" data-scan="clock" data-wh="' + e(w.id) + '"><i class="qi">' + A.ICON.qr + '</i>Clock in / out here</button></div>' +
       '<p class="sub" style="text-align:center">Your location is checked and saved with the scan.</p>';
   }
 
@@ -560,7 +558,7 @@
             '<div>' + e(b.desc || "") + '</div><div class="sub" style="margin:0;font-size:12.5px">' + n3(Math.max(b.cbm, 0)) + " CBM · in since " + e(A.fmtDate(b.first)) + (L.wh ? "" : " · " + e((whOf(b.wh) || {}).name || b.wh)) + "</div>" +
             '<button class="btn primary small" data-scan="take-b" data-i="' + i + '">📤 Goods OUT</button></div>';
         }).join("") : '<div class="card empty" style="margin-top:12px"><b>Nothing stored here now</b>When a Goods IN note puts goods at ' + e(L.loc) + " they show here.</div>") +
-        '<div class="btn-row" style="margin-top:12px"><button class="btn" data-scan="go">📷 Scan another</button>' +
+        '<div class="btn-row" style="margin-top:12px"><button class="btn" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Scan another</button>' +
         '<button class="btn" data-scan="loc-relabel" data-wh="' + e(L.wh) + '" data-loc="' + e(L.loc) + '">🏷️ Print this location code</button></div>';
     }).catch(function (x) { host.innerHTML = '<div class="card empty"><b>Couldn\'t read the stock</b>' + e(x.message) + "</div>"; });
   }
@@ -642,7 +640,7 @@
       scan: function (parts) {
         A = window.EZApp;
         var k = parts[1];
-        if (k === "w") return viewClock(parts[2]);
+        if (k === "w") { setTimeout(function () { location.replace("#/home"); }, 0); return '<div class="card empty"><b>Clock in from Home</b>Tap your warehouse on the Home screen.</div>'; }
         if (k === "n") { setTimeout(function () { location.replace("#/wh/m/" + parts[2]); }, 0); return '<div class="card empty"><b>Opening the note…</b></div>'; }
         if (k === "l") return viewPallet(parts);
         if (k === "loc") return viewLocation(parts);
@@ -651,7 +649,8 @@
     },
     menu: function () {
       A = window.EZApp;
-      return [{ href: "#/scan", label: "EZ Scan", icon: A.ICON.scan, note: "📷 Clock in by QR · pallet labels · notes" }];
+      if (!A.hasWh()) return [];
+      return [{ href: "#/scan", label: "EZ Scan", icon: A.ICON.qr, note: "Pallet labels · location codes · Goods OUT" }];
     },
     afterRender: function (page) {
       A = window.EZApp;
