@@ -230,11 +230,14 @@
 
   // owner first (7.16.8): only the owner sets the link; the button shows to the owner only until the owner picks "Supervisors, managers and admins"
   function isOwnerNow() { return !!(A.canPeople && A.canPeople()); }
-  function sheetSee() { return isOwnerNow() || (O.sheet.who === "office" && A.isOffice()); }
+  function sheetSee() { return isOwnerNow() || ((O.sheet.who === "office" || O.sheet.who === "all") && A.isOffice()) || (O.sheet.who === "all" && canSee()); }
+  // 7.16.9: staff (not office) get the read-only view of the sheet (Google's /preview page); editing stays with supervisors / managers / admins
+  function sheetView() { return !isOwnerNow() && !A.isOffice(); }
+  function previewUrl(u) { var m = /^(https:\/\/docs\.google\.com\/spreadsheets\/d\/[^\/?#]+)/.exec(u || ""); return m ? m[1] + "/preview" : u; }
   function sheetBox() {
     var url = O.sheet.url || "", h = "";
-    if (url && sheetSee()) h += '<a class="ops-sheet" href="' + e(url) + '" target="_blank" rel="noopener"><span class="ops-sheet-i">📊</span><span><b>' + e(O.sheet.name || "Schedule sheet") + "</b><small>Open in Google Sheets · full schedule details</small></span><i>↗</i></a>";
-    if (isOwnerNow()) h += '<button type="button" class="ops-sheet-set" data-ssheet="1">' + (url ? "✏️ Change sheet link · " + (O.sheet.who === "office" ? "seen by supervisors, managers, admins" : "only you see it") : "🔗 Add Google Sheet link") + "</button>";
+    if (url && sheetSee()) h += '<a class="ops-sheet" href="' + e(sheetView() ? previewUrl(url) : url) + '" target="_blank" rel="noopener"><span class="ops-sheet-i">📊</span><span><b>' + e(O.sheet.name || "Schedule sheet") + "</b><small>" + (sheetView() ? "View the full schedule (read only)" : "Open in Google Sheets · full schedule details") + "</small></span><i>↗</i></a>";
+    if (isOwnerNow()) h += '<button type="button" class="ops-sheet-set" data-ssheet="1">' + (url ? "✏️ Change sheet link · " + (O.sheet.who === "all" ? "everyone sees it, office edits" : O.sheet.who === "office" ? "seen by supervisors, managers, admins" : "only you see it") : "🔗 Add Google Sheet link") + "</button>";
     return h;
   }
   function editSheet() {
@@ -243,7 +246,8 @@
       '<form id="ss-form" class="stack">' + A.field("ssname", "Name on the button", "text", cur.name || "Schedule sheet", 'maxlength="40"') +
       A.field("ssurl", "Google Sheet link", "url", cur.url || "", 'placeholder="https://docs.google.com/spreadsheets/d/…" inputmode="url"') +
       '<div class="field"><label>Who sees the button</label><label class="check"><input type="radio" name="sswho" value="owner"' + (cur.who === "office" ? "" : " checked") + '><span>Only me (check it first)</span></label>' +
-      '<label class="check"><input type="radio" name="sswho" value="office"' + (cur.who === "office" ? " checked" : "") + "><span>Supervisors, managers and admins</span></label></div>" +
+      '<label class="check"><input type="radio" name="sswho" value="office"' + (cur.who === "office" ? " checked" : "") + "><span>Supervisors, managers and admins</span></label>" +
+      '<label class="check"><input type="radio" name="sswho" value="all"' + (cur.who === "all" ? " checked" : "") + "><span>Everyone – supervisors, managers and admins work on it, other staff only view it</span></label></div>" +
       '<p class="msg error" id="ss-msg" hidden></p><div class="btn-row"><button class="btn primary" type="submit">Save link</button>' +
       (cur.url ? '<button class="btn danger" type="button" id="ss-del">Remove link</button>' : "") + '<button class="btn" type="button" data-close>Cancel</button></div></form>', function (box, close) {
       var f = box.querySelector("#ss-form"), msg = box.querySelector("#ss-msg"), u = user();
@@ -252,7 +256,7 @@
         ev.preventDefault();
         var url = f.ssurl.value.trim(), name = f.ssname.value.trim() || "Schedule sheet";
         if (!/^https:\/\/(docs\.google\.com|drive\.google\.com|sheets\.google\.com)\//i.test(url)) { msg.hidden = false; msg.textContent = "Paste a Google Sheets link (starts with https://docs.google.com/…)."; return; }
-        put({ url: url, name: name, who: (f.querySelector('[name="sswho"]:checked') || {}).value === "office" ? "office" : "owner", by: u.name || "", byUid: u.uid, at: Date.now() });
+        put({ url: url, name: name, who: ["office", "all"].indexOf((f.querySelector('[name="sswho"]:checked') || {}).value) >= 0 ? f.querySelector('[name="sswho"]:checked').value : "owner", by: u.name || "", byUid: u.uid, at: Date.now() });
       });
       var del = box.querySelector("#ss-del");
       if (del) del.addEventListener("click", function () { put({ url: "", name: "", who: "owner", by: u.name || "", byUid: u.uid, at: Date.now() }); });
