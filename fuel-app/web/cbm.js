@@ -71,7 +71,7 @@
         return '<button type="button" class="' + (u === o[0] ? "on" : "") + '" data-cq="unit" data-v="' + o[0] + '">' + o[1] + "</button>";
       }).join("") + "</div></div>" +
       K.lines.map(function (x, i) {
-        var inp = function (k, ph) { return '<input type="number" min="0" step="any" inputmode="decimal" data-cql="' + i + '" data-k="' + k + '" placeholder="' + ph + '" value="' + e(x[k] || "") + '">'; };
+        var inp = function (k, ph) { return '<input type="number" min="0" step="any" inputmode="decimal" enterkeyhint="next" data-cql="' + i + '" data-k="' + k + '" placeholder="' + ph + '" value="' + e(x[k] || "") + '">'; };
         return '<div class="cq-line">' + (K.lines.length > 1 ? '<div class="cq-line-h"><span>Size ' + (i + 1) + '</span><button type="button" data-cq="del" data-v="' + i + '" aria-label="Remove">✕</button></div>' : "") +
           '<div class="cq-dims"><label><small>Length</small>' + inp("l", "L") + '</label><i>×</i><label><small>Width</small>' + inp("w", "W") + '</label><i>×</i><label><small>Height</small>' + inp("h", "H") + "</label></div>" +
           '<div class="cq-qrow"><small>Quantity</small><div class="cq-step"><button type="button" data-cq="qm" data-v="' + i + '">−</button>' + inp("q", "1") + '<button type="button" data-cq="qp" data-v="' + i + '">+</button></div>' +
@@ -146,6 +146,25 @@
     var t = ev.target;
     if (t.hasAttribute("data-cql")) { var l = K.lines[Number(t.getAttribute("data-cql"))]; if (l) l[t.getAttribute("data-k")] = t.value; calc(); }
     else if (t.hasAttribute("data-cqn")) { K.n[t.getAttribute("data-cqn")] = Math.max(0, Math.floor(Number(t.value) || 0)); save(); }
+  });
+  // 7.16.22 owner (PC): move with the keyboard – Enter / → / ↓ = next box (Length → Width → Height → Quantity → next size), ← / ↑ = back;
+  // Enter on the last Quantity adds a new size. A box's number is selected when you arrive, so typing replaces it.
+  document.addEventListener("keydown", function (ev) {
+    if (!A || !onPage()) return;
+    var t = ev.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute("data-cql") || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    var fwd = ev.key === "Enter" || ev.key === "ArrowRight" || ev.key === "ArrowDown", back = ev.key === "ArrowLeft" || ev.key === "ArrowUp";
+    if (!fwd && !back) return;
+    if (ev.key === "Enter" && ev.shiftKey) { fwd = false; back = true; }
+    var all = [].slice.call(document.querySelectorAll(".cq input[data-cql]")), i = all.indexOf(t);
+    if (i < 0) return;
+    ev.preventDefault();
+    var n = all[i + (fwd ? 1 : -1)];
+    if (n) { n.focus(); try { n.select(); } catch (x) {} return; }
+    if (fwd && ev.key === "Enter") { K.lines.push(blank()); save(); A.route(); setTimeout(function () { var x = document.querySelectorAll('.cq [data-k="l"]'); if (x.length) x[x.length - 1].focus(); }, 30); }
+  });
+  document.addEventListener("focusin", function (ev) {
+    if (A && onPage() && ev.target && ev.target.hasAttribute && ev.target.hasAttribute("data-cql")) { var t = ev.target; setTimeout(function () { try { if (document.activeElement === t) t.select(); } catch (x) {} }, 0); }
   });
   // container counts typed by hand: redraw when the box is left
   document.addEventListener("change", function (ev) { if (A && onPage() && ev.target.hasAttribute("data-cqn")) A.route(); });

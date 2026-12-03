@@ -577,6 +577,9 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
 - 7.16.21 (owner: "fit all in one page" + "one clear button"): everything on one phone screen without scrolling (tabs and a red-outlined
   "↺ Clear all" button in one top row, smaller inputs, "Fits in" label beside its choice, compact cards); Clear all (`data-cq="clearall"`) empties
   every size, sets container counts to 0 and Fits in to All; the old "Clear" link is gone. Empty total = the same dark card.
+- 7.16.22 (owner, PC): keyboard moves between the size boxes (`keydown` on `.cq input[data-cql]` only): Enter / → / ↓ = next (Length → Width →
+  Height → Quantity → next size), ← / ↑ / Shift+Enter = back, Enter on the last Quantity adds a new size; arriving selects the number (typing replaces);
+  `enterkeyhint="next"` for phone keyboards.
 
 ## Operations schedule on the dashboard (7.16.5)
 
