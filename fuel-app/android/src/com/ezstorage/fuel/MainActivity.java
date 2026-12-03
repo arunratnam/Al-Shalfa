@@ -22,6 +22,7 @@ import android.window.OnBackInvokedDispatcher;
 import android.content.pm.PackageManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -51,6 +52,10 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 1;
     private static final int REQ_LOCATION = 2;
     private static final int REQ_NOTIFY = 3;
+    private static final int REQ_CAMERA = 4;
+    private static final int REQ_FILE_CAMERA = 5;
+    private boolean fileCapture;
+    private PermissionRequest camRequest;
     private String geoOrigin;
     private GeolocationPermissions.Callback geoCallback;
 
@@ -178,30 +183,38 @@ public class MainActivity extends Activity {
                 }
             }
 
+            /** EZ Scan (7.14): the live camera for QR codes, only for the app's own pages. */
+            @Override
+            public void onPermissionRequest(final PermissionRequest r) {
+                boolean video = false;
+                for (String x : r.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(x)) video = true;
+                String host = r.getOrigin() == null ? "" : String.valueOf(r.getOrigin().getHost());
+                if (!video || !(host.equals("appassets.androidplatform.net") || host.equals("app.ez-storages.com"))) { r.deny(); return; }
+                if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    if (camRequest != null) camRequest.deny();
+                    camRequest = r;
+                    requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_CAMERA);
+                }
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest r) {
+                if (r == camRequest) camRequest = null;
+            }
+
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (pendingFiles != null) pendingFiles.onReceiveValue(null);
                 pendingFiles = cb;
-                Intent camera = cameraIntent();
-                if (p.isCaptureEnabled()) {
-                    try {
-                        startActivityForResult(camera, REQ_FILE);
-                        return true;
-                    } catch (Exception e) {
-                        // no camera app: fall through to the picker
-                    }
+                // the app lists the CAMERA permission (7.14, EZ Scan), so Android lets the camera app take photos only once it is allowed
+                if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    fileCapture = p.isCaptureEnabled();
+                    requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_FILE_CAMERA);
+                    return true;
                 }
-                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-                Intent go = Intent.createChooser(pick, "Take or choose a photo");
-                go.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
-                try {
-                    startActivityForResult(go, REQ_FILE);
-                } catch (ActivityNotFoundException e) {
-                    pendingFiles = null;
-                    Toast.makeText(MainActivity.this, "No camera or gallery app found.", Toast.LENGTH_LONG).show();
-                    return false;
-                }
-                return true;
+                return openChooser(p.isCaptureEnabled(), true);
             }
         });
 
@@ -260,6 +273,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Photo picker: the camera straight away (capture) or a chooser of camera + gallery; gallery only without the camera permission. */
+    private boolean openChooser(boolean capture, boolean withCamera) {
+        Intent camera = withCamera ? cameraIntent() : null;
+        if (capture && camera != null) {
+            try {
+                startActivityForResult(camera, REQ_FILE);
+                return true;
+            } catch (Exception e) {
+                // no camera app: fall through to the picker
+            }
+        }
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+        Intent go = Intent.createChooser(pick, withCamera ? "Take or choose a photo" : "Choose a photo");
+        if (camera != null) go.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+        try {
+            startActivityForResult(go, REQ_FILE);
+        } catch (ActivityNotFoundException e) {
+            if (pendingFiles != null) pendingFiles.onReceiveValue(null);
+            pendingFiles = null;
+            Toast.makeText(MainActivity.this, "No camera or gallery app found.", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
     private Intent cameraIntent() {
         Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
         File dir = new File(getCacheDir(), "camera");
@@ -291,6 +329,16 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
+        if (req == REQ_FILE_CAMERA && pendingFiles != null) {
+            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            openChooser(fileCapture, ok);
+            return;
+        }
+        if (req == REQ_CAMERA && camRequest != null) {
+            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (ok) camRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE}); else camRequest.deny();
+            camRequest = null;
+        }
         if (req == REQ_LOCATION && geoCallback != null) {
             boolean ok = false;
             for (int r : results) if (r == PackageManager.PERMISSION_GRANTED) ok = true;

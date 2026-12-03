@@ -19,6 +19,7 @@
     <attr name="targetSdkVersion" format="integer|string" />
     <attr name="maxSdkVersion" format="integer" />
     <attr name="allowBackup" format="boolean" />
+    <attr name="required" format="boolean" />
     <attr name="foregroundServiceType">
         <flag name="location" value="0x00000008" />
         <flag name="specialUse" value="0x40000000" />

@@ -374,7 +374,7 @@
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
       '<datalist id="wh-locs">' + knownLocs().map(function (l) { return '<option value="' + e(l) + '">'; }).join("") + "</datalist>" +
       (isIn ? '<button type="button" class="btn" data-wa="item-add">+ Add line</button>'
-        : '<div class="btn-row"><button type="button" class="btn primary" data-wa="stk-pick">📦 Pick from stock</button><button type="button" class="btn" data-wa="item-add">+ Add line</button></div>' +
+        : '<div class="btn-row">' + (window.EZScan ? '<button type="button" class="btn primary" data-wa="stk-scan">📷 Scan labels</button>' : "") + '<button type="button" class="btn' + (window.EZScan ? "" : " primary") + '" data-wa="stk-pick">📦 Pick from stock</button><button type="button" class="btn" data-wa="item-add">+ Add line</button></div>' +
           '<p class="sub" style="margin:0;font-size:12.5px">Pick the goods from this customer\'s stock, so the inventory stays right.</p>') +
       '<div class="card wh-total" id="wh-total"></div>' +
       '<div class="card stack"><div class="spread"><div class="eyebrow">Photos of the goods</div><span class="sub" style="margin:0;font-size:12.5px" id="wh-ph-count"></span></div>' +
@@ -516,6 +516,57 @@
           close(); updateTotals();
         });
       }, function (x) { box.querySelector("#stk-list").innerHTML = '<div class="banner bad">' + e(x.message) + "</div>"; });
+    });
+  }
+
+  /** EZ Scan (7.14): a pallet label scanned on the Goods OUT form → that stock goes on the note (same line again = more of it).
+   *  code = {note, line, q (pieces this label stands for), n (label number)}. Resolves with a message; rejects when it can't be added. */
+  function noteById(id) {
+    var m = findMove(id);
+    if (m) return Promise.resolve(m);
+    return A.S.db().collection("whmoves").doc(id).get().then(function (d) {
+      if (!d.exists) throw new Error("This label's Goods IN note was deleted.");
+      var x = d.data(); x.id = d.id; W.extra[x.id] = x; return x;
+    });
+  }
+  function scanAdd(code) {
+    var f = document.getElementById("wh-form");
+    if (!f || f.getAttribute("data-type") !== "out") return Promise.reject(new Error("Open a Goods OUT note first."));
+    if (code.kind !== "l") return Promise.reject(new Error("That is not a pallet label. Scan the QR on the pallet."));
+    var done = f.scannedLabels = f.scannedLabels || {}; // labels already on this note (kept with the form itself)
+    var tag = code.note + "/" + code.line + "/" + (code.n || 0);
+    if (code.n && done[tag]) return Promise.reject(new Error("Label " + code.n + " was already scanned."));
+    return noteById(code.note).then(function (m) {
+      var it = (m.items || [])[code.line];
+      if (!it) throw new Error("This label's line is not on the note any more.");
+      var cs = f.querySelector('[name="customerId"]'), ws = f.querySelector('[name="warehouse"]');
+      var hasStk = !!f.querySelector('#wh-items [data-k="stk"]');
+      if (!cs.value) { cs.value = m.customerId; var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(m.customerId, ""); }
+      else if (cs.value !== m.customerId) throw new Error("This pallet belongs to " + (m.customerName || "another customer") + ", not " + ((findCust(cs.value) || {}).name || "this customer") + ".");
+      if (ws.value !== m.warehouse) { if (hasStk) throw new Error("This pallet is at " + (m.warehouseName || "another warehouse") + "."); ws.value = m.warehouse; }
+      var ik = it.stk || EZInv.itemKey(it.desc, it.pkg), loc = EZInv.locOf(it.loc);
+      return EZInv.stockFor(m.customerId, m.warehouse, f.getAttribute("data-id")).then(function (stock) {
+        var b = stock.filter(function (x) { return x.ik === ik && x.loc === loc; })[0];
+        var row = null, have = 0;
+        f.querySelectorAll("#wh-items .wh-item").forEach(function (r) {
+          var st = r.querySelector('[data-k="stk"]');
+          if (st && st.value === ik && EZInv.locOf(r.querySelector('[data-k="loc"]').value) === loc) { row = r; have = Number(r.querySelector('[data-k="qty"]').value) || 0; }
+        });
+        var left = b ? Math.floor(b.qty - have + 1e-6) : 0;
+        if (left <= 0) throw new Error(b && b.qty > 1e-9 ? "All of " + (it.desc || "this item") + (loc ? " at " + loc : "") + " is already on this note." : "Nothing left in stock of " + (it.desc || "this item") + (loc ? " at " + loc : "") + ".");
+        var q = Math.min(Number(code.q) > 0 ? Number(code.q) : left, left);
+        if (row) { row.querySelector('[data-k="qty"]').value = have + q; }
+        else {
+          var items = document.getElementById("wh-items");
+          items.querySelectorAll(".wh-item").forEach(function (r) { if (!r.querySelector('[data-k="desc"]').value.trim() && !r.querySelector('[data-k="qty"]').value) r.remove(); });
+          W.formType = "out";
+          items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+            cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) }));
+        }
+        if (code.n) done[tag] = 1;
+        updateTotals();
+        return "✓ " + q + " × " + (b.desc || "") + (loc ? " · " + loc : "") + " · " + (left - q) + " left";
+      });
     });
   }
 
@@ -679,7 +730,8 @@
       '<div class="btn-row" style="margin-bottom:16px">' +
       (A.canShare() ? '<button class="btn primary" data-wa="pdf-share" data-id="' + e(m.id) + '">Share on WhatsApp</button>' : "") +
       '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="pdf" data-id="' + e(m.id) + '">Download PDF</button>' +
-      (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") + "</div>" +
+      (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") +
+      (isIn && window.EZScan ? '<button class="btn" data-wa="labels" data-id="' + e(m.id) + '">🏷️ Pallet labels (QR)</button>' : "") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
       (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
@@ -882,6 +934,8 @@
     else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
     else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
     else if (a === "stk-pick") pickStock();
+    else if (a === "stk-scan") window.EZScan.open({ title: "Scan the pallet labels", multi: true, onCode: scanAdd });
+    else if (a === "labels") window.EZScan.labels(findMove(el.getAttribute("data-id")));
     else if (a === "item-add") {
       var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
       box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
@@ -1027,7 +1081,7 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; } };
+  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, pkgName: pkgName };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {

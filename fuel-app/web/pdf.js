@@ -602,6 +602,15 @@
     doc.setFontSize(13);
     doc.text(m.no || "", M + W, 30, { align: "right" });
     doc.setFont("helvetica", "normal");
+    // 7.14: QR = this note in the app (EZ Scan), so a paper copy can be checked
+    if (window.EZScan && m.id) {
+      try {
+        window.EZScan.qrPdf(doc, window.EZScan.url("n", [m.id]), M + W / 2 - 18, 6, 26);
+        doc.setFontSize(6.5); doc.setTextColor(110, 110, 110);
+        doc.text("Scan to check", M + W / 2 - 5, 34, { align: "center" });
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+      } catch (er) {}
+    }
 
     var y = 40;
     section(doc, "A. DETAILS", y);
