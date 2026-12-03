@@ -80,6 +80,13 @@
       '<div class="cq-acts"><button type="button" class="cq-link" data-cq="add">+ Add another size</button><button type="button" class="cq-link muted" data-cq="clear">Clear</button></div></div>' +
       '<div id="cq-out"></div>';
   }
+  // 7.16.19 decorative art (owner: "more attractive"): a 3D box for the total, a corrugated container for each container card
+  var BOXART = '<svg class="cq-art" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 14 104 36v50L60 108 16 86V36z" fill="rgba(255,255,255,.10)" stroke="rgba(255,255,255,.35)" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 36l44 22 44-22M60 58v50" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2.5" stroke-linejoin="round"/><path d="M38 25l44 22v14" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="5" stroke-linecap="round"/><path d="M16 36 60 58v50L16 86z" fill="rgba(255,255,255,.07)"/></svg>';
+  function contArt() {
+    var ribs = ""; for (var x = 14; x < 150; x += 9) ribs += '<path d="M' + x + ' 14v52"/>';
+    return '<svg class="cq-cart" viewBox="0 0 170 80" aria-hidden="true"><rect x="6" y="8" width="150" height="64" rx="5" fill="rgba(255,255,255,.10)" stroke="rgba(255,255,255,.32)" stroke-width="2.5"/>' +
+      '<g stroke="rgba(255,255,255,.22)" stroke-width="2">' + ribs + '</g><path d="M128 18v44M140 18v44" stroke="rgba(255,255,255,.45)" stroke-width="3" stroke-linecap="round"/></svg>';
+  }
   function outCbm() {
     K.lines.forEach(function (x, i) {
       var el = document.querySelector('[data-each="' + i + '"]'), r = lineCbm(x);
@@ -87,7 +94,7 @@
     });
     var t = total();
     if (!t.n) return '<div class="cq-result empty"><small>Total CBM</small><b>0.000</b><em>Type length, width and height</em></div>';
-    return '<div class="cq-result"><small>Total CBM</small><b>' + f(t.cbm, 3) + '</b><em>' + i0(t.q) + " piece" + (t.q === 1 ? "" : "s") + " · " + f(t.cbm * 35.3147, 1) + " CFT</em></div>" +
+    return '<div class="cq-result">' + BOXART + '<small>Total CBM</small><b>' + f(t.cbm, 3) + '</b><em>' + i0(t.q) + " piece" + (t.q === 1 ? "" : "s") + " · " + f(t.cbm * 35.3147, 1) + " CFT</em></div>" +
       fitsView(t) + "";
   }
   // 7.16.7 (owner): choose the container – All shows the three, one type shows just that one, big, with how many are needed
@@ -102,11 +109,11 @@
     }
     if (sel === "all") return pick + '<div class="cq-fits">' + CONT.map(function (c) {
       var r = fit(c);
-      return '<button type="button" class="cq-fit cq-' + c.id + '" data-cq="fit" data-v="' + c.id + '"><div class="cq-fit-h"><b>' + c.name + '</b><span><b>' + r.need + "</b> × </span></div>" +
+      return '<button type="button" class="cq-fit cq-' + c.id + '" data-cq="fit" data-v="' + c.id + '">' + contArt() + '<div class="cq-fit-h"><b>' + c.name + '</b><span><b>' + r.need + "</b> × </span></div>" +
         '<div class="cq-bar"><i style="width:' + Math.max(3, r.pct).toFixed(0) + '%"></i></div><small>' + f(r.pct, 0) + "% full" + (r.need > 1 ? " each" : "") + "</small></button>";
     }).join("") + "</div>";
     var c = CONT.filter(function (x) { return x.id === sel; })[0], r = fit(c);
-    return pick + '<div class="cq-fit cq-big cq-' + c.id + '"><div class="cq-big-n"><b>' + r.need + "</b><span>× " + c.name + "<br>container" + (r.need === 1 ? "" : "s") + " needed</span></div>" +
+    return pick + '<div class="cq-fit cq-big cq-' + c.id + '">' + contArt() + '<div class="cq-big-n"><b>' + r.need + "</b><span>× " + c.name + "<br>container" + (r.need === 1 ? "" : "s") + " needed</span></div>" +
       '<div class="cq-bar"><i style="width:' + Math.max(3, r.need > 1 ? r.last : r.pct).toFixed(0) + '%"></i></div>' +
       "<small>" + (r.need > 1 ? (r.need - 1) + " full + last one " + f(r.last, 0) + "% full" : f(r.pct, 0) + "% full") + "</small>" +
       '<div class="cq-big-k"><span><b>' + f(r.cap, 1) + "</b> Load CBM each</span><span><b>" + f(r.left, 1) + "</b> CBM space left</span><span><b>" + i0(c.std * r.need) + "</b> pallets</span></div></div>";
@@ -118,12 +125,12 @@
     var rows = CONT.map(function (c) {
       var n = Math.max(0, Math.floor(Number(K.n[c.id]) || 0)), cb = cbmOf(c) * FILL;
       tot.n += n; tot.cbm += cb * n; tot.pal += c.std * n; tot.kg += c.kg * n;
-      return '<div class="cq-ct cq-' + c.id + (n ? "" : " off") + '">' +
+      return '<div class="cq-ct cq-' + c.id + (n ? "" : " off") + '">' + contArt() +
         '<div class="cq-ct-l"><b>' + c.name + '</b><span><b>' + f(cb, 1) + '</b> CBM · <b>' + c.std + '</b> pallets · <b>' + f(c.kg / 1000, 1) + '</b> t</span>' +
         (n > 1 ? '<em>× ' + n + " = " + f(cb * n, 1) + " CBM · " + i0(c.std * n) + " pallets</em>" : "") + "</div>" +
         '<div class="cq-step light"><button type="button" data-cq="cm" data-v="' + c.id + '">−</button><input type="number" min="0" step="1" inputmode="numeric" data-cqn="' + c.id + '" value="' + n + '" aria-label="How many ' + c.name + '"><button type="button" data-cq="cp" data-v="' + c.id + '">+</button></div></div>';
     }).join("");
-    return '<div class="cq-tot"><div><small>' + tot.n + " container" + (tot.n === 1 ? "" : "s") + '</small><b>' + f(tot.cbm, 1) + '</b><small>Load CBM</small></div>' +
+    return '<div class="cq-tot">' + BOXART + '<div><small>' + tot.n + " container" + (tot.n === 1 ? "" : "s") + '</small><b>' + f(tot.cbm, 1) + '</b><small>Load CBM</small></div>' +
       '<div class="cq-tot-r"><span><b>' + i0(tot.pal) + '</b> pallets</span><span><b>' + f(tot.kg / 1000, 1) + '</b> tons max</span></div></div>' +
       '<div class="cq-conts">' + rows + "</div>" +
       '<p class="cq-note">Load CBM = what really goes in (about 85% of the container). Pallets 120 × 100 (Euro: 11 / 24 / 24).</p>';

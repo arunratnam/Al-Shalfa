@@ -567,6 +567,10 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   Inputs remembered on the phone (localStorage `ezstaff-cbm`); nothing stored online, no rules.
 - 7.16.7 (owner: "full control"): under "Fits in" a selector All / 20ft / 40ft / 40ft HC (`K.fit`, `fitsView`; tapping a card also picks it):
   one type = one big card "3 × 40ft HC containers needed", "2 full + last one 22% full", Load CBM each, CBM space left, pallets.
+- 7.16.19 high-graphics pass (owner: "more attractive", same family as the 3D tab bar): selected tab / unit / "Fits in" choice = glossy red 3D
+  chip; inputs with inset depth and red focus glow; round red 3D − / + buttons (white on container rows); Total CBM and the Containers total card
+  are a dark burgundy-to-navy glass card with a red glow and a line-drawn 3D box (`BOXART`); container cards are glossy 3D with a corrugated
+  container drawing (`contArt()`) and a glowing fill bar.
 
 ## Operations schedule on the dashboard (7.16.5)
 
