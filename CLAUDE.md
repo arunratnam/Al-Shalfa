@@ -572,6 +572,8 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   7.16.9: third choice `who: "all"` = "Everyone – supervisors, managers and admins work on it, other staff only view it": office opens the link as saved,
   other active staff get the read-only `/preview` page (`previewUrl`, `sheetView()`; button text "View the full schedule (read only)"), also on the
   staff Home card. Real edit / view rights stay in Google Sheets → Share (office = Editor, staff = Viewer).
+  7.16.12: the owner may let an admin change the link too: People tick "📊 Changes the schedule sheet link" (admins only, `users.sheet`, owner-only
+  field in rules; `sheetEdit()` = owner or admin with `sheet`; settings write is already `isAdmin()`).
 
 ## Storage invoices (7.13, owner only)
 
