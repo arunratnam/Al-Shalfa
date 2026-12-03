@@ -546,6 +546,8 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   **🚢 Containers** (7.16.4: one screen – total card `.cq-tot` on top, one compact row per type) – coloured rows 20ft / 40ft / 40ft HC (`CONT`: inside size, Load CBM 28.2 / 57.6 / 64.9, pallets 120 × 100 10 / 21 / 21 (Euro 11 / 24 / 24),
   tons max) with − / + counts, "× N = Load CBM · pallets", and a total card (Load CBM, pallets, tons). CSS `.cq-*`. No share button (owner's choice).
   Inputs remembered on the phone (localStorage `ezstaff-cbm`); nothing stored online, no rules.
+- 7.16.7 (owner: "full control"): under "Fits in" a selector All / 20ft / 40ft / 40ft HC (`K.fit`, `fitsView`; tapping a card also picks it):
+  one type = one big card "3 × 40ft HC containers needed", "2 full + last one 22% full", Load CBM each, CBM space left, pallets.
 
 ## Operations schedule on the dashboard (7.16.5)
 

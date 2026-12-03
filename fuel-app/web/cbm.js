@@ -19,11 +19,12 @@
 
   function blank() { return { l: "", w: "", h: "", q: "1" }; }
   function load() {
-    var d = { tab: "cbm", unit: "cm", n: { c20: 1, c40: 0, c40hc: 0 }, lines: [blank()] };
+    var d = { tab: "cbm", fit: "all", unit: "cm", n: { c20: 1, c40: 0, c40hc: 0 }, lines: [blank()] };
     try {
       var x = JSON.parse(localStorage.getItem(KEY) || "null");
       if (x) {
         if (x.tab) d.tab = x.tab;
+        if (x.fit) d.fit = x.fit;
         if (UNIT[x.unit]) d.unit = x.unit;
         if (x.n) d.n = x.n;
         if (x.lines && x.lines.length) d.lines = x.lines.map(function (l) { return { l: l.l || "", w: l.w || "", h: l.h || "", q: l.q || "1" }; });
@@ -87,12 +88,30 @@
     var t = total();
     if (!t.n) return '<div class="cq-result empty"><small>Total CBM</small><b>0.000</b><em>Type length, width and height</em></div>';
     return '<div class="cq-result"><small>Total CBM</small><b>' + f(t.cbm, 3) + '</b><em>' + i0(t.q) + " piece" + (t.q === 1 ? "" : "s") + " · " + f(t.cbm * 35.3147, 1) + " CFT</em></div>" +
-      '<div class="cq-sub">Fits in</div><div class="cq-fits">' + CONT.map(function (c) {
-        var cap = cbmOf(c) * FILL, need = Math.max(1, Math.ceil(t.cbm / cap - 1e-9)), pct = Math.min(100, t.cbm / (cap * need) * 100);
-        return '<div class="cq-fit cq-' + c.id + '"><div class="cq-fit-h"><b>' + c.name + '</b><span><b>' + need + "</b> × </span></div>" +
-          '<div class="cq-bar"><i style="width:' + Math.max(3, pct).toFixed(0) + '%"></i></div><small>' + f(pct, 0) + "% full" + (need > 1 ? " each" : "") + "</small></div>";
-      }).join("") + "</div>";
+      fitsView(t) + "";
   }
+  // 7.16.7 (owner): choose the container – All shows the three, one type shows just that one, big, with how many are needed
+  function fitsView(t) {
+    var sel = K.fit && K.fit !== "all" && CONT.some(function (c) { return c.id === K.fit; }) ? K.fit : "all";
+    var pick = '<div class="cq-sub">Fits in</div><div class="cq-seg cq-fitsel">' + [["all", "All"]].concat(CONT.map(function (c) { return [c.id, c.name]; })).map(function (o) {
+      return '<button type="button" class="' + (sel === o[0] ? "on" : "") + '" data-cq="fit" data-v="' + o[0] + '">' + o[1] + "</button>";
+    }).join("") + "</div>";
+    function fit(c) {
+      var cap = cbmOf(c) * FILL, need = Math.max(1, Math.ceil(t.cbm / cap - 1e-9)), pct = Math.min(100, t.cbm / (cap * need) * 100);
+      return { cap: cap, need: need, pct: pct, last: Math.min(100, (t.cbm - cap * (need - 1)) / cap * 100), left: cap * need - t.cbm };
+    }
+    if (sel === "all") return pick + '<div class="cq-fits">' + CONT.map(function (c) {
+      var r = fit(c);
+      return '<button type="button" class="cq-fit cq-' + c.id + '" data-cq="fit" data-v="' + c.id + '"><div class="cq-fit-h"><b>' + c.name + '</b><span><b>' + r.need + "</b> × </span></div>" +
+        '<div class="cq-bar"><i style="width:' + Math.max(3, r.pct).toFixed(0) + '%"></i></div><small>' + f(r.pct, 0) + "% full" + (r.need > 1 ? " each" : "") + "</small></button>";
+    }).join("") + "</div>";
+    var c = CONT.filter(function (x) { return x.id === sel; })[0], r = fit(c);
+    return pick + '<div class="cq-fit cq-big cq-' + c.id + '"><div class="cq-big-n"><b>' + r.need + "</b><span>× " + c.name + "<br>container" + (r.need === 1 ? "" : "s") + " needed</span></div>" +
+      '<div class="cq-bar"><i style="width:' + Math.max(3, r.need > 1 ? r.last : r.pct).toFixed(0) + '%"></i></div>' +
+      "<small>" + (r.need > 1 ? (r.need - 1) + " full + last one " + f(r.last, 0) + "% full" : f(r.pct, 0) + "% full") + "</small>" +
+      '<div class="cq-big-k"><span><b>' + f(r.cap, 1) + "</b> Load CBM each</span><span><b>" + f(r.left, 1) + "</b> CBM space left</span><span><b>" + i0(c.std * r.need) + "</b> pallets</span></div></div>";
+  }
+
 
   function viewCont() {
     var tot = { n: 0, cbm: 0, pal: 0, kg: 0 };
@@ -136,6 +155,7 @@
     }
     if (k === "cm" || k === "cp") K.n[v] = Math.max(0, (Number(K.n[v]) || 0) + (k === "cp" ? 1 : -1));
     else if (k === "tab") K.tab = v;
+    else if (k === "fit") K.fit = v;
     else if (k === "unit") K.unit = v;
     else if (k === "add") K.lines.push(blank());
     else if (k === "del") K.lines.splice(Number(v), 1);

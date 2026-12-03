@@ -1252,6 +1252,16 @@ body.map-tv .map-kpis { grid-template-columns: repeat(6, 1fr); }
 .cq-fit small { color: rgba(255,255,255,.9); margin: 0; }
 .cq-bar { height: 7px; background: rgba(255,255,255,.28); border-radius: 7px; overflow: hidden; margin: 8px 0 5px; }
 .cq-bar i { display: block; height: 100%; background: #fff; border-radius: 7px; }
+button.cq-fit { border: 0; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.cq-fitsel { display: flex; width: 100%; margin-bottom: 10px; }
+.cq-fitsel button { flex: 1; padding: 9px 4px; }
+.cq-big { padding: 16px 18px; }
+.cq-big-n { display: flex; align-items: center; gap: 12px; }
+.cq-big-n b { font-size: 54px; line-height: 1; font-weight: 800; }
+.cq-big-n span { font-size: 17px; font-weight: 700; line-height: 1.25; }
+.cq-big-k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.25); font-size: 12px; }
+.cq-big-k span { display: flex; flex-direction: column; opacity: .95; }
+.cq-big-k b { font-size: 17px; }
 .cq-c20 { background: linear-gradient(150deg, #ea580c, #c2410c); }
 .cq-c40 { background: linear-gradient(150deg, #2563eb, #1d4ed8); }
 .cq-c40hc { background: linear-gradient(150deg, #059669, #047857); }
