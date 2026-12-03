@@ -118,11 +118,20 @@
     ["touchstart", "mousedown"].forEach(function (ev) { tr.addEventListener(ev, function () { hold = Date.now(); }, { passive: true }); });
     dots.forEach(function (d) { d.addEventListener("click", function () { hold = Date.now(); go(Number(d.getAttribute("data-ann")), true); }); });
     if (n < 2) return;
+    // 7.16.15: each slide stays its full time from the moment it shows (the old fixed interval could move on after 1–2 s);
+    // a slide asking me to confirm stays until I confirm or swipe; a slide with the "confirmed" count stays twice as long
+    var cur = idx(), since = Date.now();
     var timer = setInterval(function () {
       if (!document.body.contains(tr)) { clearInterval(timer); return; }
-      if (document.hidden || Date.now() - hold < 8000) return;
-      go((idx() + 1) % n, true);
-    }, annCfg().speed * 1000);
+      var k = idx();
+      if (k !== cur) { cur = k; since = Date.now(); }
+      if (document.hidden || Date.now() - hold < 12000) { since = Date.now(); return; }
+      var sl = tr.children[k], wait = annCfg().speed * 1000;
+      if (sl && sl.querySelector("[data-ack]")) return;
+      if (sl && sl.querySelector("[data-acks]")) wait = Math.max(10000, wait * 2);
+      if (Date.now() - since < wait) return;
+      go((k + 1) % n, true); since = Date.now();
+    }, 500);
   }
 
   // ------------------------------------------------------------------ what the bell shows
