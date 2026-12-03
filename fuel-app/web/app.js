@@ -2164,7 +2164,7 @@
     if (toPay.length) acts.push({ n: toPay.length, text: "fuel claim" + (toPay.length > 1 ? "s" : "") + " to pay", href: "#/claims", tone: "", icon: "money" });
     acts = acts.concat(d.actions);
     var now = new Date();
-    var head = '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations overview</div><h1>' + esc(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1>" +
+    var head = '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations schedule</div><h1>' + esc(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1>" +
       '<div class="ops-sub">' + esc(CO || APP) + " · " + esc(roleName(roleKey(st.user))) + '</div></div><span class="ops-live"><i></i>Live</span></div>' +
       (window.EZSched ? EZSched.hero() : "") + "</div>";
     var h = head + payBanner() + banners();

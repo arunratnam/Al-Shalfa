@@ -555,10 +555,10 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
 
 ## Operations schedule on the dashboard (7.16.5)
 
-- The office dashboard's dark header keeps "Operations overview" + date but the 4 boxes (on site / waiting / IN / OUT) are gone: it shows
+- The office dashboard's dark header keeps "Operations schedule" (was "Operations overview") + date but the 4 boxes (on site / waiting / IN / OUT) are gone: it shows
   `EZSched.hero()` (schedule.js) = booked operations (schedule orders: IN, OUT, site visits / surveys), open ones from the last 7 days ("Not finished")
   + today's done ones, grouped Today / Tomorrow / date, up to 6 rows (tap = `#/sched/o/<id>` details), "Full schedule →", "+ Add operation" for office.
-  Staff and drivers get the same dark card (7.16.11: titled "Operations overview" like the office one) on Home via the module's `banners()`.
+  Staff and drivers get the same dark card (7.16.11: office and staff cards both titled "Operations schedule", owner's name for it) on Home via the module's `banners()`.
 - Only supervisors, managers and admins add / change operations (`canBook()` = `isOffice()`; rules schedorders create / full update `isOffice()`,
   schedfiles create `isOffice()`); **every active person reads `schedorders`** (rules `active()`); warehouse staff / team still move the status forward.
   Customer documents on an order: office or warehouse staff only (`canFiles()`).
