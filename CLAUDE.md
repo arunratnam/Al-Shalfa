@@ -560,6 +560,11 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   Customer documents on an order: office or warehouse staff only (`canFiles()`).
 - 7.16.6 (owner): the booking form no longer shows "How long it takes", "Dock / bay", "Customer ref / DO / B/L", "Temperature" and "Required °C"
   (hidden inputs keep an older order's values; new orders save slotMin 60, dock "", customerRef "", temp ambient, tempC "").
+- 7.16.8 **schedule sheet** (Google Sheets link in the dark card, `sheetBox()` / `editSheet()` in schedule.js): `settings/schedsheet` {url, name, who
+  "owner" | "office", by, byUid, at} (rules: settings read active, write admin – no change). Only the owner sets it ("🔗 Add Google Sheet link" /
+  "✏️ Change sheet link"); the green "📊 Schedule sheet ↗" button opens it (Android opens Sheets / the browser) for the owner, and for supervisors,
+  managers and admins once the owner picks "Supervisors, managers and admins" (`who: "office"`). The "+ Add operation" button left the card
+  (booking stays on Full schedule). Owner's plan: check it alone first, then open it to the office.
 
 ## Storage invoices (7.13, owner only)
 

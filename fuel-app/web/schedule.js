@@ -212,8 +212,9 @@
     var td = A.today(), max = 6;
     var l = sortO(O.list.filter(function (o) { return o.status !== "cancelled" && (open(o) ? o.date >= addDays(td, -7) : o.date === td); }));
     if (!O.loaded) return '<div class="ops-sch-empty">Loading…</div>';
-    var add = canBook() ? '<a class="ops-sch-add" href="#/sched/new">+ Add operation</a>' : "";
-    if (!l.length) return '<div class="ops-sch-empty">No operations booked' + (canBook() ? " – tap + Add operation." : ".") + "</div>" + '<div class="ops-sch-foot"><a href="#/sched">Full schedule →</a>' + add + "</div>";
+    // 7.16.8 (owner): admins and above put the Google Sheet link here; supervisors / managers open the full schedule from it
+    var add = sheetBox();
+    if (!l.length) return '<div class="ops-sch-empty">No operations booked in the app' + (O.sheet.url && sheetSee() ? " – open the schedule sheet below." : ".") + "</div>" + add + '<div class="ops-sch-foot"><a href="#/sched">Full schedule →</a></div>';
     var last = "", h = '<div class="ops-sch">';
     l.slice(0, max).forEach(function (o) {
       var d = o.date < td ? "Not finished" : dayLabel(o.date);
@@ -224,8 +225,40 @@
         '<small>' + e([place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small></span>" +
         '<span class="ops-sch-st">' + e(step(o.status)[1]) + "</span></a>";
     });
-    return h + "</div>" + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a>" + add + "</div>";
+    return h + "</div>" + add + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a></div>";
   }
+
+  // owner first (7.16.8): only the owner sets the link; the button shows to the owner only until the owner picks "Supervisors, managers and admins"
+  function isOwnerNow() { return !!(A.canPeople && A.canPeople()); }
+  function sheetSee() { return isOwnerNow() || (O.sheet.who === "office" && A.isOffice()); }
+  function sheetBox() {
+    var url = O.sheet.url || "", h = "";
+    if (url && sheetSee()) h += '<a class="ops-sheet" href="' + e(url) + '" target="_blank" rel="noopener"><span class="ops-sheet-i">📊</span><span><b>' + e(O.sheet.name || "Schedule sheet") + "</b><small>Open in Google Sheets · full schedule details</small></span><i>↗</i></a>";
+    if (isOwnerNow()) h += '<button type="button" class="ops-sheet-set" data-ssheet="1">' + (url ? "✏️ Change sheet link · " + (O.sheet.who === "office" ? "seen by supervisors, managers, admins" : "only you see it") : "🔗 Add Google Sheet link") + "</button>";
+    return h;
+  }
+  function editSheet() {
+    var cur = O.sheet || {};
+    A.sheet('<h2 style="margin:0 0 4px">Schedule sheet (Google Sheets)</h2><p class="sub">Paste the link of the Google Sheet with the operations schedule. Choose who sees the button below. In Google Sheets → Share, give them access (or “Anyone with the link”).</p>' +
+      '<form id="ss-form" class="stack">' + A.field("ssname", "Name on the button", "text", cur.name || "Schedule sheet", 'maxlength="40"') +
+      A.field("ssurl", "Google Sheet link", "url", cur.url || "", 'placeholder="https://docs.google.com/spreadsheets/d/…" inputmode="url"') +
+      '<div class="field"><label>Who sees the button</label><label class="check"><input type="radio" name="sswho" value="owner"' + (cur.who === "office" ? "" : " checked") + '><span>Only me (check it first)</span></label>' +
+      '<label class="check"><input type="radio" name="sswho" value="office"' + (cur.who === "office" ? " checked" : "") + "><span>Supervisors, managers and admins</span></label></div>" +
+      '<p class="msg error" id="ss-msg" hidden></p><div class="btn-row"><button class="btn primary" type="submit">Save link</button>' +
+      (cur.url ? '<button class="btn danger" type="button" id="ss-del">Remove link</button>' : "") + '<button class="btn" type="button" data-close>Cancel</button></div></form>', function (box, close) {
+      var f = box.querySelector("#ss-form"), msg = box.querySelector("#ss-msg"), u = user();
+      function put(d) { return db().collection("settings").doc("schedsheet").set(d).then(function () { close(); A.toast(d.url ? "Schedule sheet saved" : "Link removed"); }).catch(function (x) { msg.hidden = false; msg.textContent = A.S.friendly(x).message; }); }
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var url = f.ssurl.value.trim(), name = f.ssname.value.trim() || "Schedule sheet";
+        if (!/^https:\/\/(docs\.google\.com|drive\.google\.com|sheets\.google\.com)\//i.test(url)) { msg.hidden = false; msg.textContent = "Paste a Google Sheets link (starts with https://docs.google.com/…)."; return; }
+        put({ url: url, name: name, who: (f.querySelector('[name="sswho"]:checked') || {}).value === "office" ? "office" : "owner", by: u.name || "", byUid: u.uid, at: Date.now() });
+      });
+      var del = box.querySelector("#ss-del");
+      if (del) del.addEventListener("click", function () { put({ url: "", name: "", who: "owner", by: u.name || "", byUid: u.uid, at: Date.now() }); });
+    });
+  }
+  document.addEventListener("click", function (ev) { if (ev.target.closest("[data-ssheet]") && A && isOwnerNow()) editSheet(); });
 
   // ------------------------------------------------------------------ one order
 
@@ -1078,6 +1111,8 @@
       O.list = []; O.loaded = false;
       var from = A.dateOf(Date.now() - 60 * 864e5);
       var q = canSee() ? db().collection("schedorders").where("date", ">=", from) : db().collection("schedorders").where("team", "array-contains", user().uid);
+      O.sheet = {};
+      add(db().collection("settings").doc("schedsheet").onSnapshot(function (d) { O.sheet = d.exists ? d.data() : {}; A.refresh(); }, function () {}));
       add(q.onSnapshot(function (s) {
         O.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         O.loaded = true; A.refresh();
