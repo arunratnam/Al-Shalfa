@@ -27,9 +27,18 @@
     return u.replace(/[#?].*$/, "").replace(/index\.html$/, "");
   }
   function url(kind, parts) { return base() + "#/scan/" + kind + "/" + parts.map(function (p) { return encodeURIComponent(p); }).join("/"); }
+  /** Pallet ID printed on each label: P + Goods IN number + line + label, e.g. P2026-0901-1-3 (typed or read from a barcode). */
+  function pidOf(m, line, n) { return "P" + String(m.no || "").replace(/^IN-/i, "") + "-" + (line + 1) + "-" + n; }
+  var PID = /^P(\d{4})-(\d+)-(\d+)-(\d+)$/i;
   function parse(text) {
-    var m = /#\/scan\/([wnl])\/([^\s?#]+)/.exec(String(text || ""));
-    if (!m) return null;
+    text = String(text || "").trim();
+    var lm = /#\/scan\/loc\/([^\/\s?#]*)\/([^\s?#]+)/.exec(text);
+    if (lm) { var dl = function (x) { try { return decodeURIComponent(x); } catch (er) { return x; } }; return { kind: "loc", wh: dl(lm[1]) === "_" ? "" : dl(lm[1]), loc: dl(lm[2]).toUpperCase() }; }
+    var pm = PID.exec(text.replace(/\s+/g, ""));
+    if (pm) return { kind: "pid", noteNo: "IN-" + pm[1] + "-" + pm[2], line: Number(pm[3]) - 1, n: Number(pm[4]), pid: text.toUpperCase() };
+    var m = /#\/scan\/([wnl])\/([^\s?#]+)/.exec(text);
+    // any other short code (typed, or a barcode / QR you printed yourselves) = a location code
+    if (!m) return /^[A-Z0-9][A-Z0-9 \-\/._]{0,23}$/i.test(text) && !/^https?:/i.test(text) ? { kind: "loc", wh: "", loc: text.toUpperCase().replace(/\s+/g, " ") } : null;
     var p = m[2].split("/").map(function (x) { try { return decodeURIComponent(x); } catch (er) { return x; } });
     if (m[1] === "w") return { kind: "w", wh: p[0] };
     if (m[1] === "n") return { kind: "n", note: p[0] };
@@ -94,11 +103,17 @@
   /** Reads QR codes from the camera: the phone's own detector when there is one, otherwise jsQR. */
   function detector() {
     if ("BarcodeDetector" in window) {
-      try {
-        var bd = new window.BarcodeDetector({ formats: ["qr_code"] });
-        return Promise.resolve(function (src) { return bd.detect(src).then(function (r) { return r.length ? r[0].rawValue : null; }); });
-      } catch (er) {}
+      var want = ["qr_code", "code_128", "code_39", "code_93", "ean_13", "ean_8", "upc_a", "itf", "data_matrix"];
+      return Promise.resolve(window.BarcodeDetector.getSupportedFormats ? window.BarcodeDetector.getSupportedFormats() : ["qr_code"]).then(function (has) {
+        var f = want.filter(function (x) { return has.indexOf(x) >= 0; });
+        if (f.indexOf("qr_code") < 0) throw new Error("no qr");
+        var bd = new window.BarcodeDetector({ formats: f });
+        return function (src) { return bd.detect(src).then(function (r) { return r.length ? r[0].rawValue : null; }); };
+      }).catch(jsqrReader);
     }
+    return jsqrReader();
+  }
+  function jsqrReader() {
     return loadJsQR().then(function (jsQR) {
       var cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
       return function (src) {
@@ -177,9 +192,14 @@
       ov.classList.add("hit");
       setTimeout(function () { ov.classList.remove("hit"); }, 450);
       if (!opts.onCode) { beep(true); close(); handle(code, true); return; }
+      if (!opts.multi) {
+        beep(true); close();
+        new Promise(function (r) { r(opts.onCode(code)); }).then(function (m) { if (m) A.toast(m); }, function (x) { beep(false); A.toast("✗ " + x.message, 6000); });
+        return;
+      }
       cam.busy = true;
       say("Checking…");
-      Promise.resolve(opts.onCode(code)).then(function (m) {
+      new Promise(function (r) { r(opts.onCode(code)); }).then(function (m) {
         beep(true); cam.n++;
         say(m || "✓ Added", "good");
         logLine(m || "✓ Added", true);
@@ -250,6 +270,12 @@
   function clockTime() { var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function handle(code, fromScan) {
     if (code.kind === "n") { location.hash = "#/wh/m/" + code.note; return; }
+    if (code.kind === "loc") { var lh = "#/scan/loc/" + encodeURIComponent(code.wh || "_") + "/" + encodeURIComponent(code.loc); if (location.hash === lh) A.route(); else location.hash = lh; return; }
+    if (code.kind === "pid") {
+      if (!window.EZWh || !A.hasWh()) { A.toast("Only warehouse staff can open pallets."); return; }
+      EZWh.palletByPid(code).then(function (c) { handle(c, fromScan); }, function (x) { A.toast(x.message, 6000); });
+      return;
+    }
     if (code.kind === "l") {
       var h = "#/scan/l/" + [code.note, code.line, code.q, code.n, code.of].join("/");
       if (location.hash === h) A.route(); else location.hash = h;
@@ -283,7 +309,12 @@
       '<div class="section-title"><h2>What you can scan</h2></div><div class="card stack">' +
       (clocks ? card("🕘", "The QR poster at the warehouse", "Clock in with one scan. Scan again to switch warehouse or clock out. Your GPS is saved too.") : "") +
       (wh ? card("🏷️", "Pallet labels", "See whose goods, what, where, how many are left and every movement. On a Goods OUT note, scan the pallets going out and the note fills itself.") +
+        card("📍", "Location codes", "Stick one on every rack / bay. Scan it to see everything stored there, or on a Goods IN line to fill the location.") +
         card("📄", "Goods IN / OUT note PDFs", "Opens the note in the app, so anyone can check a paper note is real.") : "") + "</div>" +
+      (wh ? '<div class="section-title"><h2>Warehouse</h2></div><div class="card stack">' +
+        '<button class="btn primary block" data-scan="to-out">📤 Scan → Goods OUT</button>' +
+        '<p class="sub" style="margin:0;font-size:12.5px">Scan a pallet or a location: the Goods OUT note opens with the customer, warehouse, date and goods filled in – you only type how many go out.</p>' +
+        '<button class="btn block" data-scan="loc-labels">📍 Print location codes (QR)</button></div>' : "") +
       (isAdmin ? '<div class="section-title"><h2>For the office</h2></div><div class="card stack"><p class="sub" style="margin:0">Print one poster for each warehouse and stick it at the entrance. Staff scan it to clock in.</p>' +
         '<div class="btn-row"><button class="btn primary" data-scan="posters">🖨️ Clock-in QR posters (PDF)</button>' + (A.canShare() ? '<button class="btn" data-scan="posters-share">Share</button>' : "") + "</div>" +
         '<p class="sub" style="margin:0;font-size:12.5px">Pallet labels: open any Goods IN note → 🏷️ Pallet labels.</p></div>' : "");
@@ -316,7 +347,7 @@
         if (!document.getElementById("pallet-card")) return;
         var left = b ? b.qty : 0, per = b ? b.per : Number(it.per) || 0, empty = left <= 1e-9;
         var ev = b ? b.ev.slice().reverse() : [];
-        host.innerHTML = '<div class="pallet ' + (empty ? "empty" : "") + '"><div class="pallet-top"><span>🏷️ Pallet label' + (code.n ? " " + code.n + (code.of ? " of " + code.of : "") : "") + "</span><span>" + e(m.no || "") + "</span></div>" +
+        host.innerHTML = '<div class="pallet ' + (empty ? "empty" : "") + '"><div class="pallet-top"><span>🏷️ Pallet label' + (code.n ? " " + code.n + (code.of ? " of " + code.of : "") : "") + "</span><span>" + e(code.n ? pidOf(m, code.line, code.n) : m.no || "") + "</span></div>" +
           '<div class="pallet-cust">' + e(m.customerName || "") + '</div><div class="pallet-item">' + e(it.desc || "") + '</div>' +
           '<div class="pallet-tags"><span>' + e(pkgName(it.pkg)) + (per > 1 ? " · " + per + " pcs each" : "") + "</span><span>" + e(m.warehouseName || "") + "</span>" + (it.dmg ? '<span class="bad">⚠ ' + (it.dmgQty || 0) + " damaged</span>" : "") + "</div>" +
           '<div class="pallet-loc"><small>Location</small><b>' + e(loc || "—") + "</b></div>" +
@@ -432,11 +463,11 @@
       qrPdf(doc, url("l", [m.id, x.line, x.q, x.k, x.n]), ox + pad - 1, y, qs);
       var tx = ox + pad + qs + 2, ty = y + 6;
       doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(90, 90, 90);
-      [["RECEIVED", A.fmtDate(m.date)], ["GOODS IN NOTE", m.no || ""], ["WAREHOUSE", m.warehouseName || ""], m.jobNo ? ["JOB ORDER", m.jobNo] : null, m.containerNo ? ["CONTAINER", m.containerNo] : null]
+      [["PALLET ID", pidOf(m, x.line, x.k)], ["RECEIVED", A.fmtDate(m.date)], ["GOODS IN NOTE", m.no || ""], ["WAREHOUSE", m.warehouseName || ""], m.jobNo ? ["JOB ORDER", m.jobNo] : null, m.containerNo ? ["CONTAINER", m.containerNo] : null]
         .filter(Boolean).forEach(function (r) {
           doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(110, 110, 110); doc.text(r[0], tx, ty);
           doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(17, 17, 17);
-          doc.text(doc.splitTextToSize(String(r[1]), ox + W - pad - tx)[0] || "", tx, ty + 4); ty += 9.5;
+          doc.text(doc.splitTextToSize(String(r[1]), ox + W - pad - tx)[0] || "", tx, ty + 4); ty += 8.4;
         });
       doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.setTextColor(120, 120, 120);
       doc.text("Scan with " + (A.C.appName || "the app"), tx, Math.min(ty + 1, oy + H - pad - 1));
@@ -481,13 +512,130 @@
       var blob = postersPdf();
       if (a === "posters-share") A.shareFile(blob, "Clock-in-QR-posters.pdf", "Clock-in QR posters"); else A.saveFile(blob, "Clock-in-QR-posters.pdf");
     } else if (a === "relabel") EZWh.noteById(b.getAttribute("data-id")).then(labels);
+    else if (a === "to-out") openToOut();
+    else if (a === "loc-labels") locLabels();
+    else if (a === "loc-relabel") locLabels(b.getAttribute("data-wh"), b.getAttribute("data-loc"));
+    else if (a === "take-b" && SC.here) {
+      var bk = SC.here[Number(b.getAttribute("data-i"))];
+      if (bk) { SC.pending = { kind: "b", cust: bk.cust, wh: bk.wh, ik: bk.ik, loc: bk.loc }; location.hash = "#/wh/new/out"; }
+    }
     else if (a === "take" && SC.pallet) {
       SC.pending = SC.pallet;
       location.hash = "#/wh/new/out";
     }
   });
 
-  window.EZScan = { open: open, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
+  /** Scan first: a pallet / location / pallet ID opens a new Goods OUT note with it. */
+  function openToOut() {
+    open({ title: "Scan the pallet or the location", onCode: function (code) {
+      if (["l", "pid", "loc", "b"].indexOf(code.kind) < 0) throw new Error("Scan a pallet label or a location code.");
+      SC.pending = code;
+      if (location.hash === "#/wh/new/out") A.route(); else location.hash = "#/wh/new/out";
+      return "";
+    } });
+  }
+
+  // ------------------------------------------------------------------ locations
+
+  function viewLocation(p) {
+    if (!A.hasWh()) return '<div class="card empty"><b>Location</b>Only warehouse staff can see what is stored here.</div>';
+    var wh = p[2] === "_" ? "" : p[2], loc = String(p[3] || "").toUpperCase();
+    SC.loc = { wh: wh, loc: loc };
+    return back("#/scan", "EZ Scan") + '<div class="loc-head"><small>📍 Location</small><b>' + e(loc) + "</b><span>" + e(wh ? (whOf(wh) || {}).name || wh : "All warehouses") + "</span></div>" +
+      '<div id="loc-card"><div class="card empty"><b>Looking at what is stored here…</b></div></div>';
+  }
+  function fillLocation() {
+    var host = document.getElementById("loc-card"), L = SC.loc;
+    if (!host || !L) return;
+    EZInv.stockAt(L.wh).then(function (all) {
+      if (!document.getElementById("loc-card")) return;
+      var list = all.filter(function (b) { return b.loc === L.loc && b.qty > 1e-9; })
+        .sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || "") || (a.desc || "").localeCompare(b.desc || ""); });
+      SC.here = list;
+      var cbm = list.reduce(function (a, b) { return a + Math.max(b.cbm, 0); }, 0), custs = {};
+      list.forEach(function (b) { custs[b.cust] = 1; });
+      host.innerHTML = (list.length ? '<div class="kpis" style="margin:12px 0">' + A.kpi("Items here", list.length, "") + A.kpi("Customers", Object.keys(custs).length, "") + A.kpi("CBM", n3(cbm), "") + "</div>" +
+        list.map(function (b, i) {
+          return '<div class="card stack loc-item"><div class="spread"><b>' + e(b.custName || "") + '</b><span class="status good">' + e(fq(b.qty, b.per)) + " " + e(pkgName(b.pkg)) + "</span></div>" +
+            '<div>' + e(b.desc || "") + '</div><div class="sub" style="margin:0;font-size:12.5px">' + n3(Math.max(b.cbm, 0)) + " CBM · in since " + e(A.fmtDate(b.first)) + (L.wh ? "" : " · " + e((whOf(b.wh) || {}).name || b.wh)) + "</div>" +
+            '<button class="btn primary small" data-scan="take-b" data-i="' + i + '">📤 Goods OUT</button></div>';
+        }).join("") : '<div class="card empty" style="margin-top:12px"><b>Nothing stored here now</b>When a Goods IN note puts goods at ' + e(L.loc) + " they show here.</div>") +
+        '<div class="btn-row" style="margin-top:12px"><button class="btn" data-scan="go">📷 Scan another</button>' +
+        '<button class="btn" data-scan="loc-relabel" data-wh="' + e(L.wh) + '" data-loc="' + e(L.loc) + '">🏷️ Print this location code</button></div>';
+    }).catch(function (x) { host.innerHTML = '<div class="card empty"><b>Couldn\'t read the stock</b>' + e(x.message) + "</div>"; });
+  }
+  function expand(text) {
+    // "A-01-01..A-01-12" → A-01-01, A-01-02 … A-01-12 ; one code per line or comma
+    var out = [];
+    String(text || "").split(/[\n,;]+/).forEach(function (t) {
+      t = t.trim().toUpperCase();
+      if (!t) return;
+      var r = /^(.*?)(\d+)\s*(?:\.\.|–|—|\bTO\b)\s*(.*?)(\d+)$/.exec(t);
+      if (r && r[1] === r[3]) {
+        var a = Number(r[2]), z = Number(r[4]), w = r[2].length;
+        if (z >= a && z - a < 500) { for (var i = a; i <= z; i++) out.push(r[1] + ("000000" + i).slice(-w)); return; }
+      }
+      out.push(t);
+    });
+    return out.filter(function (x, i) { return out.indexOf(x) === i; });
+  }
+  function locLabels(wh0, one) {
+    A = window.EZApp;
+    var whs = whList();
+    A.sheet('<h2 style="margin:0 0 4px">📍 Location codes</h2><p class="sub" style="margin:0 0 10px">One QR for each rack / bay, 4 on each A4 page. Write a range like <b>A-01-01..A-01-12</b>, or one code per line.</p>' +
+      '<div class="field"><label for="ll-wh">Warehouse</label><select id="ll-wh">' + whs.map(function (w) { return '<option value="' + e(w.id) + '"' + (w.id === wh0 ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label for="ll-codes">Location codes</label><textarea id="ll-codes" rows="5" placeholder="A-01-01..A-01-12&#10;B-01&#10;COLD-1">' + e(one || "") + "</textarea></div>" +
+      '<button type="button" class="link" id="ll-used">+ Add every location in use at this warehouse</button><p class="sub ll-sum" style="font-size:12.5px"></p>' +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" id="ll-share">Share</button>' : "") + '<button class="btn primary" id="ll-pdf">⬇ PDF</button></div>', function (box, closeSheet) {
+      var ta = box.querySelector("#ll-codes"), sel = box.querySelector("#ll-wh");
+      var sum = function () { var n = expand(ta.value).length; box.querySelector(".ll-sum").textContent = n + " code" + (n === 1 ? "" : "s") + " · " + Math.ceil(n / 4) + " page" + (Math.ceil(n / 4) === 1 ? "" : "s"); };
+      ta.addEventListener("input", sum);
+      box.querySelector("#ll-used").onclick = function () {
+        this.textContent = "Loading…";
+        var btn = this;
+        EZInv.stockAt(sel.value).then(function (all) {
+          var have = expand(ta.value), add = [];
+          all.forEach(function (b) { if (b.loc && have.indexOf(b.loc) < 0 && add.indexOf(b.loc) < 0) add.push(b.loc); });
+          add.sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+          ta.value = have.concat(add).join("\n"); sum(); btn.textContent = "✓ Added " + add.length;
+        }, function (x) { btn.textContent = x.message; });
+      };
+      var go = function (share) {
+        var codes = expand(ta.value);
+        if (!codes.length) { A.toast("Type at least one location code."); return; }
+        var w = whOf(sel.value) || {}, blob = locPdf(w, codes), name = "Location-codes-" + (w.name || "") + ".pdf";
+        if (share) A.shareFile(blob, name, "Location codes " + (w.name || "")); else A.saveFile(blob, name);
+        closeSheet();
+      };
+      box.querySelector("#ll-pdf").onclick = function () { go(false); };
+      var sh = box.querySelector("#ll-share"); if (sh) sh.onclick = function () { go(true); };
+      sum();
+    });
+  }
+  function locPdf(w, codes) {
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5;
+    doc.setProperties({ title: "Location codes " + (w.name || ""), author: CO });
+    codes.forEach(function (c, i) {
+      if (i && i % 4 === 0) doc.addPage();
+      var ox = (i % 2) * W, oy = (Math.floor(i / 2) % 2) * H, pad = 6, wd = W - pad * 2;
+      doc.setDrawColor(170, 170, 170); doc.setLineDashPattern([1.5, 1.5], 0); doc.setLineWidth(0.2);
+      if (i % 2 === 0) doc.line(W, oy, W, oy + H);
+      if (Math.floor(i / 2) % 2 === 0) doc.line(ox, H, ox + W, H);
+      doc.setLineDashPattern([], 0);
+      doc.setFillColor(17, 17, 17); doc.rect(ox + pad, oy + pad, wd, 10, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+      doc.text("LOCATION  ·  " + String(w.name || "").toUpperCase(), ox + pad + 3, oy + pad + 6.8);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(CO, ox + pad + wd - 3, oy + pad + 6.8, { align: "right" });
+      doc.setTextColor(17, 17, 17); doc.setFont("helvetica", "bold");
+      fit(doc, c, wd, 40, 14); doc.text(c, ox + W / 2, oy + pad + 30, { align: "center" });
+      qrPdf(doc, url("loc", [w.id || "_", c]), ox + (W - 78) / 2, oy + pad + 36, 78);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(90, 90, 90);
+      doc.text("Scan with " + (A.C.appName || "the app") + " to see what is stored here", ox + W / 2, oy + H - pad - 2, { align: "center" });
+    });
+    return doc.output("blob");
+  }
+
+  window.EZScan = { open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
 
   (window.EZModules = window.EZModules || []).push({
     pages: {
@@ -497,6 +645,7 @@
         if (k === "w") return viewClock(parts[2]);
         if (k === "n") { setTimeout(function () { location.replace("#/wh/m/" + parts[2]); }, 0); return '<div class="card empty"><b>Opening the note…</b></div>'; }
         if (k === "l") return viewPallet(parts);
+        if (k === "loc") return viewLocation(parts);
         return viewHome();
       }
     },
@@ -507,6 +656,7 @@
     afterRender: function (page) {
       A = window.EZApp;
       if (page === "scan" && /^#\/scan\/l\//.test(location.hash)) fillPallet();
+      if (page === "scan" && /^#\/scan\/loc\//.test(location.hash)) fillLocation();
       // the top-bar button / More tile: open the camera straight away (once per visit)
       if (page === "scan" && (location.hash === "#/scan" || location.hash === "#/scan/")) {
         if (SC.auto !== "done") { SC.auto = "done"; setTimeout(open, 50); }
@@ -515,7 +665,7 @@
       if (SC.pending && document.getElementById("wh-form")) {
         var c = SC.pending;
         SC.pending = null;
-        if (window.EZWh && EZWh.scanAdd) EZWh.scanAdd(c).then(function (msg) { A.toast(msg); }, function (x) { A.toast(x.message, 6000); });
+        if (window.EZWh && EZWh.scanAdd) EZWh.scanAdd(c).then(function (msg) { if (msg) A.toast(msg); }, function (x) { A.toast(x.message, 6000); });
       }
     }
   });

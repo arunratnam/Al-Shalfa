@@ -117,6 +117,14 @@
     });
   }
 
+  /** for EZ Scan: everything stored at one warehouse (or all warehouses) – fresh from the server */
+  function stockAt(wh) {
+    A = A || window.EZApp;
+    var q = A.S.db().collection("whmoves");
+    if (wh) q = q.where("warehouse", "==", wh);
+    return q.get().then(function (s) { return build(s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; })); });
+  }
+
   // ------------------------------------------------------------------ data for the pages
 
   function buckets() { return Array.isArray(I.moves) ? build(I.moves) : []; }
@@ -373,7 +381,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { stockFor: stockFor, itemKey: itemKey, locOf: locOf, units: units, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, locOf: locOf, units: units, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   (window.EZModules = window.EZModules || []).push({
