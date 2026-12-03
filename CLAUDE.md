@@ -556,6 +556,8 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
 - Only supervisors, managers and admins add / change operations (`canBook()` = `isOffice()`; rules schedorders create / full update `isOffice()`,
   schedfiles create `isOffice()`); **every active person reads `schedorders`** (rules `active()`); warehouse staff / team still move the status forward.
   Customer documents on an order: office or warehouse staff only (`canFiles()`).
+- 7.16.6 (owner): the booking form no longer shows "How long it takes", "Dock / bay", "Customer ref / DO / B/L", "Temperature" and "Required °C"
+  (hidden inputs keep an older order's values; new orders save slotMin 60, dock "", customerRef "", temp ambient, tempC "").
 
 ## Storage invoices (7.13, owner only)
 

@@ -491,8 +491,10 @@
       '<label class="' + (o.type === "out" ? "on" : "") + '"><input type="radio" name="type" value="out"' + (o.type === "out" ? " checked" : "") + " hidden>▲ Dispatch (OUT)</label>" +
       '<label class="' + (o.type === "visit" ? "on" : "") + '"><input type="radio" name="type" value="visit"' + (o.type === "visit" ? " checked" : "") + " hidden>📍 Site visit</label></div>" +
       '<div class="grid2">' + A.field("date", "Date", "date", o.date || "", "required") + A.field("time", "Time slot (expected arrival)", "time", o.time || "", "") + "</div>" +
-      '<div class="grid2"><div class="field"><label for="f-sslot">How long it takes (time reserved)</label><select id="f-sslot" name="slotMin">' + [30, 60, 90, 120, 180, 240, 480].map(function (m) { return '<option value="' + m + '"' + ((Number(o.slotMin) || 60) === m ? " selected" : "") + ">" + dur(m) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="sch-wh">' + A.field("dock", "Dock / bay (optional)", "text", o.dock || "", 'placeholder="e.g. Dock 2"') + "</div></div>" +
+      // 7.16.6 (owner): time reserved, dock, customer ref and temperature removed from the form; values of older orders are kept
+      '<input type="hidden" name="slotMin" value="' + (Number(o.slotMin) || 60) + '"><input type="hidden" name="dock" value="' + e(o.dock || "") + '">' +
+      '<input type="hidden" name="customerRef" value="' + e(o.customerRef || "") + '"><input type="hidden" name="temp" value="' + e(o.temp || "ambient") + '">' +
+      '<input type="hidden" name="tempC" value="' + e(o.tempC === undefined ? "" : o.tempC) + '">' +
       // site visit details
       '<div class="sch-vis stack"><div class="field"><label for="f-spur">Purpose of the visit</label><select id="f-spur" name="purpose">' + PURPOSES.map(function (p2) { return '<option value="' + p2[0] + '"' + (o.purpose === p2[0] ? " selected" : "") + ">" + e(p2[1]) + "</option>"; }).join("") + "</select></div>" +
       A.field("custName", "Customer name (if not in the list below)", "text", o.customerId ? "" : o.customerName || "", 'placeholder="e.g. new customer for a survey"') +
@@ -502,12 +504,9 @@
       '<div class="grid2">' + A.field("siteNotes", "Building / gate / floor (optional)", "text", o.siteNotes || "", "") + A.field("vehicle", "Vehicle (optional)", "text", o.vehicle || "", 'placeholder="e.g. KWT 12-3456"') + "</div></div>" +
       '<div class="grid2"><div class="field"><label for="f-swh">Warehouse</label><select id="f-swh" name="warehouse">' + whList().map(function (w) { return '<option value="' + e(w.id) + '"' + (o.warehouse === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="f-scust">Customer</label><select id="f-scust" name="customerId"><option value="">Choose…</option>' + cs.map(function (c) { return '<option value="' + e(c.id) + '"' + (o.customerId === c.id ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") + "</select></div></div>" +
-      '<div class="sch-wh stack"><div class="grid2"><div class="field"><label for="f-sjob">Job order (optional)</label><select id="f-sjob" name="jobId">' + jobOpts(o.customerId, o.jobId) + "</select></div>" +
-      A.field("customerRef", "Customer ref / DO / B/L (optional)", "text", o.customerRef || "", "") + "</div>" +
+      '<div class="sch-wh stack"><div class="field"><label for="f-sjob">Job order (optional)</label><select id="f-sjob" name="jobId">' + jobOpts(o.customerId, o.jobId) + "</select></div>" +
       '<div class="grid2"><div class="field"><label for="f-shand">Handling</label><select id="f-shand" name="handling">' + ["Palletised", "Floor loaded (loose)", "Mixed", "Cross-dock"].map(function (x) { return "<option" + (o.handling === x ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="f-spri">Priority</label><select id="f-spri" name="priority"><option value="normal">Normal</option><option value="high"' + (o.priority === "high" ? " selected" : "") + ">⚡ High</option></select></div></div>" +
-      '<div class="grid2"><div class="field"><label for="f-stemp">Temperature</label><select id="f-stemp" name="temp">' + [["ambient", "Ambient (normal)"], ["chilled", "❄ Chilled"], ["frozen", "❄ Frozen"]].map(function (x) { return '<option value="' + x[0] + '"' + ((o.temp || "ambient") === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div>" +
-      A.field("tempC", "Required °C (optional)", "number", o.tempC === undefined ? "" : o.tempC, 'step="0.5" inputmode="decimal" placeholder="e.g. -18"') + "</div>" +
       '<div class="row" style="gap:16px;flex-wrap:wrap"><label class="check"><input type="checkbox" name="dg"' + (o.dg ? " checked" : "") + "><span>☢ Dangerous goods (DG)</span></label>" +
       '<label class="check"><input type="checkbox" name="fragile"' + (o.fragile ? " checked" : "") + "><span>🍷 Fragile</span></label></div>" +
       A.field("dgClass", "Dangerous goods class / UN number (from the diamond label)", "text", o.dgClass || "", 'placeholder="e.g. Class 3 · UN1263"') + "</div></div>" +
