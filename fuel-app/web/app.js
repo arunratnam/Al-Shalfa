@@ -1,4 +1,4 @@
-/* Staff app (attendance, overtime, payroll, fuel claims): screens and behaviour. Company details come from config.js. */
+/* Staff app (attendance, overtime, fuel claims): screens and behaviour. Company details come from config.js. */
 (function () {
   "use strict";
 
@@ -66,6 +66,7 @@
   function canSalary() { return LOCAL ? isAdmin() : isCEO() || isHR() || canPeople(); }
   function canSetSalary() { return LOCAL ? isAdmin() : isHR() || canPeople(); }
   function ensurePay() {
+    if (true) return; // 7.16: no payroll in the app any more – salaries are not loaded
     if (st.payOn || LOCAL || !canSalary() || !st.unsub) return;
     st.payOn = true;
     st.unsub.push(S.watchPay(function (m) { st.pay = m; refresh(); }));
@@ -133,6 +134,7 @@
   var ICON = {
     file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h4"/></svg>',
     calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+    cube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8l8 4.4v9.6l-8 4.4-8-4.4V7.2z"/><path d="M4 7.2l8 4.4 8-4.4M12 11.6v9.6"/><path d="M7.5 3.9L15.5 8.3" stroke-dasharray="1.6 1.8"/></svg>',
     qr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h2.5v2.5"/><path d="M21 14v2.5"/><path d="M14 21h2.5"/><path d="M19 19h2v2"/><rect x="5.6" y="5.6" width="1.8" height="1.8" fill="currentColor" stroke="none"/><rect x="16.6" y="5.6" width="1.8" height="1.8" fill="currentColor" stroke="none"/><rect x="5.6" y="16.6" width="1.8" height="1.8" fill="currentColor" stroke="none"/></svg>',
     scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/><path d="M13 7h4v2"/><path d="M7 15v2h2"/></svg>',
     bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
@@ -426,7 +428,7 @@
     if (isOffice()) {
       items = [["home", "Dashboard", ICON.office], ["time", "Time", ICON.clock], ["claims", "Fuel", ICON.fuel]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
-      if (canSalary()) items.push(["payroll", "Payroll", ICON.money]);
+      items.push(["cbm", "CBM", ICON.cube || ICON.box]);
       if (isAdmin()) items.push(["users", "People", ICON.users]);
       items.push(["more", "More", ICON.grid]);
     } else if (LOCAL) {
@@ -1464,8 +1466,8 @@
         ? '<label class="fuel-tog"><input type="checkbox" data-salestog="' + esc(u.uid) + '"' + (u.sales === true ? " checked" : "") + "> Sales / inquiries</label>"
         : '<label class="fuel-tog" title="Managers and the admin always have inquiries"><input type="checkbox" checked disabled> Sales / inquiries (included)</label>';
       var office = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0;
-      var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime, payroll and salaries</label>" : "";
-      var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – adds overtime to payroll, sets salaries</label>" : "";
+      var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime</label>" : "";
+      var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – final approval of overtime, Hours & OT report</label>" : "";
       var monTog = office ? '<label class="fuel-tog" title="Watches the staff; not staff: no attendance, not in staff lists, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
       var invTog = office && !(u.ceo === true) ? '<label class="fuel-tog" title="Inventory pages and stock reports (the owner and the CEO always have them)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Inventory reports</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
@@ -1481,11 +1483,11 @@
       "<b>Driver / Staff:</b> adds their own fuel bills and claims.<br>" +
       "<b>Supervisor:</b> also sees everyone's bills and claims, and verifies claims.<br>" +
       "<b>Manager:</b> also approves claims and marks them paid.<br>" +
-      "<b>Admin:</b> everything except salaries; the owner allows people and chooses roles.<br>" +
-      "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts, adds it to payroll, sees and sets salaries. Only People and app updates stay with the owner.<br>" +
+      "<b>Admin:</b> everything in the office; the owner allows people and chooses roles.<br>" +
+      "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts and gives the final approval. Only People and app updates stay with the owner.<br>" +
       "<b>👔 Management – monitors only:</b> the owner, the CEO and anyone ticked. They watch all staff activity but are not staff: no clock in / out, not in staff counts, lists, tasks or the staff master file, and their number is not shown to anyone.<br>" +
-      "<b>HR:</b> a manager who adds CEO-approved overtime to payroll and sets salaries (gets a notification when the CEO approves).<br>" +
-      '<span class="sub" style="font-size:12.5px">Salaries are seen only by the owner, the CEO and HR. </span>' +
+      "<b>HR:</b> a manager who gives the final approval of CEO-approved overtime and gets the Hours & OT report (gets a notification when the CEO approves).<br>" +
+      
       '<span class="sub" style="font-size:12.5px">Nobody can verify or approve their own claim.</span></div>';
   }
 
@@ -2155,7 +2157,7 @@
     // things waiting for this person, most urgent first
     var acts = [];
     if (pending.length) acts.push({ n: pending.length, text: "new account" + (pending.length > 1 ? "s" : "") + " to allow", href: "#/home", tone: "bad", icon: "users", anchor: "waiting" });
-    if (otMine.length) acts.push({ n: otMine.length, text: "overtime day" + (otMine.length > 1 ? "s" : "") + " to " + (otStep(otMine[0]) === "pay" ? "add to payroll" : otStep(otMine[0]) === "ceo" ? "approve" : "check"), href: "#/time/ot", tone: "warn", icon: "clock" });
+    if (otMine.length) acts.push({ n: otMine.length, text: "overtime day" + (otMine.length > 1 ? "s" : "") + " to " + (otStep(otMine[0]) === "pay" ? "give final approval" : otStep(otMine[0]) === "ceo" ? "approve" : "check"), href: "#/time/ot", tone: "warn", icon: "clock" });
     if (forMe.length) acts.push({ n: forMe.length, text: "fuel claim" + (forMe.length > 1 ? "s" : "") + " to " + (canApprove() ? "approve" : "verify"), href: "#/claims", tone: "warn", icon: "fuel" });
     if (toPay.length) acts.push({ n: toPay.length, text: "fuel claim" + (toPay.length > 1 ? "s" : "") + " to pay", href: "#/claims", tone: "", icon: "money" });
     acts = acts.concat(d.actions);
@@ -2792,7 +2794,7 @@
     if (!w.length) return "";
     var min = w.reduce(function (a, o) { return a + otMinOf(o); }, 0);
     return '<div class="banner bad spread" style="margin-bottom:12px"><span><b>🔔 ' + plural(w.length, "overtime day") + " approved by the CEO</b> – " + hm(min) + " · " + kd(otKD(min)) +
-      ' KD to add to payroll.</span><a class="btn small primary" href="#/time/ot">Add to payroll</a></div>';
+      ' KD waiting for your final approval.</span><a class="btn small primary" href="#/time/ot">Final approval</a></div>';
   }
 
   function timeOtQueue() {
@@ -2800,10 +2802,10 @@
     var flow = st.allOt.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0 && !otStep(o); }).sort(function (a, b) { return a.date.localeCompare(b.date); });
     var done = st.allOt.filter(function (o) { return o.status === "approved" || o.status === "rejected"; }).sort(function (a, b) { return (b.decidedAt || 0) - (a.decidedAt || 0); }).slice(0, 15);
     var showKD = isCEO() || isHR();
-    var h = '<p class="sub" style="font-size:13px">Steps: <b>1</b> supervisor / manager checks (customer and details) → <b>2</b> CEO approves → <b>3</b> HR / admin adds to payroll.</p>';
+    var h = '<p class="sub" style="font-size:13px">Steps: <b>1</b> supervisor / manager checks (customer and details) → <b>2</b> CEO approves → <b>3</b> HR gives the final approval (then it is in the Hours &amp; OT report).</p>';
     var payNow = mine.filter(function (o) { return otStep(o) === "pay"; });
-    h += '<div class="section-title"><h2>For you</h2>' + (payNow.length > 1 ? '<button class="btn small good" data-act="ot-pay-all">Add all ' + payNow.length + " to payroll</button>" : "") + "</div>" + (mine.length ? '<div class="card flush">' + mine.map(function (o) { return otRow(o, otStep(o), showKD); }).join("") + "</div>"
-      : '<div class="card empty"><b>Nothing waiting for you</b>' + (isCEO() ? "Checked overtime appears here for your approval." : isHR() ? "Overtime the CEO approved appears here to add to payroll." : "Overtime appears here when staff clock out after their overtime time.") + "</div>");
+    h += '<div class="section-title"><h2>For you</h2>' + (payNow.length > 1 ? '<button class="btn small good" data-act="ot-pay-all">✔ Approve all ' + payNow.length + "</button>" : "") + "</div>" + (mine.length ? '<div class="card flush">' + mine.map(function (o) { return otRow(o, otStep(o), showKD); }).join("") + "</div>"
+      : '<div class="card empty"><b>Nothing waiting for you</b>' + (isCEO() ? "Checked overtime appears here for your approval." : isHR() ? "Overtime the CEO approved appears here for your final approval." : "Overtime appears here when staff clock out after their overtime time.") + "</div>");
     if (flow.length) h += '<div class="section-title"><h2>On the way</h2></div><div class="card flush">' + flow.map(function (o) { return otRow(o, "", showKD); }).join("") + "</div>";
     if (done.length) {
       h += '<div class="section-title"><h2>Recently decided</h2></div><div class="card flush">' + done.map(function (o) {
@@ -2818,7 +2820,7 @@
     var trail = [o.checkedBy ? "Checked by " + o.checkedBy + (o.checkedMin !== undefined && o.checkedMin !== o.otMin ? " (" + hm(o.checkedMin) + ")" : "") : "", o.ceoBy ? "CEO: " + o.ceoBy + (o.ceoMin !== undefined && o.ceoMin !== o.checkedMin ? " (" + hm(o.ceoMin) + ")" : "") : ""].filter(Boolean).join(" · ");
     var btns = step === "check" ? '<button class="btn small good" data-act="ot-check" data-id="' + esc(o.id) + '">Check</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>'
       : step === "ceo" ? '<button class="btn small good" data-act="ot-ceo" data-id="' + esc(o.id) + '">Approve</button><button class="btn small" data-act="ot-ceo-change" data-id="' + esc(o.id) + '">Change</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>'
-      : step === "pay" ? '<button class="btn small good" data-act="ot-pay" data-id="' + esc(o.id) + '">Add to payroll</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>' : otChip(o);
+      : step === "pay" ? '<button class="btn small good" data-act="ot-pay" data-id="' + esc(o.id) + '">✔ Final approve</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>' : otChip(o);
     return '<div class="day-row"><div class="main"><b>' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + (o.dayType !== "normal" ? ' <span class="status info">' + esc(holidayName(o.date) || DAY_LABEL[o.dayType]) + "</span>" : "") + "</b>" +
       "<span>Worked " + hm(o.workedMin) + " · " + esc(o.shift || "") + "</span>" +
       (o.customer || o.details ? "<span><b>" + esc(o.customer || "") + "</b>" + (o.details ? " · " + esc(o.details) : "") + "</span>" : "") +
@@ -2869,7 +2871,7 @@
       return;
     }
     if (kind === "pay") {
-      S.decideOt(id, { status: "approved", approvedMin: min, note: "" }).then(function () { toast("Added to payroll: " + hm(min) + " · " + kd(otKD(min)) + " KD"); }).catch(function (e) { toast(e.message); });
+      S.decideOt(id, { status: "approved", approvedMin: min, note: "" }).then(function () { toast("Final approved: " + hm(min) + " · " + kd(otKD(min)) + " KD"); }).catch(function (e) { toast(e.message); });
       return;
     }
     sheet("<h2>Reject overtime</h2>" + head + '<div class="stack"><div class="field"><label for="ot-note">Reason</label><input id="ot-note" placeholder="e.g. not approved by the customer"></div>' +
@@ -2886,12 +2888,12 @@
     var w = st.allOt.filter(function (o) { return otStep(o) === "pay"; });
     if (!w.length) return;
     var min = w.reduce(function (a, o) { return a + otMinOf(o); }, 0);
-    sheet("<h2>Add all to payroll?</h2><p>" + plural(w.length, "overtime day") + " · " + hm(min) + " · <b>" + kd(otKD(min)) + " KD</b>, as the CEO approved them.</p>" +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="pay-all-go">Add to payroll</button></div>', function (el, close) {
+    sheet("<h2>Give final approval to all?</h2><p>" + plural(w.length, "overtime day") + " · " + hm(min) + " · <b>" + kd(otKD(min)) + " KD</b>, as the CEO approved them.</p>" +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="pay-all-go">✔ Approve all</button></div>', function (el, close) {
       el.querySelector("#pay-all-go").onclick = function () {
         this.disabled = true;
         Promise.all(w.map(function (o) { return S.decideOt(o.id, { status: "approved", approvedMin: otMinOf(o), note: "" }); }))
-          .then(function () { close(); toast("Added to payroll: " + plural(w.length, "day") + " · " + kd(otKD(min)) + " KD"); })
+          .then(function () { close(); toast("Final approved: " + plural(w.length, "day") + " · " + kd(otKD(min)) + " KD"); })
           .catch(function (e) { close(); toast(e.message); });
       };
     });
@@ -2904,7 +2906,7 @@
   function pingHR(o, min) {
     var to = st.users.filter(function (u) { return u.hr === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
     if (st.owner && st.owner.uid && to.indexOf(st.owner.uid) < 0) to.push(st.owner.uid);
-    ping(to, { title: "CEO approved overtime: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min) + " · " + kd(otKD(min)) + " KD – approved by " + st.user.name + ". Please add it to payroll.", href: "#/time/ot", prio: "high" });
+    ping(to, { title: "CEO approved overtime: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min) + " · " + kd(otKD(min)) + " KD – approved by " + st.user.name + ". Please give the final approval.", href: "#/time/ot", prio: "high" });
   }
 
   function timeEntries(m) {
@@ -2915,7 +2917,8 @@
       .sort(function (a, b) { return b.inAt - a.inAt; });
     var h = monthChips("#/time/entries/", m, keys) + '<div class="spread" style="margin-bottom:10px"><select id="time-staff" aria-label="Staff"><option value="all">Everyone</option>' +
       staffList().map(function (u) { return '<option value="' + esc(u.uid) + '"' + (who === u.uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") +
-      '</select><button class="btn small" data-act="att-csv" data-m="' + m + '">' + ICON.pdf + "Excel (CSV)</button></div>";
+      '</select><button class="btn small" data-act="att-csv" data-m="' + m + '">' + ICON.pdf + "Excel (CSV)</button></div>" +
+      (canHours() ? '<a class="btn block" style="margin-bottom:12px" href="#/hours/' + m + '">📊 Hours &amp; OT report (for HR)</a>' : "");
     if (!list.length) return h + '<div class="card empty"><b>No time entries</b></div>';
     return h + '<div class="card flush table-wrap"><table><thead><tr><th>Date</th><th>Staff</th><th>Warehouse</th><th>In</th><th>Out</th><th class="r">Hours</th><th>Check</th><th></th></tr></thead><tbody>' +
       list.map(function (e) {
@@ -3026,113 +3029,125 @@
     saveFile(new Blob(["﻿" + rows.map(csvLine).join("\r\n")], { type: "text/csv" }), "Attendance " + monthLabel(m) + ".csv");
   }
 
-  // ---- payroll (manager and admin) ----
+  // ---- Hours & OT report for HR (7.16: replaces payroll – HR makes the payroll themselves from these numbers) ----
 
-  function payrollRows(m) {
+  /** HR's report: the owner, the CEO, HR and admins. */
+  function canHours() { return canSalary() || isAdmin(); }
+  function attMin(e) { return e.outAt ? Math.max(0, (e.outAt - e.inAt) / 60000) : 0; }
+  function hoursRows(m) {
     var c = tcfg().ot;
     return staffList().map(function (u) {
-      var pay = st.pay[u.uid] || {}, salary = Number(pay.salary) || 0, hourly = salary / c.daysPerMonth / c.hoursPerDay;
-      var ots = st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m && o.status === "approved"; });
+      var att = st.allAtt.filter(function (e) { return e.ownerUid === u.uid && monthOf(e.date) === m; });
+      var days = {}, open = 0;
+      att.forEach(function (e) { days[e.date] = 1; if (!e.outAt) open++; });
+      var ots = st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m; });
       var mins = { normal: 0, rest: 0, holiday: 0 };
-      ots.forEach(function (o) { mins[o.dayType || "normal"] += o.approvedMin || 0; });
-      var pend = sum(st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m && OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || o.otMin || 0; });
-      var amount = Number(c.calc) === 1 ? (mins.normal + mins.rest + mins.holiday) / 60 * Number(c.hourKD)
-        : (mins.normal / 60) * hourly * c.normal + (mins.rest / 60) * hourly * c.rest + (mins.holiday / 60) * hourly * c.holiday;
-      amount = Math.round(amount * 1000) / 1000;
-      return { uid: u.uid, name: u.name, employeeId: u.employeeId || "", shift: shiftOf(u).name, salary: salary, hourly: hourly, mins: mins, pending: pend,
-        otAmount: amount, total: Math.round((salary + amount) * 1000) / 1000 };
+      ots.filter(function (o) { return o.status === "approved"; }).forEach(function (o) { mins[o.dayType || "normal"] += o.approvedMin || 0; });
+      var ot = mins.normal + mins.rest + mins.holiday;
+      var pend = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || o.otMin || 0; });
+      return { uid: u.uid, name: u.name, employeeId: u.employeeId || "", shift: shiftOf(u).name, days: Object.keys(days).length, workedMin: sum(att, attMin), open: open,
+        mins: mins, ot: ot, pending: pend, otKD: Number(c.calc) === 1 ? Math.round(ot / 60 * Number(c.hourKD) * 1000) / 1000 : null };
     });
   }
-
-  function viewPayroll(m) {
-    if (!canSalary()) return '<div class="card empty"><b>Owner, CEO and HR only</b>Salaries and payroll are seen only by the owner, the CEO and HR.</div>';
-    var keys = lastMonths(3);
+  function hoursKeys() { return lastMonths(3); }
+  function viewHours(m) {
+    if (!canHours()) return '<div class="card empty"><b>HR, CEO, owner and admins</b>The Hours &amp; OT report is for the office.</div>';
+    var keys = hoursKeys();
     if (!m || keys.indexOf(m) < 0) m = keys[0];
-    var rows = payrollRows(m), c = tcfg().ot;
-    var tot = { salary: sum(rows, function (r) { return r.salary; }), ot: sum(rows, function (r) { return r.otAmount; }), total: sum(rows, function (r) { return r.total; }) };
-    var noSalary = rows.filter(function (r) { return !r.salary; }).length, pend = sum(rows, function (r) { return r.pending; });
-    var h = '<h1>Payroll</h1><p class="sub">Salary + approved overtime · ' + (Number(c.calc) === 1 ? "overtime " + kd(c.hourKD) + " KD per hour (after the shift's overtime time; Friday and holidays all hours)"
-      : "hourly wage = salary ÷ " + c.daysPerMonth + " ÷ " + c.hoursPerDay + " · OT ×" + c.normal + ", Friday ×" + c.rest + ", holiday ×" + c.holiday) + "</p>" +
-      monthChips("#/payroll/", m, keys) +
-      '<div class="kpis">' + kpi("Salaries", kd(tot.salary), "KD", plural(rows.length, "person").replace("persons", "people")) + kpi("Overtime", kd(tot.ot), "KD", "approved only") +
-      kpi("Total to pay", kd(tot.total), "KD", "", true) + kpi("OT waiting", hm(pend), "", "not included yet", pend > 0) + "</div>";
-    if (noSalary && canSetSalary()) h += '<div class="banner warn" style="margin-top:12px">' + plural(noSalary, "person").replace("persons", "people") + " without a salary. Tap <b>Set salary</b> in the table.</div>";
-    h += '<div class="btn-row" style="margin:14px 0"><button class="btn primary" data-act="pay-share" data-m="' + m + '">' + (canShare() ? ICON.whatsapp + "Share on WhatsApp" : ICON.share + "Share PDF") + "</button>" +
-      '<button class="btn" data-act="pay-pdf" data-m="' + m + '">' + ICON.pdf + 'Payroll PDF</button><button class="btn" data-act="pay-csv" data-m="' + m + '">' + ICON.pdf + "Excel (CSV)</button></div>" +
-      '<p class="sub" style="font-size:12.5px;margin:-6px 0 10px">Tap a name to see that person\'s month and payslip.</p>';
-    h += '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th><th>Shift</th><th class="r">Salary KD</th><th class="r">Hourly KD</th><th class="r">OT h</th><th class="r">Friday h</th><th class="r">Holiday h</th><th class="r">OT KD</th><th class="r">Total KD</th><th></th></tr></thead><tbody>' +
+    var rows = hoursRows(m), c = tcfg().ot, fx = Number(c.calc) === 1;
+    var T = function (f) { return sum(rows, f); };
+    var otTot = T(function (r) { return r.ot; }), pend = T(function (r) { return r.pending; }), open = T(function (r) { return r.open; });
+    var h = '<a class="link back-link" href="#/time">← Time</a><h1>Hours &amp; OT report</h1><p class="sub">For HR: days and hours worked and the overtime approved in ' + esc(monthLabel(m)) +
+      ". Only finally approved overtime counts; the rest shows as waiting.</p>" + monthChips("#/hours/", m, keys) +
+      '<div class="kpis">' + kpi("Staff", rows.length, "") + kpi("Hours worked", hours(T(function (r) { return r.workedMin; })), "h") +
+      kpi("Overtime approved", hours(otTot), "h", fx ? kd(otTot / 60 * Number(c.hourKD)) + " KD at " + kd(c.hourKD) + " KD/h" : "", true) + kpi("OT waiting", hm(pend), "", "not approved yet", pend > 0) + "</div>";
+    if (pend) h += '<div class="banner warn" style="margin-top:12px">' + hm(pend) + ' of overtime is still waiting for approval and isn\'t counted yet. <a href="#/time/ot">Approve overtime</a></div>';
+    if (open) h += '<div class="banner warn" style="margin-top:8px">' + plural(open, "clock-in") + ' without a clock-out this month (not counted in the hours). <a href="#/time/entries/' + m + '">Check time entries</a></div>';
+    h += '<div class="btn-row" style="margin:14px 0"><button class="btn primary" data-act="hrs-share" data-m="' + m + '">' + (canShare() ? ICON.whatsapp + "Share PDF" : ICON.share + "Share PDF") + "</button>" +
+      '<button class="btn" data-act="hrs-pdf" data-m="' + m + '">' + ICON.pdf + 'PDF</button><button class="btn" data-act="hrs-xls" data-m="' + m + '">' + ICON.pdf + "Excel</button></div>" +
+      '<p class="sub" style="font-size:12.5px;margin:-6px 0 10px">Tap a name to see every day: clock in / out, hours and overtime.</p>';
+    h += '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th><th>Emp. ID</th><th class="r">Days</th><th class="r">Hours worked</th><th class="r">OT h</th><th class="r">Friday h</th><th class="r">Holiday h</th><th class="r">OT total</th>' +
+      (fx ? '<th class="r">OT KD</th>' : "") + '<th class="r">Waiting</th></tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr><td><a href="#/payroll/' + m + "/" + esc(r.uid) + '"><b>' + esc(r.name) + "</b></a>" + (r.pending ? '<br><span class="warnline">' + hm(r.pending) + " OT waiting</span>" : "") + "</td><td>" + esc(r.shift) + '</td><td class="r">' + (r.salary ? kd(r.salary) : "—") + '</td><td class="r">' + (r.salary ? r.hourly.toFixed(3) : "—") +
-          '</td><td class="r">' + hours(r.mins.normal) + '</td><td class="r">' + hours(r.mins.rest) + '</td><td class="r">' + hours(r.mins.holiday) + '</td><td class="r">' + kd(r.otAmount) + '</td><td class="r"><b>' + kd(r.total) + "</b></td><td>" +
-          (canSetSalary() ? '<button class="btn small" data-act="pay-set" data-uid="' + esc(r.uid) + '">Set salary</button>' : "") + "</td></tr>";
-      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td class="r"><b>' + kd(tot.salary) + '</b></td><td></td><td class="r">' + hours(sum(rows, function (r) { return r.mins.normal; })) + '</td><td class="r">' + hours(sum(rows, function (r) { return r.mins.rest; })) +
-      '</td><td class="r">' + hours(sum(rows, function (r) { return r.mins.holiday; })) + '</td><td class="r"><b>' + kd(tot.ot) + '</b></td><td class="r"><b>' + kd(tot.total) + "</b></td><td></td></tr></tbody></table></div>";
+        return '<tr><td><a href="#/hours/' + m + "/" + esc(r.uid) + '"><b>' + esc(r.name) + "</b></a></td><td>" + esc(r.employeeId) + '</td><td class="r">' + r.days + '</td><td class="r">' + hours(r.workedMin) +
+          '</td><td class="r">' + hours(r.mins.normal) + '</td><td class="r">' + hours(r.mins.rest) + '</td><td class="r">' + hours(r.mins.holiday) + '</td><td class="r"><b>' + hours(r.ot) + "</b></td>" +
+          (fx ? '<td class="r">' + kd(r.otKD) + "</td>" : "") + '<td class="r">' + (r.pending ? '<span class="warnline">' + hm(r.pending) + "</span>" : "—") + "</td></tr>";
+      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td class="r"><b>' + T(function (r) { return r.days; }) + '</b></td><td class="r"><b>' + hours(T(function (r) { return r.workedMin; })) +
+      '</b></td><td class="r">' + hours(T(function (r) { return r.mins.normal; })) + '</td><td class="r">' + hours(T(function (r) { return r.mins.rest; })) + '</td><td class="r">' + hours(T(function (r) { return r.mins.holiday; })) +
+      '</td><td class="r"><b>' + hours(otTot) + "</b></td>" + (fx ? '<td class="r"><b>' + kd(otTot / 60 * Number(c.hourKD)) + "</b></td>" : "") + '<td class="r">' + (pend ? hm(pend) : "—") + "</td></tr></tbody></table></div>";
     return h;
   }
 
-  /** One person's month: salary, every overtime day with its rate and amount, and the total. */
-  function payslipData(m, uid) {
-    var c = tcfg().ot, u = userById(uid), row = payrollRows(m).filter(function (r) { return r.uid === uid; })[0];
-    if (!row) {
-      var pay = st.pay[uid] || {}, sal = Number(pay.salary) || 0;
-      row = { uid: uid, name: u.name, employeeId: u.employeeId || "", shift: shiftOf(u).name, salary: sal, hourly: sal / c.daysPerMonth / c.hoursPerDay,
-        mins: { normal: 0, rest: 0, holiday: 0 }, pending: 0, otAmount: 0, total: sal };
-    }
-    var rate = { normal: c.normal, rest: c.rest, holiday: c.holiday }, fixed = Number(c.calc) === 1;
-    var days = st.allOt.filter(function (o) { return o.ownerUid === uid && monthOf(o.date) === m; }).sort(function (a, b) { return a.date.localeCompare(b.date); })
-      .map(function (o) {
-        var t = o.dayType || "normal", ok = o.status === "approved", mins = ok ? o.approvedMin || 0 : 0;
-        return { date: o.date, type: t, typeLabel: t === "normal" ? "Normal" : holidayName(o.date) || DAY_LABEL[t], worked: o.workedMin || 0, asked: o.otMin || 0,
-          approved: mins, status: o.status, rate: rate[t], rateText: fixed ? kd(c.hourKD) + "/h" : "×" + rate[t],
-          amount: Math.round(mins / 60 * (fixed ? Number(c.hourKD) : row.hourly * rate[t]) * 1000) / 1000, by: o.decidedBy || "" };
-      });
-    var att = st.allAtt.filter(function (e) { return e.ownerUid === uid && monthOf(e.date) === m; });
-    var workedDays = {};
-    att.forEach(function (e) { workedDays[e.date] = 1; });
-    var workedMin = sum(att, function (e) { return e.outAt ? (e.outAt - e.inAt) / 60000 : 0; });
-    return { month: m, label: monthLabel(m), row: row, user: u, days: days, daysWorked: Object.keys(workedDays).length, workedMin: workedMin, ot: c, by: st.user.name };
+  /** One person's month, day by day: every clock in / out with hours, and the overtime of that day. */
+  function hoursDays(m, uid) {
+    var att = st.allAtt.filter(function (e) { return e.ownerUid === uid && monthOf(e.date) === m; }).sort(function (a, b) { return a.inAt - b.inAt; });
+    var ots = {};
+    st.allOt.forEach(function (o) { if (o.ownerUid === uid && monthOf(o.date) === m) ots[o.date] = o; });
+    var dates = {};
+    att.forEach(function (e) { (dates[e.date] = dates[e.date] || []).push(e); });
+    Object.keys(ots).forEach(function (d) { dates[d] = dates[d] || []; });
+    return Object.keys(dates).sort().map(function (d) {
+      var es = dates[d], o = ots[d];
+      return { date: d, entries: es, worked: sum(es, attMin), ot: o || null, type: o ? o.dayType || "normal" : "" };
+    });
   }
-
-  function viewPayslip(m, uid) {
-    if (!canSalary()) return '<div class="card empty"><b>Owner, CEO and HR only</b>Salaries and payroll are seen only by the owner, the CEO and HR.</div>';
-    var d = payslipData(m, uid), r = d.row, u = d.user;
-    var h = '<a class="link" href="#/payroll/' + m + '">← All staff</a><div class="spread" style="margin-top:6px"><h1>' + esc(r.name) + "</h1>" +
-      '<span class="status info">' + esc(monthLabel(m)) + "</span></div>" +
+  function viewHoursPerson(m, uid) {
+    if (!canHours()) return '<div class="card empty"><b>HR, CEO, owner and admins</b></div>';
+    var u = userById(uid), r = hoursRows(m).filter(function (x) { return x.uid === uid; })[0], days = hoursDays(m, uid);
+    if (!r) return '<div class="card empty"><b>Not found</b></div>';
+    var h = '<a class="link back-link" href="#/hours/' + m + '">← Hours &amp; OT report</a><div class="spread" style="margin-top:6px"><h1>' + esc(r.name) + '</h1><span class="status info">' + esc(monthLabel(m)) + "</span></div>" +
       '<p class="sub">' + esc(u.employeeId || "No employee ID") + " · " + esc(u.department || "") + " · " + esc(shiftLabel(shiftOf(u))) + "</p>" +
-      '<div class="btn-row" style="margin-bottom:14px"><button class="btn primary" data-act="slip-share" data-m="' + m + '" data-uid="' + esc(uid) + '">' + (canShare() ? ICON.whatsapp + "Share payslip on WhatsApp" : ICON.share + "Share payslip") + "</button>" +
-      '<button class="btn" data-act="slip-pdf" data-m="' + m + '" data-uid="' + esc(uid) + '">' + ICON.pdf + 'Payslip PDF</button><button class="btn" data-act="pay-set" data-uid="' + esc(uid) + '">Set salary</button></div>' +
-      '<div class="kpis">' + kpi("Basic salary", r.salary ? kd(r.salary) : "—", r.salary ? "KD" : "", r.salary ? r.hourly.toFixed(3) + " KD per hour" : "Set the salary first") +
-      kpi("Overtime", kd(r.otAmount), "KD", hm(r.mins.normal + r.mins.rest + r.mins.holiday) + " approved") +
-      kpi("Total to pay", kd(r.total), "KD", "", true) + kpi("Days worked", d.daysWorked, "", hm(d.workedMin) + " in total") + "</div>";
-    if (r.pending) h += '<div class="banner warn" style="margin-top:12px">' + hm(r.pending) + ' of overtime is still waiting for approval and isn\'t included. <a href="#/time/ot">Approve overtime</a></div>';
-    h += '<div class="section-title"><h2>Overtime days</h2></div>';
-    if (!d.days.length) return h + '<div class="card empty"><b>No overtime this month</b></div>';
-    h += '<div class="card flush table-wrap"><table><thead><tr><th>Date</th><th>Day</th><th class="r">Worked</th><th class="r">OT asked</th><th class="r">OT approved</th><th class="r">Rate</th><th class="r">Amount KD</th><th>Status</th></tr></thead><tbody>' +
-      d.days.map(function (x) {
-        return "<tr><td>" + esc(fmtDate(x.date)) + "</td><td>" + esc(x.typeLabel) + '</td><td class="r">' + hm(x.worked) + '</td><td class="r">' + hm(x.asked) + '</td><td class="r">' + (x.status === "approved" ? hm(x.approved) : "—") +
-          '</td><td class="r">' + esc(x.rateText) + '</td><td class="r">' + (x.status === "approved" ? kd(x.amount) : "—") + "</td><td>" + otChip({ status: x.status, approvedMin: x.approved, otMin: x.asked }) + "</td></tr>";
-      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td class="r"><b>' + hm(r.mins.normal + r.mins.rest + r.mins.holiday) + '</b></td><td></td><td class="r"><b>' + kd(r.otAmount) + "</b></td><td></td></tr></tbody></table></div>";
+      '<div class="btn-row" style="margin-bottom:14px"><button class="btn primary" data-act="hrs-share" data-m="' + m + '" data-uid="' + esc(uid) + '">' + ICON.share + "Share PDF</button>" +
+      '<button class="btn" data-act="hrs-pdf" data-m="' + m + '" data-uid="' + esc(uid) + '">' + ICON.pdf + "PDF</button></div>" +
+      '<div class="kpis">' + kpi("Days worked", r.days, "") + kpi("Hours worked", hours(r.workedMin), "h", hm(r.workedMin)) + kpi("Overtime approved", hours(r.ot), "h", r.otKD != null ? kd(r.otKD) + " KD" : "", true) +
+      kpi("OT waiting", hm(r.pending), "", "", r.pending > 0) + "</div>";
+    if (!days.length) return h + '<div class="card empty" style="margin-top:12px"><b>No attendance this month</b></div>';
+    h += '<div class="section-title"><h2>Every day</h2></div><div class="card flush table-wrap"><table><thead><tr><th>Date</th><th>Warehouse</th><th>In</th><th>Out</th><th class="r">Hours</th><th class="r">OT asked</th><th class="r">OT approved</th><th>Status</th></tr></thead><tbody>' +
+      days.map(function (d) {
+        var o = d.ot, wh = d.entries.map(function (e) { return whName(e.warehouse) + (e.outWarehouse && e.outWarehouse !== e.warehouse ? " → " + outName(e) : ""); }).join(", ");
+        return "<tr><td>" + esc(fmtDate(d.date)) + (d.type && d.type !== "normal" ? '<br><span class="warnline">' + esc(holidayName(d.date) || DAY_LABEL[d.type]) + "</span>" : "") + "</td><td>" + esc(wh || "—") + "</td><td>" +
+          d.entries.map(function (e) { return clock(e.inAt); }).join("<br>") + "</td><td>" + d.entries.map(function (e) { return e.outAt ? clock(e.outAt) : '<span class="warnline">open</span>'; }).join("<br>") +
+          '</td><td class="r">' + hm(d.worked) + '</td><td class="r">' + (o ? hm(o.otMin || 0) : "—") + '</td><td class="r">' + (o && o.status === "approved" ? "<b>" + hm(o.approvedMin || 0) + "</b>" : "—") + "</td><td>" + (o ? otChip(o) : "") + "</td></tr>";
+      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td class="r"><b>' + hm(r.workedMin) + '</b></td><td></td><td class="r"><b>' + hm(r.ot) + "</b></td><td></td></tr></tbody></table></div>";
     return h;
   }
 
-  function salarySheet(uid) {
-    var u = userById(uid), cur = (st.pay[uid] || {}).salary || "";
-    sheet("<h2>Salary · " + esc(u.name) + '</h2><div class="stack"><div class="field"><label for="sal">Monthly salary (KD)</label><input id="sal" type="number" min="0" step="0.001" inputmode="decimal" value="' + esc(cur) + '">' +
-      '<span class="hint">Only the admin can see salaries.</span></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="sal-go">Save</button></div></div>', function (el, close) {
-      el.querySelector("#sal-go").onclick = function () {
-        var v = parseFloat(el.querySelector("#sal").value);
-        if (isNaN(v) || v < 0) { toast("Enter the salary in KD."); return; }
-        S.setPay(uid, { salary: Math.round(v * 1000) / 1000, name: u.name }).then(function () { close(); toast("Salary saved"); }).catch(function (e) { toast(e.message); });
-      };
-    });
+  function hoursFile(m, uid, share) {
+    var rows = hoursRows(m).filter(function (r) { return !uid || r.uid === uid; });
+    var att = st.allAtt.filter(function (e) { return monthOf(e.date) === m && (!uid || e.ownerUid === uid); }).sort(function (a, b) { return a.inAt - b.inAt; });
+    var last = m + "-" + ("0" + new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate()).slice(-2);
+    var name = "Hours and OT " + monthLabel(m) + (uid && rows[0] ? " " + rows[0].name.replace(/[^\w\- ]+/g, "").trim() : "") + ".pdf";
+    try {
+      var blob = P.buildAttendanceReport({
+        title: "Hours & overtime - " + monthLabel(m) + (uid && rows[0] ? " - " + rows[0].name : ""), from: m + "-01", to: last, by: st.user.name,
+        summary: rows.map(function (r) { return [r.name, r.employeeId, r.days, hm(r.workedMin), hm(r.ot), r.pending ? hm(r.pending) : "-"]; }),
+        rows: att.map(function (e) { return [fmtDate(e.date), e.staffName || "", whName(e.warehouse) + (e.outWarehouse && e.outWarehouse !== e.warehouse ? " > " + outName(e) : ""), clock(e.inAt), e.outAt ? clock(e.outAt) : "open", e.outAt ? hm(attMin(e)) : "-"]; })
+      }, C).output("blob");
+      if (share) shareFile(blob, name, "Hours & OT " + monthLabel(m)); else saveFile(blob, name);
+    } catch (x) { toast("Couldn't make the PDF: " + x.message); }
   }
-
-  function exportPayrollCsv(m) {
-    var c = tcfg().ot, fx = Number(c.calc) === 1, rows = [["Month", "Staff", "Employee ID", "Shift", "Salary (KD)", "Hourly (KD)", fx ? "OT hours" : "OT hours ×" + c.normal, fx ? "Friday hours" : "Friday hours ×" + c.rest, fx ? "Holiday hours" : "Holiday hours ×" + c.holiday, "OT amount (KD)", "Total (KD)", "OT waiting (hours)"]];
-    payrollRows(m).forEach(function (r) {
-      rows.push([monthLabel(m), r.name, r.employeeId, r.shift, kd(r.salary), r.hourly.toFixed(3), hours(r.mins.normal), hours(r.mins.rest), hours(r.mins.holiday), kd(r.otAmount), kd(r.total), hours(r.pending)]);
-    });
-    saveFile(new Blob(["﻿" + rows.map(csvLine).join("\r\n")], { type: "text/csv" }), "Payroll " + monthLabel(m) + ".csv");
+  function hoursXls(m) {
+    if (!window.EZBackup) { toast("Excel isn't available."); return; }
+    var c = tcfg().ot, fx = Number(c.calc) === 1, rows = hoursRows(m);
+    var sheets = [
+      { name: "Summary", rows: [["Month", "Staff", "Employee ID", "Shift", "Days worked", "Hours worked", "Hours (decimal)", "OT normal h", "OT Friday h", "OT holiday h", "OT total h"].concat(fx ? ["OT KD"] : []).concat(["OT waiting h", "Open clock-ins"])]
+        .concat(rows.map(function (r) {
+          return [monthLabel(m), r.name, r.employeeId, r.shift, r.days, hm(r.workedMin), Math.round(r.workedMin / 60 * 100) / 100, Number(hours(r.mins.normal)), Number(hours(r.mins.rest)), Number(hours(r.mins.holiday)), Number(hours(r.ot))]
+            .concat(fx ? [r.otKD] : []).concat([Number(hours(r.pending)), r.open]);
+        })) },
+      { name: "Attendance", rows: [["Date", "Staff", "Employee ID", "Clock-in warehouse", "Clock-out warehouse", "In", "Out", "Hours", "Hours (decimal)", "Source", "Edited by", "Note"]]
+        .concat(st.allAtt.filter(function (e) { return monthOf(e.date) === m; }).sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
+          return [e.date, e.staffName || "", (userById(e.ownerUid) || {}).employeeId || "", whName(e.warehouse), e.outWarehouse ? outName(e) : whName(e.warehouse), clock(e.inAt), e.outAt ? clock(e.outAt) : "",
+            e.outAt ? hm(attMin(e)) : "", e.outAt ? Math.round(attMin(e) / 60 * 100) / 100 : "", e.source || "", e.editedBy || "", e.note || ""];
+        })) },
+      { name: "Overtime", rows: [["Date", "Staff", "Employee ID", "Day", "Worked", "OT asked h", "OT approved h", "Status", "Customer", "Details", "Checked by", "CEO", "Final approval"]]
+        .concat(st.allOt.filter(function (o) { return monthOf(o.date) === m; }).sort(function (a, b) { return a.date.localeCompare(b.date); }).map(function (o) {
+          var t = o.dayType || "normal";
+          return [o.date, o.staffName || "", (userById(o.ownerUid) || {}).employeeId || "", t === "normal" ? "Normal" : holidayName(o.date) || DAY_LABEL[t], hm(o.workedMin || 0), Number(hours(o.otMin || 0)),
+            o.status === "approved" ? Number(hours(o.approvedMin || 0)) : "", o.status, o.customer || "", o.details || "", o.checkedBy || "", o.ceoBy || "", o.decidedBy || ""];
+        })) }
+    ];
+    saveFile(EZBackup.xlsx(sheets), "Hours and OT " + monthLabel(m) + ".xlsx");
   }
 
   // ---- company settings (admin) ----
@@ -3249,7 +3264,8 @@
       case "mine": html = viewHomeLocal(); break;
       case "time": html = isOffice() ? viewTimeOffice(id, parts[2]) : viewMyTime(id); break;
       case "my-time": html = viewMyTime(id); break;
-      case "payroll": html = parts[2] ? viewPayslip(id, parts[2]) : viewPayroll(id); break;
+      case "payroll":
+      case "hours": html = parts[2] ? viewHoursPerson(id, parts[2]) : viewHours(id); break;
       case "settings": html = viewSettings(); break;
       case "my-claims": html = viewClaims(); break;
       case "my-reports": html = viewReports(id); break;
@@ -3420,25 +3436,9 @@
       case "ot-pay-all": otPayAll(); break;
       case "ot-no": otDecide(el.getAttribute("data-id"), "no"); break;
       case "att-csv": exportAttendanceCsv(el.getAttribute("data-m")); break;
-      case "pay-csv": exportPayrollCsv(el.getAttribute("data-m")); break;
-      case "pay-set": salarySheet(el.getAttribute("data-uid")); break;
-      case "pay-pdf":
-      case "pay-share":
-        var pm = el.getAttribute("data-m"), pname = "Payroll " + monthLabel(pm) + ".pdf";
-        try {
-          var pblob = P.buildPayroll({ month: pm, label: monthLabel(pm), rows: payrollRows(pm), ot: tcfg().ot, by: st.user.name }, C).output("blob");
-          if (a === "pay-share") shareFile(pblob, pname, "Payroll " + monthLabel(pm)); else saveFile(pblob, pname);
-        } catch (x) { toast("Couldn't make the PDF: " + x.message); }
-        break;
-      case "slip-pdf":
-      case "slip-share":
-        var sm = el.getAttribute("data-m"), su = el.getAttribute("data-uid"), sd = payslipData(sm, su);
-        var sname = "Payslip " + monthLabel(sm) + " " + (sd.row.name || "").replace(/[^\w\- ]+/g, "").trim() + ".pdf";
-        try {
-          var sblob = P.buildPayslip(sd, C).output("blob");
-          if (a === "slip-share") shareFile(sblob, sname, "Payslip " + monthLabel(sm)); else saveFile(sblob, sname);
-        } catch (x) { toast("Couldn't make the PDF: " + x.message); }
-        break;
+      case "hrs-pdf":
+      case "hrs-share": hoursFile(el.getAttribute("data-m"), el.getAttribute("data-uid") || "", a === "hrs-share"); break;
+      case "hrs-xls": hoursXls(el.getAttribute("data-m")); break;
       case "wh-here":
         var wi = Number(el.getAttribute("data-i")), sc = readSettings();
         el.disabled = true;
@@ -3577,7 +3577,7 @@
       S.setUser(fuid, fo).then(function () {
         if (fl === "monitor" || fl === "ceo") { var fu = userById(fuid); if (fu) { fu[fl] = t.checked; if (S.syncContact) S.syncContact(fu, isMgmt(fu)); } }
         if (fl === "inv") { toast(t.checked ? "Inventory reports on" : "Inventory reports off"); return; }
-        toast(fl === "monitor" ? (t.checked ? "Management: monitors only – no attendance, number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR payroll step ") + (t.checked ? "on" : "off"));
+        toast(fl === "monitor" ? (t.checked ? "Management: monitors only – no attendance, number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR final approval ") + (t.checked ? "on" : "off"));
       }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-empid")) {
       S.setUser(t.getAttribute("data-empid"), { employeeId: t.value.trim() }).then(function () { toast("Employee ID saved"); }).catch(function (x) { toast(x.message); });
