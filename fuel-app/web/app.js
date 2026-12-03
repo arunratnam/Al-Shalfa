@@ -428,7 +428,7 @@
     if (isOffice()) {
       items = [["home", "Dashboard", ICON.office], ["time", "Time", ICON.clock], ["claims", "Fuel", ICON.fuel]];
       if (hasWh()) items.push(["wh", "Warehouse", ICON.box]);
-      items.push(["cbm", "Load Planner", ICON.cube || ICON.box]);
+      items.push(["cbm", "Calculator", ICON.cube || ICON.box]);
       if (isAdmin()) items.push(["users", "People", ICON.users]);
       items.push(["more", "More", ICON.grid]);
     } else if (LOCAL) {

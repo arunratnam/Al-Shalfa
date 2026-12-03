@@ -71,7 +71,7 @@
     var segs = function (k, opts) {
       return '<div class="cb-seg">' + opts.map(function (o) { return '<button type="button" class="' + (String(K[k]) === String(o[0]) ? "on" : "") + '" data-cb="' + k + '" data-v="' + o[0] + '">' + o[1] + "</button>"; }).join("") + "</div>";
     };
-    return '<div class="cb-hero"><div class="cb-hero-ico">' + (A.ICON.cube || A.ICON.box) + '</div><div><h1>Load Planner</h1><p>CBM, SQM, pallets and containers in seconds.</p></div></div>' +
+    return '<div class="cb-hero"><div class="cb-hero-ico">' + (A.ICON.cube || A.ICON.box) + '</div><div><h1>Cargo Calculator</h1><p>CBM, SQM, pallets and containers in seconds.</p></div></div>' +
       // 1. containers
       '<div class="section-title"><h2>1 · Containers</h2></div><div class="card stack">' +
       '<div class="cb-conts">' + CONT.map(function (c) {
@@ -170,7 +170,7 @@
   }
 
   function shareText() {
-    var G = goods(), t = G.t, fill = (num(K.fill) || 85) / 100, L = ["*Load Planner – CBM & container estimate*"];
+    var G = goods(), t = G.t, fill = (num(K.fill) || 85) / 100, L = ["*Cargo Calculator – CBM & container estimate*"];
     var cs = CONT.filter(function (c) { return (K.n[c.id] || 0) > 0; });
     if (cs.length) {
       L.push("", "Containers:");
@@ -227,7 +227,7 @@
     pages: { cbm: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return A.st.user && A.st.user.active !== false && !A.st.user.pending ? [{ href: "#/cbm", label: "Load Planner", icon: A.ICON.cube || A.ICON.box, note: "Containers 20ft / 40ft, pallets, CBM and SQM" }] : [];
+      return A.st.user && A.st.user.active !== false && !A.st.user.pending ? [{ href: "#/cbm", label: "Cargo Calculator", icon: A.ICON.cube || A.ICON.box, note: "Containers 20ft / 40ft, pallets, CBM and SQM" }] : [];
     },
     // keep the page still while someone is typing
     holdRefresh: function (hash) { var a = document.activeElement; return /^#\/cbm/.test(hash) && !!a && a.tagName === "INPUT"; },
