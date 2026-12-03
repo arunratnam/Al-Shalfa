@@ -537,7 +537,7 @@ EZ-STORAGES 7.16 (APK versionCode 93; payroll removed – Hours & OT report for 
   floor SQM, pallets (× 2 high when "stack" is on and pallet 15 cm + goods height fits the inside height twice, else a hint), max kg, per type and total, CFT.
   2. goods lines L × W × H (cm / m / mm / inch / ft) × qty + kg → CBM, SQM, kg, cartons per pallet and per container (kept upright, `fitUpright`),
   pallets. 3. containers needed per type by CBM, pallets and weight, % full. 4. warehouse space: pallet positions, SQM (× 1.7 with aisles), CBM.
-  Share as text (WhatsApp). Inputs remembered on the phone (localStorage `ezstaff-cbm`); nothing stored online, no rules.
+  Inputs remembered on the phone (localStorage `ezstaff-cbm`); nothing stored online, no rules.
 
 ## Storage invoices (7.13, owner only)
 

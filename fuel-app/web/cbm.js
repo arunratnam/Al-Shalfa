@@ -89,7 +89,6 @@
       '<div class="btn-row"><button type="button" class="btn" data-cb="add">+ Add another size</button><button type="button" class="btn" data-cb="clear">Clear</button></div>' +
       '<div id="cb-goods"></div></div>' +
       '<div id="cb-need"></div>' +
-      '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn primary" data-cb="share">' + (A.ICON.whatsapp || "") + "Share the result</button></div>" +
       '<p class="sub" style="font-size:12px;margin-top:10px">Estimates from standard ISO container inside sizes (20ft 5.90 × 2.35 × 2.39 m, 40ft 12.03 × 2.35 × 2.39 m, HC 2.70 m high). ' +
       "Real loading depends on the goods, the packing and the weight limits on the road.</p>";
   }
@@ -169,23 +168,6 @@
     save();
   }
 
-  function shareText() {
-    var G = goods(), t = G.t, fill = (num(K.fill) || 85) / 100, L = ["*Cargo Calculator – CBM & container estimate*"];
-    var cs = CONT.filter(function (c) { return (K.n[c.id] || 0) > 0; });
-    if (cs.length) {
-      L.push("", "Containers:");
-      cs.forEach(function (c) { var n = K.n[c.id]; L.push("• " + n + " × " + c.name + " = " + f(cbmOf(c) * n, 1) + " CBM (practical ≈ " + f(cbmOf(c) * fill * n, 1) + "), " + i0(palletsIn(c) * n) + " pallets, " + f(sqmOf(c) * n, 1) + " SQM"); });
-    }
-    if (G.rows.length) {
-      L.push("", "Goods:");
-      G.rows.forEach(function (r) { L.push("• " + (r.b.d ? r.b.d + ": " : "") + f(r.b.l, 1) + " × " + f(r.b.w, 1) + " × " + f(r.b.h, 1) + " cm × " + i0(r.q) + " = " + f(r.cbm, 3) + " CBM"); });
-      L.push("Total " + f(t.cbm, 3) + " CBM · " + f(t.sqm, 2) + " SQM · " + i0(t.pallets) + " pallets" + (t.kg ? " · " + i0(t.kg) + " kg" : ""));
-      CONT.forEach(function (c) { L.push("→ " + c.name + ": " + Math.max(1, Math.ceil(t.cbm / (cbmOf(c) * fill) - 1e-9)) + " container(s)"); });
-    }
-    L.push("", "– " + ((A.C && A.C.companyName) || ""));
-    return L.join("\n");
-  }
-
   // ------------------------------------------------------------------ events
 
   function onCbm() { return /^#\/cbm/.test(location.hash) && document.getElementById("cb-cont"); }
@@ -207,12 +189,6 @@
       K.n[v] = Math.max(0, (Number(K.n[v]) || 0) + (k === "plus" ? 1 : -1));
       var inp = document.querySelector('[data-cbn="' + v + '"]'); if (inp) inp.value = K.n[v];
       calc(); return;
-    }
-    if (k === "share") {
-      var txt = shareText();
-      if (navigator.share) navigator.share({ text: txt }).catch(function () {});
-      else window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
-      return;
     }
     if (k === "add") K.lines.push({ d: "", l: "", w: "", h: "", q: "", kg: "" });
     else if (k === "del") K.lines.splice(Number(v), 1);
