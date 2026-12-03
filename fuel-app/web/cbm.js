@@ -58,7 +58,6 @@
     A = window.EZApp;
     var tab = K.tab === "cont" ? "cont" : "cbm";
     return '<div class="cq">' +
-      '<div class="cq-hero"><span class="cq-hero-ic">' + (A.ICON.cube || A.ICON.box) + '</span><div><h1>Cargo Calculator</h1><p>Quick CBM and container sizes</p></div></div>' +
       '<div class="cq-tabs"><button type="button" class="' + (tab === "cbm" ? "on" : "") + '" data-cq="tab" data-v="cbm">📦 CBM</button>' +
       '<button type="button" class="' + (tab === "cont" ? "on" : "") + '" data-cq="tab" data-v="cont">🚢 Containers</button></div>' +
       (tab === "cbm" ? viewCbm() : viewCont()) + "</div>";
@@ -103,12 +102,12 @@
       return '<div class="cq-ct cq-' + c.id + (n ? "" : " off") + '">' +
         '<div class="cq-ct-top"><div><b>' + c.name + '</b><small>' + f(c.L / 100, 2) + " × " + f(c.W / 100, 2) + " × " + f(c.H / 100, 2) + ' m inside</small></div>' +
         '<div class="cq-step light"><button type="button" data-cq="cm" data-v="' + c.id + '">−</button><input type="number" min="0" step="1" inputmode="numeric" data-cqn="' + c.id + '" value="' + n + '" aria-label="How many ' + c.name + '"><button type="button" data-cq="cp" data-v="' + c.id + '">+</button></div></div>' +
-        '<div class="cq-ct-nums"><div><b>' + f(cb, 1) + '</b><small>CBM</small></div><div><b>' + c.std + '</b><small>pallets<br>(Euro ' + c.euro + ')</small></div><div><b>' + f(c.kg / 1000, 1) + '</b><small>tons max</small></div></div>' +
-        (n > 1 ? '<div class="cq-ct-x">× ' + n + " = <b>" + f(cb * n, 1) + " CBM</b> · " + i0(c.std * n) + " pallets</div>" : "") + "</div>";
+        '<div class="cq-ct-nums"><div><b>' + f(cb * FILL, 1) + '</b><small>Load CBM</small></div><div><b>' + c.std + '</b><small>pallets<br>(Euro ' + c.euro + ')</small></div><div><b>' + f(c.kg / 1000, 1) + '</b><small>tons max</small></div></div>' +
+         (n > 1 ? '<div class="cq-ct-x">× ' + n + " = <b>" + f(cb * FILL * n, 1) + " Load CBM</b> · " + i0(c.std * n) + " pallets</div>" : "") + "</div>";
     }).join("");
     return '<div class="cq-conts">' + cards + "</div>" +
-      '<div class="cq-result"><small>' + tot.n + " container" + (tot.n === 1 ? "" : "s") + " · total</small><b>" + f(tot.cbm, 1) + ' CBM</b><em>' + i0(tot.pal) + " pallets (120 × 100) · " + f(tot.kg / 1000, 1) + " tons max · practical load ≈ " + f(tot.cbm * FILL, 1) + " CBM</em></div>" +
-      '<p class="cq-note">Standard container inside sizes. Real loading depends on the goods and packing.</p>';
+      '<div class="cq-result"><small>' + tot.n + " container" + (tot.n === 1 ? "" : "s") + " · Load CBM</small><b>" + f(tot.cbm * FILL, 1) + '</b><em>' + i0(tot.pal) + " pallets (120 × 100) · " + f(tot.kg / 1000, 1) + " tons max</em></div>" +
+      '<p class="cq-note">Load CBM = what really goes in (about 85% of the container). Depends on the goods and packing.</p>';
   }
 
   function calc() { var o = document.getElementById("cq-out"); if (o) o.innerHTML = outCbm(); save(); }
@@ -150,13 +149,6 @@
     menu: function () {
       A = window.EZApp;
       return A.st.user && A.st.user.active !== false && !A.st.user.pending ? [{ href: "#/cbm", label: "Cargo Calculator", icon: A.ICON.cube || A.ICON.box, note: "CBM and 20ft / 40ft containers" }] : [];
-    },
-    // a big easy button on every home screen / dashboard
-    banners: function () {
-      A = window.EZApp;
-      var u = A.st.user;
-      if (!u || u.active === false || u.pending) return "";
-      return '<a class="cb-home" href="#/cbm"><span class="cb-home-ic">' + (A.ICON.cube || A.ICON.box) + '</span><span class="cb-home-tx"><b>Cargo Calculator</b><small>CBM · 20ft / 40ft containers</small></span><span class="cb-home-go">›</span></a>';
     },
     // keep the page still while someone is typing
     holdRefresh: function (hash) { var a = document.activeElement; return /^#\/cbm/.test(hash) && !!a && a.tagName === "INPUT"; },

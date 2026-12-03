@@ -1208,7 +1208,7 @@ body.map-tv .map-kpis { grid-template-columns: repeat(6, 1fr); }
 .cq-hero-ic svg { width: 30px; height: 30px; }
 .cq-hero h1 { margin: 0; font-size: 22px; color: #fff; }
 .cq-hero p { margin: 2px 0 0; opacity: .85; font-size: 13.5px; }
-.cq-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 5px; margin: 14px 0; }
+.cq-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 5px; margin: 0 0 14px; }
 .cq-tabs button { border: 0; background: transparent; color: var(--muted); padding: 12px 8px; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; transition: background .15s, color .15s; }
 .cq-tabs button.on { background: var(--surface); color: var(--fg); box-shadow: 0 2px 10px rgba(0,0,0,.08); }
 .cq-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: var(--shadow); }
