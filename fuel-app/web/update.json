@@ -1,5 +1,5 @@
 {
- "version": "7.16-510c3ac5",
+ "version": "7.16-95b7c187",
  "files": {
   "app.css": "cd561a0e935ae06a0c1c2a2a70f3e4e64dcf8e24b71b32b62ddc0210d17638d2",
   "app.js": "766cfdbc329c7a7248ef92e4a3e8233fc0b42142137378630972d49cb0f85ed5",
@@ -28,7 +28,7 @@
   "privacy.html": "5b9345238cf76f8dcb20963b626b6617a7746d2c12085fd6729cf91f126c029f",
   "sales.js": "44abaf26f16b6f2529ca060c81d5f104fd18dfde2770724d96d1bebeb82a3a15",
   "scan.js": "fe168bd0ce0b6f9a40dc578d95f165266ff9eb1279f87acf5d9d2948bb51afb7",
-  "schedule.js": "a2a575405faf5aaa4eb0ddcedd019d51b39c5a078ef0649c4e106af1fe0ba9a3",
+  "schedule.js": "9486f767047cc1db2784ed041e9f44bfb9aaaadac7bc281108468cad370af83d",
   "store.js": "938011eaf3f6a062ca0897bbb4d348c028472413b175a0ba144cfd71dafc3bc6",
   "sw.js": "55944fd11885776c7ac6e2936d002d8e19e943aded342fbfb5cd5f05a5b98a98",
   "tasks.js": "336943234979624580c26482c6b2557ace6463f9017dd94a036def09d159f33f",

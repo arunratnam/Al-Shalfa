@@ -1088,7 +1088,7 @@
       A = window.EZApp;
       if (!canSee() || A.isOffice()) return ""; // the office sees it in the dashboard header
       var now = new Date();
-      return '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations schedule</div><h1>' + e(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1></div>" +
+      return '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations overview</div><h1>' + e(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1></div>" +
         '<span class="ops-live"><i></i>Live</span></div>' + hero() + "</div>";
     },
     notify: function () {
