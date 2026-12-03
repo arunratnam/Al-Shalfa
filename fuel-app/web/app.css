@@ -1384,3 +1384,40 @@ button.cq-fit { border: 0; font: inherit; text-align: left; cursor: pointer; wid
   .nav.many a span { font-size: 9.8px; letter-spacing: -.35px; overflow: visible; text-overflow: clip; }
   .nav.many a svg.ti { width: 25px; height: 25px; }
 }
+
+/* 7.16.18 owner's pick "B": liquid-glass bar (smoky, see-through, shiny edges) + the selected tab pops up as a glossy red 3D button */
+.ni { display: contents; }
+@media (max-width: 899px) {
+  :root { --nav-h: 82px; }
+  .nav, :root:not([data-theme="light"]) .nav, :root[data-theme="dark"] .nav {
+    overflow: visible; padding: 6px 4px; border: 1px solid rgba(255, 255, 255, .22);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .04) 55%, rgba(255, 255, 255, .08) 100%), rgba(26, 28, 38, .86);
+    -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(255, 255, 255, .10), 0 14px 34px rgba(10, 12, 20, .38), 0 2px 6px rgba(10, 12, 20, .2);
+  }
+  .nav-pill { display: none !important; }
+  .nav a, .nav.many a { color: rgba(255, 255, 255, .74); background: transparent !important; flex-grow: 1; overflow: visible; }
+  .nav a span { text-shadow: none; }
+  .nav a .ni { display: grid; place-items: center; width: 28px; height: 26px; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+  .nav a .ni svg.ti { width: 24px; height: 24px; }
+  /* the selected tab: outline glyph in white on a glossy red tile that rises above the bar */
+  .nav a.on .ti .o { display: inline; }
+  .nav a.on .ti .f { display: none; }
+  .nav a.on, .nav.many a.on { color: #fff; font-weight: 800; flex-grow: 1.08; }
+  .nav a.on .ni {
+    position: relative; width: 46px; height: 46px; margin-top: -24px; border-radius: 15px; color: #fff;
+    background: radial-gradient(120% 90% at 30% 15%, #ff6b81 0%, #c8102e 55%, #8a0a1f 100%);
+    box-shadow: 0 10px 22px rgba(200, 16, 46, .55), inset 0 2px 0 rgba(255, 255, 255, .5), inset 0 -3px 6px rgba(0, 0, 0, .25), 0 0 0 4px rgba(255, 255, 255, .22);
+    animation: niPop .5s cubic-bezier(.3, 1.6, .5, 1);
+  }
+  .nav a.on .ni::after { content: ""; position: absolute; inset: 2px 3px 52% 3px; border-radius: 12px 12px 8px 8px; background: linear-gradient(180deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0)); pointer-events: none; }
+  .nav a.on .ni svg.ti { width: 25px; height: 25px; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .3)); animation: none; transform: none; }
+  .nav a.on span { color: #fff; }
+  .nav a:active .ni { transform: scale(.88); }
+  @keyframes niPop { 0% { transform: translateY(14px) scale(.6); opacity: .4; } 65% { transform: translateY(-3px) scale(1.08); opacity: 1; } 100% { transform: none; } }
+  /* the round + (Add bill) keeps its own red button */
+  .nav a.new .ni { width: auto; height: auto; background: none; box-shadow: none; margin-top: 0; animation: none; }
+  .nav a.new .ni::after { display: none; }
+  .nav a.new, .nav a.new.on { color: rgba(255, 255, 255, .85); }
+}
+@media (max-width: 899px) and (prefers-reduced-motion: reduce) { .nav a.on .ni, .nav a .ni { animation: none !important; transition: none !important; } }

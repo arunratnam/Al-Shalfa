@@ -277,6 +277,9 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   `.o` when not selected, solid `.f` when selected, knock-outs in `--nav-knock`; own icons for Dashboard, Warehouse (building with roll-up door),
   Calculator (keypad), People, More …); the selected tab sits in a frosted white glass bubble (`--nav-bubble`) with a red icon + label instead of
   the red gradient block; grey `--nav-ink` labels; with 7 tabs the selected one grows only 1.08 so "Warehouse" fits.
+  7.16.18 owner picked design "B" (of 3 mock-ups): phones get a smoky liquid-glass bar (dark see-through, blur, shiny top edge, white labels, same
+  in light and dark mode) and the selected tab's icon becomes a glossy red 3D tile (`.ni` wrapper around each icon, radial red gradient, highlight,
+  glow) that rises 24 px above the bar with a pop animation; the sliding `.nav-pill` is hidden on phones; "+ Add bill" keeps its own button. PC sidebar unchanged.
   4.5: the office dashboard starts with `myCorner()` = their own clock in / out card and "My fuel bills" (Add fuel bill) when they have
   Fuel allowance (office accounts need the tick too; the admin can tick themselves on People).
 
