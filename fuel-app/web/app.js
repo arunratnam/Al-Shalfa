@@ -1754,8 +1754,8 @@
             : '<button class="link" data-act="delete-me" style="color:var(--bad)">Delete my account</button>') +
           '<a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div>') +
       (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl ? '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">App files: ' +
-        esc((window.EZAndroid.webVersion && window.EZAndroid.webVersion()) || "as installed") + ' · <button class="link" data-act="upd-now">Check for updates</button> · <button class="link" data-act="navlog">Page jump log</button></p>'
-        : !window.EZAndroid && st.webVer ? '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">App version: ' + esc(st.webVer) + ' · updates by itself · <button class="link" data-act="web-upd-now">Check now</button> · <button class="link" data-act="navlog">Page jump log</button></p>' : "") +
+        esc((window.EZAndroid.webVersion && window.EZAndroid.webVersion()) || "as installed") + ' · <button class="link" data-act="upd-now">Check for updates</button></p>'
+        : !window.EZAndroid && st.webVer ? '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">App version: ' + esc(st.webVer) + ' · updates by itself · <button class="link" data-act="web-upd-now">Check now</button></p>' : "") +
       '<p class="sub" style="text-align:center;margin-top:20px;font-size:12px">Form ' + esc(C.docNo) + " · Version " + esc(C.docVersion) + "</p>";
     return h;
   }
@@ -3365,7 +3365,6 @@
         });
         break;
       case "signout": S.signOut(); location.hash = "#/home"; break;
-      case "navlog": showNavLog(); break;
       case "upd-now":
         toast("Checking for updates…");
         maybeUpdate(true);
@@ -4324,53 +4323,6 @@
     document.body.appendChild(bar);
   };
   window.EZUpdateNone = function (err) { if (st.quietUpd) return; toast(err ? "Couldn't check for updates: no connection?" : "You have the latest version"); };
-
-  // 7.16.16 page-jump recorder: every page change / list opened, with the touch (if any) just before it, so a page that
-  // "moves by itself" can be told apart from a touch the screen picked up. Kept on this phone only (localStorage, last 80).
-  var NAVLOG = "ezstaff-navlog", lastTouch = null;
-  function navLog(e) {
-    try { var l = JSON.parse(localStorage.getItem(NAVLOG) || "[]"); e.t = Date.now(); l.push(e); localStorage.setItem(NAVLOG, JSON.stringify(l.slice(-80))); } catch (x) {}
-  }
-  function touchInfo() {
-    if (!lastTouch) return { ago: -1 };
-    return { ago: Date.now() - lastTouch.t, x: lastTouch.x, y: lastTouch.y, on: lastTouch.on };
-  }
-  function labelOf(el) {
-    var a = el && el.closest ? el.closest("a,button,summary,label,input,select,.ann-slide,.item") || el : el;
-    var tx = a && (a.getAttribute && (a.getAttribute("aria-label") || a.getAttribute("href")) || a.textContent || "");
-    return String(tx).replace(/\s+/g, " ").trim().slice(0, 40);
-  }
-  document.addEventListener("pointerdown", function (ev) {
-    lastTouch = { t: Date.now(), x: Math.round(ev.clientX), y: Math.round(ev.clientY), on: labelOf(ev.target) };
-    navLog({ k: "touch", x: lastTouch.x, y: lastTouch.y, on: lastTouch.on, p: ev.pointerType || "" });
-  }, true);
-  window.addEventListener("hashchange", function (ev) {
-    var f = String(ev.oldURL || "").split("#")[1] || "", n = String(ev.newURL || "").split("#")[1] || "";
-    navLog(Object.assign({ k: "page", from: "#" + f, to: "#" + n }, touchInfo()));
-  });
-  document.addEventListener("toggle", function (ev) {
-    var d = ev.target; if (!d || d.tagName !== "DETAILS") return;
-    navLog(Object.assign({ k: d.open ? "opened" : "closed", on: labelOf(d.querySelector("summary")) }, touchInfo()));
-  }, true);
-  document.addEventListener("visibilitychange", function () { navLog({ k: document.hidden ? "app hidden" : "app shown", to: location.hash }); });
-  navLog({ k: "app started", to: location.hash });
-  function showNavLog() {
-    var l = []; try { l = JSON.parse(localStorage.getItem(NAVLOG) || "[]"); } catch (x) {}
-    var t2 = function (ms) { var d = new Date(ms); return d.toTimeString().slice(0, 8); };
-    var rows = l.slice().reverse().map(function (e) {
-      if (e.k === "touch") return '<div class="nl-row nl-touch"><b>' + t2(e.t) + "</b> 👆 touch at " + e.x + ", " + e.y + (e.on ? " · " + esc(e.on) : "") + "</div>";
-      var why = e.ago === undefined ? "" : e.ago >= 0 && e.ago < 600 ? '<span class="nl-ok">after a touch ' + (e.ago / 1000).toFixed(1) + " s before</span>" : '<span class="nl-bad">⚠ NO touch before it</span>';
-      var what = e.k === "page" ? "📄 page " + esc(e.from) + " → " + esc(e.to) : e.k === "back" ? "↩ back to " + esc(e.to) : e.k === "opened" || e.k === "closed" ? "▾ list " + e.k + (e.on ? " · " + esc(e.on) : "") : esc(e.k) + (e.to ? " " + esc(e.to) : "");
-      return '<div class="nl-row' + (why.indexOf("nl-bad") >= 0 ? " bad" : "") + '"><b>' + t2(e.t) + "</b> " + what + (why ? "<br>" + why : "") + "</div>";
-    }).join("");
-    var text = l.slice(-60).map(function (e) { return t2(e.t) + " " + e.k + " " + (e.from ? e.from + "→" : "") + (e.to || "") + (e.x !== undefined ? " @" + e.x + "," + e.y : "") + (e.on ? " [" + e.on + "]" : "") + (e.ago !== undefined && e.k !== "touch" ? (e.ago >= 0 && e.ago < 600 ? " (touch " + e.ago + "ms)" : " (NO TOUCH)") : ""); }).join("\n");
-    sheet('<h2 style="margin:0 0 4px">Page jump log</h2><p class="sub">Every page change on this phone and whether a touch came just before it. ⚠ red = it changed with no touch.</p>' +
-      '<div class="nl-list">' + (rows || '<div class="sub">Nothing yet.</div>') + "</div>" +
-      '<div class="btn-row" style="margin-top:12px"><a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent("EZ page log\n" + text).slice(0, 6000) + '">Share on WhatsApp</a>' +
-      '<button class="btn" type="button" id="nl-clear">Clear</button><button class="btn" type="button" data-close>Close</button></div>', function (box, close) {
-      box.querySelector("#nl-clear").addEventListener("click", function () { try { localStorage.removeItem(NAVLOG); } catch (x) {} close(); toast("Log cleared"); });
-    });
-  }
 
   function start() {
     $main = document.getElementById("main");

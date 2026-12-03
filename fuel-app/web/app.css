@@ -1349,9 +1349,3 @@ button.cq-fit { border: 0; font: inherit; text-align: left; cursor: pointer; wid
 .ann-foot .ack-slide { background: #fff; color: #15803d; font-weight: 800; padding: 7px 14px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.18); cursor: pointer; }
 .ann-foot .ack-cnt { color: #b45309; }
 .ann-foot .ack-cnt.all { color: #15803d; }
-/* 7.16.16 page jump log */
-.nl-list { max-height: 55vh; overflow: auto; font-size: 12.5px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
-.nl-row { padding: 6px 10px; border-bottom: 1px solid var(--line, #eee); }
-.nl-row.nl-touch { color: var(--muted, #6b7280); }
-.nl-row.bad { background: #fee2e2; color: #991b1b; }
-.nl-ok { color: #15803d; font-size: 11.5px; } .nl-bad { font-weight: 800; font-size: 11.5px; }
