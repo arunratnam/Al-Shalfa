@@ -63,8 +63,10 @@
   function now() { return Date.now(); }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
-  function canBook() { return A.isOffice() || A.hasWh(); } // 7.9: supervisors, managers, admins, CEO, owner and warehouse staff
-  function canSee() { return A.isOffice() || A.hasWh(); }
+  // 7.16.5 (owner): only supervisors, managers and admins (CEO / owner) add or change operations; every active staff member sees them
+  function canBook() { return A.isOffice(); }
+  function canSee() { var u = user(); return !!u.uid && u.active !== false && !u.pending; }
+  function canFiles() { return A.isOffice() || A.hasWh(); }
   function find(id) { return O.list.filter(function (o) { return o.id === id; })[0] || null; }
   function onTeam(o) { return (o.team || []).indexOf(user().uid) >= 0; }
   function canWork(o) { return onTeam(o) || A.hasWh() || A.isOffice(); }
@@ -150,7 +152,7 @@
   }
 
   function viewList() {
-    if (!canSee()) return '<div class="card empty"><b>Schedule orders are for the office and the warehouse team.</b></div>';
+    if (!canSee()) return '<div class="card empty"><b>Sign in to see the operations schedule.</b></div>';
     var day = O.day || A.today();
     var pool = O.list.filter(function (o) { return (O.wh === "all" || o.warehouse === O.wh) && (O.f === "all" || o.type === O.f); });
     var h = back("#/more", "More") + '<div class="spread"><h1>Schedule orders</h1>' + (canBook() ? '<a class="btn small primary" href="#/sched/new">+ Schedule order</a>' : "") + "</div>" +
@@ -191,6 +193,38 @@
       '<button class="btn" data-sa="pdf">Week PDF</button><button class="btn" data-sa="xlsx">Excel</button></div>';
     O.week = days;
     return h;
+  }
+
+
+  // ------------------------------------------------------------------ operations schedule (dashboard header / staff home)
+
+  function dayLabel(ds) {
+    var td = A.today();
+    if (ds === td) return "Today";
+    if (ds === addDays(td, 1)) return "Tomorrow";
+    return new Date(ds + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  }
+  function opKind(o) {
+    if (isVisit(o)) return { cls: "vis", t: o.purpose === "survey" ? "📋 SURVEY" : "📍 " + String(purposeName(o.purpose)).toUpperCase() };
+    return o.type === "out" ? { cls: "out", t: "▲ DELIVERY OUT" } : { cls: "in", t: "▼ RECEIVING IN" };
+  }
+  function hero() {
+    var td = A.today(), max = 6;
+    var l = sortO(O.list.filter(function (o) { return o.status !== "cancelled" && (open(o) ? o.date >= addDays(td, -7) : o.date === td); }));
+    if (!O.loaded) return '<div class="ops-sch-empty">Loading…</div>';
+    var add = canBook() ? '<a class="ops-sch-add" href="#/sched/new">+ Add operation</a>' : "";
+    if (!l.length) return '<div class="ops-sch-empty">No operations booked' + (canBook() ? " – tap + Add operation." : ".") + "</div>" + '<div class="ops-sch-foot"><a href="#/sched">Full schedule →</a>' + add + "</div>";
+    var last = "", h = '<div class="ops-sch">';
+    l.slice(0, max).forEach(function (o) {
+      var d = o.date < td ? "Not finished" : dayLabel(o.date);
+      if (d !== last) { h += '<div class="ops-sch-day">' + e(d) + "</div>"; last = d; }
+      var k = opKind(o), place = isVisit(o) ? (o.siteAddress || "") : whName(o.warehouse);
+      h += '<a class="ops-sch-row ' + k.cls + (open(o) ? "" : " done") + '" href="#/sched/o/' + e(o.id) + '"><span class="ops-sch-time">' + e(o.time || "--:--") + "</span>" +
+        '<span class="ops-sch-main"><span class="ops-sch-kind">' + e(k.t) + "</span><b>" + e(o.customerName || o.custName || "Customer") + "</b>" +
+        '<small>' + e([place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small></span>" +
+        '<span class="ops-sch-st">' + e(step(o.status)[1]) + "</span></a>";
+    });
+    return h + "</div>" + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a>" + add + "</div>";
   }
 
   // ------------------------------------------------------------------ one order
@@ -246,7 +280,7 @@
         o.items.map(function (it, i) { return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc || "") + "</td><td>" + e(it.pkg || "") + '</td><td class="num">' + (it.qty || "") + '</td><td class="num">' + (it.l ? e([it.l, it.w, it.h].join("×")) : "") + '</td><td class="num">' + (it.cbm ? n3(it.cbm) : "") + '</td><td class="num">' + (it.weight || "") + "</td></tr>"; }).join("") +
         "</tbody></table></div>";
     }
-    if ((o.fileIds || []).length) {
+    if ((o.fileIds || []).length && canFiles()) {
       h += '<div class="section-title"><h2>Customer documents</h2></div><div class="card stack">' + o.fileIds.map(function (fid, i) {
         var nm = (o.fileNames || [])[i] || "Document " + (i + 1);
         return '<div class="spread"><span>' + fileIcon(nm) + " " + e(nm) + '</span><span class="row"><button class="btn small" data-sa="fopen" data-id="' + e(fid) + '" data-n="' + e(nm) + '">Open</button>' +
@@ -436,7 +470,7 @@
   }
 
   function viewForm(id, copyId, as) {
-    if (!canBook()) return back("#/sched", "Schedule") + '<div class="card empty"><b>Only the office and warehouse staff book schedule orders.</b></div>';
+    if (!canBook()) return back("#/sched", "Schedule") + '<div class="card empty"><b>Only supervisors, managers and admins add operations.</b></div>';
     var o = id ? find(id) : copyId ? Object.assign({}, find(copyId) || {}, { date: A.today(), fileIds: [], fileNames: [], status: "", arrivedAt: null, doneAt: null, check: null, photoIds: [], sig: "" }) : null;
     if (copyId && as === "in" && o) {
       // a site survey / pickup becomes the receiving booking, with the estimate as the expected goods
@@ -1016,14 +1050,10 @@
     },
     banners: function () {
       A = window.EZApp;
-      if (!canSee()) return "";
-      var td = A.today(), l = sortO(O.list.filter(function (o) { return (o.date === td && open(o)) || late(o); }));
-      if (!l.length) return "";
-      return '<div class="card t-board sch-board"><div class="spread"><b>🗓️ Schedule today · ' + l.length + '</b><a href="#/sched">Open schedule →</a></div>' +
-        l.slice(0, 5).map(function (o) {
-          return '<a class="t-brow" href="#/sched/o/' + e(o.id) + '"><span class="t-btl"><span class="spread"><b>' + e((o.time ? o.time + " · " : "") + (o.customerName || "")) + "</b>" + typeChip(o) + "</span>" + flags(o) +
-            '<span class="t-bsub">' + e([late(o) ? "⏰ was due " + A.fmtDate(o.date) : "", isVisit(o) ? purposeName(o.purpose) + (o.siteAddress ? " · " + o.siteAddress : "") : whName(o.warehouse), ctrs(o).length ? ctrs(o).length + " container/truck" : "", (o.totals || {}).qty ? o.totals.qty + " pcs" : "", step(o.status)[1]].filter(Boolean).join(" · ")) + "</span>" + who(o, 4) + "</span></a>";
-        }).join("") + (l.length > 5 ? '<a class="t-more" href="#/sched">+ ' + (l.length - 5) + " more →</a>" : "") + "</div>";
+      if (!canSee() || A.isOffice()) return ""; // the office sees it in the dashboard header
+      var now = new Date();
+      return '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations schedule</div><h1>' + e(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1></div>" +
+        '<span class="ops-live"><i></i>Live</span></div>' + hero() + "</div>";
     },
     notify: function () {
       A = window.EZApp;
@@ -1044,6 +1074,7 @@
     },
     holdRefresh: function (hash) { return /^#\/sched\/(new|edit|visit)\b/.test(hash); },
     subscribe: function (st, add) {
+      window.EZSched = { hero: hero, canBook: canBook };
       A = window.EZApp;
       O.list = []; O.loaded = false;
       var from = A.dateOf(Date.now() - 60 * 864e5);

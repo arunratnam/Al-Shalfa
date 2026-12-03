@@ -1295,3 +1295,23 @@ body.map-tv .map-kpis { grid-template-columns: repeat(6, 1fr); }
 .cb-home-tx b { font-size: 17px; }
 .cb-home-tx small { font-size: 12.5px; opacity: .85; }
 .cb-home-go { font-size: 30px; line-height: 1; opacity: .8; }
+
+/* 7.16.5 operations schedule inside the dark header (dashboard + staff home) */
+.ops-sch { display: grid; gap: 6px; margin-top: 12px; }
+.ops-sch-day { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; opacity: .65; margin: 6px 2px 0; }
+.ops-sch-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; color: #fff; text-decoration: none;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); border-left: 4px solid #9ca3af; transition: background .15s, transform .1s; }
+.ops-sch-row:active { transform: scale(.985); background: rgba(255,255,255,.12); }
+.ops-sch-row.in { border-left-color: #34d399; } .ops-sch-row.out { border-left-color: #f87171; } .ops-sch-row.vis { border-left-color: #a78bfa; }
+.ops-sch-row.done { opacity: .55; }
+.ops-sch-time { flex: none; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 48px; }
+.ops-sch-main { flex: 1; display: grid; min-width: 0; }
+.ops-sch-kind { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; opacity: .8; }
+.ops-sch-row.in .ops-sch-kind { color: #6ee7b7; opacity: 1; } .ops-sch-row.out .ops-sch-kind { color: #fca5a5; opacity: 1; } .ops-sch-row.vis .ops-sch-kind { color: #c4b5fd; opacity: 1; }
+.ops-sch-main b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ops-sch-main small { font-size: 12px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ops-sch-st { flex: none; font-size: 11px; font-weight: 700; background: rgba(255,255,255,.12); padding: 3px 8px; border-radius: 99px; }
+.ops-sch-empty { margin-top: 12px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px dashed rgba(255,255,255,.2); font-size: 14px; opacity: .85; text-align: center; }
+.ops-sch-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 2px 4px; font-size: 13.5px; }
+.ops-sch-foot a { color: #fff; font-weight: 700; text-decoration: none; opacity: .85; }
+.ops-sch-foot a.ops-sch-add { background: #c8102e; padding: 7px 12px; border-radius: 99px; opacity: 1; box-shadow: 0 4px 12px rgba(200,16,46,.4); }

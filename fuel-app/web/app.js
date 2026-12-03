@@ -2166,9 +2166,7 @@
     var now = new Date();
     var head = '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations overview</div><h1>' + esc(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1>" +
       '<div class="ops-sub">' + esc(CO || APP) + " · " + esc(roleName(roleKey(st.user))) + '</div></div><span class="ops-live"><i></i>Live</span></div>' +
-      '<div class="ops-stats">' + [["On site", inNow.length + "<small>/" + people + "</small>", "#/time/now"], ["Waiting for you", acts.reduce(function (a, x) { return a + x.n; }, 0), "#/home"]]
-        .concat(d.tiles.filter(function (t) { return t.key === "in" || t.key === "out"; }).map(function (t) { return [t.key === "in" ? "IN today" : "OUT today", t.value + "<small> CBM</small>", t.href]; }))
-        .map(function (x) { return '<a class="ops-stat" href="' + x[2] + '"><b>' + x[1] + "</b><span>" + esc(x[0]) + "</span></a>"; }).join("") + "</div></div>";
+      (window.EZSched ? EZSched.hero() : "") + "</div>";
     var h = head + payBanner() + banners();
     // needs your action
     h += '<div class="section-title" id="ops-act"><h2>Needs your action</h2></div>';
