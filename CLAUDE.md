@@ -300,6 +300,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   and Not yet (`ackList(n, true)`, data from `ackData(n)`).
   7.16.15 slider timing (`playSlider`): a 500 ms tick counts each slide's own time from when it shows (the old fixed setInterval could move on after
   1–2 s); a slide asking me to confirm never auto-advances; a slide with the confirmed count stays max(10 s, 2 × speed); 12 s pause after a touch.
+- 7.16.16 **page jump log** (app.js `navLog` / `showNavLog`, Profile → "Page jump log" next to the version): every touch (pointerdown, x / y, what was
+  under it), page change (hashchange from → to), list opened / closed (details toggle), app started / hidden / shown, kept on the phone (localStorage
+  `ezstaff-navlog`, last 80); a page change or list toggle with no touch in the 600 ms before is red "⚠ NO touch before it"; Share on WhatsApp / Clear.
+  Made because the owner saw pages change by themselves on his phone; no code path was found that changes the page without a tap.
 
 ## Pop-up notifications (4.2, free plan, no server)
 
