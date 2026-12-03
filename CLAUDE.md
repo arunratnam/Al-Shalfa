@@ -300,6 +300,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   and Not yet (`ackList(n, true)`, data from `ackData(n)`).
   7.16.15 slider timing (`playSlider`): a 500 ms tick counts each slide's own time from when it shows (the old fixed setInterval could move on after
   1–2 s); a slide asking me to confirm never auto-advances; a slide with the confirmed count stays max(10 s, 2 × speed); 12 s pause after a touch.
+  Owner (2026-12-03): 7.16-fb40d519 is the good, settled version – keep it. A "page jump log" (7.16.16, global touch / hashchange recorder) was
+  tried and removed at the owner's request (the screen moved more with it); don't add global touch listeners again without asking.
 
 ## Pop-up notifications (4.2, free plan, no server)
 
