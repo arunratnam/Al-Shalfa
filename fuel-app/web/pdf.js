@@ -2221,5 +2221,68 @@
     return doc;
   }
 
-  window.EZPdf = { build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  /** 7.16.24 Generator running hours report. d: {period, gens, by, multi, kpis: [[label, value]], days: [[...]], fills: [[...]]} */
+  function buildGenReport(d, cfg) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    if (window.EZ_LOGO) {
+      try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {}
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("GENERATOR RUNNING HOURS", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(10.5);
+    doc.text(String(d.period || ""), M + W, 23, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text(fitText(doc, "Generator: " + (d.gens || ""), W * 0.7), M + W, 29, { align: "right" });
+    var y = 40;
+    section(doc, "A. SUMMARY", y);
+    y += 2;
+    var k = d.kpis || [];
+    for (var i = 0; i < k.length; i += 2) {
+      pairRow(doc, y, 8, [[k[i][0], k[i][1], 34, 57]].concat(k[i + 1] ? [[k[i + 1][0], k[i + 1][1], 34, 57]] : []));
+      y += 8;
+    }
+    doc.setFontSize(8);
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text("Litres per hour = diesel pumped / hours the generator ran since the pump before (fill to fill).", M, y + 5);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    y += 14;
+    section(doc, "B. DAY BY DAY", y);
+    y += 3;
+    var cols = d.multi ? [["Date", 26, "left"], ["Generator", 40, "left"], ["Running h", 22], ["% of 24 h", 18], ["Diesel", 24, "right"], ["Hour meter", 22, "right"], ["Logged by", 30, "left"]]
+      : [["Date", 30, "left"], ["Running hours", 30], ["% of 24 h", 24], ["Diesel pumped", 30, "right"], ["Hour meter", 30, "right"], ["Logged by", 38, "left"]];
+    y = table(doc, y, cols, d.days || []);
+    y += 10;
+    if (y > 250) { doc.addPage(); y = 20; }
+    section(doc, "C. BETWEEN DIESEL PUMPS", y);
+    y += 3;
+    if ((d.fills || []).length) {
+      var fc = d.multi ? [["Pumped on", 24, "left"], ["Generator", 36, "left"], ["Since", 24, "left"], ["Days", 14], ["Hours ran", 28, "right"], ["Diesel", 26, "right"], ["L / hour", 30, "right"]]
+        : [["Pumped on", 30, "left"], ["Since the pump on", 34, "left"], ["Days", 18], ["Hours ran", 34, "right"], ["Diesel", 32, "right"], ["L / hour", 34, "right"]];
+      y = table(doc, y, fc, d.fills);
+    } else {
+      doc.setFontSize(9);
+      doc.text("No two diesel pumps in this period yet.", M, y + 6);
+      y += 10;
+    }
+    y += 16;
+    if (y > 265) { doc.addPage(); y = 30; }
+    doc.setFontSize(9.5);
+    [["Prepared by", d.by || ""], ["Checked by", ""], ["Approved by", ""]].forEach(function (f, i2) {
+      var xx = M + i2 * 62;
+      doc.text(f[0] + ":", xx, y);
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      doc.line(xx, y + 12, xx + 54, y + 12);
+      if (f[1]) doc.text(f[1], xx, y + 17);
+    });
+    footer(doc, { claimNo: "Generator running hours · " + (d.period || "") });
+    return doc;
+  }
+  function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
+
+  window.EZPdf = { buildGenReport: buildGenReport, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

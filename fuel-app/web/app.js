@@ -458,7 +458,8 @@
       var on = r === it[0] || (it[0] === "claims" && r === "claim") || (it[0] === "office" && r === "review");
       if (it[0] === "claims" && r === "make-claim" && !isOffice()) on = true;
       if (it[0] === "mine" && ["bills", "make-claim", "my-claims", "my-reports", "my-time"].indexOf(r) >= 0) on = true;
-      if (it[0] === "claims" && isOffice() && ["all-bills", "reports", "review", "claim"].indexOf(r) >= 0) on = true;
+      if (it[0] === "claims" && isOffice() && ["all-bills", "reports", "review", "claim", "gen"].indexOf(r) >= 0) on = true;
+      if (it[0] === "more" && r === "gen" && !isOffice()) on = true;
       if (it[0] === "users" && r === "settings") on = true;
       if (it[0] === "more" && (["mine", "profile", "my-time", "my-claims", "my-reports"].indexOf(r) >= 0 || mods().some(function (md) { return md.under === "more" && md.pages && md.pages[r]; }))) on = true;
       return '<a href="#/' + it[0] + '" class="' + (on ? "on " : "") + (it[0] === "new" || it[0] === "add" ? "new" : "") + '"><i class="ni">' + it[2] + "</i><span>" + it[1] + "</span></a>";
@@ -1508,10 +1509,11 @@
       var monTog = office ? '<label class="fuel-tog" title="Watches the staff; not staff: no attendance, not in staff lists, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
       var invTog = office && !(u.ceo === true) ? '<label class="fuel-tog" title="Inventory pages and stock reports (the owner and the CEO always have them)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Inventory reports</label>" : "";
       var sheetTog = u.role === "admin" ? '<label class="fuel-tog" title="May add or change the Google Sheet link on the Operations schedule card"><input type="checkbox" data-flag="sheet" data-uid="' + esc(u.uid) + '"' + (u.sheet === true ? " checked" : "") + "> 📊 Changes the schedule sheet link</label>" : "";
+      var genTog = !office ? '<label class="fuel-tog" title="Logs the generator running hours and diesel each day (the office always can)"><input type="checkbox" data-flag="gen" data-uid="' + esc(u.uid) + '"' + (u.gen === true ? " checked" : "") + "> ⚡ Generator log</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
       var pwBtn = canSetPw(u) ? '<button class="btn small" data-act="pw-help" data-uid="' + esc(u.uid) + '">🔑 Password</button>' : "";
-      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + updTog + btn;
+      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
@@ -2269,6 +2271,7 @@
     var h = '<div class="spread"><h1>Fuel</h1><span class="row"><a class="btn small" href="#/reports">Monthly reports</a><a class="btn small" href="#/claims/all">All claims</a></span></div>' +
       '<p class="sub">Fuel bills and claims from drivers · ' + esc(monthLabel(month)) + "</p>";
     h += myFuelCard();
+    if (window.EZGen) h += EZGen.card();
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
     h += '<div class="kpis">' +
       kpi("Drivers", ds.filter(function (d) { return d.active; }).length, "", ds.filter(function (d) { return driverStats(d).open >= CLAIM_SIZE; }).length + " ready to claim") +
@@ -3638,6 +3641,7 @@
       S.setUser(fuid, fo).then(function () {
         if (fl === "monitor" || fl === "ceo") { var fu = userById(fuid); if (fu) { fu[fl] = t.checked; if (S.syncContact) S.syncContact(fu, isMgmt(fu)); } }
         if (fl === "inv") { toast(t.checked ? "Inventory reports on" : "Inventory reports off"); return; }
+        if (fl === "gen") { toast(t.checked ? "Generator log on" : "Generator log off"); return; }
         if (fl === "sheet") { toast(t.checked ? "May change the schedule sheet link" : "Schedule sheet link: owner only"); return; }
         toast(fl === "monitor" ? (t.checked ? "Management: monitors only – no attendance, number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR final approval ") + (t.checked ? "on" : "off"));
       }).catch(function (x) { toast(x.message); });

@@ -592,6 +592,19 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   Not deployed (404) → `err.noServer` → banner + "Remove from the app only" (old `S.deleteUser`; the email then stays in Firebase → Authentication).
 - Tested on the emulator (`--only auth,firestore,functions`): delete as owner, same email signs up again, staff / non-owner refused.
 
+## Generator running hours (7.16.24, Fuel tab)
+
+- `web/generator.js` (`#/gen`, `#/gen/log[/<genId>/<date>]`; office Fuel tab card `EZGen.card()` in `viewFuelOffice`, More tile "Generator hours", staff
+  reminder banner until today is logged). Who: office or `users.gen == true` (People tick "⚡ Generator log" for non-office roles, owner only – rules protect `gen`).
+- `generators/{id}` {name, warehouse, tank, active, at, by} (office writes, "⚙ Generators" sheet); `genlogs/{genId_date}` one per generator per day {genId, genName,
+  warehouse, date, hours (0–24 decimal, typed as h + min, "Ran all day" / "Off"), litres (diesel pumped that day, 0 = none), meter (optional hour meter; hint
+  "since the last reading" while typing, "Use as today's hours"), note, byUid/byName (first logger, kept), at, updatedAt, updBy}. Rules `genStaff()`,
+  `genLogOk` (id = genId_date, hours 0–24, litres 0–20000); generator people change a log within 7 days, office any time; delete office.
+- Report: Day / Week (Sat–Fri) / Month ‹ ›, generator chips; KPIs running hours of possible (24 × days up to today) + %, average per logged day, diesel pumped,
+  **litres per hour fill to fill** (`fills()`: each pump's litres ÷ hours run after the pump before up to and including the pump day); "N days not logged";
+  day-by-day table (bar of 24 h, missing days in amber), "Between diesel pumps" table. PDF `EZPdf.buildGenReport`, Excel (Summary, Day by day, Between pumps).
+  Loads the last 400 days. Tested on the emulator: 10 / 20 / 24 / 16 h with 100 L then 150 L → 70 h of 96 h (73 %), 2.50 L/h.
+
 ## Operations schedule on the dashboard (7.16.5)
 
 - The office dashboard's dark header keeps "Operations schedule" (was "Operations overview") + date but the 4 boxes (on site / waiting / IN / OUT) are gone: it shows

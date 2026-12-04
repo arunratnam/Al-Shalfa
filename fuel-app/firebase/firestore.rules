@@ -59,8 +59,8 @@ service cloud.firestore {
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet']))
-        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet']))
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen']))
         || isOwner()
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
         || (canApprove() && request.auth.uid != uid && resource.data.get('pending', false) == true && resource.data.active == false
@@ -439,6 +439,28 @@ service cloud.firestore {
       allow update: if isOffice() && (resource.data.byUid == request.auth.uid || isAdmin())
         && request.resource.data.byUid == resource.data.byUid && request.resource.data.audience in ['all', 'staff', 'office', 'people'];
       allow delete: if isAdmin() || (isOffice() && resource.data.byUid == request.auth.uid);
+    }
+
+    // ---- 7.16.24 generator running hours + diesel pumped (Fuel tab) ----
+    // generator people = office or users.gen ticked by the owner; one log per generator per day (id = genId_date)
+    function genStaff() { return isOffice() || (active() && me().get('gen', false) == true); }
+    function genLogOk(d, id) {
+      return d.genId is string && d.date is string && id == d.genId + '_' + d.date
+        && d.hours is number && d.hours >= 0 && d.hours <= 24
+        && d.litres is number && d.litres >= 0 && d.litres <= 20000;
+    }
+    match /generators/{id} {
+      allow read: if genStaff();
+      allow create, update: if isOffice() && request.resource.data.name is string;
+      allow delete: if isAdmin();
+    }
+    match /genlogs/{id} {
+      allow read: if genStaff();
+      allow create: if genStaff() && genLogOk(request.resource.data, id) && request.resource.data.byUid == request.auth.uid;
+      // generator people fix a log within 7 days; the office any time (byUid = who logged it first, stays)
+      allow update: if genStaff() && genLogOk(request.resource.data, id) && request.resource.data.byUid == resource.data.byUid
+        && (isOffice() || request.time.toMillis() < resource.data.at + 7 * 86400000);
+      allow delete: if isOffice();
     }
 
     // ---- claim numbers ----
