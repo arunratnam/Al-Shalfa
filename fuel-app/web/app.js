@@ -87,6 +87,8 @@
   function staffOnly(list) { return (list || []).filter(function (u) { return !isMgmt(u); }); }
   /** A management person's number is shown only to the owner and to themselves. */
   function showPhoneOf(u) { return !isMgmt(u) || canPeople() || (u && st.user && u.uid === st.user.uid); }
+  /** 7.16.23 the owner turns off / deletes staff accounts (never their own, never the owner's). */
+  function canDel(u) { return !LOCAL && canPeople() && !!u && !!u.uid && u.uid !== (st.user || {}).uid && !(st.owner && st.owner.uid === u.uid); }
   function canPeople() { return isAdmin() && (!st.owner || st.owner.uid === (st.user || {}).uid); }
   function hasFuel(u) { return LOCAL || !u || u.fuel !== false; }
   /** Warehouse IN/OUT: supervisors and above, and people the admin ticked on the People page. */
@@ -1480,13 +1482,14 @@
     h += users.map(function (u) {
       var me = u.uid === st.user.uid, state = u.pending && u.active === false ? '<span class="status warn">Waiting to be allowed</span>'
         : u.active === false ? '<span class="status bad">Turned off</span>' + (u.offBy ? ' <span class="sub" style="margin:0;font-size:12px">by ' + esc(u.offBy) + (u.offAt ? ", " + esc(new Date(u.offAt).toLocaleString()) : "") + "</span>" : "") : '<span class="status good">Allowed</span>';
-      if (u.deleteRequested && !me) state += ' <span class="status bad">Asked to delete account</span> <button class="btn small bad" data-act="delete-user" data-uid="' + esc(u.uid) + '">Delete account</button>';
+      if (u.deleteRequested && !me) state += ' <span class="status bad">Asked to delete account</span>' + (canDel(u) ? ' <button class="btn small bad" data-act="delete-user" data-uid="' + esc(u.uid) + '">Delete account</button>' : "");
       var cur = roleKey(u);
       var pick = me ? "" : '<select aria-label="Role for ' + esc(u.name) + '" data-role="' + esc(u.uid) + '">' + S.ROLES.concat(LOCAL ? [] : ["ceo", "hr"]).map(function (r) {
         return '<option value="' + r + '"' + (cur === r ? " selected" : "") + ">" + esc(roleName(r)) + "</option>";
       }).join("") + "</select>";
       var btn = me ? "" : u.pending && u.active === false ? '<button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>'
         : '<button class="link" data-act="toggle-active" data-uid="' + esc(u.uid) + '">' + (u.active === false ? "Turn on" : "Turn off") + "</button>";
+      if (canDel(u)) btn += ' <button class="link bad-link" data-act="delete-user" data-uid="' + esc(u.uid) + '">🗑 Delete</button>';
       var shiftPick = '<select aria-label="Shift for ' + esc(u.name) + '" data-shift="' + esc(u.uid) + '">' + tcfg().shifts.map(function (sh) {
         return '<option value="' + esc(sh.id) + '"' + (shiftOf(u).id === sh.id ? " selected" : "") + ">" + esc(shiftLabel(sh)) + "</option>";
       }).join("") + "</select>";
@@ -1712,6 +1715,10 @@
       '<div class="section-title"><h2>Civil ID, passport and documents</h2><a href="#/docs">All documents</a></div>' +
         (window.EZDocs ? EZDocs.staffSection(uid) : '<div class="card spread"><a class="btn small primary" href="#/docs/new/' + esc(uid) + '">+ Add</a></div>') +
       (canSetPw(u) ? '<div class="section-title"><h2>Password</h2></div><div class="card spread"><span class="sub" style="margin:0">Forgot their password?</span><button class="btn small" data-act="pw-help" data-uid="' + esc(uid) + '">🔑 Reset password</button></div>' : "") +
+      (canDel(u) && !u.pending ? '<div class="section-title"><h2>Account</h2></div><div class="card"><div class="btn-row" style="margin:0">' +
+        '<button class="btn" data-act="toggle-active" data-uid="' + esc(uid) + '">' + (u.active === false ? "▶ Turn on (activate)" : "⏸ Turn off (deactivate)") + "</button>" +
+        '<button class="btn bad" data-act="delete-user" data-uid="' + esc(uid) + '">🗑 Delete account + email</button></div>' +
+        '<p class="sub" style="margin:8px 0 0">Turn off = can\'t use the app, everything kept, can be turned on again. Delete = sign-in email and personal details removed for good.</p></div>' : "") +
       (canPeople() ? '<p class="sub" style="margin-top:14px">Change role, shift and access on <a href="#/users">People</a>.</p>' : "");
   }
 
@@ -3388,11 +3395,32 @@
       case "delete-cancel": S.updateProfile({ deleteRequested: 0 }).then(function () { toast("Request cancelled"); }); break;
       case "delete-user":
         var du = st.users.filter(function (x) { return x.uid === el.getAttribute("data-uid"); })[0];
-        if (!du) break;
-        sheet('<h2 style="margin:0 0 10px">Delete ' + esc(du.name) + "'s account?</h2><p class=\"sub\">Their profile, salary and sign-in access are removed. Attendance, payroll, claims and other work records stay for the company's records.</p>" +
-          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="del-user-go">Delete account</button></div>', function (box, close) {
-          box.querySelector("#del-user-go").addEventListener("click", function () {
-            S.deleteUser(du.uid).then(function () { close(); toast("Account deleted"); }).catch(function (x) { toast(x.message); });
+        if (!du || !canDel(du)) break;
+        sheet('<h2 style="margin:0 0 8px">🗑 Delete ' + esc(du.name || "this person") + "'s account?</h2>" +
+          '<p class="sub">This removes for good:</p><ul class="sub" style="margin:0 0 8px;padding-left:20px"><li>the sign-in' + (du.email ? " <b>" + esc(du.email) + "</b>" : "") + " (the email can be used to sign up again)</li>" +
+          "<li>profile, photo, phone, contact, salary, office notes, notifications</li></ul>" +
+          '<p class="sub">Kept for the company: attendance, overtime, fuel bills and claims, warehouse notes, tasks and other work records (with their name on them).</p>' +
+          '<p class="sub" style="margin-bottom:6px">Only want to stop them for now? Use <b>Turn off</b> instead.</p>' +
+          '<label>Type DELETE to confirm<input id="del-word" autocomplete="off" autocapitalize="characters" placeholder="DELETE"></label>' +
+          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="del-user-go" disabled>Delete for good</button></div><div id="del-more"></div>', function (box, close) {
+          var go = box.querySelector("#del-user-go"), w = box.querySelector("#del-word");
+          w.addEventListener("input", function () { go.disabled = w.value.trim().toUpperCase() !== "DELETE"; });
+          go.addEventListener("click", function () {
+            go.disabled = true; go.textContent = "Deleting…";
+            S.deleteAccount(du.uid).then(function () {
+              close(); toast(du.name + "'s account and email deleted");
+              if (/^#\/staff\//.test(location.hash)) location.hash = "#/users";
+            }).catch(function (x) {
+              go.disabled = false; go.textContent = "Delete for good";
+              var more = box.querySelector("#del-more");
+              if (x.noServer) more.innerHTML = '<div class="banner warn stack" style="margin-top:10px"><div><b>The server is not updated yet.</b> To delete the email too, the owner runs once on the PC: <code>firebase deploy --only functions</code> (new server zip). Until then you can remove them from the app only – the email stays in Firebase (Authentication → Users → delete it there).</div>' +
+                '<button class="btn small bad" id="del-app-only">Remove from the app only</button></div>';
+              else more.innerHTML = '<div class="banner bad" style="margin-top:10px">' + esc(x.message) + "</div>";
+              var ao = box.querySelector("#del-app-only");
+              if (ao) ao.addEventListener("click", function () {
+                S.deleteUser(du.uid).then(function () { close(); toast("Removed from the app – delete the email in Firebase → Authentication"); if (/^#\/staff\//.test(location.hash)) location.hash = "#/users"; }).catch(function (y) { toast(y.message); });
+              });
+            });
           });
         });
         break;

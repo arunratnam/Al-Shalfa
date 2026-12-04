@@ -7,7 +7,7 @@
  */
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
-const { newItems, recipients, canSetPassword } = require("./logic");
+const { newItems, recipients, canSetPassword, canDeleteAccount } = require("./logic");
 
 admin.initializeApp();
 
@@ -77,3 +77,27 @@ async function setPassword(callerUid, data) {
 }
 exports.setUserPassword = functions.https.onCall((data, ctx) => setPassword(ctx.auth && ctx.auth.uid, data));
 exports._setPassword = setPassword;
+
+/**
+ * 7.16.23 The owner deletes a staff member's whole account: the sign-in (email + password, so the email can sign up again)
+ * and the personal data (profile, salary, contact, photos, notes, notification tokens, live location, pop-ups).
+ * Work records (attendance, overtime, fuel bills, claims, warehouse notes, tasks …) stay for the company's records.
+ */
+async function deleteAccount(callerUid, data) {
+  const uid = String((data && data.uid) || "");
+  if (!callerUid) throw new functions.https.HttpsError("unauthenticated", "Please sign in again.");
+  const db = admin.firestore();
+  const [c, t, o] = await Promise.all([db.collection("users").doc(callerUid).get(), uid ? db.collection("users").doc(uid).get() : null, db.collection("owner").doc("main").get()]);
+  const why = canDeleteAccount(callerUid, c.exists ? c.data() : null, uid, t && t.exists ? t.data() : null, o.exists ? o.data().uid : "");
+  if (why) throw new functions.https.HttpsError("permission-denied", why);
+  let email = (t && t.exists && t.data().email) || "";
+  try { const a = await admin.auth().getUser(uid); email = a.email || email; await admin.auth().deleteUser(uid); }
+  catch (e) { if (!(e && e.code === "auth/user-not-found")) throw new functions.https.HttpsError("internal", "Couldn't delete the sign-in: " + (e.message || e)); }
+  const batch = db.batch();
+  ["users", "pay", "contacts", "avatars", "photos", "pushtokens", "live", "staffnotes", "ping"].forEach((col) => batch.delete(db.collection(col).doc(uid)));
+  await batch.commit();
+  await db.collection("deleted").doc(uid).set({ uid: uid, name: (t && t.exists && t.data().name) || "", email: email, by: c.data().name || "", byUid: callerUid, at: Date.now() });
+  return { ok: true, email: email };
+}
+exports.deleteUserAccount = functions.https.onCall((data, ctx) => deleteAccount(ctx.auth && ctx.auth.uid, data));
+exports._deleteAccount = deleteAccount;

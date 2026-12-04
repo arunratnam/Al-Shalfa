@@ -555,6 +555,23 @@
           throw friendly(e);
         });
       },
+      /** 7.16.23 Owner: delete a person's whole account – sign-in email too (server function deleteUserAccount). err.noServer = not deployed yet. */
+      deleteAccount: function (uid) {
+        var u = auth.currentUser;
+        if (!u) return Promise.reject(new Error("Please sign in again."));
+        var url = cfg.useEmulators || (window.EZ_CONFIG || {}).useEmulators ? "http://127.0.0.1:5001/" + cfg.projectId + "/us-central1/deleteUserAccount"
+          : "https://us-central1-" + cfg.projectId + ".cloudfunctions.net/deleteUserAccount";
+        var noServer = function () { var e = new Error("The server is not updated yet: run the server update on the PC (firebase deploy --only functions)."); e.noServer = true; return e; };
+        return u.getIdToken().then(function (tok) {
+          return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ data: { uid: uid } }) });
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.ok && j.result) return j.result;
+            if (r.status === 404) throw noServer();
+            throw new Error((j.error && j.error.message) || "Couldn't delete the account.");
+          });
+        }, function () { throw noServer(); });
+      },
       /** Admins: a new password for someone, without email (server function setUserPassword; needs the server deployed). */
       setUserPassword: function (uid, pw) {
         var u = auth.currentUser;

@@ -1472,3 +1472,4 @@ button.cq-fit:active { transform: scale(.96); }
 .cq-tot > div:not(.cq-tot-r) b { display: block; font-size: 40px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .cq-tot > div:not(.cq-tot-r), .cq-tot-r { position: relative; }
 .cq-tot .cq-art { right: 34%; bottom: -30px; opacity: .45; }
+.link.bad-link { color: #dc2626; }

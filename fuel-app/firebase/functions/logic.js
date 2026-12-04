@@ -35,4 +35,18 @@ function canSetPassword(callerUid, caller, targetUid, target, ownerUid) {
   return "";
 }
 
-module.exports = { newItems: newItems, recipients: recipients, canSetPassword: canSetPassword };
+/**
+ * 7.16.23 May this person delete someone's whole account (sign-in email included)? The owner only (before an owner is set:
+ * any allowed admin); never yourself and never the owner. The person's profile may already be gone (an old app-only delete):
+ * then the sign-in is still removed.
+ */
+function canDeleteAccount(callerUid, caller, targetUid, target, ownerUid) {
+  if (!caller || caller.role !== "admin" || caller.active === false || caller.pending) return "Only the owner can delete accounts.";
+  if (ownerUid && callerUid !== ownerUid) return "Only the owner can delete accounts.";
+  if (!targetUid) return "That person was not found.";
+  if (callerUid === targetUid) return "You can't delete your own account here.";
+  if (ownerUid && targetUid === ownerUid) return "The owner's account can't be deleted.";
+  return "";
+}
+
+module.exports = { newItems: newItems, recipients: recipients, canSetPassword: canSetPassword, canDeleteAccount: canDeleteAccount };
