@@ -15,6 +15,11 @@
   var A;
   var G = { gens: [], logs: [], loaded: false, period: "month", anchor: "", gen: "all", form: null };
 
+  function errText(er) {
+    if (er && /permission/i.test((er.code || "") + " " + (er.message || "")))
+      return "Firebase hasn't got the new generator rules yet. The owner must publish them once: Firebase console → Firestore Database → Rules → paste the new rules → Publish. Then save again.";
+    return A.S.friendly(er).message;
+  }
   function e(s) { return A.esc(s); }
   function user() { return A.st.user || {}; }
   function db() { return A.S.db(); }
@@ -213,7 +218,7 @@
     db().collection("genlogs").doc(id).set(d).then(function () {
       A.toast("Saved: " + hm(hours) + (L ? " · " + n1(L) + " L" : ""));
       location.hash = "#/gen";
-    }).catch(function (er) { btn.disabled = false; msg(A.S.friendly(er).message); });
+    }).catch(function (er) { btn.disabled = false; msg(errText(er)); });
   }
 
   function gensSheet() {
@@ -242,7 +247,7 @@
           active: !(box.querySelector("#f-gg-off") && box.querySelector("#f-gg-off").checked), updatedAt: now(), by: user().name || "" };
         var ref = g.id ? db().collection("generators").doc(g.id) : db().collection("generators").doc();
         if (!g.id) d.at = now();
-        (g.id ? ref.update(d) : ref.set(d)).then(function () { close(); A.toast("Saved"); }).catch(function (er) { m.hidden = false; m.textContent = A.S.friendly(er).message; });
+        (g.id ? ref.update(d) : ref.set(d)).then(function () { close(); A.toast("Saved"); }).catch(function (er) { m.hidden = false; m.textContent = errText(er); });
       });
     });
   }
@@ -302,7 +307,7 @@
       var id = el.getAttribute("data-id");
       A.sheet('<h2 style="margin:0 0 10px">Delete this log?</h2><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="gn-del-go">Delete</button></div>', function (box, close) {
         box.querySelector("#gn-del-go").addEventListener("click", function () {
-          db().collection("genlogs").doc(id).delete().then(function () { close(); A.toast("Deleted"); location.hash = "#/gen"; }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+          db().collection("genlogs").doc(id).delete().then(function () { close(); A.toast("Deleted"); location.hash = "#/gen"; }).catch(function (er) { A.toast(errText(er)); });
         });
       });
     }
