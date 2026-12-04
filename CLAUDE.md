@@ -571,6 +571,26 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   chip; inputs with inset depth and red focus glow; round red 3D − / + buttons (white on container rows); Total CBM and the Containers total card
   are a dark burgundy-to-navy glass card with a red glow and a line-drawn 3D box (`BOXART`); container cards are glossy 3D with a corrugated
   container drawing (`contArt()`) and a glowing fill bar.
+- 7.16.20 (owner: "too spread out, not organised" / "sharp and crystal clear"): compact layout (smaller tabs, inputs, steppers, gaps; Total CBM =
+  one row with pieces / CFT on the right), container rows show "20ft max 28.0 t" + "CBM · pallets" on two tidy lines, unused rows no longer faded,
+  drawings faint behind text, solid white numbers with a slight text edge, antialiased text.
+- 7.16.21 (owner: "fit all in one page" + "one clear button"): everything on one phone screen without scrolling (tabs and a red-outlined
+  "↺ Clear all" button in one top row, smaller inputs, "Fits in" label beside its choice, compact cards); Clear all (`data-cq="clearall"`) empties
+  every size, sets container counts to 0 and Fits in to All; the old "Clear" link is gone. Empty total = the same dark card.
+- 7.16.22 (owner, PC): keyboard moves between the size boxes (`keydown` on `.cq input[data-cql]` only): Enter / → / ↓ = next (Length → Width →
+  Height → Quantity → next size), ← / ↑ / Shift+Enter = back, Enter on the last Quantity adds a new size; arriving selects the number (typing replaces);
+  `enterkeyhint="next"` for phone keyboards.
+
+## Deactivate / delete staff accounts (7.16.23, owner only)
+
+- `canDel(u)` (app.js) = `canPeople()` (the owner), not yourself, not the owner. People row: "Turn off / Turn on" + "🗑 Delete"; staff file
+  `#/staff/<uid>` → **Account** card: "⏸ Turn off (deactivate)" (= `toggle-active`, confirm sheet, everything kept) and "🗑 Delete account + email".
+- Delete sheet: lists what goes / what stays, type DELETE → `S.deleteAccount(uid)` = callable `deleteUserAccount` (functions/index.js `deleteAccount`,
+  `logic.canDeleteAccount`: owner only, before an owner is set any allowed admin; never self or the owner): deletes the **Firebase Auth user** (email free
+  to sign up again; user-not-found ignored) and `users`, `pay`, `contacts`, `avatars`, `photos`, `pushtokens`, `live`, `staffnotes`, `ping/{uid}`; writes
+  `deleted/{uid}` {name, email, by, byUid, at} (server only, no rules). Work records (attendance, OT, bills, claims, whmoves, tasks…) stay.
+  Not deployed (404) → `err.noServer` → banner + "Remove from the app only" (old `S.deleteUser`; the email then stays in Firebase → Authentication).
+- Tested on the emulator (`--only auth,firestore,functions`): delete as owner, same email signs up again, staff / non-owner refused.
 
 ## Operations schedule on the dashboard (7.16.5)
 
