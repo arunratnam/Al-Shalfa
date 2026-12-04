@@ -69,7 +69,10 @@
   function canFiles() { return A.isOffice() || A.hasWh(); }
   function find(id) { return O.list.filter(function (o) { return o.id === id; })[0] || null; }
   function onTeam(o) { return (o.team || []).indexOf(user().uid) >= 0; }
-  function canWork(o) { return onTeam(o) || A.hasWh() || A.isOffice(); }
+  // 7.16.25 (owner): everyone watches the schedule; only supervisors and above, or people with the People tick "🗓️ Updates the schedule"
+  // (users.schedop), mark truck arrived / start / finish
+  function canWork(o) { return A.isOffice() || user().schedop === true; }
+  function viewOnly() { return '<div class="banner">👁 View only – supervisors and above, or staff allowed by the owner, update and finish operations.</div>'; }
   function whList() { return A.tcfg().warehouses; }
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : ""; }
   function step(s) { return STEPS.filter(function (x) { return x[0] === s; })[0] || STEPS[0]; }
@@ -291,6 +294,7 @@
       else acts.push('<button class="btn good block" data-sa="st" data-v="done" data-id="' + e(o.id) + '">✅ Mark as done</button>');
     }
     if (acts.length) h += '<div class="t-doit">' + acts.join("") + "</div>";
+    else if (open(o)) h += viewOnly();
     // performance: gate in / out, on time, turnaround, expected vs received
     if (o.arrivedAt || o.moveId) {
       var exp = o.totals || {}, act = o.actual || null;
@@ -402,7 +406,7 @@
   function viewVisitReport(id) {
     var o = find(id);
     if (!o) return back("#/sched", "Schedule") + '<div class="card empty"><b>' + (O.loaded ? "Visit not found" : "Loading…") + "</b></div>";
-    if (!canWork(o)) return back("#/sched/o/" + e(id), "Visit") + '<div class="card empty"><b>Only the team on this visit fills the report.</b></div>';
+    if (!canWork(o)) return back("#/sched/o/" + e(id), "Visit") + '<div class="card empty"><b>Only supervisors and above, or staff allowed by the owner, fill the report.</b></div>';
     if (O.vphFor !== id) { O.vph = []; O.vphFor = id; }
     var ck = o.check || {};
     return back("#/sched/o/" + e(id), "Visit") + "<h1>Visit report</h1>" + '<p class="sub">' + e((o.customerName || "") + " · " + purposeName(o.purpose)) + "</p>" +

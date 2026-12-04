@@ -627,6 +627,10 @@ EZ-STORAGES 7.16 (APK versionCode 93; operations schedule in the dashboard heade
   7.16.12: the owner may let an admin change the link too: People tick "📊 Changes the schedule sheet link" (admins only, `users.sheet`, owner-only
   field in rules; `sheetEdit()` = owner or admin with `sheet`; settings write is already `isAdmin()`).
 
+- 7.16.25 (owner): every active person sees the schedule (dashboard / Home card, order pages) but only supervisors and above, or people with the
+  People tick "🗓️ Updates the schedule" (`users.schedop`, non-office roles, owner only – protected in rules) mark truck arrived / start / finish
+  (`canWork()`); everyone else sees "👁 View only". Rules: the status-forward update is `isOffice() || schedop` (was whStaff or team).
+
 ## Storage invoices (7.13, owner only)
 
 - `web/charges.js` (only `canPeople()` = the owner; `EZCharges.canSee`; customer page "💰 Storage charges" button; owner's Excel "DAILY SALES AND STOCK" format): More → **Storage invoices** `#/charges` = month ‹ › + one card per customer (billing period,
