@@ -4388,7 +4388,7 @@
     bar.querySelector("button").addEventListener("click", function () { location.reload(); });
     document.body.appendChild(bar);
   };
-  window.EZUpdateNone = function (err) { if (st.quietUpd) return; toast(err ? "Couldn't check for updates: no connection?" : "You have the latest version"); };
+  window.EZUpdateNone = function (err) { if (st.quietUpd) return; toast(err ? "Couldn't check for updates: " + String(err).slice(0, 140) : "You have the latest version"); };
 
   function start() {
     $main = document.getElementById("main");
