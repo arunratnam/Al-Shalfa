@@ -149,6 +149,7 @@
   });
   // 7.16.22 owner (PC): move with the keyboard – Enter / → / ↓ = next box (Length → Width → Height → Quantity → next size), ← / ↑ = back;
   // Enter on the last Quantity adds a new size. A box's number is selected when you arrive, so typing replaces it.
+  var kb = false;
   document.addEventListener("keydown", function (ev) {
     if (!A || !onPage()) return;
     var t = ev.target;
@@ -160,11 +161,12 @@
     if (i < 0) return;
     ev.preventDefault();
     var n = all[i + (fwd ? 1 : -1)];
-    if (n) { n.focus(); try { n.select(); } catch (x) {} return; }
+    if (n) { kb = true; n.focus(); kb = false; try { n.select(); } catch (x) {} return; }
     if (fwd && ev.key === "Enter") { K.lines.push(blank()); save(); A.route(); setTimeout(function () { var x = document.querySelectorAll('.cq [data-k="l"]'); if (x.length) x[x.length - 1].focus(); }, 30); }
   });
   document.addEventListener("focusin", function (ev) {
-    if (A && onPage() && ev.target && ev.target.hasAttribute && ev.target.hasAttribute("data-cql")) { var t = ev.target; setTimeout(function () { try { if (document.activeElement === t) t.select(); } catch (x) {} }, 0); }
+    // a tap / click selects the number once (keyboard moves already selected it – selecting again later would eat fast typing)
+    if (!kb && A && onPage() && ev.target && ev.target.hasAttribute && ev.target.hasAttribute("data-cql")) { var t = ev.target, v0 = t.value; setTimeout(function () { try { if (document.activeElement === t && t.value === v0) t.select(); } catch (x) {} }, 0); }
   });
   // container counts typed by hand: redraw when the box is left
   document.addEventListener("change", function (ev) { if (A && onPage() && ev.target.hasAttribute("data-cqn")) A.route(); });
