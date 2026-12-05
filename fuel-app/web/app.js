@@ -507,7 +507,7 @@
     }
     top.hidden = false;
     top.innerHTML = '<img class="logo" src="img/logo.png" alt="' + esc(CO) + '">' +
-      '<div class="title"><b>' + esc(APP) + '</b><span>' + esc(st.user.name) + (function (x) { return x ? " · " + esc(x) : ""; })(isOffice() ? roleName(roleKey(st.user)) : st.user.vehicle || "") + "</span></div>" +
+      '<div class="title"><b>' + esc(APP) + '</b><span>' + esc(st.user.name) + (function (x) { return x ? " · " + esc(x) : ""; })(isOffice() || st.user.tl === true ? roleName(roleKey(st.user)) : st.user.vehicle || "") + "</span></div>" +
       (!LOCAL && st.user.active !== false && window.EZScan && hasWh() ? '<button type="button" class="bell scan-top" data-scan="go" aria-label="Scan a QR code">' + ICON.qr + "</button>" : "") +
       (!LOCAL && st.user.active !== false && window.EZBell ? (function (n) {
         return '<a class="bell" href="#/notif" aria-label="Notifications' + (n ? ", " + n + " new" : "") + '">' + ICON.bell + (n ? '<span class="bell-n">' + (n > 99 ? "99+" : n) + "</span>" : "") + "</a>";
@@ -1465,9 +1465,11 @@
     var r = u.role || "driver";
     if (r === "admin" && u.ceo === true) return "ceo";
     if (r === "manager" && u.hr === true) return "hr";
+    if (r === "driver" && u.tl === true) return "tl"; // 7.16.26 Team Leader = staff + tl tick (and the warehouse / schedule ticks)
     return r;
   }
-  function roleName(r) { return r === "ceo" ? "CEO" : r === "hr" ? "HR" : S.ROLE_LABELS[r] || r; }
+  function roleName(r) { return r === "ceo" ? "CEO" : r === "hr" ? "HR" : r === "tl" ? "Team Leader" : S.ROLE_LABELS[r] || r; }
+  function roleOf(u) { return u ? roleName(roleKey(u)) : ""; }
 
   function viewUsers() {
     if (!isAdmin()) return '<div class="card empty"><b>Admin only</b></div>';
@@ -1485,7 +1487,7 @@
         : u.active === false ? '<span class="status bad">Turned off</span>' + (u.offBy ? ' <span class="sub" style="margin:0;font-size:12px">by ' + esc(u.offBy) + (u.offAt ? ", " + esc(new Date(u.offAt).toLocaleString()) : "") + "</span>" : "") : '<span class="status good">Allowed</span>';
       if (u.deleteRequested && !me) state += ' <span class="status bad">Asked to delete account</span>' + (canDel(u) ? ' <button class="btn small bad" data-act="delete-user" data-uid="' + esc(u.uid) + '">Delete account</button>' : "");
       var cur = roleKey(u);
-      var pick = me ? "" : '<select aria-label="Role for ' + esc(u.name) + '" data-role="' + esc(u.uid) + '">' + S.ROLES.concat(LOCAL ? [] : ["ceo", "hr"]).map(function (r) {
+      var pick = me ? "" : '<select aria-label="Role for ' + esc(u.name) + '" data-role="' + esc(u.uid) + '">' + (LOCAL ? S.ROLES : ["driver", "tl"].concat(S.ROLES.slice(1), ["ceo", "hr"])).map(function (r) {
         return '<option value="' + r + '"' + (cur === r ? " selected" : "") + ">" + esc(roleName(r)) + "</option>";
       }).join("") + "</select>";
       var btn = me ? "" : u.pending && u.active === false ? '<button class="btn small good" data-act="allow-user" data-uid="' + esc(u.uid) + '">Allow</button>'
@@ -3631,7 +3633,9 @@
       return;
     }
     if (t.hasAttribute("data-role")) {
-      var rv = t.value, rf = rv === "ceo" ? { role: "admin", ceo: true, hr: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false } : { role: rv, ceo: false, hr: false };
+      var rv = t.value, rf = rv === "ceo" ? { role: "admin", ceo: true, hr: false, tl: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false, tl: false }
+        // Team Leader: a staff member with the tl tick; also gets Warehouse IN/OUT and "Updates the schedule" (ticks the owner can still change)
+        : rv === "tl" ? { role: "driver", tl: true, ceo: false, hr: false, wh: true, schedop: true } : { role: rv, ceo: false, hr: false, tl: false };
       S.setUser(t.getAttribute("data-role"), rf).then(function () { toast("Role changed to " + roleName(rv)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }
@@ -4342,7 +4346,7 @@
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
-    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep, canAllow: canAllow, avatar: avatar, canApprove: canApprove, qrClock: qrClock
+    csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep, canAllow: canAllow, avatar: avatar, canApprove: canApprove, qrClock: qrClock, roleOf: roleOf
   };
 
   /** The newest version published on the website (update.json). */

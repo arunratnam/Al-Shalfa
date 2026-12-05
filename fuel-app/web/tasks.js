@@ -177,7 +177,7 @@
       '<input type="search" class="wh-search" placeholder="Search staff…" data-ta-find="1" aria-label="Search staff">' +
       '<div class="pick-list">' + staff.map(function (u) {
         return '<label class="pick"><input type="checkbox" name="who" value="' + e(u.uid) + '"' + ((t.assignees || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b>" +
-          "<span>" + e([A.S.ROLE_LABELS[u.role] || u.role, u.vehicle].filter(Boolean).join(" · ")) + (here[u.uid] ? ' · <i class="t-here">● at ' + e(whName(here[u.uid])) + " now</i>" : "") + "</span></span></label>";
+          "<span>" + e([A.roleOf(u), u.vehicle].filter(Boolean).join(" · ")) + (here[u.uid] ? ' · <i class="t-here">● at ' + e(whName(here[u.uid])) + " now</i>" : "") + "</span></span></label>";
       }).join("") + "</div></div>" +
       '<div id="t-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/task/t/" + e(id) : "#/task") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Give task") + "</button></div></form>";
   }

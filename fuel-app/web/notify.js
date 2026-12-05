@@ -79,7 +79,7 @@
     return '<details class="ack-list"' + (open ? " open" : "") + '><summary><span class="ack-sum">✅ Confirmed <b>' + yes.length + " / " + tot + "</b></span>" +
       '<span class="ack-bar"><i style="width:' + pct + '%"></i></span>' + (no.length ? '<span class="ack-wait">' + no.length + " not yet</span>" : '<span class="ack-all">Everyone ✓</span>') + "</summary>" +
       (yes.length ? '<div class="ack-h">Confirmed</div>' + yes.map(function (x) { return '<div class="ack-row yes"><span>✓ ' + e(x.u.name || "") + "</span><small>" + e(A.fmtDate(A.dateOf(x.a.at))) + " " + e(new Date(x.a.at).toTimeString().slice(0, 5)) + "</small></div>"; }).join("") : "") +
-      (no.length ? '<div class="ack-h">Not yet</div>' + no.map(function (u) { return '<div class="ack-row no"><span>⏳ ' + e(u.name || "") + "</span><small>" + e(A.S.ROLE_LABELS[u.role] || u.role || "") + "</small></div>"; }).join("") : "") + "</details>";
+      (no.length ? '<div class="ack-h">Not yet</div>' + no.map(function (u) { return '<div class="ack-row no"><span>⏳ ' + e(u.name || "") + "</span><small>" + e(A.roleOf(u)) + "</small></div>"; }).join("") : "") + "</details>";
   }
   // 7.16.14: office / the poster see "✅ 3 / 8 confirmed" on the slide; tap = who confirmed and who not yet
   function ackPill(n) {
@@ -248,7 +248,7 @@
       '<button type="button" class="link" data-na="today" style="align-self:flex-start;margin-top:4px">Today only</button></div></div>' +
       '<div class="pick-list" id="n-people"' + (n.audience === "people" ? "" : " hidden") + ">" + (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false && u.uid !== user().uid; })
         .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }).map(function (u) {
-          return '<label class="pick"><input type="checkbox" name="to" value="' + e(u.uid) + '"' + ((n.toUids || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.S.ROLE_LABELS[u.role] || u.role) + "</span></span></label>";
+          return '<label class="pick"><input type="checkbox" name="to" value="' + e(u.uid) + '"' + ((n.toUids || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.roleOf(u)) + "</span></span></label>";
         }).join("") + "</div>" +
       '<div class="field"><label>Photo (optional)</label><div class="ann-ph" id="n-ph">' + (isPhoto(n.photo) ? '<img alt="" src="' + n.photo + '">' : "") + "</div>" +
       '<span class="row" style="gap:8px"><label class="btn small">' + (isPhoto(n.photo) ? "Change photo" : "📷 Add photo") + '<input type="file" accept="image/*" id="n-file" hidden></label>' +

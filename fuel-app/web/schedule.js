@@ -567,7 +567,7 @@
       '<div class="section-title"><h2>Team and equipment</h2></div><div class="card stack">' +
       '<div class="field"><label for="f-slead">⭐ Responsible person</label><select id="f-slead" name="lead"><option value="">—</option>' + staff.map(function (u) { return '<option value="' + e(u.uid) + '"' + (o.leadUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<input type="search" class="wh-search" placeholder="Search staff…" data-sa-find="1" aria-label="Search staff"><div class="pick-list">' + staff.map(function (u) {
-        return '<label class="pick"><input type="checkbox" name="team" value="' + e(u.uid) + '"' + ((o.team || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.S.ROLE_LABELS[u.role] || u.role || "") + "</span></span></label>";
+        return '<label class="pick"><input type="checkbox" name="team" value="' + e(u.uid) + '"' + ((o.team || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.roleOf(u)) + "</span></span></label>";
       }).join("") + "</div>" +
       '<div class="grid2">' + A.field("forklifts", "Forklifts", "number", o.forklifts || "", 'min="0" inputmode="numeric"') + A.field("labour", "Labour (people)", "number", o.labour || "", 'min="0" inputmode="numeric"') + "</div>" +
       A.field("equipment", "Other equipment (optional)", "text", o.equipment || "", 'placeholder="e.g. pallet jack, reach truck, stretch wrap"') + "</div>" +

@@ -1,0 +1,89 @@
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-05)
+
+Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
+
+## 1. Branch and where the app runs
+
+- Repository `arunratnam/Al-Shalfa`. **Release branch: `claude/always-on-display-task-ha76x0`** (the repository's default branch `main` is old).
+  Work on the release branch and push to it – the owner allows this, and every push publishes the app:
+  `git fetch origin claude/always-on-display-task-ha76x0 && git checkout -B claude/always-on-display-task-ha76x0 FETCH_HEAD`
+- Every push runs the GitHub Actions workflow "Publish app to Firebase Hosting" → **https://app.ez-storages.com** (and GitHub Pages, for old APKs).
+- iPhone / PC load the newest version by themselves. Android phones take online updates of `fuel-app/web` (no new APK) once the
+  owner releases them (Profile → "✅ Release <version> to everyone", or "⚡ Everyone at once").
+- Firebase project `ezfuel-20933` (Auth + Firestore, Blaze plan, Cloud Functions in `fuel-app/firebase/functions`).
+
+## 2. Release flow for every web change
+
+1. Edit files in `fuel-app/web/` (plain JS, no build step). Add Arabic for new texts in `web/i18n.js` (`AR` dictionary).
+2. `python3 fuel-app/tools/make-update.py` – writes `web/update.json` (what Android phones download). New JS file? Also add it to
+   `web/index.html`, `web/sw.js` FILES (and bump its CACHE name).
+3. Commit (end the message with the attribution lines the session gives), `git push -u origin claude/always-on-display-task-ha76x0`.
+4. Check the publish ran:
+   `gh api "repos/arunratnam/Al-Shalfa/actions/runs?per_page=3" --jq '.workflow_runs[]|[.name,.head_sha[0:7],.status,.conclusion]|@tsv'`
+   If "Publish app to Firebase Hosting" did not start for the new commit:
+   `gh api -X POST repos/arunratnam/Al-Shalfa/actions/workflows/firebase-hosting.yml/dispatches -f ref=claude/always-on-display-task-ha76x0`
+5. Tell the owner the new version (from update.json) and to tap Release in Profile.
+6. The cloud container cannot open app.ez-storages.com / *.web.app (proxy 403): test locally (section 5).
+
+## 3. Firestore rules and the server (owner publishes)
+
+- `fuel-app/firebase/firestore.rules` reaches production only when the **owner** publishes it: Firebase console → Firestore Database → Rules
+  → paste the whole file → Publish. Send him the file (copy it to the scratchpad and send it). A "permission-denied" right after a new
+  feature almost always means the new rules are not published yet.
+- Or from his PC: unzip `fuel-app/firebase/ez-storages-server.zip`, `cd ez-storages-server/functions && npm install && cd ..`,
+  `firebase deploy --only functions,firestore:rules`. Rebuild the zip whenever rules or functions change
+  (unzip, copy `firestore.rules` / `functions/*` into `ez-storages-server/`, zip again).
+- New permission = an owner-only People tick: add the field to BOTH protected lists in `match /users/{uid}` (`changes().hasAny([...])`).
+
+## 4. Android APK (only for native Java / manifest changes, or a phone that is stuck)
+
+- Needs the owner's **`EZFuel-signing-key.keystore`** (alias `app`). It is NOT in the repository (public) – ask the owner to upload it
+  in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
+- Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
+  `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 95), then
+  `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
+- Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
+  (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
+
+## 5. Testing locally (Firebase emulator + Playwright)
+
+- `npm i firebase-tools` in the scratchpad (Java is installed). From `fuel-app/firebase`:
+  `firebase emulators:start --only auth,firestore --project demo-ezfuel` (add `functions` for the callable functions).
+- Copy `fuel-app/web` to the scratchpad and replace the `firebase: {...}` line of its `config.js` with
+  `firebase: { apiKey: "demo-key", authDomain: "demo-ezfuel.firebaseapp.com", projectId: "demo-ezfuel", appId: "1:1:web:1" }, useEmulators: true,`
+  then `python3 -m http.server 8766` there.
+- Seed by REST: Auth emulator `accounts:signUp`, Firestore PATCH with header `Authorization: Bearer owner` (bypasses rules). Make the owner:
+  a user with role `admin` + doc `owner/main` {uid, name}. Test users used so far: own@ez.test (owner), s1…s6@ez.test (staff), password secret123.
+- Playwright + Chromium are preinstalled (`require('playwright')`); test at phone size 412 × 860.
+- After changing calculations run `fuel-app/tests/accuracy.js`.
+
+## 6. Waiting on the owner (2026-12-05)
+
+- Publish the newest rules (7.16.26: `tl` is an owner-only field). The generator and view-only schedule rules are already published.
+- Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
+  "Remove from the app only".
+- Release the newest web version to Android phones (Profile → Release).
+
+## 7. Owner's preferences (keep them)
+
+- Simple, short English in the app and in replies; the owner usually sends phone screenshots with a short message.
+- Owner-only control of people's access (People ticks, protected in the rules). Management = monitors only. No payroll in the app
+  (Hours & OT report for HR). Schedule: everyone sees it, only supervisors and above or ticked staff update it.
+- Announcement slider version 7.16-fb40d519 is settled; never add global touch / hashchange listeners without asking.
+- The "email sign-in" feature was stopped by the owner – don't do it.
+- No pull requests unless asked. No secrets in the repository. Don't share the owner's email anywhere.
+
+## 8. Latest changes (newest first)
+
+- 7.16.26 **Team Leader** position (People role list: Driver / Staff, Team Leader, Supervisor, Manager, Admin, CEO, HR).
+- Update check failures on Android show the real reason. APK versionCode 95.
+- 7.16.25 operations schedule: everyone views; supervisors and above or "🗓️ Updates the schedule" staff start / finish.
+- 7.16.24 generator running hours and diesel log (Fuel tab).
+- 7.16.23 deactivate / delete staff accounts including the email (owner only).
+- 7.16.20 – 7.16.22 Cargo Calculator: compact one-page layout, "Clear all", keyboard Enter / arrows on PC.
+
+## 9. Known issue seen once
+
+- A staff phone kept an old screen (before 7.4) and "Check for updates" failed; installing the new APK fixed it. If it happens again,
+  the update toast now shows the reason – ask for a screenshot.
