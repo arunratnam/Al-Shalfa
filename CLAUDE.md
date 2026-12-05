@@ -183,6 +183,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Management = monitors only (7.12.3)
 
+- 7.16.27 (owner): supervisors, managers and admins clock in / out – "My attendance" sits right under the schedule card on their dashboard;
+  people ticked "👔 Management – monitors only", the CEO and the owner still never clock in.
 - `isMgmt(u)` (app.js, exported on `EZApp` with `staffOnly(list)` / `showPhoneOf(u)`): `users.monitor == true` or `ceo == true` or the owner. The owner's
   device sets its own `monitor: true` once (`watchOwner`), so other admins also see the owner as management. People: tick "👔 Management – monitors only"
   (office roles, owner only; rules protect `monitor` like role). Management never clocks in (`attendanceCard()` / `myCorner()` empty; More shows
@@ -236,7 +238,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   OUT / closing × notes / pcs / CBM), C. movement register (date, note no, IN/OUT, job / ref / container, pcs and CBM IN / OUT, running balance),
   D. goods detail per note line (description, package, qty, CBM, damaged), prepared by / date.
 
-## Inventory (7.12.4)
+## Inventory (7.12.4) – pages REMOVED in 7.16.27 (owner): `canInv()` is always false, no menu / page / People tick; the stock engine `EZInv`
+(stockFor, stockAt, units, fq, itemKey, locOf) stays for Goods OUT "Pick from stock", EZ Scan and the warehouse map
 
 - `web/inventory.js` (More → "Inventory"; owner + CEO, or `users.inv == true` – People tick "📦 Inventory reports", owner only, rules protect `inv`):
   stock worked out live from `whmoves` (nothing stored twice): buckets customer | warehouse | item (`itemKey` = lower-case description + package) |
@@ -426,7 +429,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   (`#/sched/new/<visitId>/in`: IN booking with the estimate as the goods line, fragile / DG from the answers). Purple chip / row / day count, "📍 Visits" filter.
   Rules: type may be `visit`; the team may also write arriveLoc, arriveDist, check, report, photoIds, signName, sig.
 
-## Customer movement ledger (7.10, owner only)
+## Customer movement ledger (7.10, owner only) – REMOVED in 7.16.27 (owner); `ledger.js` deleted, `ledger` data and rules left as they are
 
 - `web/ledger.js` (More → "Customer movement ledger", only `canPeople()` = the owner; rules `ledger/{id}` read / write `isOwner()`):
   the owner's own long-term record of each customer's goods IN / OUT by **job order number from QuickMove** (typed, with suggestions),
@@ -642,7 +645,12 @@ EZ-STORAGES 7.16 (APK versionCode 95; Team Leader position; operations schedule 
   People tick "🗓️ Updates the schedule" (`users.schedop`, non-office roles, owner only – protected in rules) mark truck arrived / start / finish
   (`canWork()`); everyone else sees "👁 View only". Rules: the status-forward update is `isOffice() || schedop` (was whStaff or team).
 
-## Storage invoices (7.13, owner only)
+- 7.16.27 (owner): a schedule order is started / finished only by its **responsible person ⭐** (`leadUid`), the person who **booked** it
+  (`createdByUid`), the owner, or people with the "🗓️ Updates the schedule" tick (`schedop`; now offered for every role except the CEO, Team Leaders
+  get it ticked). Everyone else (other supervisors too) sees "👁 View only – ⭐ <lead> (responsible) or <booker> starts and finishes this job."
+  Other office people may still edit, cancel or reopen a booking. Rules `schedWorker()`. The schedule card rows show "⭐ lead · 👥 team" (`whoLine`).
+
+## Storage invoices (7.13, owner only) – REMOVED in 7.16.27 (owner: tried for testing); `charges.js` deleted
 
 - `web/charges.js` (only `canPeople()` = the owner; `EZCharges.canSee`; customer page "💰 Storage charges" button; owner's Excel "DAILY SALES AND STOCK" format): More → **Storage invoices** `#/charges` = month ‹ › + one card per customer (billing period,
   amount, **🧾 Make invoice** or "✓ INV-…") + **Created invoices**. `#/charges/c/<id>` = daily rate (`storagerates.daily`; older `weekly` ÷ 7) and billing

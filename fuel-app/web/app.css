@@ -1608,3 +1608,6 @@ button.cq-fit:active { transform: scale(.96); }
 .gn-card .main { flex: 1; min-width: 0; }
 .gn-ic { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; background: linear-gradient(160deg, #fbbf24, #ea580c); box-shadow: 0 6px 14px rgba(234,88,12,.3), inset 0 1px 0 rgba(255,255,255,.4); }
 .gn-go { font-size: 26px; color: var(--muted); }
+
+/* 7.16.27 responsible person + team on the schedule card */
+.ops-sch-main small.ops-sch-who { opacity: .95; color: #fde68a; font-weight: 600; white-space: normal; }

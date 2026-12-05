@@ -1509,13 +1509,13 @@
       var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime</label>" : "";
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – final approval of overtime, Hours & OT report</label>" : "";
       var monTog = office ? '<label class="fuel-tog" title="Watches the staff; not staff: no attendance, not in staff lists, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
-      var invTog = office && !(u.ceo === true) ? '<label class="fuel-tog" title="Inventory pages and stock reports (the owner and the CEO always have them)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Inventory reports</label>" : "";
+      var invTog = false && office && !(u.ceo === true) ? '<label class="fuel-tog" title="Inventory pages and stock reports (the owner and the CEO always have them)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Inventory reports</label>" : "";
       var sheetTog = u.role === "admin" ? '<label class="fuel-tog" title="May add or change the Google Sheet link on the Operations schedule card"><input type="checkbox" data-flag="sheet" data-uid="' + esc(u.uid) + '"' + (u.sheet === true ? " checked" : "") + "> 📊 Changes the schedule sheet link</label>" : "";
       var genTog = !office ? '<label class="fuel-tog" title="Logs the generator running hours and diesel each day (the office always can)"><input type="checkbox" data-flag="gen" data-uid="' + esc(u.uid) + '"' + (u.gen === true ? " checked" : "") + "> ⚡ Generator log</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
       var pwBtn = canSetPw(u) ? '<button class="btn small" data-act="pw-help" data-uid="' + esc(u.uid) + '">🔑 Password</button>' : "";
-      var schTog = !office ? '<label class="fuel-tog" title="Marks schedule operations truck arrived / started / done (supervisors and above always can; everyone else only views)"><input type="checkbox" data-flag="schedop" data-uid="' + esc(u.uid) + '"' + (u.schedop === true ? " checked" : "") + "> 🗓️ Updates the schedule</label>" : "";
+      var schTog = u.ceo !== true ? '<label class="fuel-tog" title="Starts and finishes any schedule operation (otherwise only the responsible person and the person who booked it can)"><input type="checkbox" data-flag="schedop" data-uid="' + esc(u.uid) + '"' + (u.schedop === true ? " checked" : "") + "> 🗓️ Updates the schedule</label>" : "";
       btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + schTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
@@ -2212,7 +2212,8 @@
     var head = '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations schedule</div><h1>' + esc(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1>" +
       '<div class="ops-sub">' + esc(CO || APP) + " · " + esc(roleName(roleKey(st.user))) + '</div></div><span class="ops-live"><i></i>Live</span></div>' +
       (window.EZSched ? EZSched.hero() : "") + "</div>";
-    var h = head + payBanner() + banners();
+    // 7.16.27 (owner): supervisors, managers and admins clock in / out too – their own card right under the schedule (management ticks stay out)
+    var h = head + myCorner() + payBanner() + banners();
     // needs your action
     h += '<div class="section-title" id="ops-act"><h2>Needs your action</h2></div>';
     h += acts.length ? '<div class="ops-acts">' + acts.map(function (a) {
@@ -2239,8 +2240,6 @@
         '<div class="ops-ppl">' + (names || '<span class="sub" style="margin:0">Nobody clocked in</span>') + (here.length > 4 ? '<span class="more">+' + (here.length - 4) + "</span>" : "") + "</div>" +
         '<div class="ops-flow"><span class="in">▼ IN ' + s.inN + " · " + s.inCbm.toFixed(1) + ' CBM</span><span class="out">▲ OUT ' + s.outN + " · " + s.outCbm.toFixed(1) + " CBM</span></div></div>";
     }).join("") + "</div>";
-    // my own clock in / fuel
-    h += myCorner();
     // live activity
     var feed = [];
     st.allAtt.filter(function (e) { return e.date === td; }).forEach(function (e) {
@@ -3645,7 +3644,6 @@
       var fuid = t.getAttribute("data-uid");
       S.setUser(fuid, fo).then(function () {
         if (fl === "monitor" || fl === "ceo") { var fu = userById(fuid); if (fu) { fu[fl] = t.checked; if (S.syncContact) S.syncContact(fu, isMgmt(fu)); } }
-        if (fl === "inv") { toast(t.checked ? "Inventory reports on" : "Inventory reports off"); return; }
         if (fl === "gen") { toast(t.checked ? "Generator log on" : "Generator log off"); return; }
         if (fl === "schedop") { toast(t.checked ? "May update the schedule" : "Schedule: view only"); return; }
         if (fl === "sheet") { toast(t.checked ? "May change the schedule sheet link" : "Schedule sheet link: owner only"); return; }

@@ -278,13 +278,20 @@ service cloud.firestore {
     }
 
     // ---- 7.8 schedule orders (dock appointments) and 7.9 site visits: supervisors, managers, admins and warehouse staff book and edit; the warehouse team and the people on it move the status ----
+    function schedWorker() {
+      return isOwner() || (active() && (resource.data.get('leadUid', '') == request.auth.uid || resource.data.get('createdByUid', '') == request.auth.uid
+        || me().get('schedop', false) == true));
+    }
     match /schedorders/{id} {
       // 7.16.5: every active staff member sees the operations schedule; only supervisors, managers and admins add / change them
       allow read: if active();
       allow create: if isOffice() && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.type in ['in', 'out', 'visit'] && request.resource.data.no is string && request.resource.data.status == 'scheduled';
-      allow update: if (isOffice() && request.resource.data.no == resource.data.no && request.resource.data.createdByUid == resource.data.createdByUid)
-        || ((isOffice() || (active() && me().get('schedop', false) == true))
+      // 7.16.27: only the responsible person, the booker, the owner or people with the schedop tick move the status; other office people
+      // may still edit the booking, cancel or reopen it
+      allow update: if (isOffice() && request.resource.data.no == resource.data.no && request.resource.data.createdByUid == resource.data.createdByUid
+          && (request.resource.data.status == resource.data.status || request.resource.data.status in ['cancelled', 'scheduled'] || schedWorker()))
+        || (schedWorker()
           && resource.data.status in ['scheduled', 'arrived', 'working'] && request.resource.data.status in ['arrived', 'working', 'done']
           && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt',
             'arriveLoc', 'arriveDist', 'check', 'report', 'photoIds', 'signName', 'sig']));

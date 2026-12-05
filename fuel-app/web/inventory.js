@@ -33,6 +33,7 @@
   function locOf(x) { return String(x || "").trim().toUpperCase().replace(/\s+/g, " "); }
   function user() { return A.st.user || {}; }
   function canInv() {
+    return false; // 7.16.27 (owner): the Inventory pages are removed; the stock engine below stays for Goods OUT, EZ Scan and the warehouse map
     A = A || window.EZApp;
     var u = user();
     return !!A.st.user && !u.pending && u.active !== false && (A.canPeople() || (u.ceo === true && A.isAdmin()) || u.inv === true);
@@ -384,27 +385,4 @@
   window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, locOf: locOf, units: units, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
-  (window.EZModules = window.EZModules || []).push({
-    under: "more",
-    pages: {
-      inv: function (parts) {
-        A = window.EZApp;
-        if (parts[1] === "i") return viewItem(decodeURIComponent(parts[2] || ""));
-        return viewMain();
-      }
-    },
-    menu: function () {
-      A = window.EZApp;
-      return canInv() ? [{ href: "#/inv", label: "Inventory", icon: A.ICON.box || A.ICON.list, note: "🔒 Stock by customer, item and location · weekly / monthly reports" }] : [];
-    },
-    subscribe: function (st, add) {
-      A = window.EZApp;
-      I.moves = null;
-      if (!canInv()) return;
-      add(A.S.db().collection("whmoves").onSnapshot(function (s) {
-        I.moves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
-        A.refresh();
-      }, function (x) { I.moves = { err: A.S.friendly ? A.S.friendly(x).message : x.message }; A.refresh(); }));
-    }
-  });
 })();

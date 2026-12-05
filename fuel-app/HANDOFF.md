@@ -60,7 +60,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-05)
 
-- Publish the newest rules (7.16.26: `tl` is an owner-only field). The generator and view-only schedule rules are already published.
+- Publish the newest rules (7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
 - Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
   "Remove from the app only".
 - Release the newest web version to Android phones (Profile → Release).
@@ -76,6 +76,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 7.16.27 office clock-in card at the top of the dashboard; Inventory pages, Customer movement ledger and Storage invoices removed;
+  schedule jobs started / finished only by the responsible person, the booker, the owner or "🗓️ Updates the schedule" people (tick for all roles
+  but the CEO); schedule card shows ⭐ responsible person and 👥 team.
 - 7.16.26 **Team Leader** position (People role list: Driver / Staff, Team Leader, Supervisor, Manager, Admin, CEO, HR).
 - Update check failures on Android show the real reason. APK versionCode 95.
 - 7.16.25 operations schedule: everyone views; supervisors and above or "🗓️ Updates the schedule" staff start / finish.

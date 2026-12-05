@@ -71,8 +71,12 @@
   function onTeam(o) { return (o.team || []).indexOf(user().uid) >= 0; }
   // 7.16.25 (owner): everyone watches the schedule; only supervisors and above, or people with the People tick "🗓️ Updates the schedule"
   // (users.schedop), mark truck arrived / start / finish
-  function canWork(o) { return A.isOffice() || user().schedop === true; }
-  function viewOnly() { return '<div class="banner">👁 View only – supervisors and above, or staff allowed by the owner, update and finish operations.</div>'; }
+  // 7.16.27 (owner): only the responsible person ⭐, the person who booked it, the owner, or people ticked "🗓️ Updates the schedule"
+  function canWork(o) { var u = user(); return !!u.uid && (o.leadUid === u.uid || o.createdByUid === u.uid || u.schedop === true || isOwnerNow()); }
+  function viewOnly(o) {
+    return '<div class="banner">👁 View only – ' + (o && o.leadName ? "⭐ " + e(o.leadName) + " (responsible) or " : "the responsible person or ") +
+      e((o && o.createdBy) || "the person who booked it") + " starts and finishes this job.</div>";
+  }
   function whList() { return A.tcfg().warehouses; }
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : ""; }
   function step(s) { return STEPS.filter(function (x) { return x[0] === s; })[0] || STEPS[0]; }
@@ -211,6 +215,14 @@
     if (isVisit(o)) return { cls: "vis", t: o.purpose === "survey" ? "📋 SURVEY" : "📍 " + String(purposeName(o.purpose)).toUpperCase() };
     return o.type === "out" ? { cls: "out", t: "▲ DELIVERY OUT" } : { cls: "in", t: "▼ RECEIVING IN" };
   }
+  // 7.16.27 (owner): the responsible person and the team on every row of the schedule card
+  function whoLine(o) {
+    var names = o.teamNames || [], ids = o.team || [], others = [];
+    ids.forEach(function (id, i) { if (id !== o.leadUid && names[i]) others.push(names[i]); });
+    if (!o.leadName && !others.length) return "";
+    var t = others.slice(0, 3).join(", ") + (others.length > 3 ? " +" + (others.length - 3) : "");
+    return '<small class="ops-sch-who">' + (o.leadName ? "⭐ " + e(o.leadName) : "") + (o.leadName && t ? " · " : "") + (t ? "👥 " + e(t) : "") + "</small>";
+  }
   function hero() {
     var td = A.today(), max = 6;
     var l = sortO(O.list.filter(function (o) { return o.status !== "cancelled" && (open(o) ? o.date >= addDays(td, -7) : o.date === td); }));
@@ -225,7 +237,7 @@
       var k = opKind(o), place = isVisit(o) ? (o.siteAddress || "") : whName(o.warehouse);
       h += '<a class="ops-sch-row ' + k.cls + (open(o) ? "" : " done") + '" href="#/sched/o/' + e(o.id) + '"><span class="ops-sch-time">' + e(o.time || "--:--") + "</span>" +
         '<span class="ops-sch-main"><span class="ops-sch-kind">' + e(k.t) + "</span><b>" + e(o.customerName || o.custName || "Customer") + "</b>" +
-        '<small>' + e([place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small></span>" +
+        '<small>' + e([place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small>" + whoLine(o) + "</span>" +
         '<span class="ops-sch-st">' + e(step(o.status)[1]) + "</span></a>";
     });
     return h + "</div>" + add + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a></div>";
@@ -294,7 +306,7 @@
       else acts.push('<button class="btn good block" data-sa="st" data-v="done" data-id="' + e(o.id) + '">✅ Mark as done</button>');
     }
     if (acts.length) h += '<div class="t-doit">' + acts.join("") + "</div>";
-    else if (open(o)) h += viewOnly();
+    else if (open(o)) h += viewOnly(o);
     // performance: gate in / out, on time, turnaround, expected vs received
     if (o.arrivedAt || o.moveId) {
       var exp = o.totals || {}, act = o.actual || null;
@@ -406,7 +418,7 @@
   function viewVisitReport(id) {
     var o = find(id);
     if (!o) return back("#/sched", "Schedule") + '<div class="card empty"><b>' + (O.loaded ? "Visit not found" : "Loading…") + "</b></div>";
-    if (!canWork(o)) return back("#/sched/o/" + e(id), "Visit") + '<div class="card empty"><b>Only supervisors and above, or staff allowed by the owner, fill the report.</b></div>';
+    if (!canWork(o)) return back("#/sched/o/" + e(id), "Visit") + '<div class="card empty"><b>Only the responsible person or the person who booked this visit fills the report.</b></div>';
     if (O.vphFor !== id) { O.vph = []; O.vphFor = id; }
     var ck = o.check || {};
     return back("#/sched/o/" + e(id), "Visit") + "<h1>Visit report</h1>" + '<p class="sub">' + e((o.customerName || "") + " · " + purposeName(o.purpose)) + "</p>" +
