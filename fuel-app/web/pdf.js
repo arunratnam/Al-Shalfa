@@ -631,7 +631,7 @@
     var items = m.items || [], t = m.totals || {};
     var rows = items.map(function (it, i) {
       // sizes (L × W × H) are only used to work out the volume; the note shows the volume
-      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose + " pcs" : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
+      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : "") + (it.pid ? "  [Pallet " + it.pid + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose + " pcs" : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
     rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
     y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],

@@ -182,7 +182,8 @@
       var now = Date.now();
       if (text === cam.last && now - cam.lastAt < 2500) return;
       cam.last = text; cam.lastAt = now;
-      var code = parse(text);
+      // 8.5: opts.raw = any barcode / QR as it is (the Pallet ID barcodes stuck on the goods)
+      var code = opts.raw ? (String(text || "").trim() ? { kind: "raw", text: String(text).trim(), code: parse(text) } : null) : parse(text);
       if (!code) {
         beep(false);
         say("This QR is not from " + (A.C.appName || "the app") + ".", "bad");
@@ -270,6 +271,11 @@
   function clockTime() { var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function handle(code, fromScan) {
     if (code.kind === "n") { location.hash = "#/wh/m/" + code.note; return; }
+    if (code.kind === "loc" && !code.wh && !code.notPallet && window.EZWh && EZWh.palletByCode && A.hasWh()) {
+      // 8.5: a plain code may be a Pallet ID scanned onto a Goods IN line – else it is a location
+      EZWh.palletByCode(code.loc).then(function (c) { handle(c || Object.assign({}, code, { notPallet: true }), fromScan); }, function () { handle(Object.assign({}, code, { notPallet: true }), fromScan); });
+      return;
+    }
     if (code.kind === "loc") { var lh = "#/scan/loc/" + encodeURIComponent(code.wh || "_") + "/" + encodeURIComponent(code.loc); if (location.hash === lh) A.route(); else location.hash = lh; return; }
     if (code.kind === "pid") {
       if (!window.EZWh || !A.hasWh()) { A.toast("Only warehouse staff can open pallets."); return; }
@@ -752,7 +758,7 @@
   }
   function palletItems(m, list) {
     return list.map(function (x) {
-      var it = x.it, pid = pidOf(m, x.line, x.k), loc = it.loc ? String(it.loc).toUpperCase() : "";
+      var it = x.it, own = String(it.pid || "").split(/\s*,\s*/).filter(Boolean), pid = (own.length === 1 ? own[0] : own[x.k - 1]) || pidOf(m, x.line, x.k), loc = it.loc ? String(it.loc).toUpperCase() : "";
       var qtxt = x.q ? fq(x.q, it.per) + " " + pkgName(it.pkg) : "Line total " + fq(it.qty, it.per) + " " + pkgName(it.pkg);
       var cbm = n3(x.q && it.qty ? it.cbm / it.qty * x.q : it.cbm);
       return {

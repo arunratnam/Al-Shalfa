@@ -78,6 +78,12 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.4 web (no APK): **Goods IN – Pallet ID per line, one shelf location per shipment** (owner): each IN line has "Pallet ID (barcode on the goods)"
+  (`it.pid`, scan any barcode with `EZScan.open({raw:true})`, several IDs per line comma-separated, no duplicates on one note); the per-line
+  location field is gone on IN (kept as a hidden input for old notes). One "📍 Shelf location – whole shipment" (`m.loc`) on the form, or later
+  on the note ("Scan shelf location", `setNoteShelf` writes `loc` + every line's `loc`, creator / office as before). Note keeps `pids` (array) so
+  a scanned Pallet ID finds its line (`EZWh.palletByCode`, array-contains) on Goods OUT / EZ Scan before treating a plain code as a location.
+  Labels use the line's own Pallet ID when there is one. No rules change.
 - **8.4** APK versionCode 100 / versionName 8.4 (online "8.4-<hash>"): includes the expiry slider for everyone.
 
 - 8.3.3 everyone sees everyone's Civil ID / passport expiry (no numbers) in the slider; supervisors and above see the details and confirm Renewed / Done. **New rules: staffdocs + docexp – publish!**

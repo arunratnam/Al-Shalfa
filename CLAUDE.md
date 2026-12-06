@@ -601,6 +601,8 @@ EZ-STORAGES 8.4 (APK versionCode 100, versionName 8.4 – online versions now "8
 - Android: CAMERA permission (`uses-feature camera required=false`; `framework/gen.py` has the `required` attr), `onPermissionRequest` grants video only to
   appassets / app.ez-storages.com; with CAMERA listed Android blocks the photo camera until it is allowed, so `onShowFileChooser` asks first (`REQ_FILE_CAMERA`).
 
+- 8.4 (web) Goods IN lines carry the scanned **Pallet ID** (`it.pid`, note `pids` array for lookup, `EZWh.palletByCode`); the shelf
+  location is one per IN note (`m.loc`, copied to every line's `loc` so stock / map / OUT work as before), set on the form or later on the note.
 - 7.16.1 **Zebra label printers** (owner's ZT411, 4-inch, ZPL): the Location codes and Pallet labels sheets have a "🦓 Zebra label printer (ZPL)" box:
   label size (4×6, 4×3, 4×2, 3×2, 2×1 in), 203 / 300 / 600 dpi, QR + barcode / QR only / Code 128 only (remembered, localStorage `ezstaff-zebra`
   per kind `loc` / `pal`) → ⬇ / Share a `.zpl` file (`EZScan.zpl(items, cfg)`: one ^XA…^XZ per label, ^CI28, black head band, big code / customer,
