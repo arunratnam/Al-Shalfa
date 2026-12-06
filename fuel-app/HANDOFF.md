@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 96), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 97, versionName 8.1), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -76,6 +76,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- **8.1** APK versionCode 97 / versionName 8.1 (online versions are now "8.1-<hash>"); TrackService allows 20 s intervals (LIVE sends 30 s).
 - 7.16.30 rules fix: `whphotos` create back to `whStaff()` (7.16.5 changed it to `isOffice()` by mistake → warehouse staff got
   "You don't have permission" saving a Goods IN / OUT note with photos). Rules only, no app change.
 - 7.16.29 **LIVE** clock-in for everyone (working outside: delivery, customer site): place typed, location shared with the office while on LIVE

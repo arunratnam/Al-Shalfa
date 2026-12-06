@@ -54,7 +54,7 @@ public class TrackService extends Service implements LocationListener {
         SharedPreferences p = c.getSharedPreferences(PREFS, MODE_PRIVATE);
         boolean same = uid.equals(p.getString("uid", "")) && p.getLong("since", 0) > System.currentTimeMillis() - MAX_MS;
         p.edit().putString("apiKey", apiKey).putString("projectId", projectId).putString("uid", uid).putString("name", name)
-                .putString("refresh", refreshToken).putInt("interval", Math.max(60, intervalSec))
+                .putString("refresh", refreshToken).putInt("interval", Math.max(20, intervalSec))
                 .putLong("since", same ? p.getLong("since", System.currentTimeMillis()) : System.currentTimeMillis()).apply();
         Intent i = new Intent(c, TrackService.class);
         try {
