@@ -1707,3 +1707,5 @@ button.cq-fit:active { transform: scale(.96); }
 @keyframes exsIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .exs-dots { margin-top: 7px; }
 @media (prefers-reduced-motion: reduce) { .exs-slide, .exs-slide.on .exs-shine, .exs-slide.on .exs-ic, .exs-dot, .exs-slide.on .exs-main, .exs-slide.on .exs-foot { animation: none; } }
+.exs-note { font-size: 11px; opacity: .85; font-style: italic; }
+.exp-row span.exp-main { cursor: default; }

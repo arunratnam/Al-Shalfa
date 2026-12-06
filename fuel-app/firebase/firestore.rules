@@ -327,10 +327,20 @@ service cloud.firestore {
 
     // ---- documents and their expiry: private to the person, managers and the admin ("_company" = company documents) ----
     match /staffdocs/{id} {
-      allow read: if canApprove() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      // 8.3.3: supervisors see the details too and confirm "Renewed" (new date / number) or "Done" – nothing else
+      allow read: if isOffice() || (signedIn() && resource.data.ownerUid == request.auth.uid);
       allow create: if canApprove() || (active() && request.resource.data.ownerUid == request.auth.uid);
-      allow update: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == request.auth.uid);
+      allow update: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == request.auth.uid)
+        || (isOffice() && changes().hasOnly(['expiry', 'number', 'updatedAt', 'updatedBy', 'done']));
       allow delete: if canApprove() || (active() && resource.data.ownerUid == request.auth.uid);
+    }
+    // ---- 8.3.3 expiry list for everyone: who, which document, until when, done – never the number; kept by the office's app and the person ----
+    match /docexp/{id} {
+      allow read: if active();
+      allow create, update: if (isOffice() || (active() && request.resource.data.ownerUid == request.auth.uid && (resource == null || resource.data.ownerUid == request.auth.uid)))
+        && request.resource.data.keys().hasOnly(['ownerUid', 'ownerName', 'type', 'expiry', 'done', 'at'])
+        && request.resource.data.ownerUid is string && request.resource.data.expiry is string && request.resource.data.type is string && request.resource.data.done is bool;
+      allow delete: if isOffice() || (active() && resource.data.ownerUid == request.auth.uid);
     }
     // ---- team contact list: picture, name and mobile; only admins and above see it; each person keeps their own entry ----
     match /avatars/{uid} {

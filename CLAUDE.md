@@ -516,6 +516,12 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   pulsing dot "Expired · 1 / 3"); slowly flowing gradient, a light sweep, glass icon tile that floats, big white "10 DAYS LEFT / 3 DAYS AGO" counter
   (`.exs-days`), content slides in when its slide shows (`.on`, set in `mark()`), a 4 s progress bar (`.exs-prog`, paused with `.hold`, restarted after a
   touch); `prefers-reduced-motion` turns the motion off. CSS only in `.exs-*`.
+- 8.3.3 (owner: "everyone sees the Civil ID expiry report, only supervisors and above see the details and confirm done"): `docexp/{staffdoc id}`
+  {ownerUid, ownerName, type, expiry, done, at} – no number – for staff documents within 60 days (not the company's, not management's), read by every
+  active person; kept by `syncMirror()` in docs.js (office app: all documents, adds / updates / removes; each person's app: their own). Staff see
+  everyone's entries in the slider (view only, "The office follows up"), vehicle papers without numbers. **Supervisors** now read every staffdoc and may
+  change only expiry / number / updatedAt / updatedBy / done (Renewed / Done); `seeAll()` = supervisor+, `EZDocs.canAct`; Edit / Delete of other people's
+  documents stays managers / admins (`hr()`). Rules: staffdocs read `isOffice()`, docexp (publish!).
 - Staff documents: `staffdocs.done` (same shape); doc page has the two buttons; the Expiring tab also lists done ones ("✓ Done · …").
   Pop-ups (`remindExpiry`) now keep `notified` per date (`"<expiry>|<level>"`; older plain levels still count) so a renewed document reminds again.
 - Vehicle documents: `regNo` + `regExpiry`, `insNo` + `insExpiry`, and `vdocs` [{id, type, number, expiry}] (types `VDOC_TYPES`: Municipality / food

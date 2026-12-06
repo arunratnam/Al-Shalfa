@@ -15,6 +15,8 @@
   function e(s) { return A.esc(s); }
   function user() { return A.st.user || {}; }
   function hr() { return ["manager", "admin"].indexOf(user().role) >= 0; }
+  /** 8.3.3: supervisors and above see every document's details and confirm Renewed / Done (rules: read + only expiry, number, done). */
+  function seeAll() { return ["supervisor", "manager", "admin"].indexOf(user().role) >= 0; }
   function db() { return A.S.db(); }
   function now() { return Date.now(); }
   function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
@@ -82,18 +84,18 @@
     var x = findD(id);
     if (!x) return back("#/docs", "Documents") + '<div class="card empty"><b>' + (D.loaded ? "Document not found" : "Loading…") + "</b></div>";
     var s = state(x), kv = function (k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v || "—") + "</b></div>"; };
-    return back("#/docs", "Documents") + '<div class="spread"><h1>' + e(x.type) + '</h1><span class="row"><button class="btn small" data-da="ppdf" data-uid="' + e(x.ownerUid) + '" data-only="' + e(x.id) + '">⬇ PDF</button><a class="btn small" href="#/docs/edit/' + e(x.id) + '">Edit</a></span></div>' +
+    return back("#/docs", "Documents") + '<div class="spread"><h1>' + e(x.type) + '</h1><span class="row"><button class="btn small" data-da="ppdf" data-uid="' + e(x.ownerUid) + '" data-only="' + e(x.id) + '">⬇ PDF</button>' + (hr() || x.ownerUid === user().uid ? '<a class="btn small" href="#/docs/edit/' + e(x.id) + '">Edit</a>' : "") + "</span></div>" +
       '<p class="sub">' + e(x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName) + "</p>" +
       (isDone(x) ? '<div class="banner info">✓ Marked done by ' + e(x.done.by || "") + " on " + e(A.fmtDate(A.dateOf(x.done.at))) + (x.done.note ? " – " + e(x.done.note) : "") + ". " + e(s.text) + ".</div>" :
       '<div class="banner ' + (s.cls === "good" ? "info" : s.cls === "muted" ? "info" : s.cls) + '">' + e(s.text) + (s.d !== null && s.d <= WARN_DAYS ? ". Please renew it and update the date here." : "") + "</div>") +
-      (hr() && s.d !== null && s.d <= WARN_DAYS && window.EZExpiry ? '<div class="btn-row" style="margin:0 0 12px"><button class="btn primary" data-ex="renew" data-k="d:' + e(x.id) + '">✅ Renewed – new date</button>' +
+      (seeAll() && s.d !== null && s.d <= WARN_DAYS && window.EZExpiry ? '<div class="btn-row" style="margin:0 0 12px"><button class="btn primary" data-ex="renew" data-k="d:' + e(x.id) + '">✅ Renewed – new date</button>' +
         (isDone(x) ? '<button class="btn" data-ex="undo" data-k="d:' + e(x.id) + '">Show the reminder again</button>' : '<button class="btn" data-ex="done" data-k="d:' + e(x.id) + '">✓ Mark done</button>') + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Number", x.number) + kv("Issued", x.issued ? A.fmtDate(x.issued) : "") + kv("Expires", x.expiry ? A.fmtDate(x.expiry) : "") + kv("Last updated by", x.updatedBy) + "</div>" +
       (x.notes ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.notes) + "</p>" : "") + "</div>" +
       '<div class="section-title"><h2>Photos</h2></div><div class="card">' + ((x.photoIds || []).length ? '<div class="wh-photos view">' + x.photoIds.map(function (p) {
         return '<div class="wh-ph"><img alt="Document" data-dph="' + e(p) + '"' + (D.photoCache[p] ? ' src="' + D.photoCache[p] + '"' : "") + "></div>";
       }).join("") + "</div>" : '<span class="sub" style="margin:0">No photos</span>') + "</div>" +
-      '<button class="btn bad block" style="margin-top:14px" data-da="del" data-id="' + e(x.id) + '">Delete document</button>';
+      (hr() || x.ownerUid === user().uid ? '<button class="btn bad block" style="margin-top:14px" data-da="del" data-id="' + e(x.id) + '">Delete document</button>' : "");
   }
 
   function viewForm(id, forUid) {
@@ -203,7 +205,39 @@
         (A.canShare && A.canShare() ? '<button class="btn small" data-da="ppdf-share" data-uid="' + e(uid) + '">Share PDF</button>' : "") : "") +
       '<a class="btn small primary" href="#/docs/new/' + e(uid) + '">+ Add Civil ID / passport</a></div>';
   }
-  window.EZDocs = { staffSection: staffSection, personPdf: personPdf, all: function () { return D.list; }, state: function (x) { return state(x); }, isDone: isDone, canAct: hr, loaded: function () { return D.loaded; },
+  /** 8.3.3: keeps docexp/{staffdoc id} = {ownerUid, ownerName, type, expiry, done, at} for staff documents within the reminder window
+   * (never the company's, never management's), so every app user sees who has a Civil ID / passport … expiring. Written by the office's app
+   * (all documents) and by each person's app (their own); mirrors of documents that left the window or were deleted are removed. */
+  function syncSoon() { clearTimeout(D.syncT); D.syncT = setTimeout(syncMirror, 2500); }
+  function syncMirror() {
+    if (!D.loaded || !D.mirLoaded || !A || !A.S || !user().uid) return;
+    var office = seeAll(), me = user().uid, users = A.st.users || [], want = {};
+    if (!office && A.isMgmt && A.isMgmt(user())) return;
+    D.list.forEach(function (x) {
+      if (x.ownerUid === COMPANY || !x.expiry) return;
+      if (!office && x.ownerUid !== me) return;
+      var s = state(x);
+      if (s.d === null || s.d > WARN_DAYS) return;
+      var u = users.filter(function (y) { return y.uid === x.ownerUid; })[0];
+      if (office && u && A.isMgmt && A.isMgmt(u)) return;
+      want[x.id] = { ownerUid: x.ownerUid, ownerName: x.ownerName || (u && u.name) || "", type: x.type || "Document", expiry: x.expiry, done: isDone(x) };
+    });
+    var have = {};
+    (D.mirror || []).forEach(function (m) { have[m.id] = m; });
+    Object.keys(want).forEach(function (id) {
+      var w = want[id], h = have[id];
+      if (h && h.ownerUid === w.ownerUid && h.ownerName === w.ownerName && h.type === w.type && h.expiry === w.expiry && h.done === w.done) return;
+      w.at = now();
+      db().collection("docexp").doc(id).set(w).catch(function () {});
+    });
+    Object.keys(have).forEach(function (id) {
+      if (want[id] || (!office && have[id].ownerUid !== me)) return;
+      if (office && D.list.length === 0) return; // nothing loaded – never wipe the list
+      db().collection("docexp").doc(id).delete().catch(function () {});
+    });
+  }
+
+  window.EZDocs = { staffSection: staffSection, personPdf: personPdf, all: function () { return D.list; }, state: function (x) { return state(x); }, isDone: isDone, canAct: seeAll, mirror: function () { return D.mirror || []; }, loaded: function () { return D.loaded; },
     find: findD, company: COMPANY,
     /** 8.2.1: renewed – a new expiry date (and number); the "done" mark goes, reminders start again before the new date. */
     renew: function (id, expiry, number) {
@@ -330,13 +364,20 @@
       A = window.EZApp;
       D.list = [];
       D.loaded = false;
-      var q = hr() ? db().collection("staffdocs") : db().collection("staffdocs").where("ownerUid", "==", user().uid);
+      var q = seeAll() ? db().collection("staffdocs") : db().collection("staffdocs").where("ownerUid", "==", user().uid);
       add(q.onSnapshot(function (s) {
         D.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         D.loaded = true;
+        syncSoon();
         if (!D.remindT) D.remindT = setTimeout(remindExpiry, 4000); // once per app start
         A.refresh();
       }, function () { D.loaded = true; A.refresh(); }));
+      // 8.3.3 everyone's expiry list (no numbers) for the expiry slider
+      D.mirror = []; D.mirLoaded = false;
+      add(db().collection("docexp").onSnapshot(function (s2) {
+        D.mirror = s2.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        D.mirLoaded = true; syncSoon(); A.refresh();
+      }, function () { D.mirLoaded = true; }));
     }
   });
 })();

@@ -60,7 +60,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-05)
 
-- Publish the newest rules (8.2: vehicle odometer from fuel bills; 7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
+- Publish the newest rules (8.3.3: docexp + supervisors confirm documents; 8.2: vehicle odometer from fuel bills; 7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
 - Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
   "Remove from the app only".
 - Release the newest web version to Android phones (Profile → Release).
@@ -76,6 +76,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.3.3 everyone sees everyone's Civil ID / passport expiry (no numbers) in the slider; supervisors and above see the details and confirm Renewed / Done. **New rules: staffdocs + docexp – publish!**
 - 8.3.2 expiry slider redesign: colours by urgency, big days counter, light sweep, progress bar, smooth entrance.
 - 8.3.1 the expiry slider shows for everyone: staff see their own documents + all company vehicle papers (Done stays with the office).
 - **8.3** APK versionCode 99 / versionName 8.3 (online "8.3-<hash>"): includes vehicles, fuel prices and expiry reminders.

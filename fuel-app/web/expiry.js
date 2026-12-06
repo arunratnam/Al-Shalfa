@@ -30,11 +30,18 @@
           days: s.d, done: window.EZDocs.isDone(x) ? x.done : null, href: "#/docs/d/" + x.id,
           canDone: canDocs(), canRenew: canDocs() || x.ownerUid === user().uid });
       });
+      // 8.3.3: staff also see everyone else's expiring documents from docexp (name, document, date – no number, nothing to open)
+      if (!canDocs()) (window.EZDocs.mirror() || []).forEach(function (m) {
+        if (m.ownerUid === user().uid || m.done || !m.expiry) return;
+        var p = m.expiry.split("-"), d = Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - new Date(new Date().toDateString())) / 864e5);
+        if (d > 60) return;
+        out.push({ k: "m:" + m.id, icon: "🪪", who: m.ownerName || "", type: m.type, number: "", expiry: m.expiry, days: d, done: null, href: "", canDone: false, canRenew: false });
+      });
     }
     if (window.EZVeh) {
       window.EZVeh.docItems().forEach(function (d) {
         if (d.days === null || d.days > window.EZVeh.DOC_WARN) return;
-        out.push({ k: "v:" + d.vid + ":" + d.key, icon: /lorry|truck/i.test(d.vtype || "") ? "🚚" : "🚗", who: d.plate, type: d.type, number: d.number, expiry: d.expiry,
+        out.push({ k: "v:" + d.vid + ":" + d.key, icon: /lorry|truck/i.test(d.vtype || "") ? "🚚" : "🚗", who: d.plate, type: d.type, number: canVeh() ? d.number : "", expiry: d.expiry,
           days: d.days, done: d.done, href: "#/veh/v/" + d.vid, canDone: canVeh(), canRenew: canVeh() });
       });
     }
@@ -44,10 +51,10 @@
 
   function row(x) {
     var cls = x.done ? "good" : x.days < 0 ? "bad" : x.days <= 7 ? "bad" : "warn";
-    return '<div class="exp-row ' + cls + '"><a class="exp-main" href="' + e(x.href) + '"><span class="exp-ic">' + x.icon + "</span><span class=\"exp-tx\"><b>" + e(x.type) + " · " + e(x.who) + "</b><small>" +
+    return '<div class="exp-row ' + cls + '">' + (x.href ? '<a class="exp-main" href="' + e(x.href) + '">' : '<span class="exp-main">') + '<span class="exp-ic">' + x.icon + "</span><span class=\"exp-tx\"><b>" + e(x.type) + " · " + e(x.who) + "</b><small>" +
       e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small>" +
       (x.done ? '<small class="exp-done">✓ Marked done by ' + e(x.done.by || "") + " · " + e(A.fmtDate(A.dateOf(x.done.at))) + (x.done.note ? " – " + e(x.done.note) : "") + "</small>" : "") +
-      '</span><span class="status ' + cls + '">' + e(dtext(x.days)) + "</span></a>" +
+      '</span><span class="status ' + cls + '">' + e(dtext(x.days)) + "</span>" + (x.href ? "</a>" : "</span>") +
       (x.canRenew || x.canDone ? '<div class="exp-btns">' + (x.canRenew ? '<button class="btn small primary" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : "") +
       (!x.canDone ? "" : x.done ? '<button class="btn small" data-ex="undo" data-k="' + e(x.k) + '">Show again</button>' : '<button class="btn small" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>') + "</div>" : "") + "</div>";
   }
@@ -63,11 +70,11 @@
       var big = x.days < 0 ? Math.abs(x.days) : x.days, unit = x.days < 0 ? (big === 1 ? "day ago" : "days ago") : x.days === 0 ? "today" : big === 1 ? "day left" : "days left";
       return '<div class="exs-slide ' + cls + (i === 0 ? " on" : "") + '"><span class="exs-shine"></span><div class="exs-top"><span class="exs-tag">' + (x.days < 0 ? '<i class="exs-dot"></i>' : "⏰ ") +
         (x.days < 0 ? "Expired" : "Expiry") + " · " + (i + 1) + " / " + n + "</span>" + (exp && x.days >= 0 ? '<span class="exs-st">' + exp + " expired</span>" : "") + "</div>" +
-        '<a class="exs-main" href="' + e(x.href) + '"><span class="exs-ic">' + x.icon + '</span><span class="exs-tx"><b>' + e(x.type) + "</b><b class=\"exs-who\">" + e(x.who) + "</b><small>" +
+        (x.href ? '<a class="exs-main" href="' + e(x.href) + '">' : '<span class="exs-main">') + '<span class="exs-ic">' + x.icon + '</span><span class="exs-tx"><b>' + e(x.type) + "</b><b class=\"exs-who\">" + e(x.who) + "</b><small>" +
         e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small></span>" +
-        '<span class="exs-days"><b>' + (x.days === 0 ? "!" : big) + "</b><small>" + unit + "</small></span></a>" +
+        '<span class="exs-days"><b>' + (x.days === 0 ? "!" : big) + "</b><small>" + unit + "</small></span>" + (x.href ? "</a>" : "</span>") +
         '<div class="exs-foot"><a class="exs-all" href="#/expiry">See all →</a><span>' + (x.canDone ? '<button type="button" class="exs-btn" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>' : "") +
-        (x.canRenew ? '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : '<a class="exs-btn" href="' + e(x.href) + '">Open →</a>') + "</span></div>" + (n > 1 ? '<span class="exs-prog"></span>' : "") + "</div>";
+        (x.canRenew ? '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : x.href ? '<a class="exs-btn" href="' + e(x.href) + '">Open →</a>' : '<span class="exs-note">The office follows up</span>') + "</span></div>" + (n > 1 ? '<span class="exs-prog"></span>' : "") + "</div>";
     }).join("") + "</div>" + (n > 1 ? '<div class="ann-dots exs-dots">' + open.map(function (x, i) { return '<button type="button" class="ann-dot" data-exs="' + i + '" aria-label="Show reminder ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
   }
   /** Plays the expiry slider: next one every 4 s, waits 12 s after a touch; listeners only on the slider itself. */
@@ -112,7 +119,7 @@
     if (!anyone()) return '<div class="card empty"><b>Nothing to show.</b></div>';
     var all = items(), open = all.filter(function (x) { return !x.done; }), done = all.filter(function (x) { return x.done; });
     var h = '<a class="link back-link" href="#/">← Home</a><h1>Expiry reminders</h1><p class="sub">' +
-      (canDocs() ? "Staff and company documents (Civil ID, passport, residency…)" : "Your documents (Civil ID, passport, residency…)") + " and company vehicle documents (registration, insurance, permits…)" +
+      (canDocs() ? "Staff and company documents (Civil ID, passport, residency…)" : "Everyone's Civil ID, passport and other staff documents (only supervisors and above see the numbers and confirm them)") + " and company vehicle documents (registration, insurance, permits…)" +
       " that expire within 60 days. Each one stays on Home until someone taps ✅ Renewed (and types the new date) or ✓ Done.</p>" +
       '<div class="kpis">' + A.kpi("Expired", open.filter(function (x) { return x.days < 0; }).length, "", "", open.some(function (x) { return x.days < 0; })) +
       A.kpi("Within 7 days", open.filter(function (x) { return x.days >= 0 && x.days <= 7; }).length, "", "") + A.kpi("Within 60 days", open.filter(function (x) { return x.days >= 0; }).length, "", "") +
