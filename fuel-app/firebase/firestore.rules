@@ -209,7 +209,8 @@ service cloud.firestore {
     // photos of the goods on IN / OUT notes
     match /whphotos/{id} {
       allow read: if whStaff();
-      allow create: if isOffice() && request.resource.data.ownerUid == request.auth.uid
+      // 7.16.30: back to whStaff() – 7.16.5 changed it to isOffice() by mistake, so warehouse staff couldn't save notes with photos
+      allow create: if whStaff() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
       allow delete: if isAdmin() || (whStaff() && resource.data.ownerUid == request.auth.uid);
     }

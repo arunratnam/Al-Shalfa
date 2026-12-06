@@ -60,7 +60,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-05)
 
-- Publish the newest rules (7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
+- Publish the newest rules (7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
 - Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
   "Remove from the app only".
 - Release the newest web version to Android phones (Profile → Release).
@@ -76,6 +76,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 7.16.30 rules fix: `whphotos` create back to `whStaff()` (7.16.5 changed it to `isOffice()` by mistake → warehouse staff got
+  "You don't have permission" saving a Goods IN / OUT note with photos). Rules only, no app change.
 - 7.16.29 **LIVE** clock-in for everyone (working outside: delivery, customer site): place typed, location shared with the office while on LIVE
   (Android: TrackService every ~60 s while moving; iPhone / PC: while the app is open). Rules: live / route no longer need the track tick (publish!).
 - 7.16.28 "👔 Management – monitors only" counts only for supervisors / managers / admins (a Team Leader or staff member who still had
