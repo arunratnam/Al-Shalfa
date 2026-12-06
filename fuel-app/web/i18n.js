@@ -127,6 +127,11 @@
     "Enter the date and the clock-in time.": "أدخل التاريخ ووقت الحضور.", "That is more than 20 hours. Check the times.": "هذا أكثر من 20 ساعة. تحقق من الأوقات.",
     "There is nobody else to add time for yet.": "لا يوجد أحد آخر لإضافة وقت له بعد.", "No time entries": "لا توجد سجلات وقت",
     "Added by": "أضافه", "Edited by": "عدّله", "Hours per person and warehouse": "الساعات لكل شخص ومستودع",
+    "📍 Turn your location ON": "📍 شغّل الموقع", "Open settings": "فتح الإعدادات", "Live location on duty (everyone)": "الموقع المباشر أثناء الدوام (للجميع)",
+    "Your phone's location is switched OFF. Location must stay on during working hours – the office is told when it is off.": "موقع هاتفك مُطفأ. يجب أن يبقى الموقع مُشغّلاً خلال ساعات العمل – يتم إبلاغ المكتب عند إطفائه.",
+    "Location is blocked for this app, so the office can't see you. Allow location for this website / app in the phone's Settings – it must stay on during working hours.": "الموقع محظور لهذا التطبيق، لذلك لا يستطيع المكتب رؤيتك. اسمح بالموقع لهذا الموقع / التطبيق من إعدادات الهاتف – يجب أن يبقى مُشغّلاً خلال ساعات العمل.",
+    "Location is blocked on this phone, so the office can't see you. Allow location for this app in Settings.": "الموقع محظور على هذا الهاتف، لذلك لا يستطيع المكتب رؤيتك. اسمح بالموقع لهذا التطبيق من الإعدادات.",
+    "Your location is shared with the office while this app is open. On iPhone keep the app open – in the Android app it works even when closed.": "تتم مشاركة موقعك مع المكتب ما دام التطبيق مفتوحاً. على الآيفون أبقِ التطبيق مفتوحاً – في تطبيق أندرويد يعمل حتى وهو مغلق.",
     "Off duty": "خارج الدوام", "On duty ·": "في الدوام ·", "On duty · no location yet": "في الدوام · لا يوجد موقع بعد", "No signal · last": "لا توجد شبكة · آخر",
     "People on the map": "الأشخاص على الخريطة", "Route": "المسار", "Showing route": "عرض المسار", "No route for this day": "لا يوجد مسار لهذا اليوم",
     "just now": "الآن", "min ago": "دقيقة مضت", "ago": "مضت", "Start": "البداية", "Last": "آخر",
@@ -650,6 +655,10 @@
   };
 
   var PATTERNS = [
+    [/^Location access for (.+) is turned off\. Allow it \(Permissions → Location → Allow\) – it must stay on during working hours\.$/, "تم إيقاف وصول $1 إلى الموقع. اسمح به (الأذونات ← الموقع ← سماح) – يجب أن يبقى مُشغّلاً خلال ساعات العمل."],
+    [/^⚠ Location OFF since (\d\d:\d\d) \(app access removed\)$/, "⚠ الموقع مُطفأ منذ $1 (تم إيقاف وصول التطبيق)"], [/^⚠ Location OFF since (\d\d:\d\d)$/, "⚠ الموقع مُطفأ منذ $1"],
+    [/^⚠ Location OFF$/, "⚠ الموقع مُطفأ"],
+    [/^location OFF(?: \/ no signal)?: (.+)$/, "الموقع مُطفأ: $1"], [/^no location 20\+ min: (.+)$/, "لا يوجد موقع منذ 20+ دقيقة: $1"],
     [/^⏰ Expiry reminders · (\d+)$/, "⏰ تذكيرات انتهاء الصلاحية · $1"], [/^⏰ Expiry · (\d+) \/ (\d+)$/, "⏰ انتهاء · $1 / $2"], [/^Expired · (\d+) \/ (\d+)$/, "منتهية · $1 / $2"], [/^(\d+) expired$/, "$1 منتهية"], [/^⏰ Expiry (\d+) \/ (\d+) · (\d+) expired$/, "⏰ انتهاء $1 / $2 · $3 منتهية"], [/^⏰ Expiry (\d+) \/ (\d+)$/, "⏰ انتهاء $1 / $2"], [/^Saved – valid until (.+)$/, "تم الحفظ – ساري حتى $1"], [/^The new date must be after (.+)\.$/, "يجب أن يكون التاريخ الجديد بعد $1."], [/^\+ (\d+) more →$/, "+ $1 أخرى ←"], [/^✓ Done · (.+)$/, "✓ تم · $1"], [/^Please enter the expiry date for (.+)\.$/, "يرجى إدخال تاريخ الانتهاء لـ $1."],
     [/^✅ (\d+) \/ (\d+) confirmed$/, "✅ $1 / $2 أكّدوا"],
     [/^New version of (.+) ready$/, "إصدار جديد من $1 جاهز"],

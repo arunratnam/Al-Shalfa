@@ -113,19 +113,62 @@ public class TrackSender {
         Point last = points.get(points.size() - 1);
         JSONObject live = new JSONObject().put("name", root + "live/" + uid).put("fields", new JSONObject()
                 .put("ownerUid", str(uid)).put("name", str(name)).put("date", str(last.date))
-                .put("t", integer(last.t)).put("lat", num(last.lat)).put("lng", num(last.lng)).put("acc", integer(last.acc)));
+                .put("t", integer(last.t)).put("lat", num(last.lat)).put("lng", num(last.lng)).put("acc", integer(last.acc)).put("dev", str("android")));
         writes.put(new JSONObject().put("update", live)
                 .put("updateTransforms", new JSONArray().put(new JSONObject().put("fieldPath", "at").put("setToServerValue", "REQUEST_TIME"))));
         return new JSONObject().put("writes", writes);
     }
 
+    /**
+     * 8.5: location switched off / blocked while clocked in. Marks live/{uid} (locOff, offReason, offAt) without touching the
+     * last position; the next point (commitBody replaces the whole live document) clears it. When off, also an urgent ping
+     * to the managers (ping/_managers, one item appended).
+     */
+    public JSONObject statusBody(boolean off, String reason, long t, String title, String body) throws Exception {
+        String root = "projects/" + projectId + "/databases/(default)/documents/";
+        JSONArray writes = new JSONArray();
+        JSONObject live = new JSONObject().put("name", root + "live/" + uid).put("fields", new JSONObject()
+                .put("ownerUid", str(uid)).put("name", str(name)).put("locOff", new JSONObject().put("booleanValue", off))
+                .put("offReason", str(off ? reason : "")).put("offAt", integer(off ? t : 0)));
+        writes.put(new JSONObject().put("update", live)
+                .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("ownerUid").put("name").put("locOff").put("offReason").put("offAt"))));
+        if (off && title != null) {
+            JSONObject item = new JSONObject().put("mapValue", new JSONObject().put("fields", new JSONObject()
+                    .put("at", integer(t)).put("byUid", str(uid)).put("byName", str(name.length() > 80 ? name.substring(0, 80) : name))
+                    .put("title", str(title)).put("body", str(body)).put("href", str("#/time/map")).put("prio", str("high"))));
+            JSONObject ping = new JSONObject().put("name", root + "ping/_managers").put("fields", new JSONObject().put("at", integer(t)));
+            writes.put(new JSONObject().put("update", ping)
+                    .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("at")))
+                    .put("updateTransforms", new JSONArray().put(new JSONObject().put("fieldPath", "items")
+                            .put("appendMissingElements", new JSONObject().put("values", new JSONArray().put(item))))));
+        }
+        return new JSONObject().put("writes", writes);
+    }
+
+    public void sendStatus(boolean off, String reason, long t, String title, String body) throws Exception {
+        commit(statusBody(off, reason, t, null, null));
+        if (off && title != null) {
+            JSONObject b = statusBody(off, reason, t, title, body);
+            JSONArray w = b.getJSONArray("writes");
+            try {
+                commit(new JSONObject().put("writes", new JSONArray().put(w.get(1)))); // the ping alone: a refused ping never blocks the status
+            } catch (Stop e) {
+                // not allowed to ping: the office still sees it on the live map
+            }
+        }
+    }
+
     /** Sends the points; throws Stop when the server says this account may not track any more. */
     public void send(List<Point> points) throws Exception {
         if (points.isEmpty()) return;
+        commit(commitBody(points));
+    }
+
+    private void commit(JSONObject bodyJson) throws Exception {
         String url = firestoreBase + "/v1/projects/" + projectId + "/databases/(default)/documents:commit";
         for (int attempt = 0; attempt < 2; attempt++) {
             HttpURLConnection c = open(url, "POST", "application/json", token());
-            write(c, commitBody(points).toString());
+            write(c, bodyJson.toString());
             int code = c.getResponseCode();
             String res = read(c, code);
             if (code == 200) return;

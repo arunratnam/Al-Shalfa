@@ -96,7 +96,8 @@
   /** Extra sections in their own files (warehouse.js ...) register here: { pages, nav, subscribe, holdRefresh }. */
   function mods() { return window.EZModules || []; }
   /** Live location while on duty (Android app), switched on per person by the admin. */
-  function hasTrack(u) { return !LOCAL && !!u && u.track === true; }
+  // 8.5 (owner): everyone who clocks in shares their location while on duty (management never clocks in)
+  function hasTrack(u) { return !LOCAL && !!u && !isMgmt(u); }
   function canTrackHere() { return !!(window.EZAndroid && window.EZAndroid.startTracking); }
   function isOffice() { return ["supervisor", "manager", "admin"].indexOf(role()) >= 0; }
   function canApprove() { return role() === "manager" || role() === "admin"; }
@@ -1498,7 +1499,7 @@
         return '<option value="' + esc(sh.id) + '"' + (shiftOf(u).id === sh.id ? " selected" : "") + ">" + esc(shiftLabel(sh)) + "</option>";
       }).join("") + "</select>";
       var fuelTog = '<label class="fuel-tog"><input type="checkbox" data-fuel="' + esc(u.uid) + '"' + (hasFuel(u) ? " checked" : "") + "> Fuel allowance</label>";
-      var trackTog = '<label class="fuel-tog"><input type="checkbox" data-track="' + esc(u.uid) + '"' + (hasTrack(u) ? " checked" : "") + "> Live location on duty</label>";
+      var trackTog = hasTrack(u) ? '<label class="fuel-tog" title="Everyone shares their location while clocked in"><input type="checkbox" checked disabled> Live location on duty (everyone)</label>' : "";
       // supervisors, managers and the admin always have the warehouse (IN/OUT, dashboard, reports); staff only when ticked
       var whTog = ["supervisor", "manager", "admin"].indexOf(u.role) < 0
         ? '<label class="fuel-tog"><input type="checkbox" data-whtog="' + esc(u.uid) + '"' + (u.wh === true ? " checked" : "") + "> Warehouse IN/OUT</label>"
@@ -2286,6 +2287,8 @@
     if (otMine.length) acts.push({ n: otMine.length, text: "overtime day" + (otMine.length > 1 ? "s" : "") + " to " + (otStep(otMine[0]) === "pay" ? "give final approval" : otStep(otMine[0]) === "ceo" ? "approve" : "check"), href: "#/time/ot", tone: "warn", icon: "clock" });
     if (forMe.length) acts.push({ n: forMe.length, text: "fuel claim" + (forMe.length > 1 ? "s" : "") + " to " + (canApprove() ? "approve" : "verify"), href: "#/claims", tone: "warn", icon: "fuel" });
     if (toPay.length) acts.push({ n: toPay.length, text: "fuel claim" + (toPay.length > 1 ? "s" : "") + " to pay", href: "#/claims", tone: "", icon: "money" });
+    var li = locIssues(), lo = li.filter(function (x) { return x.why === "off"; }).length;
+    if (li.length) acts.unshift({ n: li.length, text: (lo ? "location OFF" : "no location 20+ min") + (lo && lo < li.length ? " / no signal" : "") + ": " + li.map(function (x) { return x.name.split(" ")[0]; }).slice(0, 3).join(", ") + (li.length > 3 ? "…" : ""), href: "#/time/map", tone: "bad", icon: "pin" });
     acts = acts.concat(d.actions);
     var now = new Date();
     var head = '<div class="ops-hero"><div class="ops-top"><div><div class="ops-eyebrow">Operations schedule</div><h1>' + esc(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })) + "</h1>" +
@@ -2688,16 +2691,32 @@
           return '<button class="wh-btn" data-act="att-in" data-wh="' + esc(w.id) + '"><b>' + esc(w.name) + "</b><span>Clock in</span></button>";
         }).join("") + liveBtn("att-in") + "</div>";
     }
-    if (open && open.warehouse === LIVE_WH) {
+    var lw = open ? locWarn() : "";
+    if (lw) {
+      h += lw;
+    } else if (open && open.warehouse === LIVE_WH) {
       h += '<div class="track-note">' + ICON.pin + "<span>" + (canTrackHere()
         ? (st.trackMsg || "LIVE: your location is shared with the office until you clock out or go back to a warehouse.")
         : st.webLiveMsg || "LIVE: your location is shared with the office while this app is open. Keep it open on the road.") + "</span></div>";
     } else if (hasTrack(st.user) && open) {
       h += '<div class="track-note">' + ICON.pin + "<span>" + (canTrackHere()
         ? (st.trackMsg || "Your location is shared with the office until you clock out.")
-        : "Live location works in the " + APP + " Android app. On this phone only your clock in and out places are saved.") + "</span></div>";
+        : st.webLiveMsg || "Your location is shared with the office while this app is open. On iPhone keep the app open – in the Android app it works even when closed.") + "</span></div>";
     }
     return h + '<a class="link" href="' + myHref("time") + '" style="text-align:left">My time and overtime →</a></div>';
+  }
+
+  /** 8.5: location switched off / blocked while clocked in – a red box with a button to the right settings page. */
+  function locWarn() {
+    var s = "";
+    try { s = window.EZAndroid && window.EZAndroid.locState ? String(window.EZAndroid.locState()) : ""; } catch (e) {}
+    if (!s && st.webLiveDenied) s = "web";
+    if (!s || s === "ok") return "";
+    var txt = s === "off" ? "Your phone's location is switched OFF. Location must stay on during working hours – the office is told when it is off."
+      : s === "no-permission" ? "Location access for " + APP + " is turned off. Allow it (Permissions → Location → Allow) – it must stay on during working hours."
+      : "Location is blocked for this app, so the office can't see you. Allow location for this website / app in the phone's Settings – it must stay on during working hours.";
+    return '<div class="banner bad loc-off" style="margin:0"><b>📍 Turn your location ON</b><div style="margin:4px 0 8px;font-size:13.5px">' + esc(txt) + "</div>" +
+      (s === "off" || s === "no-permission" ? '<button class="btn small" data-act="loc-settings" data-why="' + s + '">Open settings</button>' : "") + "</div>";
   }
 
   /** Google Play: tell people clearly how location is used before the app first asks for it (once per phone). */
@@ -2707,7 +2726,7 @@
     if (ok) return go();
     sheet('<h2 style="margin:0 0 10px">📍 How ' + esc(APP) + " uses your location</h2>" +
       '<div class="stack" style="font-size:14.5px;line-height:1.5"><p style="margin:0">When you <b>clock in or out</b>, the app saves where you are, so the office can see you were at the warehouse.</p>' +
-      (hasTrack(st.user) ? "<p style=\"margin:0\">Your company also turned on <b>live location on duty</b> for you: while you are clocked in, the app shares your location with the office about every 2 minutes, <b>even when the app is closed</b>. A notification shows while this is on. It stops when you clock out.</p>" : "") +
+      (hasTrack(st.user) ? "<p style=\"margin:0\"><b>Live location on duty:</b> while you are clocked in, the app shares your location with the office about every 2 minutes – in the Android app <b>even when the app is closed</b> (a notification shows while this is on). Location must stay on during working hours; if it is switched off the office is told. It stops when you clock out.</p>" : "") +
       '<p style="margin:0">If you clock in on <b>LIVE</b> (working outside: delivery, customer site), your location is shared with the office while you stay on LIVE.</p>' +
       '<p style="margin:0">Location is never collected when you are not clocked in. Only supervisors, managers and the admin of ' + esc(CO) + ' can see it. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div>' +
       '<div class="btn-row" style="margin-top:14px"><button class="btn" data-close>Not now</button><button class="btn primary" id="loc-ok">I understand</button></div>', function (box, close) {
@@ -3633,6 +3652,7 @@
       case "skip-upload": S.skipUpload(); route(); break;
       case "add-bill": billSheet(null); break;
       case "fp-save": saveFuelPrices(el); break;
+      case "loc-settings": try { if (window.EZAndroid && window.EZAndroid.openLocationSettings) window.EZAndroid.openLocationSettings(el.getAttribute("data-why")); } catch (e) {} break;
       case "att-in": attIn(el.getAttribute("data-wh"), el); break;
       case "att-out": attOut(); break;
       case "att-switch": attSwitch(); break;
@@ -4019,8 +4039,10 @@
   var WL = { watch: null, last: null, lastAt: 0, best: null, sending: false };
   function webLive() {
     var open = st.user && st.user.active !== false && st.attLoaded && !LOCAL ? openEntry(st.att, st.user.uid) : null;
-    var on = !!(open && open.warehouse === LIVE_WH && navigator.geolocation && S.sendLive);
+    var on = !!(open && hasTrack(st.user) && navigator.geolocation && S.sendLive), isLive = !!(open && open.warehouse === LIVE_WH);
+    WL.every = isLive ? 30000 : 120000;
     if (!on) {
+      WL.denied = false; st.webLiveDenied = false;
       if (WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (e) {} }
       WL.watch = null; WL.best = null; st.webLiveMsg = "";
       return;
@@ -4029,14 +4051,15 @@
     WL.watch = navigator.geolocation.watchPosition(function (p) {
       var l = { lat: Math.round(p.coords.latitude * 1e6) / 1e6, lng: Math.round(p.coords.longitude * 1e6) / 1e6, acc: Math.round(p.coords.accuracy), t: Date.now() };
       if (!WL.best || l.t - WL.best.t > 60000 || l.acc <= WL.best.acc) WL.best = l;
-      if (st.webLiveMsg) { st.webLiveMsg = ""; refresh(); }
+      if (st.webLiveMsg || st.webLiveDenied) { st.webLiveMsg = ""; st.webLiveDenied = false; WL.denied = false; WL.lastAt = 0; refresh(); }
       var n = Date.now(), moved = !WL.last || distM(WL.best, WL.last) >= 20;
-      if (WL.sending || n - WL.lastAt < 30000 || (!moved && n - WL.lastAt < 5 * 60000)) return;
+      if (WL.sending || n - WL.lastAt < (WL.every || 30000) || (!moved && n - WL.lastAt < 5 * 60000)) return;
       var fix = WL.best;
       WL.sending = true;
       S.sendLive(fix, today()).then(function () { WL.last = fix; WL.lastAt = n; }, function () {}).then(function () { WL.sending = false; });
     }, function (e) {
-      var m = e && e.code === 1 ? "Location is blocked on this phone, so the office can't see you on LIVE. Allow location for this app in Settings." : "";
+      var m = e && e.code === 1 ? "Location is blocked on this phone, so the office can't see you. Allow location for this app in Settings." : "";
+      if (e && e.code === 1 && !WL.denied) { WL.denied = true; st.webLiveDenied = true; if (S.setLocOff) S.setLocOff(true, "no-permission", "web").catch(function () {}); refresh(); }
       if (m !== (st.webLiveMsg || "")) { st.webLiveMsg = m; refresh(); }
     }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 60000 });
   }
@@ -4048,6 +4071,10 @@
     if (!canTrackHere()) return webLive();
     var open = st.user && st.attLoaded ? openEntry(st.att, st.user.uid) : null, live = !!(open && open.warehouse === LIVE_WH);
     var on = !!(st.user && st.user.active !== false && (hasTrack(st.user) || live) && open);
+    if (on && window.EZAndroid.locState) {
+      // 8.5: the service watches location while it runs; if it can't start (no permission) tell the office from here
+      try { var ls = String(window.EZAndroid.locState()); if (ls === "no-permission" && st.locSeen !== ls && S.setLocOff) S.setLocOff(true, ls, "android").catch(function () {}); st.locSeen = ls; } catch (e) {}
+    }
     var key = on ? "on:" + st.user.uid + (live ? ":live" : "") : (st.user && !st.attLoaded && hasTrack(st.user) ? st.trackKey : "off");
     if (key === st.trackKey) return;
     st.trackKey = key;
@@ -4222,9 +4249,31 @@
     return Object.keys(byUid).map(function (k) {
       var p = byUid[k], l = p.live;
       p.fresh = isToday && l && l.date === date && p.open && Date.now() - l.t < 15 * 60000;
-      p.status = !isToday ? "" : p.open ? (p.open.warehouse === LIVE_WH ? "● LIVE" + (p.open.inLoc && p.open.inLoc.place ? " (" + p.open.inLoc.place + ")" : "") + " · " : "") + (l && l.date === date ? (p.fresh ? "On duty · " + ago(l.t) : "No signal · last " + ago(l.t)) : "On duty · no location yet") : "Off duty";
+      p.locOff = isToday && p.open && l && l.locOff === true;
+      p.status = !isToday ? "" : p.locOff ? "⚠ Location OFF" + (l.offAt ? " since " + clock(l.offAt) : "") + (l.offReason === "no-permission" ? " (app access removed)" : "") : p.open ? (p.open.warehouse === LIVE_WH ? "● LIVE" + (p.open.inLoc && p.open.inLoc.place ? " (" + p.open.inLoc.place + ")" : "") + " · " : "") + (l && l.date === date ? (p.fresh ? "On duty · " + ago(l.t) : "No signal · last " + ago(l.t)) : "On duty · no location yet") : "Off duty";
       return p;
     }).sort(function (a, b) { return (b.open ? 1 : 0) - (a.open ? 1 : 0) || a.name.localeCompare(b.name); });
+  }
+
+  /**
+   * 8.5: clocked-in people the office can't see: location switched off / blocked (locOff), or an Android phone that sent nothing for
+   * 20+ minutes (phone off, no signal, app killed). iPhone / PC only share while the app is open, so their silence is not counted.
+   */
+  function locIssues() {
+    if (!canSeeStaff()) return [];
+    var live = {}, out = [], now = Date.now(), td = today();
+    (st.live || []).forEach(function (l) { live[l.ownerUid] = l; });
+    var seen = {};
+    st.allAtt.forEach(function (e) {
+      if (e.outAt || seen[e.ownerUid] || !(Date.now() - e.inAt < 16 * 3600000)) return;
+      seen[e.ownerUid] = true;
+      var u = userById(e.ownerUid);
+      if (u && !hasTrack(u)) return;
+      var l = live[e.ownerUid], name = (u && u.name) || e.staffName || "";
+      if (l && l.locOff === true) out.push({ uid: e.ownerUid, name: name, why: "off", at: l.offAt });
+      else if (l && l.dev !== "web" && l.date === td && now - (l.t || 0) > 20 * 60000 && now - e.inAt > 20 * 60000) out.push({ uid: e.ownerUid, name: name, why: "silent", at: l.t });
+    });
+    return out;
   }
 
   /** "2.3 km from Shuaiba" / "At Shuaiba": works without Google. */
@@ -4490,7 +4539,7 @@
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
       st.unsub.push(S.watchUsers(function (list) { st.users = list; dropMgmt(); refresh(); }));
       if (S.watchCustomers) st.unsub.push(S.watchCustomers(function (list) { st.whCustomers = list; }));
-      if (canSeeStaff()) st.unsub.push(S.watchLive(function (list) { st.live = list; if (mapState.map) drawMap(); }));
+      if (canSeeStaff()) st.unsub.push(S.watchLive(function (list) { st.live = list; if (mapState.map) drawMap(); var lk = locIssues().map(function (x) { return x.uid + x.why; }).join(); if (lk !== (st.locKey || "")) { st.locKey = lk; refresh(); } }));
     }
     if (!LOCAL && st.user && st.user.active !== false) {
       mods().forEach(function (md) { if (md.subscribe) md.subscribe(st, function (u) { st.unsub.push(u); }); });
@@ -4589,7 +4638,12 @@
     // Android: newer app files are downloaded from the website (see WebUpdate.java); checked on start and when reopened
     // only the version the owner allowed (appupdate/main) is taken; checked once signed in, and when reopened
     if (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl) {
-      document.addEventListener("visibilitychange", function () { if (!document.hidden) maybeUpdate(false); });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) return;
+        maybeUpdate(false);
+        // 8.5: back from the location settings – redraw only when the location state changed
+        try { var ls = window.EZAndroid.locState ? String(window.EZAndroid.locState()) : ""; if (st.user && ls !== st.lastLocState) { st.lastLocState = ls; refresh(); } } catch (e) {}
+      });
     }
     if ("serviceWorker" in navigator && location.protocol === "https:" && !window.EZAndroid) {
       navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () {});

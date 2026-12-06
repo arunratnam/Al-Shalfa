@@ -510,6 +510,23 @@ public class MainActivity extends Activity {
             TrackService.stop(MainActivity.this);
         }
 
+        /** 8.5: "ok", "off" (location switched off) or "no-permission" – so the app screen can warn the person. */
+        @JavascriptInterface
+        public String locState() {
+            return TrackService.state(MainActivity.this);
+        }
+
+        /** 8.5: opens the phone's location settings ("off") or this app's settings ("no-permission"). */
+        @JavascriptInterface
+        public void openLocationSettings(String why) {
+            try {
+                Intent go = "no-permission".equals(why)
+                        ? new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))
+                        : new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+                startActivity(go);
+            } catch (Exception ignored) { }
+        }
+
         @JavascriptInterface
         public boolean isTracking() {
             return TrackService.running(MainActivity.this);

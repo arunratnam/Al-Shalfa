@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-06, app 8.4)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-06, app 8.5)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 100, versionName 8.4), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 101, versionName 8.5), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -63,7 +63,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Publish the newest rules (8.3.3: docexp + supervisors confirm documents; 8.2: vehicle odometer from fuel bills; 7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
 - Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
   "Remove from the app only".
-- Release the newest web version to Android phones (Profile → Release). Latest APK sent: 8.4 (versionCode 100).
+- Release the newest web version to Android phones (Profile → Release). Latest APK sent: 8.5 (versionCode 101) – every Android phone needs it for the location-off alerts.
 - Owner to set the 4 fuel prices (Fuel tab) and add vehicles with document dates (More → Vehicles).
 - Open question: in the LIVE clock-in request the owner wrote "2. I'll tell" – a second request never came; ask if he still has it.
 
@@ -77,6 +77,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - No pull requests unless asked. No secrets in the repository. Don't share the owner's email anywhere.
 
 ## 8. Latest changes (newest first)
+
+- **8.5** APK versionCode 101: location on for everyone while clocked in (Android even with the app closed, iPhone / PC while open); switching location off is detected → loud notice on the phone, `live.locOff`, urgent ping to managers after 3 min, red tile on the office dashboard + "⚠ Location OFF" on the Live map. No rules change. See CLAUDE.md "Location on for everyone".
 
 - **8.4** APK versionCode 100 / versionName 8.4 (online "8.4-<hash>"): includes the expiry slider for everyone.
 

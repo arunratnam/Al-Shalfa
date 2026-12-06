@@ -34,7 +34,9 @@ import java.util.Locale;
 public class TrackService extends Service implements LocationListener {
     static final String PREFS = "track", CHANNEL = "onduty"; // was "duty" (importance can't be lowered on an existing channel)
     static final long MAX_MS = 16L * 3600 * 1000;
-    private static final int NOTE_ID = 7;
+    private static final int NOTE_ID = 7, OFF_ID = 8;
+    static final String OFF_CHANNEL = "locoff";
+    private static final long CHECK_MS = 60000, PING_AFTER_MS = 3 * 60000, REMIND_MS = 10 * 60000;
 
     private HandlerThread thread;
     private Handler worker;
@@ -44,6 +46,37 @@ public class TrackService extends Service implements LocationListener {
     private Location lastSent, best;
     private long lastSentAt, intervalMs = 120000, startedAt;
     private volatile boolean sending;
+    // 8.5: location switched off / blocked while clocked in
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private String locState = "ok";
+    private long offSince, remindedAt;
+    private boolean pinged;
+    private final Runnable checker = new Runnable() {
+        public void run() {
+            check();
+            main.postDelayed(this, CHECK_MS);
+        }
+    };
+
+    /** "ok", "off" (location switched off in the phone's settings) or "no-permission" (the app's location access removed). */
+    static String state(Context c) {
+        if (Build.VERSION.SDK_INT >= 23 && c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return "no-permission";
+        }
+        try {
+            LocationManager m = (LocationManager) c.getSystemService(LOCATION_SERVICE);
+            if (m == null) return "ok";
+            if (Build.VERSION.SDK_INT >= 28) return m.isLocationEnabled() ? "ok" : "off";
+            boolean on = false;
+            for (String prov : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+                try { on |= m.isProviderEnabled(prov); } catch (Exception ignored) { }
+            }
+            return on ? "ok" : "off";
+        } catch (Exception e) {
+            return "ok";
+        }
+    }
 
     /** Starts (or updates) tracking. Returns "ok", or why it couldn't start. */
     static String start(Context c, String apiKey, String projectId, String uid, String name, String refreshToken, int intervalSec) {
@@ -68,6 +101,7 @@ public class TrackService extends Service implements LocationListener {
 
     static void stop(Context c) {
         c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
+        try { ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).cancel(OFF_ID); } catch (Exception ignored) { }
         c.stopService(new Intent(c, TrackService.class));
     }
 
@@ -105,6 +139,8 @@ public class TrackService extends Service implements LocationListener {
             worker = new Handler(thread.getLooper());
         }
         listen();
+        main.removeCallbacks(checker);
+        main.post(checker);
         return START_STICKY;
     }
 
@@ -149,8 +185,7 @@ public class TrackService extends Service implements LocationListener {
                     any = true;
                 }
             } catch (SecurityException e) {
-                stop(this);
-                return;
+                return; // location access removed: check() warns the person and tells the office
             } catch (Exception ignored) {
                 // provider not available on this phone
             }
@@ -210,21 +245,123 @@ public class TrackService extends Service implements LocationListener {
         });
     }
 
+    /** Runs every minute and when a provider is switched on / off. */
+    private void check() {
+        if (sender == null) return;
+        long now = System.currentTimeMillis();
+        if (now - startedAt > MAX_MS) {
+            stop(this);
+            return;
+        }
+        String s = state(this);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("locState", s).apply();
+        if (!s.equals(locState)) {
+            boolean wasOk = "ok".equals(locState);
+            locState = s;
+            if ("ok".equals(s)) {
+                cancelOffNote();
+                pinged = false;
+                offSince = 0;
+                status(false, "", now, false);
+                listen();
+                return;
+            }
+            if (wasOk) offSince = now;
+            remindedAt = now;
+            showOffNote(s, false);
+            status(true, s, offSince, false);
+            return;
+        }
+        if ("ok".equals(s)) return;
+        if (!pinged && now - offSince >= PING_AFTER_MS) {
+            pinged = true;
+            status(true, s, offSince, true);
+        }
+        if (now - remindedAt >= REMIND_MS) {
+            remindedAt = now;
+            showOffNote(s, true);
+        }
+    }
+
+    private void status(final boolean off, final String reason, final long at, final boolean ping) {
+        if (worker == null || sender == null) return;
+        final String who = getSharedPreferences(PREFS, MODE_PRIVATE).getString("name", "");
+        worker.post(new Runnable() {
+            public void run() {
+                try {
+                    String title = "📍 " + (who.isEmpty() ? "Someone" : who) + ": location is OFF";
+                    String body = ("no-permission".equals(reason) ? "Location access for the app was removed" : "Location was switched off in the phone settings")
+                            + " while clocked in, since " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(at)) + ".";
+                    sender.sendStatus(off, reason, at, ping ? title : null, body);
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("refresh", sender.refreshToken()).apply();
+                } catch (TrackSender.Stop e) {
+                    stop(TrackService.this);
+                } catch (Exception e) {
+                    if (ping) pinged = false; // no signal: try the ping again next minute
+                }
+            }
+        });
+    }
+
+    /** A loud, sticky notice: turn location back on (opens the right settings page). */
+    private void showOffNote(String s, boolean again) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(OFF_CHANNEL, "Location is off", NotificationManager.IMPORTANCE_HIGH);
+                ch.enableVibration(true);
+                nm.createNotificationChannel(ch);
+                b = new Notification.Builder(this, OFF_CHANNEL);
+            } else {
+                b = new Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+            }
+            Intent go = "no-permission".equals(s)
+                    ? new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))
+                    : new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+            go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(this, 1, go, Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_UPDATE_CURRENT);
+            String text = "no-permission".equals(s)
+                    ? "You are clocked in. Location must stay on during working hours – tap, then Permissions → Location → Allow."
+                    : "You are clocked in. Location must stay on during working hours – tap to turn it on. The office has been told.";
+            b.setContentTitle("📍 Turn your location ON")
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setSmallIcon(R.drawable.ic_launcher)
+                    .setContentIntent(pi)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(false);
+            nm.notify(OFF_ID, b.build());
+        } catch (Exception ignored) {
+            // notifications blocked: the app screen and the office still show it
+        }
+    }
+
+    private void cancelOffNote() {
+        try {
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(OFF_ID);
+        } catch (Exception ignored) { }
+    }
+
     @Override
     public void onStatusChanged(String provider, int status, Bundle extras) {
     }
 
     @Override
     public void onProviderEnabled(String provider) {
+        main.post(new Runnable() { public void run() { check(); } });
     }
 
     @Override
     public void onProviderDisabled(String provider) {
+        main.post(new Runnable() { public void run() { check(); } });
     }
 
     @Override
     public void onDestroy() {
         if (lm != null) lm.removeUpdates(this);
+        main.removeCallbacksAndMessages(null);
+        cancelOffNote();
         if (thread != null) thread.quitSafely();
         thread = null;
         super.onDestroy();

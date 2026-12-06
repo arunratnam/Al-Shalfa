@@ -932,8 +932,15 @@
         if (!u || !current) return Promise.reject(new Error("Not signed in"));
         var b = db.batch(), pt = { t: l.t, lat: l.lat, lng: l.lng, acc: l.acc };
         b.set(db.collection("route").doc(u.uid + "_" + date), { ownerUid: u.uid, name: current.name || "", date: date, points: firebase.firestore.FieldValue.arrayUnion(pt) }, { merge: true });
-        b.set(db.collection("live").doc(u.uid), { ownerUid: u.uid, name: current.name || "", date: date, t: l.t, lat: l.lat, lng: l.lng, acc: l.acc, at: firebase.firestore.FieldValue.serverTimestamp() });
+        b.set(db.collection("live").doc(u.uid), { ownerUid: u.uid, name: current.name || "", date: date, t: l.t, lat: l.lat, lng: l.lng, acc: l.acc, dev: "web", at: firebase.firestore.FieldValue.serverTimestamp() });
         return b.commit();
+      },
+      /** 8.5: location switched off / blocked while clocked in (the next position clears it). Pings the managers once when off. */
+      setLocOff: function (off, reason, dev) {
+        var u = auth.currentUser;
+        if (!u || !current) return Promise.resolve();
+        var t = now();
+        return db.collection("live").doc(u.uid).set({ ownerUid: u.uid, name: current.name || "", locOff: !!off, offReason: off ? String(reason || "") : "", offAt: off ? t : 0, dev: dev || "web" }, { merge: true });
       },
       /** What the Android app needs to send on-duty locations as this person. */
       trackingInfo: function () {
