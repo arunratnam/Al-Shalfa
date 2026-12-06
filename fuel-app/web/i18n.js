@@ -135,6 +135,7 @@
     "Location is blocked for this app, so the office can't see you. Allow location for this website / app in the phone's Settings – it must stay on during working hours.": "الموقع محظور لهذا التطبيق، لذلك لا يستطيع المكتب رؤيتك. اسمح بالموقع لهذا الموقع / التطبيق من إعدادات الهاتف – يجب أن يبقى مُشغّلاً خلال ساعات العمل.",
     "Location is blocked on this phone, so the office can't see you. Allow location for this app in Settings.": "الموقع محظور على هذا الهاتف، لذلك لا يستطيع المكتب رؤيتك. اسمح بالموقع لهذا التطبيق من الإعدادات.",
     "Your location is shared with the office while this app is open. On iPhone keep the app open – in the Android app it works even when closed.": "تتم مشاركة موقعك مع المكتب ما دام التطبيق مفتوحاً. على الآيفون أبقِ التطبيق مفتوحاً – في تطبيق أندرويد يعمل حتى وهو مغلق.",
+    "🔍 Tap to open": "🔍 اضغط للفتح", "Pinch or double-tap to zoom · drag to move": "قرّب بإصبعين أو بنقرتين · اسحب للتحريك", "Fit": "ملاءمة", "Couldn't open the photo file.": "تعذّر فتح ملف الصورة.",
     "Off duty": "خارج الدوام", "On duty ·": "في الدوام ·", "On duty · no location yet": "في الدوام · لا يوجد موقع بعد", "No signal · last": "لا توجد شبكة · آخر",
     "People on the map": "الأشخاص على الخريطة", "Route": "المسار", "Showing route": "عرض المسار", "No route for this day": "لا يوجد مسار لهذا اليوم",
     "just now": "الآن", "min ago": "دقيقة مضت", "ago": "مضت", "Start": "البداية", "Last": "آخر",

@@ -233,7 +233,7 @@
     var aud = n.audience === "people" ? "To: " + (n.toNames || []).join(", ") : { all: "Everyone", staff: "Staff and drivers", office: "Office only" }[n.audience || "all"];
     return '<div class="card stack news' + (n.pinned ? " pinned" : "") + (n.important ? " important" : "") + '"><div class="spread"><b class="news-t">' + (n.important ? "⚠ " : "") + (n.pinned ? "📌 " : "📢 ") + e(n.title) + "</b>" +
       (canEditNews(n) ? '<span class="row"><button class="link" data-na="edit" data-id="' + e(n.id) + '">Edit</button><button class="link" data-na="del" data-id="' + e(n.id) + '">Delete</button></span>' : "") + "</div>" +
-      (isPhoto(n.photo) ? '<img class="news-img" alt="" src="' + n.photo + '">' : "") +
+      (isPhoto(n.photo) ? '<div class="news-imgw"><img class="news-img" alt="" src="' + n.photo + '" data-act="photo-view" data-title="' + A.esc(n.title || "") + '"><span class="news-zoom">🔍 Tap to open</span></div>' : "") +
       (n.body ? '<div class="news-b">' + e(n.body) + "</div>" : "") +
       '<div class="sub row" style="margin:0;font-size:12.5px;gap:8px;align-items:center">' + (A.avatar ? A.avatar({ uid: n.byUid, name: n.byName }, "span", ' style="width:26px;height:26px;font-size:11px"') : "") + e(n.byName || "") + " · " + e(ago(n.at)) + (isOffice() ? " · " + e(aud) : "") + (n.until ? " · until " + e(A.fmtDate(n.until)) : "") + "</div>" + ackBox(n) + ackList(n) + "</div>";
   }

@@ -715,7 +715,21 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .ann-slide.has-photo { background-size: cover; background-position: center; min-height: 190px; }
 .ann-slide.has-photo::after { display: none; }
 .ann-slide.has-photo .ann-title, .ann-slide.has-photo .ann-body { text-shadow: 0 1px 3px rgba(0,0,0,.5); }
-.news-img { width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; }
+.news-imgw { position: relative; }
+.news-img { display: block; width: 100%; max-height: 360px; object-fit: contain; border-radius: 12px; background: rgba(127,127,127,.12); cursor: zoom-in; }
+.news-zoom { position: absolute; right: 8px; bottom: 8px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.62); color: #fff; font-size: 12.5px; font-weight: 600; pointer-events: none; }
+/* full-screen photo viewer (photoViewer in app.js) */
+.pv { position: fixed; inset: 0; z-index: 9999; background: #000; display: flex; flex-direction: column; color: #fff; }
+.pv-top, .pv-bot { display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: rgba(0,0,0,.85); }
+.pv-bot { justify-content: center; padding-bottom: max(12px, env(safe-area-inset-bottom)); padding-top: 10px; }
+.pv-t { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-b { min-width: 44px; height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.12); color: #fff; font-size: 20px; font-weight: 700; padding: 0 12px; }
+.pv-fit { font-size: 15px; }
+.pv-x { background: #c8102e; border-color: #c8102e; }
+.pv-s { position: relative; flex: 1; overflow: auto; display: flex; touch-action: pan-x pan-y; cursor: grab; -webkit-overflow-scrolling: touch; }
+.pv-s img { margin: auto; flex: none; max-width: none; user-select: none; -webkit-user-select: none; }
+.pv-hint { position: absolute; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 5px 12px; border-radius: 999px; font-size: 12.5px; pointer-events: none; animation: pvHint 3.5s forwards; white-space: nowrap; }
+@keyframes pvHint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .ann-ph img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
 
 /* ---------- operations dashboard (7.4) ---------- */

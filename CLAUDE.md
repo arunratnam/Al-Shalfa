@@ -350,6 +350,9 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   that is the map marker), scroll-snap swipe, dots, auto-advance every 5 s (paused 8 s after a touch), position kept in `N.slide`.
   `announcements.important` (checkbox "⚠ Important"): red, sorted after pinned, urgent pop-up (`prio: "high"`).
   Optional `announcements.photo` (data URL ≤ ~200 KB, 1000 px) → slide background with a dark shade, and on the announcement card.
+  8.6.1 (owner: "touch and open this picture"): the photo on an announcement card (`.news-imgw`, `object-fit: contain`, "🔍 Tap to open") opens
+  `A.photoViewer(src, title)` (app.js, also used for the staff file photo `photo-big`): full-screen black viewer, pinch / double-tap / wheel zoom up to 8×,
+  drag to move, − / Fit / +, ⬇ Save and ↗ Share; one `history.pushState` while open so the phone's Back closes it (popstate listener only while open).
   Admins set `settings/company.annSpeed` (3/5/8/12 s) and `annMax` (5/8/12/20 slides) on the Announcements page (`annCfg()`).
 - 7.16.10 **confirm back**: form tick "✅ Ask them to confirm" (`announcements.confirm`); each recipient gets "✅ Noticed – I confirm" on the card
   (`ackBox`), slider foot "✅ Tap to confirm →", bell to-do "Please confirm you noticed: …" until done. `annacks/{annId_uid}` {annId, uid, name, at}

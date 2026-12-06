@@ -232,6 +232,85 @@
     return saveFile(blob, filename);
   }
 
+  /**
+   * Full-screen photo viewer (announcement photos, staff photos): pinch or double-tap to zoom, drag to move, − / + / Fit,
+   * Save / Share. The phone's Back button closes it (one history entry while open; listeners only while it is open).
+   */
+  function photoViewer(src, title) {
+    if (!src) return;
+    var old = document.querySelector(".pv");
+    if (old) old.remove();
+    var box = document.createElement("div");
+    box.className = "pv";
+    box.innerHTML = '<div class="pv-top"><b class="pv-t">' + esc(title || "") + '</b><button class="pv-b" data-pv="save" aria-label="Save">⬇</button>' +
+      (canShare() ? '<button class="pv-b" data-pv="share" aria-label="Share">↗</button>' : "") + '<button class="pv-b pv-x" data-pv="close" aria-label="Close">✕</button></div>' +
+      '<div class="pv-s"><img alt="" draggable="false"></div>' +
+      '<div class="pv-bot"><button class="pv-b" data-pv="out">−</button><button class="pv-b pv-fit" data-pv="fit">Fit</button><button class="pv-b" data-pv="in">+</button></div>' +
+      '<div class="pv-hint">Pinch or double-tap to zoom · drag to move</div>';
+    document.body.appendChild(box);
+    var sc = box.querySelector(".pv-s"), img = box.querySelector("img"), z = 1, nat = { w: 1, h: 1 }, pushed = false;
+    function fitW() { var r = sc.clientWidth / nat.w, h = sc.clientHeight / nat.h; return nat.w * Math.min(r, h); }
+    function setZ(nz, cx, cy) {
+      nz = Math.max(1, Math.min(8, nz));
+      var w0 = img.offsetWidth || 1;
+      if (cx == null) { cx = sc.clientWidth / 2; cy = sc.clientHeight / 2; }
+      var fx = (sc.scrollLeft + cx - img.offsetLeft) / w0, fy = (sc.scrollTop + cy - img.offsetTop) / (img.offsetHeight || 1);
+      z = nz;
+      img.style.width = Math.round(fitW() * z) + "px";
+      box.classList.toggle("zoomed", z > 1.01);
+      sc.scrollLeft = img.offsetLeft + fx * img.offsetWidth - cx;
+      sc.scrollTop = img.offsetTop + fy * img.offsetHeight - cy;
+    }
+    img.onload = function () { nat = { w: img.naturalWidth || 1, h: img.naturalHeight || 1 }; setZ(1); };
+    img.src = src;
+    function onPop() { close(true); }
+    function onResize() { setZ(z); }
+    function close(fromBack) {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("resize", onResize);
+      box.remove();
+      if (pushed && !fromBack) { pushed = false; try { history.back(); } catch (e) {} }
+    }
+    try { history.pushState({ pv: 1 }, "", location.href); pushed = true; window.addEventListener("popstate", onPop); } catch (e) {}
+    window.addEventListener("resize", onResize);
+    // pinch and double tap: listeners on the viewer only
+    var pinch = null, lastTap = 0;
+    function mid(t) { var r = sc.getBoundingClientRect(); return { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top }; }
+    function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+    sc.addEventListener("touchstart", function (e) {
+      if (e.touches.length === 2) { pinch = { d: dist(e.touches), z: z }; e.preventDefault(); return; }
+      if (e.touches.length === 1) {
+        var n = Date.now(), r = sc.getBoundingClientRect(), t = e.touches[0];
+        if (n - lastTap < 300) { e.preventDefault(); setZ(z > 1.01 ? 1 : 2.5, t.clientX - r.left, t.clientY - r.top); lastTap = 0; } else lastTap = n;
+      }
+    }, { passive: false });
+    sc.addEventListener("touchmove", function (e) {
+      if (pinch && e.touches.length === 2) { e.preventDefault(); var m = mid(e.touches); setZ(pinch.z * dist(e.touches) / pinch.d, m.x, m.y); }
+    }, { passive: false });
+    sc.addEventListener("touchend", function (e) { if (e.touches.length < 2) pinch = null; });
+    sc.addEventListener("dblclick", function (e) { var r = sc.getBoundingClientRect(); setZ(z > 1.01 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top); });
+    sc.addEventListener("wheel", function (e) { if (!e.ctrlKey && Math.abs(e.deltaY) < 40 && z === 1) return; e.preventDefault(); var r = sc.getBoundingClientRect(); setZ(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    // mouse drag on PC
+    var drag = null;
+    sc.addEventListener("mousedown", function (e) { drag = { x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; e.preventDefault(); });
+    sc.addEventListener("mousemove", function (e) { if (drag) { sc.scrollLeft = drag.l - (e.clientX - drag.x); sc.scrollTop = drag.t - (e.clientY - drag.y); } });
+    sc.addEventListener("mouseup", function () { drag = null; });
+    sc.addEventListener("mouseleave", function () { drag = null; });
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-pv]");
+      if (!b) return;
+      var k = b.getAttribute("data-pv"), name = (String(title || "photo").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || "photo") + ".jpg";
+      if (k === "close") close();
+      else if (k === "in") setZ(z * 1.5);
+      else if (k === "out") setZ(z / 1.5);
+      else if (k === "fit") setZ(1);
+      else if (k === "save" || k === "share") {
+        fetch(src).then(function (r) { return r.blob(); }).then(function (bl) { return k === "save" ? saveFile(bl, name) : shareFile(bl, name, title || ""); })
+          .catch(function () { toast("Couldn't open the photo file."); });
+      }
+    });
+  }
+
   function canShare() {
     if (window.EZAndroid && window.EZAndroid.shareFile) return true;
     if (window.claude) return false; // sharing is blocked inside an artifact
@@ -3628,7 +3707,7 @@
       case "do": doAction(el.getAttribute("data-id"), el.getAttribute("data-a")); break;
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
-      case "photo-big": sheet('<img alt="" src="' + esc(el.getAttribute("src")) + '" style="width:100%;border-radius:12px"><div class="btn-row"><button class="btn" data-close>Close</button></div>', function (sh) { sh.parentNode.classList.add("photo-view"); }); break;
+      case "photo-big": case "photo-view": photoViewer(el.getAttribute("data-src") || el.getAttribute("src"), el.getAttribute("data-title") || el.getAttribute("alt") || ""); break;
       case "web-upd-now": if (st.webCheck) st.webCheck(true); break;
       case "pw-help": pwSheet(el.getAttribute("data-uid")); break;
       case "master": staffMaster(el.getAttribute("data-kind"), !!el.getAttribute("data-share")); break;
@@ -4564,6 +4643,7 @@
 
   // helpers the section files (warehouse.js ...) use
   window.EZApp = {
+    photoViewer: photoViewer,
     isMgmt: isMgmt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
