@@ -76,6 +76,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 7.16.28 "👔 Management – monitors only" counts only for supervisors / managers / admins (a Team Leader or staff member who still had
+  the old tick had no clock card); choosing Staff or Team Leader clears it; the clock card is also on top of "My time".
 - 7.16.27 office clock-in card at the top of the dashboard; Inventory pages, Customer movement ledger and Storage invoices removed;
   schedule jobs started / finished only by the responsible person, the booker, the owner or "🗓️ Updates the schedule" people (tick for all roles
   but the CEO); schedule card shows ⭐ responsible person and 👥 team.

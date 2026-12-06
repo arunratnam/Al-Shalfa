@@ -75,7 +75,7 @@
   function canSeeStaff() { return !LOCAL && isAdmin(); }
   /** Management (the owner, the CEO, and people the owner ticks "Management – monitors only"): they watch the staff, they are not staff –
    *  no clock in / out, not in staff lists, counts, task / team pickers or the staff master file, and their number is never shown. */
-  function isMgmt(u) { return !LOCAL && !!u && (u.monitor === true || u.ceo === true || (!!st.owner && !st.owner.hidden && st.owner.uid === u.uid)); }
+  function isMgmt(u) { return !LOCAL && !!u && ((u.monitor === true && ["supervisor", "manager", "admin"].indexOf(u.role) >= 0) || u.ceo === true || (!!st.owner && !st.owner.hidden && st.owner.uid === u.uid)); }
   /** Management's own clock-ins (e.g. from before they were marked management) and overtime never show anywhere: Who's in, counts, OT, payroll. */
   function dropMgmt() {
     var mg = {};
@@ -2770,7 +2770,7 @@
     Object.keys(days).forEach(function (d) { worked += dayCalc(days[d], st.user, d, false).worked; });
     var appr = sum(ots.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; });
     var wait = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; });
-    var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + monthChips(myHref("time") + "/", m, keys) +
+    var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
       '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Hours worked", hm(worked), "", "") +
       kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0) + "</div>";
     var list = Object.keys(days).sort().reverse();
@@ -3634,7 +3634,7 @@
     if (t.hasAttribute("data-role")) {
       var rv = t.value, rf = rv === "ceo" ? { role: "admin", ceo: true, hr: false, tl: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false, tl: false }
         // Team Leader: a staff member with the tl tick; also gets Warehouse IN/OUT and "Updates the schedule" (ticks the owner can still change)
-        : rv === "tl" ? { role: "driver", tl: true, ceo: false, hr: false, wh: true, schedop: true } : { role: rv, ceo: false, hr: false, tl: false };
+        : rv === "tl" ? { role: "driver", tl: true, ceo: false, hr: false, monitor: false, wh: true, schedop: true } : rv === "driver" ? { role: rv, ceo: false, hr: false, tl: false, monitor: false } : { role: rv, ceo: false, hr: false, tl: false };
       S.setUser(t.getAttribute("data-role"), rf).then(function () { toast("Role changed to " + roleName(rv)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
       if (t.value) { mapState.sel = mapState.sel || null; location.hash = "#/time/map/" + t.value; }

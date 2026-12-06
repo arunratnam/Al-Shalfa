@@ -183,6 +183,9 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Management = monitors only (7.12.3)
 
+- 7.16.28: `isMgmt` counts `monitor` only for office roles (supervisor / manager / admin) – a staff member / Team Leader who kept the tick from an
+  office role had no clock card and nobody could untick it (the tick shows only for office roles); choosing Staff or Team Leader sets `monitor: false`.
+  The clock card (`attendanceCard()`) is also at the top of My time.
 - 7.16.27 (owner): supervisors, managers and admins clock in / out – "My attendance" sits right under the schedule card on their dashboard;
   people ticked "👔 Management – monitors only", the CEO and the owner still never clock in.
 - `isMgmt(u)` (app.js, exported on `EZApp` with `staffOnly(list)` / `showPhoneOf(u)`): `users.monitor == true` or `ceo == true` or the owner. The owner's
