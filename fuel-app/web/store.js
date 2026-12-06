@@ -718,9 +718,11 @@
           var t = now(), ref = db.collection("claims").doc();
           var c = {
             claimNo: no, ownerUid: current.uid, driverName: current.name, employeeId: current.employeeId || "", department: current.department || "",
-            vehicle: current.vehicle || "", periodFrom: chosen[0].date, periodTo: chosen[chosen.length - 1].date,
+            vehicle: (function () { var pl = chosen.map(function (b) { return b.vehiclePlate || ""; }).filter(function (x, i, arr) { return arr.indexOf(x) === i; });
+              return pl.length === 1 && pl[0] ? pl[0] : current.vehicle || ""; })(), periodFrom: chosen[0].date, periodTo: chosen[chosen.length - 1].date,
             submissionDate: new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10),
-            receipts: chosen.map(function (b) { return { id: b.id, date: b.date, station: b.station, odometer: b.odometer, litres: b.litres, amount: b.amount, photoId: b.photoId || "" }; }),
+            receipts: chosen.map(function (b) { return { id: b.id, date: b.date, station: b.station, odometer: b.odometer, litres: b.litres, amount: b.amount, photoId: b.photoId || "",
+              vehicleId: b.vehicleId || "", vehiclePlate: b.vehiclePlate || "", fuelType: b.fuelType || "" }; }),
             billIds: chosen.map(function (b) { return b.id; }), declaration: true, driverSignature: (extra && extra.signature) || "",
             mileage: (extra && extra.mileage) || null, status: "submitted", submittedAt: t, createdAt: t, updatedAt: t,
             history: [{ status: "submitted", action: "submit", byUid: current.uid, byName: current.name, at: t, note: "" }]
@@ -802,6 +804,17 @@
         }).catch(function (e) { throw friendly(e); });
       },
 
+      // ---- 8.2 fuel prices (KD per litre) for petrol / super petrol / diesel / super diesel: settings/fuel, admins write ----
+      watchFuelPrices: function (cb) {
+        return db.collection("settings").doc("fuel").onSnapshot(function (snap) { cb(snap.exists ? snap.data() : {}); }, function () { cb({}); });
+      },
+      saveFuelPrices: function (p) {
+        return db.collection("settings").doc("fuel").set(clean(Object.assign({}, p, { at: now(), by: current.name || "", byUid: current.uid }))).catch(function (e) { throw friendly(e); });
+      },
+      /** A fuel bill on a company vehicle moves the vehicle's odometer forward (rules: only odometer / odoDate / odoBy, and only upwards). */
+      bumpVehicleOdo: function (vid, km, date) {
+        return db.collection("vehicles").doc(vid).update({ odometer: km, odoDate: date, odoBy: current.name || "" }).catch(function () {});
+      },
       // ---- company settings (warehouses, shifts, overtime rules, holidays) ----
       watchSettings: function (cb) {
         return db.collection("settings").doc("company").onSnapshot(function (snap) {

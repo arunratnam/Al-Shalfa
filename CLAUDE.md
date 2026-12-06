@@ -289,6 +289,16 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   "Year YYYY"): staff expenses (not rejected; paid amount when paid) + `vmaint` costs as "Maintenance: <kind>"; KPIs total / staff /
   not paid yet / maintenance; by type, person, vehicle with bars; PDF `EZPdf.buildExpenseReport` and Excel (Summary + All entries),
   download or share (`reportFile`).
+- 8.2 (online as 8.1-…) **company vehicles + fuel prices** (owner): vehicle types `VTYPES` Car, Van, Lorry, Frozen lorry, Pickup, Truck, Bus, Forklift,
+  Other; vehicles also store `fuelType` (petrol | super | diesel | superDiesel, suggested diesel for lorry / truck / bus / forklift), `tankL`, `chassis`,
+  `color`; vehicle page "⛽ Fuel" section (this month's KD / litres / km / km/L, last 8 bills with driver). `window.EZVeh` {FUELS, fuelName, list, find,
+  mine, odometer}. **Fuel prices** `settings/fuel` {petrol, super, diesel, superDiesel (KD per litre), at, by, byUid} – card at the top of the office
+  Fuel tab (`fuelPricesCard()`, admins save; `S.watchFuelPrices` → `st.fuelPrices`). **Fuel bill**: "Vehicle" select (🚗 My own vehicle = regular bill,
+  or a company vehicle; default = the vehicle of my last bill, else the one assigned to me) + "Fuel" select with prices; the person types the amount
+  and litres = amount ÷ price (read-only while a price is set, typed otherwise). Bills store `vehicleId`, `vehiclePlate`, `fuelType`, `price`;
+  km / km/L and the odometer check run per person **and vehicle** (`billsWithMileage` key `ownerUid|vehicleId`); saving a higher odometer bumps the
+  vehicle (`S.bumpVehicleOdo`; rules: any active person may update only odometer / odoDate / odoBy and only upwards). Claim receipts carry the
+  plate and fuel (PDF station column "· plate"); a claim's vehicle = the one plate when all receipts share it.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,

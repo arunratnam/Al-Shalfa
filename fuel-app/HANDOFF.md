@@ -60,7 +60,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-05)
 
-- Publish the newest rules (7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
+- Publish the newest rules (8.2: vehicle odometer from fuel bills; 7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
 - Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
   "Remove from the app only".
 - Release the newest web version to Android phones (Profile → Release).
@@ -76,6 +76,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.2 (online 8.1-…) company vehicles (Car / Van / Lorry / Frozen lorry …, fuel type, tank, chassis, colour, odometer) and **fuel prices**
+  (Fuel tab, 4 fuels, KD per litre): fuel bills pick a company vehicle or "my own vehicle", the person types only the amount and litres are worked
+  out; km/L and odometer checks per vehicle; vehicle odometer follows the bills (new rule – publish!).
 - 7.16.31 (owner) Goods OUT is never blocked by stock: `checkStock` only links lines / fills sizes, the note always saves; scans of a pallet
   not in stock still ask the quantity (no maximum), a location with nothing recorded adds a line with that location to type.
 - **8.1** APK versionCode 97 / versionName 8.1 (online versions are now "8.1-<hash>"); TrackService allows 20 s intervals (LIVE sends 30 s).

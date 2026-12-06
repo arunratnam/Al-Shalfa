@@ -839,11 +839,12 @@
     // odometer should rise with the date; dates should sit inside the period
     var w = {};
     var sorted = receipts.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) { return (a.r.date || "").localeCompare(b.r.date || ""); });
-    for (var k = 1; k < sorted.length; k++) {
-      if (Number(sorted[k].r.odometer) && Number(sorted[k - 1].r.odometer) && Number(sorted[k].r.odometer) <= Number(sorted[k - 1].r.odometer)) {
-        w[sorted[k].i] = "Odometer is not higher than the previous fill-up.";
-      }
-    }
+    var lastBy = {}; // 8.2: compare with the previous fill-up of the same vehicle only
+    sorted.forEach(function (x) {
+      var key = x.r.vehicleId || "", p = lastBy[key];
+      if (p && Number(x.r.odometer) && Number(p.r.odometer) && Number(x.r.odometer) <= Number(p.r.odometer)) w[x.i] = "Odometer is not higher than the previous fill-up.";
+      lastBy[key] = x;
+    });
     receipts.forEach(function (r, i) {
       if (c && c.periodFrom && r.date && (r.date < c.periodFrom || (c.periodTo && r.date > c.periodTo))) w[i] = (w[i] ? w[i] + " " : "") + "Date is outside the submission period.";
       if (Number(r.litres) > 0 && Number(r.amount) > 0) {
@@ -868,7 +869,7 @@
     var warn = receiptWarnings(rs, c);
     return '<div class="card flush">' + rs.map(function (r, i) {
       return '<div class="receipt"><span class="no">' + (i + 1) + '</span><button class="thumb" data-act="view-photo" data-claim="' + esc(c.id || "") + '" data-photo="' + esc(r.photoId || "") + '" data-thumb="' + esc(r.photoId || "") + '" aria-label="View receipt ' + (i + 1) + ' photo">' + (r.photoId ? "" : "No photo") + "</button>" +
-        '<div class="main"><b>' + esc(r.station || "—") + "</b><span>" + esc(fmtDate(r.date)) + " · " + esc(r.odometer ? Number(r.odometer).toLocaleString() + " km" : "no odometer") + "</span>" +
+        '<div class="main"><b>' + esc(r.station || "—") + "</b><span>" + esc(fmtDate(r.date)) + " · " + esc(r.odometer ? Number(r.odometer).toLocaleString() + " km" : "no odometer") + (r.vehiclePlate ? " · 🚚 " + esc(r.vehiclePlate) : "") + (r.fuelType ? " · " + esc(fuelName(r.fuelType)) : "") + "</span>" +
         (warn[i] ? '<div class="warnline">⚠ ' + esc(warn[i]) + "</div>" : "") + '</div><div class="amt">' + kd(r.amount) + " KD<small>" + lit(r.litres) + " L</small></div>" +
         (editable ? '<div class="row" style="flex-direction:column;gap:2px"><button class="btn small" data-act="edit-receipt" data-i="' + i + '">Edit</button></div>' : "") + "</div>";
     }).join("") + "</div>";
@@ -1822,17 +1823,47 @@
 
   /** All bills, oldest first, with km since the previous fill-up, km per litre and price per litre. */
   function billsWithMileage(source) {
-    var prev = null;
+    // 8.2: km since the previous fill-up of the SAME vehicle (a company vehicle, or the person's own car = "")
+    var prevBy = {};
     return (source || st.bills).slice().sort(billOrder).map(function (b) {
       var x = {};
       for (var k in b) x[k] = b[k];
+      var key = (b.ownerUid || "") + "|" + (b.vehicleId || ""), prev = prevBy[key];
       var odo = Number(b.odometer), litres = Number(b.litres), amount = Number(b.amount);
       x.distance = prev && odo > Number(prev.odometer) ? odo - Number(prev.odometer) : null;
       x.kmpl = x.distance && litres > 0 ? x.distance / litres : null;
       x.ppl = litres > 0 && amount > 0 ? amount / litres : null;
-      prev = b;
+      prevBy[key] = b;
       return x;
     });
+  }
+
+  /* ---------- 8.2 fuel prices and company vehicles on fuel bills ---------- */
+  var FUELS = [["petrol", "Petrol"], ["super", "Super petrol"], ["diesel", "Diesel"], ["superDiesel", "Super diesel"]];
+  function fuelName(k) { var f = FUELS.filter(function (x) { return x[0] === k; })[0]; return f ? f[1] : ""; }
+  function fuelPrice(k) { var p = Number((st.fuelPrices || {})[k]); return p > 0 ? p : 0; }
+  function companyVehicles() { return window.EZVeh && !LOCAL ? EZVeh.list() : []; }
+  function vehById(id) { return id && window.EZVeh ? EZVeh.find(id) : null; }
+
+  /** Fuel tab card: the 4 fuel prices; admins change them, everyone in the office sees them. */
+  function fuelPricesCard() {
+    if (LOCAL) return "";
+    var p = st.fuelPrices || {}, edit = isAdmin();
+    var any = FUELS.some(function (f) { return fuelPrice(f[0]); });
+    return '<div class="card stack fuel-prices"><div class="spread"><div><div class="eyebrow">⛽ Fuel prices</div><span class="sub" style="margin:0;font-size:12.5px">KD per litre – litres on fuel bills are worked out from these' +
+      (p.at ? " · set by " + esc(p.by || "") + " on " + esc(fmtDate(dateOf(p.at))) : "") + "</span></div></div>" +
+      (!any ? '<div class="banner warn" style="margin:0">No fuel prices yet' + (edit ? ": type them below and save." : " – an admin sets them here.") + "</div>" : "") +
+      '<div class="fp-grid">' + FUELS.map(function (f) {
+        return '<label class="fp"><small>' + esc(f[1]) + '</small>' + (edit ? '<input type="number" inputmode="decimal" step="0.001" min="0" data-fp="' + f[0] + '" value="' + (fuelPrice(f[0]) ? fuelPrice(f[0]).toFixed(3) : "") + '" placeholder="0.000">'
+          : "<b>" + (fuelPrice(f[0]) ? fuelPrice(f[0]).toFixed(3) : "—") + "</b>") + "</label>";
+      }).join("") + "</div>" +
+      (edit ? '<div class="row" style="justify-content:flex-end"><button class="btn small primary" data-act="fp-save">Save prices</button></div>' : "") + "</div>";
+  }
+  function saveFuelPrices(btn) {
+    var p = {};
+    document.querySelectorAll("[data-fp]").forEach(function (i) { var v = Number(i.value); p[i.getAttribute("data-fp")] = v > 0 ? Math.round(v * 1000) / 1000 : ""; });
+    btn.disabled = true;
+    S.saveFuelPrices(p).then(function () { toast("Fuel prices saved"); }).catch(function (e) { btn.disabled = false; toast(e.message); });
   }
 
   /** Distance, average km per litre and price per litre for a set of bills (from the odometer readings). */
@@ -1882,6 +1913,8 @@
     var mil = [];
     if (b.distance) mil.push("+" + b.distance.toLocaleString() + " km");
     if (b.kmpl) mil.push(b.kmpl.toFixed(1) + " km/L");
+    if (b.vehiclePlate) mil.unshift("🚚 " + b.vehiclePlate);
+    if (b.fuelType) mil.push(fuelName(b.fuelType));
     return '<button class="receipt bill" data-act="open-bill" data-id="' + esc(b.id) + '"><span class="thumb" data-thumb="' + esc(b.photoId || "") + '" data-claim="">' + (b.photoId ? "" : "No photo") + "</span>" +
       '<span class="main"><b>' + (isOffice() && b.ownerUid && b.ownerUid !== st.user.uid ? esc(b.driverName || "") + " · " : "") + esc(b.station || "—") + "</b><span>" + esc(fmtDate(b.date)) + " · " + (b.odometer ? Number(b.odometer).toLocaleString() + " km" : "") + "</span>" +
       (mil.length ? '<span class="mil">' + esc(mil.join(" · ")) + "</span>" : "") +
@@ -1916,8 +1949,19 @@
     var b = id ? all.filter(function (x) { return x.id === id; })[0] : null;
     if (id && !b) return;
     var locked = !!(b && b.claimId) || other;
-    var r = b ? { id: b.id, date: b.date, station: b.station, odometer: b.odometer, litres: b.litres, amount: b.amount, photoId: b.photoId, createdAt: b.createdAt, claimId: b.claimId }
-      : { date: today(), station: "", odometer: "", litres: "", amount: "", photoId: "" };
+    var r = b ? { id: b.id, date: b.date, station: b.station, odometer: b.odometer, litres: b.litres, amount: b.amount, photoId: b.photoId, createdAt: b.createdAt, claimId: b.claimId,
+        vehicleId: b.vehicleId || "", vehiclePlate: b.vehiclePlate || "", fuelType: b.fuelType || "", price: b.price || "" }
+      : { date: today(), station: "", odometer: "", litres: "", amount: "", photoId: "", vehicleId: "", vehiclePlate: "", fuelType: "", price: "" };
+    // 8.2 which vehicle: a company vehicle, or the person's own car ("regular" bill). New bill: the vehicle of my last bill, else the one assigned to me.
+    var vehs = companyVehicles();
+    if (!b) {
+      var lastB = st.bills.slice().sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); })[0];
+      var mineV = window.EZVeh && !LOCAL ? EZVeh.mine() : null;
+      r.vehicleId = lastB && lastB.vehicleId && vehById(lastB.vehicleId) ? lastB.vehicleId : mineV ? mineV.id : "";
+      var v0 = vehById(r.vehicleId);
+      r.fuelType = v0 && v0.fuelType ? v0.fuelType : lastB && lastB.fuelType && !lastB.vehicleId ? lastB.fuelType : "petrol";
+    }
+    if (r.vehicleId && !vehs.some(function (v) { return v.id === r.vehicleId; }) && vehById(r.vehicleId)) vehs = vehs.concat([vehById(r.vehicleId)]);
     var stations = {};
     all.forEach(function (x) { if (x.station) stations[x.station] = 1; });
     var newPhoto = null;
@@ -1927,29 +1971,57 @@
       '<div class="stack"><div class="photo-pick"><span id="r-prev">' + (r.photoId ? '<img alt="Bill photo" id="r-img">' : '<span class="ph">' + ICON.camera + "</span>") + "</span>" +
       '<div class="grow"><b>Bill photo</b><div style="font-size:12.5px;color:var(--muted)">Lay the bill flat in good light.</div>' +
       (locked ? "" : '<div class="row" style="margin-top:8px"><label class="btn small primary">' + ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" id="r-cam" hidden></label><label class="btn small">Choose<input type="file" accept="image/*" id="r-file" hidden></label></div>') + "</div></div>" +
+      (vehs.length || r.vehicleId ? '<div class="field"><label for="f-r-veh">Vehicle</label><select id="f-r-veh"' + dis + '><option value="">🚗 My own vehicle (regular bill)</option>' + vehs.map(function (v) {
+        return '<option value="' + esc(v.id) + '"' + (v.id === r.vehicleId ? " selected" : "") + ">🚚 " + esc(v.plate) + esc([v.type, v.model].filter(Boolean).length ? " · " + [v.type, v.model].filter(Boolean).join(" · ") : "") + "</option>";
+      }).join("") + '</select><span class="hint" style="font-size:12.5px">Company vehicle? Choose it here. Your own car: leave "My own vehicle".</span></div>' : "") +
+      (LOCAL ? "" : '<div class="field"><label for="f-r-fuel">Fuel</label><select id="f-r-fuel"' + dis + ">" + FUELS.map(function (f) {
+        return '<option value="' + f[0] + '"' + ((r.fuelType || "petrol") === f[0] ? " selected" : "") + ">" + esc(f[1]) + (fuelPrice(f[0]) ? " · " + fuelPrice(f[0]).toFixed(3) + " KD/L" : "") + "</option>";
+      }).join("") + "</select></div>") +
       '<div class="grid2">' + field("r-date", "Date", "date", r.date, 'max="' + today() + '"' + dis) + field("r-odo", "Odometer (km)", "number", r.odometer, 'inputmode="numeric" min="0" step="1"' + dis) + "</div>" +
       '<div class="hint" id="r-odo-hint" style="font-size:12.5px;color:var(--muted);margin-top:-6px"></div>' +
       '<div class="field" data-f="r-station"><label for="f-r-station">Fuel station</label><input id="f-r-station" list="stations" value="' + esc(r.station) + '" placeholder="e.g. KNPC Salmiya"' + dis + '><datalist id="stations">' +
       Object.keys(stations).map(function (x) { return '<option value="' + esc(x) + '">'; }).join("") + "</datalist></div>" +
-      '<div class="grid2">' + field("r-litres", "Litres", "number", r.litres, 'inputmode="decimal" min="0" step="0.01"' + dis) + field("r-amount", "Amount (KD)", "number", r.amount, 'inputmode="decimal" min="0" step="0.001"' + dis) + "</div>" +
+      '<div class="grid2">' + field("r-amount", "Amount (KD)", "number", r.amount, 'inputmode="decimal" min="0" step="0.001"' + dis) + field("r-litres", "Litres", "number", r.litres, 'inputmode="decimal" min="0" step="0.01"' + dis) + "</div>" +
+      '<div class="hint" id="r-lit-hint" style="font-size:12.5px;color:var(--muted);margin-top:-6px"></div>' +
       '<div class="calc" id="r-calc"></div><div id="r-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row">' + (locked ? '<button class="btn" data-close>Close</button>' :
         (b ? '<button class="btn bad" id="r-del">Delete</button>' : '<button class="btn" data-close>Cancel</button>') + '<button class="btn primary" id="r-save">Save bill</button>') + "</div></div>";
 
     // previous and next bill around a date (ignoring this bill) for the odometer check
+    function curVeh() { var s2 = document.getElementById("f-r-veh"); return s2 ? s2.value : r.vehicleId || ""; }
     function neighbours(date) {
-      var others = all.filter(function (x) { return !b || x.id !== b.id; });
+      var vk = curVeh();
+      var others = all.filter(function (x) { return (!b || x.id !== b.id) && (x.vehicleId || "") === vk; });
       var before = others.filter(function (x) { return (x.date || "") <= date; }), after = others.filter(function (x) { return (x.date || "") > date; });
       return { prev: before[before.length - 1] || null, next: after[0] || null };
     }
 
     sheet(h, function (el, close) {
       if (r.photoId) getPhoto(null, r.photoId).then(function (src) { var i = el.querySelector("#r-img"); if (i && src) i.src = src; });
-      function calc() {
+      // litres = amount ÷ the fuel price (8.2); typed by hand only when no price is set
+      function autoLitres(ev) {
+        var fs = el.querySelector("#f-r-fuel"), li = el.querySelector("#f-r-litres"), lh = el.querySelector("#r-lit-hint");
+        if (!fs || locked) return;
+        var pr = fuelPrice(fs.value), amount = Number(el.querySelector("#f-r-amount").value);
+        li.readOnly = pr > 0;
+        if (pr > 0) {
+          if (ev !== "init" || !r.litres) li.value = amount > 0 ? (Math.round(amount / pr * 100) / 100).toFixed(2) : "";
+          lh.textContent = "Litres worked out: amount ÷ " + pr.toFixed(3) + " KD per litre (" + fuelName(fs.value) + ").";
+        } else lh.textContent = "No price set for " + fuelName(fs.value) + " – type the litres from the bill.";
+      }
+      function calc(ev) {
+        if (ev && ev.target && ev.target.id === "f-r-veh") {
+          var vv = vehById(ev.target.value), fs2 = el.querySelector("#f-r-fuel");
+          if (vv && vv.fuelType && fs2) fs2.value = vv.fuelType;
+        }
+        if (!ev || !ev.target || ["f-r-amount", "f-r-fuel", "f-r-veh"].indexOf(ev.target.id) >= 0) autoLitres(ev ? "" : "init");
         var date = el.querySelector("#f-r-date").value, odo = Number(el.querySelector("#f-r-odo").value);
         var litres = Number(el.querySelector("#f-r-litres").value), amount = Number(el.querySelector("#f-r-amount").value);
-        var nb = neighbours(date), hint = el.querySelector("#r-odo-hint"), out = [];
-        hint.textContent = nb.prev ? "Last bill: " + Number(nb.prev.odometer).toLocaleString() + " km on " + fmtDate(nb.prev.date) : "This is your first bill.";
+        var nb = neighbours(date), hint = el.querySelector("#r-odo-hint"), out = [], veh = vehById(curVeh());
+        var vo = veh && window.EZVeh ? EZVeh.odometer(veh) : null;
+        hint.textContent = (nb.prev ? "Your last bill on this vehicle: " + Number(nb.prev.odometer).toLocaleString() + " km on " + fmtDate(nb.prev.date) : veh ? "Your first bill on " + veh.plate + "." : "This is your first bill.") +
+          (vo && vo.km ? " · " + veh.plate + " last odometer: " + vo.km.toLocaleString() + " km" + (vo.date ? " (" + fmtDate(vo.date) + ")" : "") : "");
+        if (veh && Number(veh.tankL) > 0 && litres > Number(veh.tankL) * 1.05) out.push('<span class="warnline">⚠ More than the ' + esc(String(veh.tankL)) + " L tank</span>");
         if (nb.prev && odo > Number(nb.prev.odometer)) {
           var dist = odo - Number(nb.prev.odometer);
           out.push("<b>" + dist.toLocaleString() + " km</b> since the last bill");
@@ -1959,6 +2031,7 @@
         el.querySelector("#r-calc").innerHTML = out.join(" · ");
       }
       el.addEventListener("input", calc);
+      el.addEventListener("change", function (ev) { if (ev.target && (ev.target.id === "f-r-veh" || ev.target.id === "f-r-fuel")) calc(ev); });
       calc();
       function onFile(e) {
         var f = e.target.files && e.target.files[0];
@@ -1984,6 +2057,9 @@
         r.odometer = el.querySelector("#f-r-odo").value ? Math.round(Number(el.querySelector("#f-r-odo").value)) : "";
         r.litres = el.querySelector("#f-r-litres").value ? Math.round(Number(el.querySelector("#f-r-litres").value) * 100) / 100 : "";
         r.amount = el.querySelector("#f-r-amount").value ? Math.round(Number(el.querySelector("#f-r-amount").value) * 1000) / 1000 : "";
+        var vsel = el.querySelector("#f-r-veh"), fsel = el.querySelector("#f-r-fuel"), vsv = vsel ? vehById(vsel.value) : null;
+        if (vsel) { r.vehicleId = vsv ? vsv.id : ""; r.vehiclePlate = vsv ? vsv.plate : ""; }
+        if (fsel) { r.fuelType = fsel.value; r.price = fuelPrice(fsel.value) || ""; }
         var miss = [];
         if (!newPhoto && !r.photoId) miss.push("bill photo");
         if (!r.date) miss.push("date");
@@ -2015,6 +2091,9 @@
         (newPhoto ? S.savePhoto(null, newPhoto).then(function (pid) { st.photoCache[pid] = newPhoto; r.photoId = pid; }) : Promise.resolve())
           .then(function () { return S.saveBill(r); })
           .then(function () {
+            // the company vehicle's odometer follows its newest fuel bill
+            var vv = vehById(r.vehicleId);
+            if (vv && S.bumpVehicleOdo && r.odometer > (Number(vv.odometer) || 0)) S.bumpVehicleOdo(vv.id, r.odometer, r.date);
             close();
             var after = before + (b ? 0 : 1);
             toast(!b && after === CLAIM_SIZE ? CLAIM_SIZE + " bills ready. You can create a claim now." : "Bill saved");
@@ -2281,6 +2360,7 @@
     var h = '<div class="spread"><h1>Fuel</h1><span class="row"><a class="btn small" href="#/reports">Monthly reports</a><a class="btn small" href="#/claims/all">All claims</a></span></div>' +
       '<p class="sub">Fuel bills and claims from drivers · ' + esc(monthLabel(month)) + "</p>";
     h += myFuelCard();
+    h += fuelPricesCard();
     if (window.EZGen) h += EZGen.card();
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
     h += '<div class="kpis">' +
@@ -3552,6 +3632,7 @@
       case "upload-local": uploadLocal(el); break;
       case "skip-upload": S.skipUpload(); route(); break;
       case "add-bill": billSheet(null); break;
+      case "fp-save": saveFuelPrices(el); break;
       case "att-in": attIn(el.getAttribute("data-wh"), el); break;
       case "att-out": attOut(); break;
       case "att-switch": attSwitch(); break;
@@ -4387,6 +4468,7 @@
     st.unsub.push(S.watchBills(function (list) { st.bills = list; refresh(); }));
     if (!LOCAL) {
       st.unsub.push(S.watchSettings(function (x) { st.settings = x; refresh(); }));
+      if (S.watchFuelPrices) st.unsub.push(S.watchFuelPrices(function (x) { st.fuelPrices = x || {}; refresh(); }));
       st.unsub.push(S.watchAttendance("mine", null, function (list) { st.att = list; st.attLoaded = true; syncTracking(); refresh(); }));
       st.unsub.push(S.watchOt("mine", function (list) { st.ot = list; refresh(); }));
     }

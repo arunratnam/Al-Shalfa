@@ -223,6 +223,10 @@ service cloud.firestore {
     match /vehicles/{id} {
       allow read: if active();
       allow create, update: if isOffice() && request.resource.data.plate is string;
+      // 8.2: a fuel bill on a company vehicle moves its odometer forward (any active person; only these fields, only upwards)
+      allow update: if active() && changes().hasOnly(['odometer', 'odoDate', 'odoBy'])
+        && (request.resource.data.odometer is int || request.resource.data.odometer is float)
+        && (!((resource.data.get('odometer', 0)) is number) || request.resource.data.odometer > resource.data.get('odometer', 0));
       allow delete: if isAdmin();
     }
     match /vmaint/{id} {

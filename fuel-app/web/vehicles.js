@@ -12,7 +12,10 @@
   var A;
   var V = { vehicles: [], maint: [], exps: [], loaded: false, photoCache: {}, ph: [], keep: [], tab: "todo", month: "" };
   var MAX_PHOTOS = 6;
-  var VTYPES = ["Car", "Pickup", "Van", "Truck", "Bus", "Forklift", "Other"];
+  var VTYPES = ["Car", "Van", "Lorry", "Frozen lorry", "Pickup", "Truck", "Bus", "Forklift", "Other"];
+  // 8.2 fuel types (the same keys as settings/fuel prices)
+  var FUELS = [["petrol", "Petrol"], ["super", "Super petrol"], ["diesel", "Diesel"], ["superDiesel", "Super diesel"]];
+  function fuelName(k) { var f = FUELS.filter(function (x) { return x[0] === k; })[0]; return f ? f[1] : ""; }
   var KINDS = ["Service / oil change", "Tyres", "Battery", "Brakes", "AC", "Repair", "Accident", "Registration / insurance", "Other"];
   var CATS = ["Tea, sugar & pantry items", "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Mobile recharge",
     "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
@@ -101,7 +104,8 @@
     var best = { km: Number(v.odometer) || 0, date: v.odoDate || "" };
     var bills = (isOffice() ? A.st.allBills : A.st.bills) || [];
     bills.forEach(function (b) {
-      if (v.assignedUid && b.ownerUid === v.assignedUid && Number(b.odometer) > best.km) best = { km: Number(b.odometer), date: b.date };
+      var mine = b.vehicleId ? b.vehicleId === v.id : v.assignedUid && b.ownerUid === v.assignedUid;
+      if (mine && Number(b.odometer) > best.km) best = { km: Number(b.odometer), date: b.date };
     });
     history(v).forEach(function (h) { if (Number(h.odo) > best.km) best = { km: Number(h.odo), date: h.date }; });
     return best;
@@ -154,7 +158,7 @@
     return h + '<div class="card flush list">' + list.map(function (v) {
       var al = alerts(v), o = odometer(v);
       return '<a class="item" href="#/veh/v/' + e(v.id) + '"><span class="avatar">' + A.ICON.car + '</span><div class="main"><b>' + e(v.plate) + (v.active === false ? " (not in use)" : "") + "</b>" +
-        "<span>" + e([v.model, v.assignedName || "Not assigned"].filter(Boolean).join(" · ")) + "</span>" + (al.length ? '<span class="veh-al">' + alertChips(al) + "</span>" : "") + "</div>" +
+        "<span>" + e([v.type, v.model, fuelName(v.fuelType), v.assignedName || "Not assigned"].filter(Boolean).join(" · ")) + "</span>" + (al.length ? '<span class="veh-al">' + alertChips(al) + "</span>" : "") + "</div>" +
         '<div class="side"><span class="amt">' + (o.km ? o.km.toLocaleString() + " km" : "—") + "</span></div></a>";
     }).join("") + "</div>";
   }
@@ -165,7 +169,7 @@
     var o = odometer(v), ls = lastService(v), al = alerts(v), hist = history(v);
     var next = ls && (v.serviceKm || v.serviceMonths) ? [v.serviceKm && ls.km ? (ls.km + Number(v.serviceKm)).toLocaleString() + " km" : "", v.serviceMonths && ls.date ? A.fmtDate(addMonths(ls.date, Number(v.serviceMonths))) : ""].filter(Boolean).join(" or ") : "";
     var h = back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="spread"><h1>' + e(v.plate) + "</h1>" + (isOffice() ? '<a class="btn small" href="#/veh/edit/' + e(v.id) + '">Edit</a>' : "") + "</div>" +
-      '<p class="sub">' + e([v.model, v.type, v.year].filter(Boolean).join(" · ")) + "</p>" +
+      '<p class="sub">' + e([v.model, v.type, v.year, fuelName(v.fuelType), v.tankL ? v.tankL + " L tank" : "", v.color].filter(Boolean).join(" · ")) + "</p>" +
       (al.length ? '<div class="stack" style="margin-bottom:12px">' + al.map(function (a) { return '<div class="banner ' + (a[0] === "bad" ? "bad" : "warn") + '">' + e(a[1]) + "</div>"; }).join("") + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Driver", v.assignedName || "Not assigned") + kv("Odometer", o.km ? o.km.toLocaleString() + " km" + (o.date ? " (" + A.fmtDate(o.date) + ")" : "") : "") +
       kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + kv("Next service", next) +
@@ -174,6 +178,7 @@
       '<div class="btn-row" style="margin:14px 0">' + (isOffice() ? '<a class="btn primary" href="#/veh/m/new/' + e(v.id) + '">+ Service / repair record</a>' : "") +
       '<a class="btn' + (isOffice() ? "" : " primary") + '" href="#/exp/new/' + e(v.id) + '">' + (isOffice() ? "+ Expense" : "I paid for something") + "</a>" +
       (isOffice() && hist.length ? '<button class="btn" data-va="veh-pdf" data-id="' + e(v.id) + '">History PDF</button>' : "") + "</div>" +
+      fuelSection(v) +
       '<div class="section-title"><h2>Service and repair history</h2><span class="sub" style="margin:0">' + kd(A.sum(hist, function (x) { return Number(x.cost) || 0; })) + " KD in total</span></div>";
     h += hist.length ? '<div class="card flush list">' + hist.map(function (x) {
       return '<a class="item" href="' + (x.src === "m" ? "#/veh/m/edit/" + e(x.id) : "#/exp/x/" + e(x.id)) + '"><div class="main"><b>' + e(x.kind) + "</b><span>" +
@@ -181,6 +186,30 @@
         (x.notes ? '<span>' + e(x.notes) + "</span>" : "") + '</div><div class="side"><span class="amt">' + (x.cost ? kd(x.cost) + " KD" : "") + "</span></div></a>";
     }).join("") + "</div>" : '<div class="card empty"><b>Nothing recorded yet</b></div>';
     return h;
+  }
+
+  /** 8.2 fuel bills on this vehicle (all drivers for the office, my own for staff): this month and the last bills, km/L between fills. */
+  function fuelSection(v) {
+    var src = ((isOffice() ? A.st.allBills : A.st.bills) || []).filter(function (b) { return b.vehicleId === v.id; })
+      .sort(function (a, b) { return (a.date || "").localeCompare(b.date || "") || (Number(a.odometer) || 0) - (Number(b.odometer) || 0); });
+    var prev = null, rows = src.map(function (b) {
+      var x = Object.assign({}, b), odo = Number(b.odometer) || 0;
+      x.dist = prev && odo > (Number(prev.odometer) || 0) ? odo - Number(prev.odometer) : 0;
+      x.kmpl = x.dist && Number(b.litres) > 0 ? x.dist / Number(b.litres) : 0;
+      prev = b;
+      return x;
+    });
+    var m = A.monthOf(A.today()), mon = rows.filter(function (b) { return A.monthOf(b.date) === m; });
+    var km = A.sum(mon, function (b) { return b.dist; }), lit = A.sum(mon, function (b) { return Number(b.litres) || 0; }), kmLit = A.sum(mon.filter(function (b) { return b.dist; }), function (b) { return Number(b.litres) || 0; });
+    var h = '<div class="section-title"><h2>⛽ Fuel</h2><span class="sub" style="margin:0">' + e(fuelName(v.fuelType) || "") + "</span></div>";
+    if (!rows.length) return h + '<div class="card empty" style="margin-bottom:14px"><b>No fuel bills on this vehicle yet</b>Drivers choose this vehicle when they add a fuel bill.</div>';
+    h += '<div class="kpis">' + A.kpi("Fuel this month", kd(A.sum(mon, function (b) { return Number(b.amount) || 0; })), "KD", lit.toFixed(2) + " litres") +
+      A.kpi("Driven this month", km.toLocaleString(), "km", kmLit > 0 && km > 0 ? (km / kmLit).toFixed(1) + " km/L" : "") + "</div>";
+    return h + '<div class="card flush list" style="margin:10px 0 14px">' + rows.slice(-8).reverse().map(function (b) {
+      return '<div class="item"><div class="main"><b>' + e(A.fmtDate(b.date)) + " · " + e(b.driverName || "") + "</b><span>" + e([b.station, b.odometer ? Number(b.odometer).toLocaleString() + " km" : "",
+        b.dist ? "+" + b.dist.toLocaleString() + " km" : "", b.kmpl ? b.kmpl.toFixed(1) + " km/L" : "", fuelName(b.fuelType)].filter(Boolean).join(" · ")) + '</span></div><div class="side"><span class="amt">' +
+        kd(b.amount) + " KD<small>" + (Number(b.litres) || 0).toFixed(2) + " L</small></span></div></div>";
+    }).join("") + "</div>";
   }
 
   function viewVehicleForm(id) {
@@ -192,6 +221,10 @@
       '<form id="veh-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
       '<div class="grid2">' + A.field("plate", "Plate number", "text", v.plate || "", 'required placeholder="e.g. KWT 12-34567"') + A.field("model", "Make / model", "text", v.model || "", 'placeholder="e.g. Toyota Hilux"') + "</div>" +
       '<div class="grid2">' + A.selectField("type", "Type", VTYPES, v.type || "") + A.field("year", "Year (optional)", "number", v.year || "", 'inputmode="numeric"') + "</div>" +
+      '<div class="grid2"><div class="field"><label for="f-fuelType">Fuel</label><select id="f-fuelType" name="fuelType">' + FUELS.map(function (f) {
+        return '<option value="' + f[0] + '"' + ((v.fuelType || (/lorry|truck|bus|forklift/i.test(v.type || "") ? "diesel" : "petrol")) === f[0] ? " selected" : "") + ">" + e(f[1]) + "</option>";
+      }).join("") + "</select></div>" + A.field("tankL", "Fuel tank (litres, optional)", "number", v.tankL || "", 'inputmode="numeric"') + "</div>" +
+      '<div class="grid2">' + A.field("chassis", "Chassis / VIN (optional)", "text", v.chassis || "", "") + A.field("color", "Colour (optional)", "text", v.color || "", "") + "</div>" +
       '<div class="field" data-f="assignedUid"><label for="f-assignedUid">Driver / user</label><select id="f-assignedUid" name="assignedUid"><option value="">Not assigned</option>' +
       staff.map(function (u) { return '<option value="' + e(u.uid) + '"' + (v.assignedUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="grid2">' + A.field("odometer", "Odometer now (km)", "number", v.odometer || "", 'inputmode="numeric"') + A.field("odoDate", "Odometer date", "date", v.odoDate || A.today(), "") + "</div></div>" +
@@ -426,7 +459,7 @@
     var dup = V.vehicles.filter(function (x) { return x.id !== id && (x.plate || "").replace(/\s/g, "").toLowerCase() === v.plate.replace(/\s/g, "").toLowerCase(); })[0];
     if (dup) return fail("There is already a vehicle " + dup.plate + ".");
     var u = (A.st.users || []).filter(function (x) { return x.uid === v.assignedUid; })[0];
-    var data = { plate: v.plate.toUpperCase(), model: v.model, type: v.type, year: num(v.year), assignedUid: v.assignedUid || "", assignedName: u ? u.name : "",
+    var data = { plate: v.plate.toUpperCase(), model: v.model, type: v.type, year: num(v.year), fuelType: v.fuelType || "petrol", tankL: num(v.tankL), chassis: v.chassis || "", color: v.color || "", assignedUid: v.assignedUid || "", assignedName: u ? u.name : "",
       odometer: num(v.odometer), odoDate: v.odoDate, serviceKm: num(v.serviceKm), serviceMonths: num(v.serviceMonths), lastServiceKm: num(v.lastServiceKm),
       lastServiceDate: v.lastServiceDate, regExpiry: v.regExpiry, insExpiry: v.insExpiry, notes: v.notes, active: id ? !!f.querySelector('[name="active"]').checked : true, updatedAt: now() };
     var ref = id ? db().collection("vehicles").doc(id) : db().collection("vehicles").doc();
@@ -580,6 +613,13 @@
 
   function needAttention() { return V.vehicles.filter(function (v) { return v.active !== false && alerts(v).length; }); }
 
+  window.EZVeh = {
+    FUELS: FUELS, fuelName: fuelName,
+    list: function () { return V.vehicles.filter(function (v) { return v.active !== false; }).sort(function (a, b) { return (a.plate || "").localeCompare(b.plate || ""); }); },
+    find: function (id) { return findV(id); },
+    mine: function () { return myVehicle(); },
+    odometer: function (v) { return odometer(v); }
+  };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: expenses to act on and vehicles that need service / papers. */
     dash: function () {
@@ -665,6 +705,12 @@
         drawPhotos();
       }
       loadPhotos(document.getElementById("main"));
+      // 8.2: a new lorry / truck / bus / forklift is usually diesel – suggest it when the type changes (the person can still change it)
+      var vf = document.getElementById("veh-form"), ts = vf && vf.querySelector('[name="type"]'), fs = vf && vf.querySelector('[name="fuelType"]');
+      if (ts && fs && !ts.getAttribute("data-fw")) {
+        ts.setAttribute("data-fw", "1");
+        ts.addEventListener("change", function () { fs.value = /lorry|truck|bus|forklift/i.test(ts.value) ? "diesel" : "petrol"; });
+      }
     },
     holdRefresh: function (hash) { return /^#\/(veh\/(new|edit|m)|exp\/(new|edit))\b/.test(hash); },
     subscribe: function (st, add) {

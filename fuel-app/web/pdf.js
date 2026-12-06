@@ -109,7 +109,7 @@
 
   function receiptRow(doc, y, i, r) {
     var h = 7, x = M;
-    var vals = r ? [String(i + 1), d(r.date), r.station, num(r.odometer, 0), num(r.litres, 2), kd(r.amount), ""] : [String(i + 1), "", "", "", "", "", ""];
+    var vals = r ? [String(i + 1), d(r.date), (r.station || "") + (r.vehiclePlate ? " · " + r.vehiclePlate : ""), num(r.odometer, 0), num(r.litres, 2), kd(r.amount), ""] : [String(i + 1), "", "", "", "", "", ""];
     COLS.forEach(function (c, k) {
       cell(doc, x, y, c[1], h, false);
       doc.setFontSize(9);
@@ -412,7 +412,7 @@
     y += 2;
     var cols = [["No.", 8], ["Date", 19], ["Fuel Station", 33, "left"], ["Odometer", 19], ["Distance km", 19], ["Litres", 15], ["Amount KD", 18], ["km/L", 12], ["Claim No.", 39]];
     var rows = rep.bills.map(function (b, i) {
-      return [i + 1, d(b.date), b.station, num(b.odometer, 0), b.distance ? String(b.distance) : "—", num(b.litres, 2), kd(b.amount), b.kmpl ? b.kmpl.toFixed(1) : "—", b.claimNo || "Not claimed"];
+      return [i + 1, d(b.date), (b.station || "") + (b.vehiclePlate ? " · " + b.vehiclePlate : ""), num(b.odometer, 0), b.distance ? String(b.distance) : "—", num(b.litres, 2), kd(b.amount), b.kmpl ? b.kmpl.toFixed(1) : "—", b.claimNo || "Not claimed"];
     });
     rows.push(["", "", "Total", "", t.km ? String(t.km) : "", num(t.litres, 2), kd(t.amount), t.kmpl ? t.kmpl.toFixed(1) : "", t.claimed + "/" + t.count + " claimed"]);
     y = table(doc, y, cols, rows, { boldLast: true });
