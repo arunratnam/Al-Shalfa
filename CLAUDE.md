@@ -512,6 +512,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   rules keep other people's documents private) and **all company vehicles'** papers; items carry `canRenew` (office, or the person for their own document)
   and `canDone` (office only: managers / admins for staff documents, supervisors and above for vehicles); otherwise the slide shows "Open →".
   docs.js no longer shows its own "Your Civil ID …" banners, and the driver's vehicle banner is service-only (the papers are in the slider).
+- 8.3.2 (owner: "attractive colours, well animated"): slides are purple → pink → orange (within 60 days), crimson → orange (≤ 7 days), deep red (expired,
+  pulsing dot "Expired · 1 / 3"); slowly flowing gradient, a light sweep, glass icon tile that floats, big white "10 DAYS LEFT / 3 DAYS AGO" counter
+  (`.exs-days`), content slides in when its slide shows (`.on`, set in `mark()`), a 4 s progress bar (`.exs-prog`, paused with `.hold`, restarted after a
+  touch); `prefers-reduced-motion` turns the motion off. CSS only in `.exs-*`.
 - Staff documents: `staffdocs.done` (same shape); doc page has the two buttons; the Expiring tab also lists done ones ("✓ Done · …").
   Pop-ups (`remindExpiry`) now keep `notified` per date (`"<expiry>|<level>"`; older plain levels still count) so a renewed document reminds again.
 - Vehicle documents: `regNo` + `regExpiry`, `insNo` + `insExpiry`, and `vdocs` [{id, type, number, expiry}] (types `VDOC_TYPES`: Municipality / food

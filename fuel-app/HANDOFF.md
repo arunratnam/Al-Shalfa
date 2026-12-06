@@ -76,6 +76,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.3.2 expiry slider redesign: colours by urgency, big days counter, light sweep, progress bar, smooth entrance.
 - 8.3.1 the expiry slider shows for everyone: staff see their own documents + all company vehicle papers (Done stays with the office).
 - **8.3** APK versionCode 99 / versionName 8.3 (online "8.3-<hash>"): includes vehicles, fuel prices and expiry reminders.
 

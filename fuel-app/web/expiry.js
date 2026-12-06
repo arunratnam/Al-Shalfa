@@ -59,12 +59,15 @@
     var n = open.length, exp = open.filter(function (x) { return x.days < 0; }).length;
     return '<div class="exs"><div class="exs-track" id="exs-track">' + open.map(function (x, i) {
       var cls = x.days < 0 ? "exs-bad" : x.days <= 7 ? "exs-hot" : "exs-warn";
-      return '<div class="exs-slide ' + cls + '"><div class="exs-top"><span class="exs-tag">⏰ Expiry ' + (i + 1) + " / " + n + (exp ? " · " + exp + " expired" : "") + "</span>" +
-        '<span class="exs-st">' + e(dtext(x.days)) + "</span></div>" +
-        '<a class="exs-main" href="' + e(x.href) + '"><span class="exs-ic">' + x.icon + '</span><span class="exs-tx"><b>' + e(x.type) + " · " + e(x.who) + "</b><small>" +
-        e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small></span></a>" +
+      // 8.3.2: big days counter, glass icon, light sweep, progress bar (CSS only; .on marks the slide on screen)
+      var big = x.days < 0 ? Math.abs(x.days) : x.days, unit = x.days < 0 ? (big === 1 ? "day ago" : "days ago") : x.days === 0 ? "today" : big === 1 ? "day left" : "days left";
+      return '<div class="exs-slide ' + cls + (i === 0 ? " on" : "") + '"><span class="exs-shine"></span><div class="exs-top"><span class="exs-tag">' + (x.days < 0 ? '<i class="exs-dot"></i>' : "⏰ ") +
+        (x.days < 0 ? "Expired" : "Expiry") + " · " + (i + 1) + " / " + n + "</span>" + (exp && x.days >= 0 ? '<span class="exs-st">' + exp + " expired</span>" : "") + "</div>" +
+        '<a class="exs-main" href="' + e(x.href) + '"><span class="exs-ic">' + x.icon + '</span><span class="exs-tx"><b>' + e(x.type) + "</b><b class=\"exs-who\">" + e(x.who) + "</b><small>" +
+        e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small></span>" +
+        '<span class="exs-days"><b>' + (x.days === 0 ? "!" : big) + "</b><small>" + unit + "</small></span></a>" +
         '<div class="exs-foot"><a class="exs-all" href="#/expiry">See all →</a><span>' + (x.canDone ? '<button type="button" class="exs-btn" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>' : "") +
-        (x.canRenew ? '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : '<a class="exs-btn" href="' + e(x.href) + '">Open →</a>') + "</span></div></div>";
+        (x.canRenew ? '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : '<a class="exs-btn" href="' + e(x.href) + '">Open →</a>') + "</span></div>" + (n > 1 ? '<span class="exs-prog"></span>' : "") + "</div>";
     }).join("") + "</div>" + (n > 1 ? '<div class="ann-dots exs-dots">' + open.map(function (x, i) { return '<button type="button" class="ann-dot" data-exs="' + i + '" aria-label="Show reminder ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
   }
   /** Plays the expiry slider: next one every 4 s, waits 12 s after a touch; listeners only on the slider itself. */
@@ -75,7 +78,11 @@
     tr.__play = true;
     var n = tr.children.length, dots = tr.parentNode.querySelectorAll("[data-exs]"), hold = 0;
     var idx = function () { return Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth)); };
-    var mark = function () { var k = idx(); X.slide = k; dots.forEach(function (d, i) { d.classList.toggle("on", i === k); }); };
+    var mark = function () {
+      var k = idx(); X.slide = k;
+      dots.forEach(function (d, i) { d.classList.toggle("on", i === k); });
+      Array.prototype.forEach.call(tr.children, function (c, i) { c.classList.toggle("on", i === k); });
+    };
     var go = function (k, smooth) { tr.scrollTo({ left: k * tr.clientWidth, behavior: smooth ? "smooth" : "auto" }); };
     if (X.slide && X.slide < n) go(X.slide, false);
     mark();
@@ -88,7 +95,14 @@
       if (!document.body.contains(tr)) { clearInterval(timer); return; }
       var k = idx();
       if (k !== cur) { cur = k; since = Date.now(); }
-      if (document.hidden || document.querySelector(".scrim") || Date.now() - hold < 12000) { since = Date.now(); return; }
+      var held = document.hidden || !!document.querySelector(".scrim") || Date.now() - hold < 12000;
+      tr.classList.toggle("hold", held);
+      if (held) { since = Date.now(); tr.__held = true; return; }
+      if (tr.__held) { // restart the progress bar with the 4 s that start now
+        tr.__held = false;
+        var pg = tr.children[k] && tr.children[k].querySelector(".exs-prog");
+        if (pg) { pg.style.animation = "none"; void pg.offsetWidth; pg.style.animation = ""; }
+      }
       if (Date.now() - since < 4000) return;
       go((k + 1) % n, true); since = Date.now();
     }, 500);

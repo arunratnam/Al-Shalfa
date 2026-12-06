@@ -1653,28 +1653,57 @@ button.cq-fit:active { transform: scale(.96); }
 .veh-docs .vd-line span { color: var(--muted); font-size: 12.5px; }
 .veh-docs .vd-line .status { color: inherit; font-size: 12px; }
 .veh-docs .vd-acts { display: flex; gap: 6px; width: 100%; justify-content: flex-end; }
-/* 8.2.2 expiry reminders as a small slider under the announcements (same swipe / page-turn as .ann) */
+/* 8.3.2 expiry slider (expiry.js): colour by urgency, glass icon, big days counter, light sweep, progress bar, entrance animation */
 .exs { margin: -4px 0 14px; }
-.exs-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; border-radius: 14px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.exs-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; border-radius: 18px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  box-shadow: 0 8px 22px -10px rgba(60, 20, 90, .45); }
 .exs-track::-webkit-scrollbar { display: none; }
-.exs-slide { flex: 0 0 100%; scroll-snap-align: center; box-sizing: border-box; padding: 10px 12px 9px; color: #fff; position: relative; overflow: hidden;
-  display: flex; flex-direction: column; gap: 6px; }
-.exs-slide::after { content: ""; position: absolute; right: -30px; top: -34px; width: 110px; height: 110px; border-radius: 50%; background: rgba(255,255,255,.10); pointer-events: none; }
-.exs-slide.exs-warn { background: linear-gradient(135deg, #8a4b08 0%, #d9822b 100%); }
-.exs-slide.exs-hot { background: linear-gradient(135deg, #a3360f 0%, #ea6a2a 100%); }
-.exs-slide.exs-bad { background: linear-gradient(135deg, #7d0f1c 0%, #c8243a 100%); }
+.exs-slide { flex: 0 0 100%; scroll-snap-align: center; box-sizing: border-box; padding: 11px 13px 12px; color: #fff; position: relative; overflow: hidden;
+  display: flex; flex-direction: column; gap: 7px; background-size: 200% 200%; animation: exsFlow 9s ease-in-out infinite; }
+.exs-slide::after { content: ""; position: absolute; right: -36px; top: -46px; width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); pointer-events: none; }
+.exs-slide::before { content: ""; position: absolute; left: -30px; bottom: -60px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.12), rgba(255,255,255,0) 70%); pointer-events: none; }
+.exs-slide.exs-warn { background-image: linear-gradient(125deg, #2b1055 0%, #6a2c91 35%, #c04f8a 70%, #f08a5d 100%); }
+.exs-slide.exs-hot { background-image: linear-gradient(125deg, #5c0a2e 0%, #b3173d 40%, #ec4f3c 75%, #ff9f43 100%); }
+.exs-slide.exs-bad { background-image: linear-gradient(125deg, #24000a 0%, #7a0b1f 40%, #c8102e 75%, #ff3d5a 100%); }
+@keyframes exsFlow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+.exs-shine { position: absolute; top: 0; bottom: 0; left: -60%; width: 45%; background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.22) 50%, rgba(255,255,255,0) 100%);
+  transform: skewX(-18deg); pointer-events: none; z-index: 0; }
+.exs-slide.on .exs-shine { animation: exsShine 3.2s ease-in-out .3s infinite; }
+@keyframes exsShine { 0% { left: -60%; } 45%, 100% { left: 130%; } }
 .exs-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: relative; z-index: 1; }
-.exs-tag { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; background: rgba(255,255,255,.18); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
-.exs-st { font-size: 11.5px; font-weight: 800; background: #fff; color: #9a3412; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
-.exs-bad .exs-st { color: #b42323; }
-.exs-main { display: flex; align-items: center; gap: 9px; color: #fff; text-decoration: none; position: relative; z-index: 1; min-width: 0; }
-.exs-ic { font-size: 20px; line-height: 1; }
-.exs-tx { display: flex; flex-direction: column; min-width: 0; }
-.exs-tx b { font-size: 13.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.exs-tx small { font-size: 11.5px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exs-tag { font-size: 10.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.25);
+  padding: 3px 9px; border-radius: 99px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.exs-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0 rgba(255,255,255,.8); animation: exsPulse 1.4s infinite; }
+@keyframes exsPulse { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.75); } 70% { box-shadow: 0 0 0 7px rgba(255,255,255,0); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
+.exs-st { font-size: 10.5px; font-weight: 800; background: #fff; color: #b42323; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.exs-main { display: flex; align-items: center; gap: 11px; color: #fff; text-decoration: none; position: relative; z-index: 1; min-width: 0; }
+.exs-ic { width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center; font-size: 22px; border-radius: 14px; background: rgba(255,255,255,.18);
+  border: 1px solid rgba(255,255,255,.3); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 4px 10px rgba(0,0,0,.18); }
+.exs-slide.on .exs-ic { animation: exsFloat 3s ease-in-out infinite; }
+@keyframes exsFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.exs-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.exs-tx b { font-size: 13.5px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exs-tx b.exs-who { font-size: 12.5px; font-weight: 600; opacity: .95; }
+.exs-tx small { font-size: 11px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.exs-days { flex-shrink: 0; min-width: 58px; text-align: center; padding: 5px 6px 4px; border-radius: 14px; background: rgba(255,255,255,.95); color: #6a2c91;
+  box-shadow: 0 6px 14px -6px rgba(0,0,0,.4); display: flex; flex-direction: column; line-height: 1; }
+.exs-days b { font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
+.exs-days small { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-top: 3px; opacity: .8; }
+.exs-hot .exs-days { color: #b3173d; }
+.exs-bad .exs-days { color: #c8102e; }
 .exs-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: relative; z-index: 1; }
 .exs-foot > span { display: flex; gap: 6px; }
 .exs-all { color: #fff; opacity: .9; font-size: 11.5px; font-weight: 600; text-decoration: none; }
-.exs-btn { font: inherit; font-size: 11.5px; font-weight: 700; border: 1px solid rgba(255,255,255,.55); background: transparent; color: #fff; padding: 4px 10px; border-radius: 99px; cursor: pointer; }
-.exs-btn.main { background: #fff; color: #15803d; border-color: #fff; }
-.exs-dots { margin-top: 6px; }
+.exs-btn { font: inherit; font-size: 11.5px; font-weight: 700; border: 1px solid rgba(255,255,255,.55); background: rgba(255,255,255,.08); color: #fff; padding: 5px 11px;
+  border-radius: 99px; cursor: pointer; text-decoration: none; transition: transform .15s; }
+.exs-btn:active { transform: scale(.95); }
+.exs-btn.main { background: #fff; color: #15803d; border-color: #fff; box-shadow: 0 4px 10px -4px rgba(0,0,0,.35); }
+.exs-prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: linear-gradient(90deg, rgba(255,255,255,.5), #fff); border-radius: 0 3px 3px 0; z-index: 1; }
+.exs-slide.on .exs-prog { animation: exsProg 4s linear forwards; }
+.exs-track.hold .exs-prog { animation-play-state: paused; }
+@keyframes exsProg { from { width: 0; } to { width: 100%; } }
+.exs-slide.on .exs-main, .exs-slide.on .exs-foot { animation: exsIn .55s cubic-bezier(.2,.8,.2,1) both; }
+.exs-slide.on .exs-foot { animation-delay: .08s; }
+@keyframes exsIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.exs-dots { margin-top: 7px; }
+@media (prefers-reduced-motion: reduce) { .exs-slide, .exs-slide.on .exs-shine, .exs-slide.on .exs-ic, .exs-dot, .exs-slide.on .exs-main, .exs-slide.on .exs-foot { animation: none; } }
