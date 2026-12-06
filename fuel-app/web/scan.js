@@ -29,6 +29,9 @@
   function url(kind, parts) { return base() + "#/scan/" + kind + "/" + parts.map(function (p) { return encodeURIComponent(p); }).join("/"); }
   /** Pallet ID printed on each label: P + Goods IN number + line + label, e.g. P2026-0901-1-3 (typed or read from a barcode). */
   function pidOf(m, line, n) { return "P" + String(m.no || "").replace(/^IN-/i, "") + "-" + (line + 1) + "-" + n; }
+  /** 8.5: label k of a line → its Pallet ID (the barcode on the goods when scanned) and its shelf. */
+  function pidK(m, line, k) { return window.EZWh && EZWh.pidFor ? EZWh.pidFor(m, line, k) : pidOf(m, line, k); }
+  function locK(m, line, k) { var it = (m.items || [])[line] || {}; return window.EZInv && EZInv.palletLoc ? EZInv.palletLoc(it, pidK(m, line, k)) : String(it.loc || "").toUpperCase(); }
   var PID = /^P(\d{4})-(\d+)-(\d+)-(\d+)$/i;
   function parse(text) {
     text = String(text || "").trim();
@@ -345,13 +348,13 @@
     EZWh.noteById(code.note).then(function (m) {
       var it = (m.items || [])[code.line];
       if (!it) throw new Error("This line is no longer on note " + (m.no || "") + ".");
-      var ik = it.stk || EZInv.itemKey(it.desc, it.pkg), loc = EZInv.locOf(it.loc);
+      var ik = it.stk || EZInv.itemKey(it.desc, it.pkg), loc = EZInv.palletLoc(it, code.pid || pidK(m, code.line, code.n));
       return EZInv.stockFor(m.customerId, m.warehouse).then(function (stock) {
         var b = stock.filter(function (x) { return x.ik === ik && x.loc === loc; })[0];
         if (!document.getElementById("pallet-card")) return;
         var left = b ? b.qty : 0, per = b ? b.per : Number(it.per) || 0, empty = left <= 1e-9;
         var ev = b ? b.ev.slice().reverse() : [];
-        host.innerHTML = '<div class="pallet ' + (empty ? "empty" : "") + '"><div class="pallet-top"><span>🏷️ Pallet label' + (code.n ? " " + code.n + (code.of ? " of " + code.of : "") : "") + "</span><span>" + e(code.n ? pidOf(m, code.line, code.n) : m.no || "") + "</span></div>" +
+        host.innerHTML = '<div class="pallet ' + (empty ? "empty" : "") + '"><div class="pallet-top"><span>🏷️ Pallet label' + (code.n ? " " + code.n + (code.of ? " of " + code.of : "") : "") + "</span><span>" + e(code.pid || (code.n ? pidK(m, code.line, code.n) : m.no || "")) + "</span></div>" +
           '<div class="pallet-cust">' + e(m.customerName || "") + '</div><div class="pallet-item">' + e(it.desc || "") + '</div>' +
           '<div class="pallet-tags"><span>' + e(pkgName(it.pkg)) + (per > 1 ? " · " + per + " pcs each" : "") + "</span><span>" + e(m.warehouseName || "") + "</span>" + (it.dmg ? '<span class="bad">⚠ ' + (it.dmgQty || 0) + " damaged</span>" : "") + "</div>" +
           '<div class="pallet-loc"><small>Location</small><b>' + e(loc || "—") + "</b></div>" +
@@ -384,7 +387,7 @@
     A.sheet('<h2 style="margin:0 0 4px">🏷️ Pallet labels</h2><p class="sub" style="margin:0 0 10px">' + e(m.no) + " · " + e(m.customerName || "") + ". 4 labels on each A4 page – cut on the dashed lines.</p>" +
       '<div class="lb-seg"><button class="' + (each ? "on" : "") + '" data-lb="each">One per ' + (pallets ? "pallet" : "package") + '</button><button class="' + (each ? "" : "on") + '" data-lb="line">One per line</button></div>' +
       '<div class="stack lb-lines">' + items.map(function (x) {
-        return '<label class="lb-line"><span><b>' + e(x.it.desc || "Line " + (x.i + 1)) + '</b><small>' + e(fq(x.it.qty, x.it.per)) + " " + e(pkgName(x.it.pkg)) + (x.it.loc ? " · " + e(x.it.loc) : "") + "</small></span>" +
+        return '<label class="lb-line"><span><b>' + e(x.it.desc || "Line " + (x.i + 1)) + '</b><small>' + e(fq(x.it.qty, x.it.per)) + " " + e(pkgName(x.it.pkg)) + (EZInv.parts(x.it).filter(function (p) { return p.loc; }).length ? " · " + e(EZInv.parts(x.it).map(function (p) { return p.loc; }).filter(Boolean).join(", ")) : "") + "</small></span>" +
           '<input type="number" min="0" max="500" step="1" inputmode="numeric" data-i="' + x.i + '" data-q="' + (Number(x.it.qty) || 0) + '" value="' + (each ? Math.min(Number(x.it.qty) || 1, 500) : 1) + '" aria-label="Labels for this line"></label>';
       }).join("") + '</div><p class="sub lb-sum" style="font-size:12.5px"></p>' +
       '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" data-lb="share">Share</button>' : "") + '<button class="btn primary" data-lb="pdf">⬇ Labels PDF</button></div>' + zebraBox("pal"), function (box, closeSheet) {
@@ -465,7 +468,7 @@
       doc.text(qtxt + (it.per > 1 ? "  ·  " + it.per + " pcs each" : "") + "  ·  " + n3(x.q && it.qty ? it.cbm / it.qty * x.q : it.cbm) + " CBM", ox + pad, y);
       y += 4;
       // location box
-      var loc = it.loc ? String(it.loc).toUpperCase() : "";
+      var loc = locK(m, x.line, x.k);
       doc.setDrawColor(17, 17, 17); doc.setLineWidth(0.6); doc.roundedRect(ox + pad, y, w, 17, 2, 2, "S");
       doc.setTextColor(90, 90, 90); doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.text("LOCATION", ox + pad + 3, y + 4.5);
       doc.setTextColor(17, 17, 17);
@@ -477,7 +480,7 @@
       qrPdf(doc, url("l", [m.id, x.line, x.q, x.k, x.n]), ox + pad - 1, y, qs);
       var tx = ox + pad + qs + 2, ty = y + 6;
       doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(90, 90, 90);
-      [["PALLET ID", pidOf(m, x.line, x.k)], ["RECEIVED", A.fmtDate(m.date)], ["GOODS IN NOTE", m.no || ""], ["WAREHOUSE", m.warehouseName || ""], m.jobNo ? ["JOB ORDER", m.jobNo] : null, m.containerNo ? ["CONTAINER", m.containerNo] : null]
+      [["PALLET ID", pidK(m, x.line, x.k)], ["RECEIVED", A.fmtDate(m.date)], ["GOODS IN NOTE", m.no || ""], ["WAREHOUSE", m.warehouseName || ""], m.jobNo ? ["JOB ORDER", m.jobNo] : null, m.containerNo ? ["CONTAINER", m.containerNo] : null]
         .filter(Boolean).forEach(function (r) {
           doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(110, 110, 110); doc.text(r[0], tx, ty);
           doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(17, 17, 17);
@@ -533,6 +536,11 @@
       var bk = SC.here[Number(b.getAttribute("data-i"))];
       if (bk) { SC.pending = { kind: "b", cust: bk.cust, wh: bk.wh, ik: bk.ik, loc: bk.loc }; location.hash = "#/wh/new/out"; }
     }
+    else if (a === "take-c" && SC.loc) {
+      var cg = b.getAttribute("data-cust"), mineL = (SC.here || []).filter(function (x) { return x.cust === cg; });
+      SC.pending = mineL.length === 1 ? { kind: "b", cust: cg, wh: mineL[0].wh, ik: mineL[0].ik, loc: mineL[0].loc } : { kind: "loc", wh: SC.loc.wh || (mineL[0] || {}).wh || "", loc: SC.loc.loc, cust: cg, notPallet: true };
+      location.hash = "#/wh/new/out";
+    }
     else if (a === "take" && SC.pallet) {
       SC.pending = SC.pallet;
       location.hash = "#/wh/new/out";
@@ -568,11 +576,17 @@
       SC.here = list;
       var cbm = list.reduce(function (a, b) { return a + Math.max(b.cbm, 0); }, 0), custs = {};
       list.forEach(function (b) { custs[b.cust] = 1; });
-      host.innerHTML = (list.length ? '<div class="kpis" style="margin:12px 0">' + A.kpi("Items here", list.length, "") + A.kpi("Customers", Object.keys(custs).length, "") + A.kpi("CBM", n3(cbm), "") + "</div>" +
-        list.map(function (b, i) {
-          return '<div class="card stack loc-item"><div class="spread"><b>' + e(b.custName || "") + '</b><span class="status good">' + e(fq(b.qty, b.per)) + " " + e(pkgName(b.pkg)) + "</span></div>" +
-            '<div>' + e(b.desc || "") + '</div><div class="sub" style="margin:0;font-size:12.5px">' + n3(Math.max(b.cbm, 0)) + " CBM · in since " + e(A.fmtDate(b.first)) + (L.wh ? "" : " · " + e((whOf(b.wh) || {}).name || b.wh)) + "</div>" +
-            '<button class="btn primary small" data-scan="take-b" data-i="' + i + '">📤 Goods OUT</button></div>';
+      var groups = [];
+      list.forEach(function (b, i) { var g = groups.filter(function (x) { return x.cust === b.cust; })[0]; if (!g) groups.push(g = { cust: b.cust, name: b.custName || "", rows: [], cbm: 0 }); g.rows.push({ b: b, i: i }); g.cbm += Math.max(b.cbm, 0); });
+      host.innerHTML = (list.length ? '<div class="kpis" style="margin:12px 0">' + A.kpi("Customers", Object.keys(custs).length, "") + A.kpi("Items here", list.length, "") + A.kpi("CBM", n3(cbm), "") + "</div>" +
+        groups.map(function (g) {
+          return '<div class="card stack loc-cust"><div class="spread"><b class="loc-cust-name">' + e(g.name) + '</b><span class="sub" style="margin:0">' + n3(g.cbm) + " CBM</span></div>" +
+            g.rows.map(function (r) {
+              var b = r.b;
+              return '<div class="loc-item2"><div><b>' + e(b.desc || "") + '</b><small>' + e(pkgName(b.pkg)) + " · " + n3(Math.max(b.cbm, 0)) + " CBM · in since " + e(A.fmtDate(b.first)) + (L.wh ? "" : " · " + e((whOf(b.wh) || {}).name || b.wh)) + "</small>" +
+                ((b.pids || []).length ? '<small class="loc-pids">🏷️ ' + e(b.pids.join(", ")) + "</small>" : "") + '</div><span class="status good">' + e(fq(b.qty, b.per)) + "</span></div>";
+            }).join("") +
+            '<div class="btn-row"><button class="btn primary small" data-scan="take-c" data-cust="' + e(g.cust) + '">📤 Goods OUT' + (g.rows.length > 1 ? " – choose from all " + g.rows.length : "") + "</button></div></div>";
         }).join("") : '<div class="card empty" style="margin-top:12px"><b>Nothing stored here now</b>When a Goods IN note puts goods at ' + e(L.loc) + " they show here.</div>") +
         '<div class="btn-row" style="margin-top:12px"><button class="btn" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Scan another</button>' +
         '<button class="btn" data-scan="loc-relabel" data-wh="' + e(L.wh) + '" data-loc="' + e(L.loc) + '">🏷️ Print this location code</button>' +
@@ -758,7 +772,7 @@
   }
   function palletItems(m, list) {
     return list.map(function (x) {
-      var it = x.it, own = String(it.pid || "").split(/\s*,\s*/).filter(Boolean), pid = (own.length === 1 ? own[0] : own[x.k - 1]) || pidOf(m, x.line, x.k), loc = it.loc ? String(it.loc).toUpperCase() : "";
+      var it = x.it, pid = pidK(m, x.line, x.k), loc = locK(m, x.line, x.k);
       var qtxt = x.q ? fq(x.q, it.per) + " " + pkgName(it.pkg) : "Line total " + fq(it.qty, it.per) + " " + pkgName(it.pkg);
       var cbm = n3(x.q && it.qty ? it.cbm / it.qty * x.q : it.cbm);
       return {

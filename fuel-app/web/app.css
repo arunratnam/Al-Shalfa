@@ -1117,7 +1117,23 @@ body.scan-on { overflow: hidden; }
 .wh-pidv { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); margin-top: 2px; white-space: normal; }
 .wh-shelf-card { margin-bottom: 16px; }
 .wh-shelf-card.wait { border-color: var(--warn, #d97706); }
-.wh-shelf-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; letter-spacing: .5px; }
+.wh-shelf-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 17px; font-weight: 800; letter-spacing: .5px; color: inherit; text-decoration: none; }
+.wh-shelves { display: flex; flex-direction: column; gap: 8px; }
+.wh-shelf-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.wh-shelf-what { font-size: 13px; min-width: 0; }
+.wh-shelf-what small, .wh-put-line small, .wh-pm-line small, .loc-item2 small { display: block; font-size: 11.5px; color: var(--muted); font-family: inherit; }
+.wh-shelf-cbm { font-size: 13px; white-space: nowrap; }
+.wh-put-loc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 30px; margin: 2px 0; }
+.wh-put-line, .wh-pm-line, .loc-item2 { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.wh-put-line > div, .wh-pm-line > label, .loc-item2 > div { min-width: 0; flex: 1; }
+.wh-put-line input, .wh-pm-line input[type=number] { width: 84px; flex: none; text-align: center; font-size: 18px; font-weight: 700; }
+.wh-put-pids { color: var(--good, #15803d) !important; }
+.wh-put-sum { margin: 10px 0; font-size: 14px; min-height: 1em; }
+.wh-pm-cust { margin-top: 10px; }
+.wh-pm-head { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
+.wh-pm-line label { display: flex; gap: 8px; align-items: center; }
+.loc-cust-name { font-size: 17px; }
+.loc-pids { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ask-q h2 { margin: 4px 0 4px; font-size: 21px; }
 .ask-row { display: flex; gap: 10px; margin: 14px 0 10px; }
 .ask-row label { flex: 1; display: grid; gap: 4px; }

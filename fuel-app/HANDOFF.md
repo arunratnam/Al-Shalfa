@@ -78,6 +78,13 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.4 web (no APK): **one shipment on several shelves** (owner: 30 CBM shipment, shelves hold 8–10 CBM). IN note → "📍 Shelves" card:
+  "Put on shelves – scan the shelf" → sheet for that shelf: scan the pallets put there (multi scan, own Pallet IDs or app labels) or type how
+  many of each line, "All that is left"; saves `it.put` = [{loc, qty, pids}], rest of the line stays at `it.loc` ("" = not on a shelf);
+  one shelf only → collapses back to `it.loc` + `m.loc`. × on a shelf takes its goods off. `EZInv.parts(it)` / `palletLoc(it, pid)` feed the
+  stock engine (buckets per shelf, `b.pids`), pallet card, labels and Goods OUT. Location page (Home scan) grouped by customer with pallet IDs and
+  "📤 Goods OUT" per customer; Goods OUT scan of a location with several goods → `pickMany` (tick goods, all quantities filled, one customer per
+  note). Shelf size (CBM) warning not built – asked the owner. accuracy.js: only the old payroll checks fail (payroll removed in 7.16).
 - 8.4 web (no APK): **Goods IN – Pallet ID per line, one shelf location per shipment** (owner): each IN line has "Pallet ID (barcode on the goods)"
   (`it.pid`, scan any barcode with `EZScan.open({raw:true})`, several IDs per line comma-separated, no duplicates on one note); the per-line
   location field is gone on IN (kept as a hidden input for old notes). One "📍 Shelf location – whole shipment" (`m.loc`) on the form, or later

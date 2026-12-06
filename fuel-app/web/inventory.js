@@ -29,6 +29,37 @@
     if (loose >= per) { whole += 1; loose = 0; }
     return (neg ? "−" : "") + (loose ? whole + " + " + loose + " pcs" : String(whole));
   }
+  function pidList(v) { var o = []; String(v || "").split(/[,;\n]+/).forEach(function (x) { x = x.trim().toUpperCase().replace(/\s+/g, " "); if (x && o.indexOf(x) < 0) o.push(x); }); return o; }
+  /**
+   * 8.5: where an IN line's goods are. `it.put` = [{loc, qty, pids}] parts put on shelves (one shipment over several shelves);
+   * the rest of the line stays at `it.loc` ("" = not on a shelf yet). Returns [{loc, q, pids}] that add up to the line.
+   */
+  function parts(it, q) {
+    if (q === undefined) q = units(it);
+    var out = [], left = q, used = [];
+    (it.put || []).forEach(function (p) {
+      var pq = Math.min(Math.max(Number(p.qty) || 0, 0), left);
+      if (!(pq > 0)) return;
+      left -= pq;
+      var ps = pidList((p.pids || []).join(","));
+      used = used.concat(ps);
+      var same = out.filter(function (x) { return x.loc === locOf(p.loc); })[0];
+      if (same) { same.q += pq; same.pids = same.pids.concat(ps); } else out.push({ loc: locOf(p.loc), q: pq, pids: ps });
+    });
+    if (left > 1e-9) {
+      var rest = { loc: locOf(it.loc), q: left, pids: pidList(it.pid).filter(function (x) { return used.indexOf(x) < 0; }) }, same2 = out.filter(function (x) { return x.loc === rest.loc; })[0];
+      if (same2) { same2.q += rest.q; same2.pids = same2.pids.concat(rest.pids); } else out.push(rest);
+    }
+    return out;
+  }
+  /** The shelf of one pallet of an IN line (its Pallet ID), else where most of the line is. */
+  function palletLoc(it, pid) {
+    pid = String(pid || "").trim().toUpperCase();
+    var ps = parts(it), hit = pid ? ps.filter(function (p) { return p.pids.indexOf(pid) >= 0; })[0] : null;
+    if (hit) return hit.loc;
+    var rest = ps.filter(function (p) { return p.loc === locOf(it.loc); })[0];
+    return rest ? rest.loc : ps.length ? ps[0].loc : locOf(it.loc);
+  }
   function itemKey(desc, pkg) { return norm(desc) + "|" + (pkg || ""); }
   function locOf(x) { return String(x || "").trim().toUpperCase().replace(/\s+/g, " "); }
   function user() { return A.st.user || {}; }
@@ -75,14 +106,18 @@
         if (!(q > 0)) return;
         var c = Number(it.cbm) || 0, ik = it.stk || itemKey(it.desc, it.pkg), loc = locOf(it.loc);
         if (m.type !== "out") {
-          var b = bucket(m, it, wh, ik, loc);
-          b.qty += q; b.cbm += c; b.inQ += q; b.inC += c;
-          if (!b.first) b.first = m.date;
-          b.last = m.date;
-          if (!b.l && it.l) { b.l = it.l; b.w = it.w; b.h = it.h; }
-          if (!b.per && Number(it.per) > 1) b.per = Number(it.per);
-          if (m.customerName) b.custName = m.customerName;
-          b.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "in", qty: q, cbm: c });
+          // 8.5: a line may be spread over several shelves
+          parts(it, q).forEach(function (p) {
+            var b = bucket(m, it, wh, ik, p.loc), pc = c * p.q / q;
+            b.qty += p.q; b.cbm += pc; b.inQ += p.q; b.inC += pc;
+            if (!b.first) b.first = m.date;
+            b.last = m.date;
+            if (!b.l && it.l) { b.l = it.l; b.w = it.w; b.h = it.h; }
+            if (!b.per && Number(it.per) > 1) b.per = Number(it.per);
+            if (m.customerName) b.custName = m.customerName;
+            b.pids = (b.pids || []).concat(p.pids.filter(function (x) { return (b.pids || []).indexOf(x) < 0; }));
+            b.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "in", qty: p.q, cbm: pc });
+          });
           return;
         }
         var per = c / q, rem = q, exact = B[m.customerId + "|" + wh + "|" + ik + "|" + loc], list;
@@ -382,7 +417,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, locOf: locOf, units: units, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
 })();
