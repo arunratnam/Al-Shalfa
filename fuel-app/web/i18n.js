@@ -63,7 +63,7 @@
     "Attendance": "الحضور", "Attendance ·": "الحضور ·", "Clock in": "تسجيل الحضور", "Clock out": "تسجيل الانصراف",
     "Clocked in": "حاضر", "Clocked out": "تم الانصراف", "Clocked in at": "تم تسجيل الحضور في", "Clocked out · worked": "تم الانصراف · عملت",
     "Not clocked in": "لم يتم تسجيل الحضور", "Not clocked in today": "لم يسجل الحضور اليوم", "Off": "خارج الدوام",
-    "Tap where you are working to clock in:": "اضغط على مكان عملك لتسجيل الحضور:", "Switch warehouse": "تغيير المستودع", "Outside · delivery / on the road": "خارج المستودع · توصيل / في الطريق", "Clock in on LIVE": "تسجيل الحضور مباشر (LIVE)",
+    "Tap where you are working to clock in:": "اضغط على مكان عملك لتسجيل الحضور:", "Switch warehouse": "تغيير المستودع", "Not in the app's stock – it can still go out": "غير موجود في مخزون التطبيق – يمكن إخراجه مع ذلك", "Outside · delivery / on the road": "خارج المستودع · توصيل / في الطريق", "Clock in on LIVE": "تسجيل الحضور مباشر (LIVE)",
     "Go out on LIVE": "الخروج مباشر (LIVE)", "Start LIVE": "ابدأ LIVE", "For work outside a warehouse: delivery, customer site, errand.": "للعمل خارج المستودع: توصيل، موقع عميل، مهمة.",
     "Where are you going? (optional)": "إلى أين أنت ذاهب؟ (اختياري)", "LIVE · outside": "LIVE · خارج المستودع", "See them on the Live map →": "شاهدهم على الخريطة المباشرة ←",
     "📍 See them on the Live map →": "📍 شاهدهم على الخريطة المباشرة ←",

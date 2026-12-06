@@ -76,6 +76,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 7.16.31 (owner) Goods OUT is never blocked by stock: `checkStock` only links lines / fills sizes, the note always saves; scans of a pallet
+  not in stock still ask the quantity (no maximum), a location with nothing recorded adds a line with that location to type.
 - **8.1** APK versionCode 97 / versionName 8.1 (online versions are now "8.1-<hash>"); TrackService allows 20 s intervals (LIVE sends 30 s).
 - 7.16.30 rules fix: `whphotos` create back to `whStaff()` (7.16.5 changed it to `isOffice()` by mistake → warehouse staff got
   "You don't have permission" saving a Goods IN / OUT note with photos). Rules only, no app change.

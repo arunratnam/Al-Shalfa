@@ -548,20 +548,20 @@
     return new Promise(function (ok) {
       var per = b.per > 1 ? b.per : 0, unit = pkgName(b.pkg) || "Qty"; unit = unit.charAt(0).toUpperCase() + unit.slice(1);
       A.sheet('<div class="ask-q"><div class="eyebrow">📤 Goods OUT · ' + e(b.custName || "") + "</div><h2>" + e(b.desc || "") + '</h2><p class="sub" style="margin:0">' +
-        (b.loc ? "📍 " + e(b.loc) + " · " : "") + "<b>" + e(EZInv.fq(left, per)) + "</b> in stock" + (have ? " (+ " + have + " already on this note)" : "") + (per ? " · " + per + " pcs in each" : "") + "</p>" +
-        '<div class="ask-row"><label><small>' + e(unit) + ' going out</small><input id="aq-q" type="number" inputmode="numeric" min="0" max="' + Math.floor(left + 1e-6) + '" step="1" placeholder="0"></label>' +
+        (b.loc ? "📍 " + e(b.loc) + " · " : "") + (left > 1e-9 ? "<b>" + e(EZInv.fq(left, per)) + "</b> in stock" : "Not in the app's stock – it can still go out") + (have ? " (+ " + have + " already on this note)" : "") + (per ? " · " + per + " pcs in each" : "") + "</p>" +
+        '<div class="ask-row"><label><small>' + e(unit) + ' going out</small><input id="aq-q" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>' +
         (per ? '<label><small>+ loose pcs</small><input id="aq-l" type="number" inputmode="numeric" min="0" max="' + (per - 1) + '" step="1" placeholder="0"></label>' : "") + "</div>" +
-        '<button type="button" class="btn block" id="aq-all">All ' + e(EZInv.fq(Math.floor(left + 1e-6), per)) + "</button>" +
+        (left >= 1 ? '<button type="button" class="btn block" id="aq-all">All ' + e(EZInv.fq(Math.floor(left + 1e-6), per)) + "</button>" : "") +
         '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button><button class="btn" id="aq-next">Add & scan next</button><button class="btn primary" id="aq-go">Add</button></div></div>', function (box, close) {
         var qi = box.querySelector("#aq-q"), li = box.querySelector("#aq-l");
         setTimeout(function () { try { qi.focus(); } catch (er) {} }, 150);
         var done = function (next) {
           var q = Math.floor(Number(qi.value) || 0), l = li ? Math.floor(Number(li.value) || 0) : 0;
           if (!(q > 0 || l > 0)) { A.toast("Type how many go out."); qi.focus(); return; }
-          if (q + (per ? l / per : 0) > left + 1e-6) { A.toast("Only " + EZInv.fq(left, per) + " in stock."); return; }
           close(); ok({ q: q, loose: l, next: next });
         };
-        box.querySelector("#aq-all").onclick = function () { qi.value = Math.floor(left + 1e-6); if (li) li.value = ""; done(false); };
+        var all = box.querySelector("#aq-all");
+        if (all) all.onclick = function () { qi.value = Math.floor(left + 1e-6); if (li) li.value = ""; done(false); };
         box.querySelector("#aq-go").onclick = function () { done(false); };
         box.querySelector("#aq-next").onclick = function () { done(true); };
         qi.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); done(false); } });
@@ -590,14 +590,14 @@
       target = noteById(code.note).then(function (m) {
         var it = (m.items || [])[code.line];
         if (!it) throw new Error("This label's line is not on the note any more.");
-        return { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.locOf(it.loc) };
+        return { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.locOf(it.loc), item: it };
       });
     } else if (code.kind === "b") target = Promise.resolve({ cust: code.cust, wh: code.wh, ik: code.ik, loc: code.loc });
     else if (code.kind === "loc") {
       var wh = code.wh || ws.value;
       target = EZInv.stockAt(wh).then(function (all) {
         var here = all.filter(function (b) { return b.loc === code.loc && b.qty > 1e-9 && (!cs.value || b.cust === cs.value); });
-        if (!here.length) throw new Error("Nothing " + (cs.value ? "of " + ((findCust(cs.value) || {}).name || "this customer") + " " : "") + "at " + code.loc + " in " + whName(wh) + ".");
+        if (!here.length) return { cust: cs.value, wh: wh, ik: "", loc: code.loc, empty: true }; // nothing recorded there: still goes out, the goods are typed
         return (here.length === 1 ? Promise.resolve(here[0]) : pickBucket(here, code.loc)).then(function (b) { return b && { cust: b.cust, custName: b.custName, wh: b.wh, ik: b.ik, loc: b.loc }; });
       });
     } else return Promise.reject(new Error("Scan a pallet label or a location code."));
@@ -605,16 +605,28 @@
       if (!t) return "";
       var hasStk = !!f.querySelector('#wh-items [data-k="stk"]');
       if (cs.value && cs.value !== t.cust) throw new Error("These goods belong to " + (t.custName || (findCust(t.cust) || {}).name || "another customer") + ", not " + ((findCust(cs.value) || {}).name || "this customer") + ".");
-      if (ws.value !== t.wh && hasStk) throw new Error("These goods are at " + whName(t.wh) + ".");
+      if (t.empty) { // a location with nothing recorded: add a line with the location, the person types the goods
+        if (ws.value !== t.wh && !hasStk) ws.value = t.wh;
+        var box = document.getElementById("wh-items");
+        box.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
+        W.formType = "out";
+        box.insertAdjacentHTML("beforeend", itemRow({ loc: t.loc }));
+        updateTotals();
+        var nr = box.lastElementChild;
+        if (nr) { try { nr.scrollIntoView({ block: "center", behavior: "smooth" }); nr.querySelector('[data-k="desc"]').focus(); } catch (er) {} }
+        return "Nothing recorded at " + t.loc + " – type the goods and how many go out.";
+      }
+      if (ws.value !== t.wh && hasStk) t.wh = ws.value; // keep the note's warehouse; the goods still go out
       return EZInv.stockFor(t.cust, t.wh, f.getAttribute("data-id")).then(function (stock) {
         var b = stock.filter(function (x) { return x.ik === t.ik && x.loc === t.loc; })[0];
+        var inStock = !!b;
+        if (!b) { var li = t.item || {}; b = { desc: li.desc || "", pkg: li.pkg || "", loc: t.loc, ik: t.ik, qty: 0, cbm: 0, per: Number(li.per) || 0, l: li.l || "", w: li.w || "", h: li.h || "", custName: t.custName }; }
         var row = null, have = 0;
         f.querySelectorAll("#wh-items .wh-item").forEach(function (r) {
           var st = r.querySelector('[data-k="stk"]');
           if (st && st.value === t.ik && EZInv.locOf(r.querySelector('[data-k="loc"]').value) === t.loc) { row = r; have = EZInv.units({ qty: Number(r.querySelector('[data-k="qty"]').value) || 0, loose: Number((r.querySelector('[data-k="loose"]') || {}).value) || 0, per: b ? b.per : 0 }); }
         });
-        var left = b ? Math.round((b.qty - have) * 10000) / 10000 : 0;
-        if (!(left > 1e-9)) throw new Error(b && b.qty > 1e-9 ? "All of " + (b.desc || "this item") + (t.loc ? " at " + t.loc : "") + " is already on this note." : "Nothing left in stock" + (t.loc ? " at " + t.loc : "") + ".");
+        var left = Math.max(0, Math.round((b.qty - have) * 10000) / 10000);
         // fill the note's top part from the goods: customer, warehouse (the date is today already)
         if (!cs.value) { cs.value = t.cust; var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(t.cust, ""); }
         if (ws.value !== t.wh) ws.value = t.wh;
@@ -628,8 +640,8 @@
             var items = document.getElementById("wh-items");
             items.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
             W.formType = "out";
-            items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: r.q, loose: r.loose || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
-              cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) }));
+            items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: inStock ? b.ik : "", qty: r.q, loose: r.loose || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+              cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: inStock ? EZInv.fq(b.qty, b.per) : undefined }));
           }
           updateTotals();
           var lastRow = row || document.getElementById("wh-items").lastElementChild;
@@ -687,13 +699,9 @@
     msg.hidden = true;
     if (f.getAttribute("data-type") === "out" && window.EZInv && !f.getAttribute("data-stkok")) {
       btn.disabled = true; btn.textContent = "Checking stock…";
-      checkStock(v, items, f.getAttribute("data-id")).then(function (res) {
-        btn.disabled = false; btn.textContent = f.getAttribute("data-id") ? "Save changes" : "Save note";
-        if (res.ok) { f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } return; }
-        msg.hidden = false; msg.innerHTML = res.html;
-        var ov = document.getElementById("stk-override");
-        if (ov) ov.addEventListener("click", function () { f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } });
-      }, function (x) { btn.disabled = false; btn.textContent = "Save note"; msg.hidden = false; msg.textContent = "Couldn't check the stock: " + x.message; });
+      // 7.16.31 (owner): goods always go out – the stock only fills in details (links lines, sizes / CBM) when it is there; it never blocks the note
+      var saveNow = function () { btn.disabled = false; btn.textContent = f.getAttribute("data-id") ? "Save changes" : "Save note"; f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } };
+      checkStock(v, items, f.getAttribute("data-id")).then(saveNow, function () { W.linked = null; saveNow(); });
       return;
     }
     var w = whList().filter(function (x) { return x.id === v.warehouse; })[0] || {}, c = findCust(v.customerId) || {};

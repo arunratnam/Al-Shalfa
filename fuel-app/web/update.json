@@ -1,5 +1,5 @@
 {
- "version": "8.1-404df8e5",
+ "version": "8.1-8a5acba6",
  "files": {
   "app.css": "5405c64f8a1bc6ecabb2d19d32918d9dac50b9c2ed72b946dcd6193a7ded85da",
   "app.js": "d65cb879591caf5df6ce13ebe9b142ffe4c5c6235d8549894172b79cc68f0386",
@@ -8,7 +8,7 @@
   "config.js": "16ceac3e482ba54e213832123d3dcb591a6bcb2cfe58f1f0f4f04f24e2befe14",
   "docs.js": "b1db22493a6174e95c157f8af41dff04875bd17e3363aa242b262f3a72b4fd05",
   "generator.js": "f792c1d9e0c598868085ecdb15ac19b17bbfd75e67b409ba8ff003f329d4706c",
-  "i18n.js": "4a919bcb78c16a91eed287818e50369b62499417b5929111b126471097004ec7",
+  "i18n.js": "5fb1206dd4cd6391a7edbfbcb27a983ffed9dd03e792973892380b226f8ac405",
   "img/apple-touch-icon.png": "93a38183a6331143f6590796f1a6b7b4f1d909e2f6fdb84cbb2b381c1f2d9810",
   "img/icon-192.png": "c35a733f2ed0dd009bc72cdb056cd9166c4cef074baeaffd35b7298ae64ea1aa",
   "img/icon-512.png": "bbb6b30db53b132538bd465a1099f750de6ef76f1198b37d61f454d1cd5d2185",
@@ -47,7 +47,7 @@
   "vendor/leaflet/leaflet.css": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "caa33c88f087507794f0e7c3f04e11dc74b4f9a4b101c8c25fe3aead465baabd",
+  "warehouse.js": "232480cd6849f8389596553289e4851c773d1491a6ac575373f6ad90179850e1",
   "whmap.js": "2191b9d2ac7dd29de97e8667e8f9aae11f5912f0709f989b3bf9c0234a88b546"
  }
 }
