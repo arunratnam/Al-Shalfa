@@ -504,6 +504,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   after the old date and not in the past – and number → `EZDocs.renew` / `EZVeh.renew`, clears the done mark) or **✓ Done** (optional note → `done`
   {exp, by, byUid, at, note}; hides it until the expiry date changes; "Show again" undoes). The office no longer gets the old "N documents expiring" banner
   (the card replaces it); staff still see their own documents / their vehicle as banners. Done items leave the bell, menu badges and dashboard counts.
+- 8.2.2 (owner: "auto show and run under the announcements, same animation, clear, small font"): the Home card is now a small **slider** right under the
+  announcement slider (`bannersFirst`, expiry.js loads after notify.js): one document per slide (`.exs-slide`, amber / orange ≤ 7 days / red expired,
+  "⏰ Expiry 2 / 5", status pill, type · who, number · until, "See all →", ✓ Done / ✅ Renewed), dots, next slide every 4 s (`play()`), waits 12 s after
+  a touch and while a sheet is open; touch listeners only on the slider itself. The announcement slider is untouched.
 - Staff documents: `staffdocs.done` (same shape); doc page has the two buttons; the Expiring tab also lists done ones ("✓ Done · …").
   Pop-ups (`remindExpiry`) now keep `notified` per date (`"<expiry>|<level>"`; older plain levels still count) so a renewed document reminds again.
 - Vehicle documents: `regNo` + `regExpiry`, `insNo` + `insExpiry`, and `vdocs` [{id, type, number, expiry}] (types `VDOC_TYPES`: Municipality / food

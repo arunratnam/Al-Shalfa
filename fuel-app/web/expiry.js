@@ -8,7 +8,6 @@
   "use strict";
 
   var A;
-  var SHOW = 5;
 
   function e(s) { return A.esc(s); }
   function user() { return A.st.user || {}; }
@@ -49,14 +48,46 @@
       (x.done ? '<button class="btn small" data-ex="undo" data-k="' + e(x.k) + '">Show again</button>' : '<button class="btn small" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>') + "</div></div>";
   }
 
-  /** Home / dashboard card – only the ones not marked done. */
+  /** Home / dashboard: a small slider right under the announcements (same swipe + page-turn style), one document per slide. */
   function card() {
     var open = items().filter(function (x) { return !x.done; });
     if (!open.length) return "";
-    var exp = open.filter(function (x) { return x.days < 0; }).length;
-    return '<div class="card exp-card' + (exp ? " has-bad" : "") + '"><div class="spread"><div class="eyebrow">⏰ Expiry reminders · ' + open.length + (exp ? ' <span class="exp-red">(' + exp + " expired)</span>" : "") + "</div>" +
-      '<a class="link" href="#/expiry">See all →</a></div><div class="exp-list">' + open.slice(0, SHOW).map(row).join("") + "</div>" +
-      (open.length > SHOW ? '<a class="link exp-more" href="#/expiry">+ ' + (open.length - SHOW) + " more →</a>" : "") + "</div>";
+    var n = open.length, exp = open.filter(function (x) { return x.days < 0; }).length;
+    return '<div class="exs"><div class="exs-track" id="exs-track">' + open.map(function (x, i) {
+      var cls = x.days < 0 ? "exs-bad" : x.days <= 7 ? "exs-hot" : "exs-warn";
+      return '<div class="exs-slide ' + cls + '"><div class="exs-top"><span class="exs-tag">⏰ Expiry ' + (i + 1) + " / " + n + (exp ? " · " + exp + " expired" : "") + "</span>" +
+        '<span class="exs-st">' + e(dtext(x.days)) + "</span></div>" +
+        '<a class="exs-main" href="' + e(x.href) + '"><span class="exs-ic">' + x.icon + '</span><span class="exs-tx"><b>' + e(x.type) + " · " + e(x.who) + "</b><small>" +
+        e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small></span></a>" +
+        '<div class="exs-foot"><a class="exs-all" href="#/expiry">See all →</a><span><button type="button" class="exs-btn" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>' +
+        '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button></span></div></div>';
+    }).join("") + "</div>" + (n > 1 ? '<div class="ann-dots exs-dots">' + open.map(function (x, i) { return '<button type="button" class="ann-dot" data-exs="' + i + '" aria-label="Show reminder ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
+  }
+  /** Plays the expiry slider: next one every 4 s, waits 12 s after a touch; listeners only on the slider itself. */
+  var X = { slide: 0 };
+  function play() {
+    var tr = document.getElementById("exs-track");
+    if (!tr || tr.__play) return;
+    tr.__play = true;
+    var n = tr.children.length, dots = tr.parentNode.querySelectorAll("[data-exs]"), hold = 0;
+    var idx = function () { return Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth)); };
+    var mark = function () { var k = idx(); X.slide = k; dots.forEach(function (d, i) { d.classList.toggle("on", i === k); }); };
+    var go = function (k, smooth) { tr.scrollTo({ left: k * tr.clientWidth, behavior: smooth ? "smooth" : "auto" }); };
+    if (X.slide && X.slide < n) go(X.slide, false);
+    mark();
+    tr.addEventListener("scroll", function () { clearTimeout(tr.__t); tr.__t = setTimeout(mark, 80); }, { passive: true });
+    ["touchstart", "mousedown"].forEach(function (ev) { tr.addEventListener(ev, function () { hold = Date.now(); }, { passive: true }); });
+    dots.forEach(function (d) { d.addEventListener("click", function () { hold = Date.now(); go(Number(d.getAttribute("data-exs")), true); }); });
+    if (n < 2) return;
+    var cur = idx(), since = Date.now();
+    var timer = setInterval(function () {
+      if (!document.body.contains(tr)) { clearInterval(timer); return; }
+      var k = idx();
+      if (k !== cur) { cur = k; since = Date.now(); }
+      if (document.hidden || document.querySelector(".scrim") || Date.now() - hold < 12000) { since = Date.now(); return; }
+      if (Date.now() - since < 4000) return;
+      go((k + 1) % n, true); since = Date.now();
+    }, 500);
   }
 
   function viewPage() {
@@ -120,7 +151,9 @@
 
   (window.EZModules = window.EZModules || []).push({
     pages: { expiry: function () { A = window.EZApp; return viewPage(); } },
+    bannersFirst: true, // right after the announcement slider (expiry.js loads after notify.js)
     banners: function () { A = window.EZApp; return card(); },
+    afterRender: function () { A = window.EZApp; play(); },
     menu: function () {
       A = window.EZApp;
       if (!canDocs() && !canVeh()) return [];

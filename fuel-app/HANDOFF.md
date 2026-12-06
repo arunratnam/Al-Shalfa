@@ -76,6 +76,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.2.2 expiry reminders run as a small auto slider under the announcements (4 s per slide, ✓ Done / ✅ Renewed on each slide).
 - 8.2.1 (web only) **Expiry reminders** card on the office Home: staff Civil ID / passport / other documents and vehicle documents (registration,
   insurance + numbers, permits, port pass, extinguisher…) from 60 days before; stays until "✅ Renewed" (new date) or "✓ Done"; pop-ups to managers +
   the driver at 60 / 30 / 7 days and expired. No rules change.
