@@ -177,13 +177,14 @@ service cloud.firestore {
     // ---- live location while on duty (Android app, people the admin switched on) ----
     match /live/{uid} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid); // live location: admins and above only
-      allow write: if active() && tracked() && request.auth.uid == uid && request.resource.data.ownerUid == uid;
+      // 7.16.29: everyone on LIVE (working outside) shares their location too, not only people with the tick
+      allow write: if active() && request.auth.uid == uid && request.resource.data.ownerUid == uid;
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
     // today's route per person ({uid}_{date})
     match /route/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create, update: if active() && tracked() && request.resource.data.ownerUid == request.auth.uid
+      allow create, update: if active() && request.resource.data.ownerUid == request.auth.uid
         && id == request.auth.uid + '_' + request.resource.data.date
         && (resource == null || resource.data.ownerUid == request.auth.uid);
       allow delete: if isAdmin();

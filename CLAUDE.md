@@ -183,6 +183,13 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Management = monitors only (7.12.3)
 
+- 7.16.29 (owner) **LIVE clock-in for everyone**: the attendance card has a 5th button "● LIVE – Outside · delivery / on the road" (`liveBtn`, `LIVE_WH` =
+  "other", the same id the clock-out sheet already used); `liveAsk` sheet asks "Where are you going? (optional)" (saved in `inLoc.place`) and says the
+  location is shared. Switch warehouse also offers LIVE. While the open entry is LIVE: Android `syncTracking` starts TrackService for anyone (not only
+  `track`), `intervalSec` 30 (APK clamps to ≥ 60 → GPS every 30 s, a point every ~60 s while moving, 10 min standing still); iPhone / PC `webLive()`
+  = `watchPosition` high accuracy while the app is open → `S.sendLive` (live/{uid} + route arrayUnion; every ≥ 30 s when moved ≥ 20 m, else 5 min).
+  Office: "● LIVE · outside" card in dashboard Sites (`.ops-site-live`) and Who's in, LIVE people on the Live map list with their place.
+  Rules: `live` / `route` writes no longer need `tracked()` (any active person, own uid). CSS `.lv-dot` (red pulse; `.live-dot` is the green one).
 - 7.16.28: `isMgmt` counts `monitor` only for office roles (supervisor / manager / admin) – a staff member / Team Leader who kept the tick from an
   office role had no clock card and nobody could untick it (the tick shows only for office roles); choosing Staff or Team Leader sets `monitor: false`.
   The clock card (`attendanceCard()`) is also at the top of My time.

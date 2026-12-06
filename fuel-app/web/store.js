@@ -913,6 +913,15 @@
       watchRoute: function (uid, date, cb) {
         return db.collection("route").doc(uid + "_" + date).onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () { cb(null); });
       },
+      /** LIVE on iPhone / PC (7.16.29): one location point while the app is open → live/{uid} and route/{uid}_{date}, like the Android app. */
+      sendLive: function (l, date) {
+        var u = auth.currentUser;
+        if (!u || !current) return Promise.reject(new Error("Not signed in"));
+        var b = db.batch(), pt = { t: l.t, lat: l.lat, lng: l.lng, acc: l.acc };
+        b.set(db.collection("route").doc(u.uid + "_" + date), { ownerUid: u.uid, name: current.name || "", date: date, points: firebase.firestore.FieldValue.arrayUnion(pt) }, { merge: true });
+        b.set(db.collection("live").doc(u.uid), { ownerUid: u.uid, name: current.name || "", date: date, t: l.t, lat: l.lat, lng: l.lng, acc: l.acc, at: firebase.firestore.FieldValue.serverTimestamp() });
+        return b.commit();
+      },
       /** What the Android app needs to send on-duty locations as this person. */
       trackingInfo: function () {
         var u = auth.currentUser;
