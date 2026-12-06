@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-05)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-06, app 8.4)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -58,12 +58,14 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Playwright + Chromium are preinstalled (`require('playwright')`); test at phone size 412 × 860.
 - After changing calculations run `fuel-app/tests/accuracy.js`.
 
-## 6. Waiting on the owner (2026-12-05)
+## 6. Waiting on the owner (2026-12-06)
 
 - Publish the newest rules (8.3.3: docexp + supervisors confirm documents; 8.2: vehicle odometer from fuel bills; 7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
 - Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
   "Remove from the app only".
-- Release the newest web version to Android phones (Profile → Release).
+- Release the newest web version to Android phones (Profile → Release). Latest APK sent: 8.4 (versionCode 100).
+- Owner to set the 4 fuel prices (Fuel tab) and add vehicles with document dates (More → Vehicles).
+- Open question: in the LIVE clock-in request the owner wrote "2. I'll tell" – a second request never came; ask if he still has it.
 
 ## 7. Owner's preferences (keep them)
 
