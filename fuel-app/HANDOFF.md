@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 97, versionName 8.1), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 98, versionName 8.2), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -76,7 +76,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
-- 8.2 (online 8.1-…) company vehicles (Car / Van / Lorry / Frozen lorry …, fuel type, tank, chassis, colour, odometer) and **fuel prices**
+- **8.2** APK versionCode 98 / versionName 8.2 (online "8.2-<hash>"): company vehicles (Car / Van / Lorry / Frozen lorry …, fuel type, tank, chassis, colour, odometer) and **fuel prices**
   (Fuel tab, 4 fuels, KD per litre): fuel bills pick a company vehicle or "my own vehicle", the person types only the amount and litres are worked
   out; km/L and odometer checks per vehicle; vehicle odometer follows the bills (new rule – publish!).
 - 7.16.31 (owner) Goods OUT is never blocked by stock: `checkStock` only links lines / fills sizes, the note always saves; scans of a pallet
