@@ -270,11 +270,11 @@
 
   function csv() {
     var rows = [["Note No", "IN/OUT", "Date", "Time", "Warehouse", "Customer", "Vehicle No", "Container No", "Customer Ref", "Driver",
-      "Line", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "Damaged qty", "Damage", "Damage details", "Notes", "Created by"]];
+      "Line", "Description", "Pallet ID", "Location", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "Damaged qty", "Damage", "Damage details", "Notes", "Created by"]];
     filtered().slice().reverse().forEach(function (m) {
       (m.items && m.items.length ? m.items : [{}]).forEach(function (it, i) {
         rows.push([m.no, m.type === "in" ? "IN" : "OUT", m.date, m.time || "", m.warehouseName || "", m.customerName || "", m.vehicleNo || "", m.containerNo || "",
-          m.customerRef || "", m.driverName || "", i + 1, it.desc || "", pkgName(it.pkg), it.qty || "", it.l || "", it.w || "", it.h || "",
+          m.customerRef || "", m.driverName || "", i + 1, it.desc || "", it.pid || "", it.loc || "", pkgName(it.pkg), it.qty || "", it.l || "", it.w || "", it.h || "",
           it.cbm != null ? n3(it.cbm) : "", it.dmg ? it.dmgQty || 0 : "", it.dmg ? it.dmgType || "" : "", it.dmg ? it.dmgNote || "" : "",
           i ? "" : m.notes || "", m.createdBy || ""]);
       });
@@ -300,8 +300,13 @@
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
       '<label>CBM<input data-k="cbmIn" type="number" inputmode="decimal" min="0" step="any" placeholder="or type" title="Worked out from L × W × H, or type the CBM when there are no sizes" value="' + (it.cbm > 0 ? n3(it.cbm) : "") + '"' + ((Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0) ? " readonly" : "") + "></label>" +
       (Number(it.cbmEa) > 0 ? '<input type="hidden" data-k="cbmEa" value="' + e(it.cbmEa) + '">' : "") + "</div>" +
-      '<div class="wh-item-loc"><label>Location (rack / row / bay)<span class="wh-locrow"><input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
-        (!it.stk && window.EZScan ? '<button type="button" class="btn small" data-wa="loc-scan" aria-label="Scan the location code">' + A.ICON.qr + '</button>' : "") + "</span></label>" +
+      (W.formType !== "out"
+        // 8.5 (owner): IN lines carry the Pallet ID barcode stuck on the goods; the shelf location is one for the whole shipment (below)
+        ? '<div class="wh-item-loc"><label class="wh-pid">Pallet ID (barcode on the goods)<span class="wh-locrow"><input data-k="pid" autocomplete="off" autocapitalize="characters" placeholder="Scan or type" value="' + e(it.pid || "") + '">' +
+          (window.EZScan ? '<button type="button" class="btn small" data-wa="pid-scan" aria-label="Scan the pallet ID barcode">' + A.ICON.qr + '</button>' : "") + "</span></label>" +
+          '<input type="hidden" data-k="loc" value="' + e(it.loc || "") + '">' + ((it.put || []).length ? '<input type="hidden" data-k="put" value="' + e(JSON.stringify(it.put)) + '">' : "")
+        : '<div class="wh-item-loc"><label>Location (rack / row / bay)<span class="wh-locrow"><input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
+        (!it.stk && window.EZScan ? '<button type="button" class="btn small" data-wa="loc-scan" aria-label="Scan the location code">' + A.ICON.qr + '</button>' : "") + "</span></label>") +
       (W.formType !== "out" ? '<label class="wh-per"' + (it.pkg === "pcs" ? " hidden" : "") + '>Pieces in each (optional)<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 12" value="' + e(it.per || "") + '"></label>'
         : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label>' : "")) +
       (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
@@ -374,7 +379,7 @@
       '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you, or type the CBM</span></div>' +
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
       '<datalist id="wh-locs">' + knownLocs().map(function (l) { return '<option value="' + e(l) + '">'; }).join("") + "</datalist>" +
-      (isIn ? '<button type="button" class="btn" data-wa="item-add">+ Add line</button>'
+      (isIn ? '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' + shelfCard(m)
         : '<div class="btn-row">' + (window.EZScan ? '<button type="button" class="btn primary" data-wa="stk-scan"><i class="qi">' + A.ICON.qr + '</i>Scan pallet / location</button>' : "") + '<button type="button" class="btn' + (window.EZScan ? "" : " primary") + '" data-wa="stk-pick">📦 Pick from stock</button><button type="button" class="btn" data-wa="item-add">+ Add line</button></div>' +
           '<p class="sub" style="margin:0;font-size:12.5px">Pick the goods from this customer\'s stock, so the inventory stays right.</p>') +
       '<div class="card wh-total" id="wh-total"></div>' +
@@ -394,6 +399,32 @@
       '<div id="wh-msg" class="banner bad" hidden></div>' +
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/wh/m/" + e(id) : "#/wh") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save changes" : "Save note") + "</button></div></form>";
     return h;
+  }
+
+  /** 8.5: the shelf location of the whole shipment – the note's own, or the one every line already shares. */
+  function shelfOf(m) {
+    if (m.loc) return m.loc;
+    var l = (m.items || []).map(function (it) { return it.loc || ""; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    return l.length === 1 ? l[0] : "";
+  }
+  function mixedLocs(m) {
+    if (spread(m)) return true;
+    return !m.loc && (m.items || []).map(function (it) { return it.loc || ""; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).length > 1;
+  }
+  function spread(m) { return (m.items || []).some(function (it) { return (it.put || []).length; }); }
+  function shelfCard(m) {
+    var mixed = mixedLocs(m);
+    if (spread(m)) return '<div class="card stack"><div class="eyebrow">📍 Shelf locations</div><b>' + e(shelvesOf(m).map(function (x) { return x.loc || "Not on a shelf"; }).join(" · ")) + "</b>" +
+      '<p class="sub" style="margin:0;font-size:12.5px">This shipment is on several shelves – change them on the note (📍 Put on shelves).</p></div>';
+    return '<div class="card stack"><div class="eyebrow">📍 Shelf location – whole shipment</div>' +
+      '<div class="wh-locrow wh-shelf"><input id="f-shelf" name="shelf" list="wh-locs" autocomplete="off" placeholder="' + (mixed ? "Each line keeps its own location" : "e.g. A-01-02") + '" value="' + e(mixed ? "" : shelfOf(m)) + '" aria-label="Shelf location">' +
+      (window.EZScan ? '<button type="button" class="btn small" data-wa="shelf-scan" aria-label="Scan the location code">' + A.ICON.qr + "</button>" : "") + "</div>" +
+      '<p class="sub" style="margin:0;font-size:12.5px">Put the goods on the shelf, then scan the location code. You can also add it later on the note.</p></div>';
+  }
+  function cleanPids(v) {
+    var out = [];
+    String(v || "").split(/[,;\n]+/).forEach(function (x) { x = x.trim().toUpperCase().replace(/\s+/g, " "); if (x && out.indexOf(x) < 0) out.push(x); });
+    return out;
   }
 
   /** Who brought / took the goods (optional): one of our staff from the list, or the customer's own person (typed name). */
@@ -540,7 +571,7 @@
   function palletByPid(c) {
     return noteByNo(c.noteNo).then(function (m) {
       if (!(m.items || [])[c.line]) throw new Error("Pallet " + c.pid + ": line " + (c.line + 1) + " is not on " + c.noteNo + ".");
-      return { kind: "l", note: m.id, line: c.line, q: 0, n: c.n, of: 0 };
+      return { kind: "l", note: m.id, line: c.line, q: 0, n: c.n, of: 0, pid: pidFor(m, c.line, c.n) };
     });
   }
   /** "How many go out?" – the only thing left to type after a scan. Resolves {q, loose, next} or null (closed). */
@@ -568,15 +599,62 @@
       });
     });
   }
-  /** Several goods at one location: choose which. */
-  function pickBucket(list, loc) {
+  /** 8.5: everything at one location on the Goods OUT form – tick the goods going out (all ticked = the whole shelf). */
+  function pickMany(f, t) {
+    var cs = f.querySelector('[name="customerId"]'), ws = f.querySelector('[name="warehouse"]');
+    var list = t.many.slice().sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || "") || (a.desc || "").localeCompare(b.desc || ""); });
+    var custs = list.map(function (b) { return b.cust; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    var pre = cs.value || t.pick || (custs.length === 1 ? custs[0] : "");
     return new Promise(function (ok) {
-      A.sheet("<h2>📍 " + e(loc) + '</h2><p class="sub" style="margin-top:0">Which goods are going out?</p><div class="list">' + list.map(function (b, i) {
-        return '<button type="button" class="item" data-pb="' + i + '" style="text-align:left;width:100%"><div class="main"><div class="t">' + e(b.custName || "") + " · " + e(b.desc || "") + '</div><div class="s">' + e(pkgName(b.pkg)) + "</div></div><div class=\"amt\">" + e(EZInv.fq(b.qty, b.per)) + "</div></button>";
-      }).join("") + '</div><button class="btn block" data-close style="margin-top:10px">Cancel</button>', function (box, close) {
-        box.addEventListener("click", function (ev) { var t = ev.target.closest("[data-pb]"); if (t) { close(); ok(list[Number(t.getAttribute("data-pb"))]); } });
+      A.sheet('<div class="eyebrow">📤 Goods OUT</div><h2>📍 ' + e(t.loc) + '</h2><p class="sub" style="margin-top:0">' + list.length + " goods here" + (custs.length > 1 ? " · " + custs.length + " customers – one customer on each note" : "") + "</p>" +
+        custs.map(function (cid) {
+          var mine = list.filter(function (b) { return b.cust === cid; });
+          return '<div class="wh-pm-cust"><label class="wh-pm-head"><input type="checkbox" data-pmc="' + e(cid) + '"' + (pre === cid ? " checked" : "") + "><b>" + e(mine[0].custName || "") + '</b><span class="sub" style="margin:0">' + n3(mine.reduce(function (a, b) { return a + Math.max(b.cbm, 0); }, 0)) + " CBM</span></label>" +
+            mine.map(function (b) {
+              var i = list.indexOf(b), whole = Math.floor(b.qty + 1e-6);
+              return '<div class="wh-pm-line"><label><input type="checkbox" data-pmi="' + i + '"' + (pre === cid ? " checked" : "") + "><span><b>" + e(b.desc || "") + "</b><small>" + e(EZInv.fq(b.qty, b.per)) + " " + e(pkgName(b.pkg).toLowerCase()) + " here · " + n3(Math.max(b.cbm, 0)) + " CBM" + ((b.pids || []).length ? " · 🏷️ " + e(b.pids.join(", ")) : "") + "</small></span></label>" +
+                '<input type="number" inputmode="numeric" min="0" max="' + whole + '" step="1" value="' + whole + '" data-pmq="' + i + '" aria-label="How many go out"></div>';
+            }).join("") + "</div>";
+        }).join("") +
+        '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button><button class="btn primary" data-pm="go">Add ticked goods</button></div>', function (box, close) {
+        box.addEventListener("change", function (ev) {
+          var c = ev.target.getAttribute("data-pmc");
+          if (c !== null) list.forEach(function (b, i) { if (b.cust === c) box.querySelector('[data-pmi="' + i + '"]').checked = ev.target.checked; });
+          if (ev.target.checked) { // one customer per note
+            var mineC = c !== null ? c : list[Number(ev.target.getAttribute("data-pmi"))].cust;
+            box.querySelectorAll("[data-pmi]").forEach(function (x) { if (list[Number(x.getAttribute("data-pmi"))].cust !== mineC) x.checked = false; });
+            box.querySelectorAll("[data-pmc]").forEach(function (x) { if (x.getAttribute("data-pmc") !== mineC) x.checked = false; });
+          }
+        });
+        box.querySelector('[data-pm="go"]').onclick = function () {
+          var sel = [];
+          box.querySelectorAll("[data-pmi]:checked").forEach(function (x) { var i = Number(x.getAttribute("data-pmi")), q = Math.floor(Number(box.querySelector('[data-pmq="' + i + '"]').value) || 0); if (q > 0) sel.push({ b: list[i], q: q }); });
+          if (!sel.length) { A.toast("Tick the goods going out."); return; }
+          var cid = sel[0].b.cust;
+          if (cs.value && cs.value !== cid) { A.toast("This note is for " + ((findCust(cs.value) || {}).name || "another customer") + ". Start a new Goods OUT for " + (sel[0].b.custName || "this customer") + ".", 6000); return; }
+          close();
+          if (!cs.value) { cs.value = cid; var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(cid, ""); }
+          if (ws.value !== t.wh && t.wh) ws.value = t.wh;
+          sel.forEach(function (x) { addOut(f, x.b, x.q); });
+          updateTotals();
+          ok("✓ " + sel.length + (sel.length === 1 ? " line" : " lines") + " from " + t.loc);
+        };
       });
     });
+  }
+  /** Add (or add to) a Goods OUT line taken from one stock bucket. */
+  function addOut(f, b, q) {
+    var row = null;
+    f.querySelectorAll("#wh-items .wh-item").forEach(function (r) {
+      var st = r.querySelector('[data-k="stk"]');
+      if (st && st.value === b.ik && EZInv.locOf(r.querySelector('[data-k="loc"]').value) === b.loc) row = r;
+    });
+    if (row) { var qi = row.querySelector('[data-k="qty"]'); qi.value = Math.min((Number(qi.value) || 0) + q, Math.floor(b.qty + 1e-6)); return; }
+    var items = document.getElementById("wh-items");
+    items.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
+    W.formType = "out";
+    items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+      cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) }));
   }
   /** EZ Scan (7.14.1): a pallet label / pallet ID / location scanned on the Goods OUT form. Customer, warehouse and the goods line fill
    *  themselves; the person only types how many go out. Resolves with a message (or "" when closed). */
@@ -584,13 +662,14 @@
     var f = document.getElementById("wh-form");
     if (!f || f.getAttribute("data-type") !== "out") return Promise.reject(new Error("Open a Goods OUT note first."));
     if (code.kind === "pid") return palletByPid(code).then(scanAdd);
+    if (code.kind === "loc" && !code.wh && !code.notPallet) return palletByCode(code.loc).catch(function () { return null; }).then(function (c) { return scanAdd(c || Object.assign({}, code, { notPallet: true })); });
     var cs = f.querySelector('[name="customerId"]'), ws = f.querySelector('[name="warehouse"]');
     var target; // {cust, custName, wh, whName, ik, loc}
     if (code.kind === "l") {
       target = noteById(code.note).then(function (m) {
         var it = (m.items || [])[code.line];
         if (!it) throw new Error("This label's line is not on the note any more.");
-        return { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.locOf(it.loc), item: it };
+        return { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.palletLoc(it, code.pid || pidFor(m, code.line, code.n)), item: it };
       });
     } else if (code.kind === "b") target = Promise.resolve({ cust: code.cust, wh: code.wh, ik: code.ik, loc: code.loc });
     else if (code.kind === "loc") {
@@ -598,11 +677,13 @@
       target = EZInv.stockAt(wh).then(function (all) {
         var here = all.filter(function (b) { return b.loc === code.loc && b.qty > 1e-9 && (!cs.value || b.cust === cs.value); });
         if (!here.length) return { cust: cs.value, wh: wh, ik: "", loc: code.loc, empty: true }; // nothing recorded there: still goes out, the goods are typed
-        return (here.length === 1 ? Promise.resolve(here[0]) : pickBucket(here, code.loc)).then(function (b) { return b && { cust: b.cust, custName: b.custName, wh: b.wh, ik: b.ik, loc: b.loc }; });
+        if (here.length === 1) return { cust: here[0].cust, custName: here[0].custName, wh: here[0].wh, ik: here[0].ik, loc: here[0].loc };
+        return { many: here, loc: code.loc, wh: wh, pick: code.cust || "" }; // 8.5: several goods – show them all
       });
     } else return Promise.reject(new Error("Scan a pallet label or a location code."));
     return target.then(function (t) {
       if (!t) return "";
+      if (t.many) return pickMany(f, t);
       var hasStk = !!f.querySelector('#wh-items [data-k="stk"]');
       if (cs.value && cs.value !== t.cust) throw new Error("These goods belong to " + (t.custName || (findCust(t.cust) || {}).name || "another customer") + ", not " + ((findCust(cs.value) || {}).name || "this customer") + ".");
       if (t.empty) { // a location with nothing recorded: add a line with the location, the person types the goods
@@ -695,6 +776,10 @@
       if (it.dmg && !(it.dmgQty > 0)) bad.push("damaged quantity on line " + (i + 1));
       if (it.dmg && it.dmgQty > it.qty) bad.push("damaged quantity on line " + (i + 1) + " (not more than " + it.qty + ")");
     });
+    if (f.getAttribute("data-type") === "in") {
+      var seen = {};
+      items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { if (seen[x]) bad.push("a different Pallet ID on line " + (i + 1) + " (" + x + " is on line " + seen[x] + ")"); else seen[x] = i + 1; }); });
+    }
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
     msg.hidden = true;
     if (f.getAttribute("data-type") === "out" && window.EZInv && !f.getAttribute("data-stkok")) {
@@ -705,15 +790,17 @@
       return;
     }
     var w = whList().filter(function (x) { return x.id === v.warehouse; })[0] || {}, c = findCust(v.customerId) || {};
-    var t = totals(items);
+    var t = totals(items), isInF = f.getAttribute("data-type") === "in", shelf = isInF && v.shelf ? (window.EZInv ? EZInv.locOf(v.shelf) : v.shelf.toUpperCase()) : "";
     var data = {
       date: v.date, time: v.time || "", warehouse: v.warehouse, warehouseName: w.name || "", customerId: v.customerId, customerName: c.name || "",
       jobId: v.jobId || "", jobNo: v.jobId ? ((W.jobs.filter(function (j) { return j.id === v.jobId; })[0] || {}).jobNo || "") : "",
       customerPhone: c.phone || "", vehicleNo: v.vehicleNo, containerNo: v.containerNo, customerRef: v.customerRef,
       items: items.map(function (it) {
         var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg,
-          loc: window.EZInv ? EZInv.locOf(it.loc) : String(it.loc || "").trim().toUpperCase() };
+          loc: shelf || (window.EZInv ? EZInv.locOf(it.loc) : String(it.loc || "").trim().toUpperCase()) };
         if (it.stk) o.stk = it.stk;
+        if (isInF) o.pid = cleanPids(it.pid).join(", ");
+        if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
         if (Number(it.per) > 1) o.per = Number(it.per);
         if (Number(it.per) > 1 && Number(it.loose) > 0) o.loose = Number(it.loose);
         if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
@@ -724,6 +811,11 @@
       hasDamage: items.some(function (it) { return it.dmg; }),
       notes: v.notes, otherName: v.otherName || v.driverName
     };
+    if (isInF) {
+      data.loc = shelf;
+      data.pids = [];
+      data.items.forEach(function (it) { cleanPids(it.pid).forEach(function (x) { if (data.pids.indexOf(x) < 0) data.pids.push(x); }); });
+    }
     var schedId = f.getAttribute("data-sched");
     if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || ""; }
     // delivered / collected by: our staff member, the customer's person (typed), or nobody
@@ -815,9 +907,10 @@
       (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM") + "</div></div>" +
+      (isIn ? noteShelf(m) : "") +
       '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
-        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + (it.loc ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + "</td><td>" +
+        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + (it.loc && !(isIn && m.loc) ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? '<div class="wh-pidv">🏷️ ' + e(it.pid) + "</div>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + "</td><td>" +
           (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
       }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + (t.loose ? " + " + t.loose + " pcs" : "") + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
@@ -834,6 +927,156 @@
       '<p class="sub" style="font-size:12px;margin-top:14px">Made by ' + e(m.createdBy || "") + (m.updatedBy ? " · last changed by " + e(m.updatedBy) : "") + "</p>" +
       (A.isAdmin() ? '<button class="btn bad block" style="margin-top:10px" data-wa="move-del" data-id="' + e(m.id) + '">Delete note</button>' : "");
     return h;
+  }
+
+  /** 8.5: the note's goods by shelf: [{loc, q, cbm, pids, lines}] ("" = not on a shelf yet). */
+  function shelvesOf(m) {
+    var S = {};
+    (m.items || []).forEach(function (it, i) {
+      var q = EZInv.units(it), c = Number(it.cbm) || 0;
+      if (!(q > 0)) return;
+      EZInv.parts(it, q).forEach(function (p) {
+        var x = S[p.loc] || (S[p.loc] = { loc: p.loc, q: 0, cbm: 0, pids: [], lines: [] });
+        x.q += p.q; x.cbm += c * p.q / q; x.pids = x.pids.concat(p.pids);
+        x.lines.push({ i: i, desc: it.desc || "", q: p.q, per: it.per });
+      });
+    });
+    return Object.keys(S).map(function (k) { return S[k]; }).sort(function (a, b) { return !a.loc ? 1 : !b.loc ? -1 : a.loc.localeCompare(b.loc); });
+  }
+  /** What is not on a shelf yet, per line. */
+  function leftOf(m) {
+    return (m.items || []).map(function (it) {
+      var q = EZInv.units(it), put = EZInv.parts(it, q).filter(function (p) { return p.loc; }).reduce(function (a, p) { return a + p.q; }, 0);
+      return Math.max(0, Math.round((q - put) * 10000) / 10000);
+    });
+  }
+  function noteShelf(m) {
+    var sh = shelvesOf(m), can = canEdit(m) && window.EZScan, none = sh.filter(function (x) { return !x.loc; })[0], on = sh.filter(function (x) { return x.loc; });
+    var tot = sh.reduce(function (a, x) { return a + x.cbm; }, 0);
+    return '<div class="card stack wh-shelf-card' + (none ? " wait" : "") + '"><div class="spread"><div class="eyebrow">📍 Shelves</div>' +
+      (on.length ? '<span class="sub" style="margin:0;font-size:12.5px">' + on.length + (on.length === 1 ? " shelf" : " shelves") + "</span>" : "") + "</div>" +
+      (on.length ? '<div class="wh-shelves">' + on.map(function (x) {
+        return '<div class="wh-shelf-row"><a class="wh-shelf-code" href="#/scan/loc/' + encodeURIComponent(m.warehouse || "_") + "/" + encodeURIComponent(x.loc) + '">' + e(x.loc) + "</a>" +
+          '<span class="wh-shelf-what">' + e(x.lines.map(function (l) { return EZInv.fq(l.q, l.per) + " × " + l.desc; }).join(" · ")) + (x.pids.length ? '<small>🏷️ ' + e(x.pids.join(", ")) + "</small>" : "") + "</span>" +
+          '<b class="wh-shelf-cbm">' + n3(x.cbm) + " CBM</b>" +
+          (can ? '<button type="button" class="wh-x" data-wa="shelf-del" data-id="' + e(m.id) + '" data-loc="' + e(x.loc) + '" aria-label="Take off this shelf">×</button>' : "") + "</div>";
+      }).join("") + "</div>" : "") +
+      (none ? '<div class="banner warn" style="margin:0"><b>' + n3(none.cbm) + " of " + n3(tot) + " CBM not on a shelf yet</b> · " + e(none.lines.map(function (l) { return EZInv.fq(l.q, l.per) + " × " + l.desc; }).join(" · ")) + "</div>" : "") +
+      (can && none ? '<button class="btn primary block" data-wa="put-away" data-id="' + e(m.id) + '"><i class="qi">' + A.ICON.qr + "</i>📍 Put on shelves – scan the shelf</button>" +
+        '<p class="sub" style="margin:0;font-size:12.5px">Scan a shelf, then scan the pallets you put there (or type how many). Repeat for the next shelf.</p>'
+: on.length && can ? '<p class="sub" style="margin:0;font-size:12.5px">✓ All on shelves. To move goods, tap × on the shelf, then put them on the new shelf.</p>' : "") + "</div>";
+  }
+  /** The Pallet ID of label n of a line: the barcode scanned on the goods, or the app's own P… code. */
+  function pidFor(m, line, n) {
+    var it = (m.items || [])[line] || {}, own = EZInv.pidList(it.pid);
+    return (own.length === 1 ? own[0] : own[n - 1]) || (n ? "P" + String(m.no || "").replace(/^IN-/i, "") + "-" + (line + 1) + "-" + n : "");
+  }
+  /** Save the note's lines with their shelves; m.loc only when the whole shipment is on one shelf. */
+  function saveShelves(m, items) {
+    var tmp = Object.assign({}, m, { items: items, loc: "" }), sh = shelvesOf(tmp), one = sh.length === 1 && sh[0].loc ? sh[0].loc : "";
+    if (one) items = items.map(function (it) { var x = Object.assign({}, it, { loc: one }); delete x.put; return x; });
+    return A.S.updateMove(m.id, { loc: one, items: items }).then(function () { m.loc = one; m.items = items; A.route(); });
+  }
+  /** Put goods of a Goods IN note on one shelf: scan the pallets there, or type how many of each line. */
+  function putSheet(m, loc) {
+    var left = leftOf(m), add = left.map(function () { return 0; }), pids = left.map(function () { return []; });
+    var placed = {}; // Pallet IDs already on a shelf
+    shelvesOf(m).forEach(function (x) { if (x.loc) x.pids.forEach(function (p) { placed[p] = x.loc; }); });
+    var rows = (m.items || []).map(function (it, i) { return { it: it, i: i }; }).filter(function (x) { return left[x.i] > 0; });
+    if (!rows.length) {
+      // everything is on shelves already: move a whole shelf's goods here
+      return A.toast("Everything is on a shelf. Tap × on a shelf to take its goods off first, then put them here.", 6000);
+    }
+    A.sheet('<div class="eyebrow">📍 Put on shelf</div><h2 class="wh-put-loc">' + e(loc) + '</h2><p class="sub" style="margin-top:0">' + e(m.no || "") + " · " + e(m.customerName || "") + "</p>" +
+      '<button type="button" class="btn primary block" data-pu="scan"><i class="qi">' + A.ICON.qr + "</i>Scan the pallets put here</button>" +
+      '<div class="stack wh-put-lines" style="margin-top:10px">' + rows.map(function (x) {
+        return '<div class="wh-put-line"><div><b>' + e(x.it.desc || "") + '</b><small>' + e(EZInv.fq(left[x.i], x.it.per)) + " " + e(pkgName(x.it.pkg).toLowerCase()) + " not on a shelf" + (Number(x.it.cbm) ? " · " + n3(x.it.cbm * left[x.i] / (EZInv.units(x.it) || 1)) + " CBM" : "") + '</small><small class="wh-put-pids" data-pp="' + x.i + '"></small></div>' +
+          '<input type="number" inputmode="numeric" min="0" max="' + left[x.i] + '" step="1" placeholder="0" data-pq="' + x.i + '" aria-label="How many on this shelf"></div>';
+      }).join("") + "</div>" +
+      '<div class="wh-put-sum" id="wh-put-sum"></div>' +
+      '<button type="button" class="btn block" data-pu="all">All that is left → ' + e(loc) + "</button>" +
+      '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button><button class="btn primary" data-pu="save">Save shelf</button></div>', function (box, close) {
+      var sum = function () {
+        var q = 0, c = 0;
+        rows.forEach(function (x) {
+          var inp = box.querySelector('[data-pq="' + x.i + '"]'), v = Math.min(Number(inp.value) || 0, left[x.i]);
+          add[x.i] = v; q += v; c += (Number(x.it.cbm) || 0) * v / (EZInv.units(x.it) || 1);
+          box.querySelector('[data-pp="' + x.i + '"]').textContent = pids[x.i].length ? "🏷️ " + pids[x.i].join(", ") : "";
+        });
+        box.querySelector("#wh-put-sum").innerHTML = q ? "On " + e(loc) + ": <b>" + q + "</b> · <b>" + n3(c) + " CBM</b>" : "";
+      };
+      box.addEventListener("input", sum);
+      box.querySelector('[data-pu="all"]').onclick = function () { rows.forEach(function (x) { box.querySelector('[data-pq="' + x.i + '"]').value = left[x.i]; }); sum(); };
+      box.querySelector('[data-pu="scan"]').onclick = function () {
+        window.EZScan.open({ title: "Scan the pallets on " + loc, raw: true, multi: true, onCode: function (c) {
+          var t = c.code && c.code.kind === "pid" ? c.code.pid : String(c.text || "").trim().toUpperCase().replace(/\s+/g, " "), line = -1;
+          if (c.code && c.code.kind === "l") { if (c.code.note !== m.id) throw new Error("That pallet is on another note."); line = c.code.line; t = pidFor(m, line, c.code.n); }
+          else if (c.code && c.code.kind === "pid") { if (c.code.noteNo !== m.no) throw new Error(t + " is on " + c.code.noteNo + ", not " + m.no + "."); line = c.code.line; }
+          else (m.items || []).some(function (it, i) { if (EZInv.pidList(it.pid).indexOf(t) >= 0) { line = i; return true; } return false; });
+          if (line < 0 || !(m.items || [])[line]) throw new Error(t + " is not on " + m.no + ".");
+          if (placed[t]) throw new Error(t + " is already on " + placed[t] + ".");
+          if (pids[line].indexOf(t) >= 0) throw new Error(t + " – already scanned.");
+          var inp = box.querySelector('[data-pq="' + line + '"]');
+          if (!inp) throw new Error("Line " + (line + 1) + " is all on shelves already.");
+          if ((Number(inp.value) || 0) + 1 > left[line]) throw new Error("All of line " + (line + 1) + " is counted already.");
+          inp.value = (Number(inp.value) || 0) + 1;
+          pids[line].push(t);
+          sum();
+          return "🏷️ " + t + " → " + loc;
+        } });
+      };
+      box.querySelector('[data-pu="save"]').onclick = function () {
+        sum();
+        if (!add.some(function (q) { return q > 0; })) { A.toast("Scan the pallets or type how many go on " + loc + "."); return; }
+        var items = (m.items || []).map(function (it, i) {
+          if (!(add[i] > 0)) return it;
+          var x = Object.assign({}, it), put = (x.put || []).map(function (p) { return Object.assign({}, p); });
+          // goods not on a shelf yet were at it.loc = "" – the line keeps its rest there
+          var same = put.filter(function (p) { return EZInv.locOf(p.loc) === loc; })[0];
+          if (same) { same.qty = (Number(same.qty) || 0) + add[i]; same.pids = (same.pids || []).concat(pids[i]); }
+          else put.push({ loc: loc, qty: add[i], pids: pids[i] });
+          x.put = put; x.loc = "";
+          return x;
+        });
+        var btn = box.querySelector('[data-pu="save"]'); btn.disabled = true; btn.textContent = "Saving…";
+        saveShelves(m, items).then(function () { close(); A.toast("📍 Saved on " + loc); }, function (x) { btn.disabled = false; btn.textContent = "Save shelf"; A.toast(x.message, 6000); });
+      };
+      sum();
+    });
+  }
+  /** Take goods off a shelf (they go back to "not on a shelf yet"). */
+  function shelfDel(m, loc) {
+    if (!confirm("Take the goods off " + loc + "? They show as not on a shelf until you scan a shelf again.")) return;
+    var items = (m.items || []).map(function (it) {
+      var x = Object.assign({}, it);
+      if ((x.put || []).length) {
+        var q = EZInv.units(x), rest = EZInv.parts(x, q).filter(function (p) { return p.loc && p.loc !== loc; });
+        x.put = rest.map(function (p) { return { loc: p.loc, qty: p.q, pids: p.pids }; });
+        x.loc = "";
+        if (!x.put.length) delete x.put;
+      } else if (EZInv.locOf(x.loc) === loc) x.loc = "";
+      return x;
+    });
+    saveShelves(m, items).then(function () { A.toast("Taken off " + loc); }, function (x) { A.toast(x.message, 6000); });
+  }
+  /** Location code check for the warehouse of the note / form. */
+  function locFor(c, wh) {
+    if (c.kind === "raw") c = c.code || {};
+    if (c.kind !== "loc") throw new Error("That is not a location code.");
+    if (c.wh && wh && c.wh !== wh) throw new Error(c.loc + " is a location at " + whName(c.wh) + ", not " + whName(wh) + ".");
+    return c.loc;
+  }
+  /** 8.5: a Pallet ID scanned onto a Goods IN line → that line (null when no note has it). */
+  function palletByCode(code) {
+    code = String(code || "").trim().toUpperCase().replace(/\s+/g, " ");
+    if (!code) return Promise.resolve(null);
+    return A.S.db().collection("whmoves").where("pids", "array-contains", code).limit(1).get().then(function (q) {
+      if (q.empty) return null;
+      var d = q.docs[0], m = d.data(); m.id = d.id; W.extra[m.id] = m;
+      var line = -1, n = 0;
+      (m.items || []).some(function (it, i) { var k = cleanPids(it.pid).indexOf(code); if (k >= 0) { line = i; n = k + 1; return true; } return false; });
+      return line < 0 ? null : { kind: "l", note: m.id, line: line, q: 0, n: n, of: 0, pid: code };
+    });
   }
 
   function pdfOf(m) {
@@ -1024,6 +1267,37 @@
         return "📍 " + c.loc;
       } });
     }
+    else if (a === "pid-scan") {
+      var pin = el.closest(".wh-locrow").querySelector('[data-k="pid"]');
+      window.EZScan.open({ title: "Scan the Pallet ID barcode", raw: true, onCode: function (c) {
+        var t = c.code && c.code.kind === "pid" ? c.code.pid : c.text;
+        if (c.code && (c.code.kind === "l" || c.code.kind === "n" || c.code.kind === "w") || /^https?:/i.test(t)) throw new Error("That is the app's QR code – scan the Pallet ID barcode, or type it.");
+        var have = cleanPids(pin.value), x = cleanPids(t)[0];
+        if (!x) throw new Error("Nothing read – try again.");
+        if (have.indexOf(x) < 0) have.push(x);
+        pin.value = have.join(", ");
+        return "🏷️ " + x;
+      } });
+    }
+    else if (a === "shelf-scan") {
+      var sin = document.getElementById("f-shelf");
+      window.EZScan.open({ title: "Scan the shelf location code", onCode: function (c) {
+        var wsel = document.querySelector('#wh-form [name="warehouse"]');
+        sin.value = locFor(c, wsel && wsel.value);
+        sin.placeholder = "e.g. A-01-02";
+        return "📍 " + sin.value;
+      } });
+    }
+    else if (a === "put-away") {
+      var nm = findMove(el.getAttribute("data-id"));
+      if (nm && !leftOf(nm).some(function (q) { return q > 0; })) A.toast("Everything is on a shelf. Tap × on a shelf to take its goods off, then put them on the new shelf.", 6000);
+      else if (nm) window.EZScan.open({ title: "Scan the shelf location code", onCode: function (c) {
+        var loc = locFor(c, nm.warehouse);
+        setTimeout(function () { putSheet(nm, loc); }, 200);
+        return "";
+      } });
+    }
+    else if (a === "shelf-del") { var dm = findMove(el.getAttribute("data-id")); if (dm) shelfDel(dm, el.getAttribute("data-loc")); }
     else if (a === "labels") window.EZScan.labels(findMove(el.getAttribute("data-id")));
     else if (a === "item-add") {
       var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
@@ -1170,7 +1444,7 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, pkgName: pkgName };
+  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {

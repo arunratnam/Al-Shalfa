@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-06, app 8.5)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-06, app 8.6)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 101, versionName 8.5), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 102, versionName 8.6), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -63,7 +63,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Publish the newest rules (8.3.3: docexp + supervisors confirm documents; 8.2: vehicle odometer from fuel bills; 7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
 - Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
   "Remove from the app only".
-- Release the newest web version to Android phones (Profile → Release). Latest APK sent: 8.5 (versionCode 101) – every Android phone needs it for the location-off alerts.
+- Release the newest web version to Android phones (Profile → Release). Latest APK sent: 8.6 (versionCode 102) – every Android phone needs it for the location-off alerts.
 - Owner to set the 4 fuel prices (Fuel tab) and add vehicles with document dates (More → Vehicles).
 - Open question: in the LIVE clock-in request the owner wrote "2. I'll tell" – a second request never came; ask if he still has it.
 
@@ -78,8 +78,26 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
-- **8.5** APK versionCode 101: location on for everyone while clocked in (Android even with the app closed, iPhone / PC while open); switching location off is detected → loud notice on the phone, `live.locOff`, urgent ping to managers after 3 min, red tile on the office dashboard + "⚠ Location OFF" on the Live map. No rules change. See CLAUDE.md "Location on for everyone".
+- **8.6** APK versionCode 102 / versionName 8.6: location on for everyone while clocked in (Android even with the app closed, iPhone / PC while open); switching location off is detected → loud notice on the phone, `live.locOff`, urgent ping to managers after 3 min, red tile on the office dashboard + "⚠ Location OFF" on the Live map. No rules change. See CLAUDE.md "Location on for everyone".
 
+- **8.5** APK versionCode 101 / versionName 8.5 (online "8.5-<hash>"): includes pallet IDs, shelves, Stock page.
+- 8.4 web (no APK): **More → Stock is back** (owner; `inventory.js` module `#/inv`, was switched off in 7.16.27). Who: owner, CEO, and office
+  people with the owner's People tick "📦 Stock reports" (`users.inv`, already protected in the rules). Stock on hand now shows totals
+  **By customer** and **By warehouse** above the items (also in the PDF); filters warehouse / customer / search; PDF + Share PDF, Excel + Share
+  Excel (sheets Stock on hand with Pallet IDs, By customer, By warehouse); Report (day / week / month / dates) and Locations tabs as in 7.13.
+- 8.4 web (no APK): **one shipment on several shelves** (owner: 30 CBM shipment, shelves hold 8–10 CBM). IN note → "📍 Shelves" card:
+  "Put on shelves – scan the shelf" → sheet for that shelf: scan the pallets put there (multi scan, own Pallet IDs or app labels) or type how
+  many of each line, "All that is left"; saves `it.put` = [{loc, qty, pids}], rest of the line stays at `it.loc` ("" = not on a shelf);
+  one shelf only → collapses back to `it.loc` + `m.loc`. × on a shelf takes its goods off. `EZInv.parts(it)` / `palletLoc(it, pid)` feed the
+  stock engine (buckets per shelf, `b.pids`), pallet card, labels and Goods OUT. Location page (Home scan) grouped by customer with pallet IDs and
+  "📤 Goods OUT" per customer; Goods OUT scan of a location with several goods → `pickMany` (tick goods, all quantities filled, one customer per
+  note). Shelf size (CBM) warning not built – asked the owner. accuracy.js: only the old payroll checks fail (payroll removed in 7.16).
+- 8.4 web (no APK): **Goods IN – Pallet ID per line, one shelf location per shipment** (owner): each IN line has "Pallet ID (barcode on the goods)"
+  (`it.pid`, scan any barcode with `EZScan.open({raw:true})`, several IDs per line comma-separated, no duplicates on one note); the per-line
+  location field is gone on IN (kept as a hidden input for old notes). One "📍 Shelf location – whole shipment" (`m.loc`) on the form, or later
+  on the note ("Scan shelf location", `setNoteShelf` writes `loc` + every line's `loc`, creator / office as before). Note keeps `pids` (array) so
+  a scanned Pallet ID finds its line (`EZWh.palletByCode`, array-contains) on Goods OUT / EZ Scan before treating a plain code as a location.
+  Labels use the line's own Pallet ID when there is one. No rules change.
 - **8.4** APK versionCode 100 / versionName 8.4 (online "8.4-<hash>"): includes the expiry slider for everyone.
 
 - 8.3.3 everyone sees everyone's Civil ID / passport expiry (no numbers) in the slider; supervisors and above see the details and confirm Renewed / Done. **New rules: staffdocs + docexp – publish!**

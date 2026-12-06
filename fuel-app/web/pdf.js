@@ -631,7 +631,7 @@
     var items = m.items || [], t = m.totals || {};
     var rows = items.map(function (it, i) {
       // sizes (L × W × H) are only used to work out the volume; the note shows the volume
-      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose + " pcs" : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
+      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : "") + (it.pid ? "  [Pallet " + it.pid + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose + " pcs" : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
     rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
     y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],
@@ -2167,6 +2167,22 @@
     all.forEach(function (b) { tq += b.qty; tc += b.cbm; });
     section(doc, "SUMMARY", y);
     y = table(doc, y + 2, [["Customers", 46], ["Items (item × location)", 46], ["Pieces", 45], ["CBM", 45]], [[String(dd.custs.length), String(all.length), invQ(tq), num(tc, 3)]]) + 6;
+    // 8.5: overall by customer and by warehouse
+    if (dd.sums && !dd.byLoc) {
+      if (dd.sums.custs.length > 1) {
+        if (y > 245) { doc.addPage(); y = 16; }
+        section(doc, "BY CUSTOMER", y);
+        y = table(doc, y + 2, [["Customer", 66, "left"], ["Items", 20, "right"], ["Qty", 26, "right"], ["CBM", 26, "right"], ["Warehouses", 44, "left"]],
+          dd.sums.custs.map(function (x) { return [x.name || "", String(x.items), invQ(x.qty), num(x.cbm, 3), Object.keys(x.whs).map(o.whName).join(", ")]; })
+            .concat([["Total", String(all.length), invQ(tq), num(tc, 3), ""]]), { boldLast: true }) + 6;
+      }
+      if (y > 245) { doc.addPage(); y = 16; }
+      section(doc, "BY WAREHOUSE", y);
+      y = table(doc, y + 2, [["Warehouse", 66, "left"], ["Customers", 26, "right"], ["Items", 26, "right"], ["Qty", 32, "right"], ["CBM", 32, "right"]],
+        dd.sums.whs.map(function (x) { return [x.name || "", String(Object.keys(x.custs).length), String(x.items), invQ(x.qty), num(x.cbm, 3)]; })
+          .concat(dd.sums.whs.length > 1 ? [["Total", String(dd.custs.length), String(all.length), invQ(tq), num(tc, 3)]] : []), { boldLast: dd.sums.whs.length > 1 }) + 6;
+      if (y > 250) { doc.addPage(); y = 16; }
+    }
     if (dd.byLoc) {
       if (y > 250) { doc.addPage(); y = 16; }
       section(doc, "STOCK BY LOCATION", y);
