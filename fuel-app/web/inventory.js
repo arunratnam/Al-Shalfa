@@ -64,7 +64,6 @@
   function locOf(x) { return String(x || "").trim().toUpperCase().replace(/\s+/g, " "); }
   function user() { return A.st.user || {}; }
   function canInv() {
-    return false; // 7.16.27 (owner): the Inventory pages are removed; the stock engine below stays for Goods OUT, EZ Scan and the warehouse map
     A = A || window.EZApp;
     var u = user();
     return !!A.st.user && !u.pending && u.active !== false && (A.canPeople() || (u.ceo === true && A.isAdmin()) || u.inv === true);
@@ -251,20 +250,33 @@
   function bar(kind) {
     return '<div class="btn-row" style="margin:6px 0 14px"><button class="btn small primary" data-inva="pdf" data-k="' + kind + '">⬇ PDF</button>' +
       (A.canShare() ? '<button class="btn small wa" data-inva="pdf" data-k="' + kind + '" data-share="1">Share PDF</button>' : "") +
-      '<button class="btn small" data-inva="xlsx" data-k="' + kind + '">⬇ Excel</button></div>';
+      '<button class="btn small" data-inva="xlsx" data-k="' + kind + '">⬇ Excel</button>' +
+      (A.canShare() ? '<button class="btn small" data-inva="xlsx" data-k="' + kind + '" data-share="1">Share Excel</button>' : "") + "</div>";
   }
 
   function viewMain() {
-    if (!canInv()) return '<div class="card empty"><b>Inventory is for management.</b>Ask the owner if you need it.</div>';
-    if (!I.moves) return '<h1>Inventory</h1><div class="card empty"><b>Loading the stock…</b></div>';
-    if (I.moves.err) return '<h1>Inventory</h1><div class="banner bad">' + e(I.moves.err) + "</div>";
-    var h = '<div class="spread"><h1>Inventory</h1><span class="sub" style="margin:0">' + (A.canPeople() ? "🔒 Owner" : "🔒 Management") + "</span></div>" +
-      '<p class="sub">Live stock from every Goods IN / OUT note – by customer, item and location.</p>' + tabs() + filters();
+    if (!canInv()) return '<div class="card empty"><b>Stock is for the owner, the CEO and people the owner ticks.</b>Ask the owner if you need it.</div>';
+    if (!I.moves) return '<h1>Stock</h1><div class="card empty"><b>Loading the stock…</b></div>';
+    if (I.moves.err) return '<h1>Stock</h1><div class="banner bad">' + e(I.moves.err) + "</div>";
+    var h = '<div class="spread"><h1>Stock</h1><span class="sub" style="margin:0">' + (A.canPeople() ? "🔒 Owner" : "🔒 Management") + "</span></div>" +
+      '<p class="sub">Remaining stock from every Goods IN / OUT note – all customers, one customer or one warehouse. Choose below, then PDF / Excel.</p>' + tabs() + filters();
     if (I.tab === "report") return h + viewReport();
     if (I.tab === "loc") return h + viewLocations();
     return h + viewStock();
   }
 
+  /** 8.5: totals of the stock rows by customer and by warehouse. */
+  function sums(list) {
+    var c = {}, w = {};
+    list.forEach(function (b) {
+      var x = c[b.cust] || (c[b.cust] = { name: b.custName || "", items: 0, qty: 0, cbm: 0, whs: {} });
+      x.items++; x.qty += b.qty; x.cbm += b.cbm; x.whs[b.wh] = 1;
+      var y = w[b.wh] || (w[b.wh] = { name: whName(b.wh), items: 0, qty: 0, cbm: 0, custs: {} });
+      y.items++; y.qty += b.qty; y.cbm += b.cbm; y.custs[b.cust] = 1;
+    });
+    var by = function (o) { return Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }); };
+    return { custs: by(c), whs: by(w) };
+  }
   function stockRows() { return buckets().filter(function (b) { return match(b) && Math.abs(b.qty) > 1e-9; }); }
   function viewStock() {
     var list = stockRows(), cs = byCust(list), neg = list.filter(function (b) { return b.qty < 0; });
@@ -273,6 +285,14 @@
       A.kpi("Pieces", q0(tq), "pcs", "in stock") + A.kpi("Volume", n3(tc), "CBM", "in stock") + "</div>" + bar("stock");
     if (neg.length) h += '<div class="banner warn" style="margin-bottom:12px">⚠ ' + neg.length + " item(s) show more OUT than IN – an IN note is missing or an OUT line was typed wrong. They are marked in red.</div>";
     if (!cs.length) return h + '<div class="card empty"><b>No stock</b>Goods IN notes add stock; OUT notes take it away.</div>';
+    var sm = sums(list);
+    if (sm.custs.length > 1) h += '<div class="section-title"><h2>By customer</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Customer</th><th class="r">Items</th><th class="r">Qty</th><th class="r">CBM</th><th>Warehouses</th></tr></thead><tbody>' +
+      sm.custs.map(function (x) { return "<tr><td><b>" + e(x.name) + '</b></td><td class="r">' + x.items + '</td><td class="r">' + q0(x.qty) + '</td><td class="r"><b>' + n3(x.cbm) + "</b></td><td>" + e(Object.keys(x.whs).map(whName).join(", ")) + "</td></tr>"; }).join("") +
+      '<tr class="tot"><td><b>Total</b></td><td class="r">' + list.length + '</td><td class="r"><b>' + q0(tq) + '</b></td><td class="r"><b>' + n3(tc) + "</b></td><td></td></tr></tbody></table></div>";
+    if (sm.whs.length > 1 || I.wh === "all") h += '<div class="section-title"><h2>By warehouse</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Warehouse</th><th class="r">Customers</th><th class="r">Items</th><th class="r">Qty</th><th class="r">CBM</th></tr></thead><tbody>' +
+      sm.whs.map(function (x) { return "<tr><td><b>" + e(x.name) + '</b></td><td class="r">' + Object.keys(x.custs).length + '</td><td class="r">' + x.items + '</td><td class="r">' + q0(x.qty) + '</td><td class="r"><b>' + n3(x.cbm) + "</b></td></tr>"; }).join("") +
+      (sm.whs.length > 1 ? '<tr class="tot"><td><b>Total</b></td><td class="r">' + sm.custs.length + '</td><td class="r">' + list.length + '</td><td class="r"><b>' + q0(tq) + '</b></td><td class="r"><b>' + n3(tc) + "</b></td></tr>" : "") + "</tbody></table></div>";
+    h += '<div class="section-title"><h2>Items</h2></div>';
     return h + cs.map(function (c) {
       var q = A.sum(c.list, function (b) { return b.qty; }), cb = A.sum(c.list, function (b) { return b.cbm; });
       return '<div class="section-title"><h2>' + e(c.name) + '</h2><span class="sub" style="margin:0">' + q0(q) + " pcs · " + n3(cb) + " CBM</span></div>" +
@@ -336,16 +356,16 @@
   }
 
   function viewItem(key) {
-    if (!canInv()) return '<div class="card empty"><b>Inventory is for management.</b></div>';
+    if (!canInv()) return '<div class="card empty"><b>Stock is for the owner, the CEO and people the owner ticks.</b></div>';
     if (!I.moves) return '<div class="card empty"><b>Loading…</b></div>';
     var b = buckets().filter(function (x) { return x.key === key; })[0];
-    if (!b) return back("#/inv", "Inventory") + '<div class="card empty"><b>Item not found</b></div>';
+    if (!b) return back("#/inv", "Stock") + '<div class="card empty"><b>Item not found</b></div>';
     var bq = 0, bc = 0, rows = b.ev.map(function (v) {
       var s = v.type === "out" ? -1 : 1; bq += s * v.qty; bc += s * v.cbm;
       return '<tr data-href="#/wh/m/' + e(v.id) + '" style="cursor:pointer"><td>' + e(A.fmtDate(v.date)) + "</td><td>" + e(v.no) + "</td><td>" + (v.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>') +
         '</td><td class="r in">' + (s > 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r out">' + (s < 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r"><b>' + e(fq(bq, b.per)) + '</b></td><td class="r">' + n3(bc) + "</td></tr>";
     });
-    return back("#/inv", "Inventory") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
+    return back("#/inv", "Stock") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
       '<div class="kpis">' + A.kpi("In stock", e(fq(b.qty, b.per)), "", e(pkgName(b.pkg)) + (b.per > 1 ? " of " + b.per + " pcs" : "") + " · " + n3(b.cbm) + " CBM") + A.kpi("Received", e(fq(b.inQ, b.per)), "", "since " + A.fmtDate(b.first)) + A.kpi("Delivered", e(fq(b.outQ, b.per)), "", b.last ? "last move " + A.fmtDate(b.last) : "") +
       (b.l ? A.kpi("Size", e(q0(b.l) + "×" + q0(b.w) + "×" + q0(b.h)), "cm", "per piece") : "") + "</div>" +
       '<div class="section-title"><h2>Movements</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Date</th><th>Note</th><th></th><th class="r">IN</th><th class="r">OUT</th><th class="r">Balance</th><th class="r">CBM</th></tr></thead><tbody>' +
@@ -365,18 +385,21 @@
       else {
         var list = stockRows();
         if (kind === "loc") list = list.slice().sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || (a.loc || "~").localeCompare(b.loc || "~", undefined, { numeric: true }); });
-        doc = A.P.buildStock({ custs: byCust(list).map(function (c) { return { name: c.name, list: kind === "loc" ? c.list : sortB(c.list) }; }), byLoc: kind === "loc", list: list }, A.C, o);
+        doc = A.P.buildStock({ custs: byCust(list).map(function (c) { return { name: c.name, list: kind === "loc" ? c.list : sortB(c.list) }; }), byLoc: kind === "loc", list: list, sums: sums(list) }, A.C, o);
       }
       var blob = doc.output("blob"), fn = fileBase(kind) + ".pdf";
       if (share) A.shareFile(blob, fn, fileBase(kind)); else A.saveFile(blob, fn);
     } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
   }
-  function xlsx(kind) {
+  function xlsx(kind, share) {
     if (!window.EZBackup) return;
     var sheets = [];
-    var stock = [["Customer", "Warehouse", "Item", "Package", "Location", "Qty", "CBM", "First IN", "Last move"]].concat(sortB(stockRows()).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
-      return [b.custName, whName(b.wh), b.desc, pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, b.first, b.last];
+    var rowsNow = stockRows(), sm = sums(rowsNow);
+    var stock = [["Customer", "Warehouse", "Item", "Package", "Location", "Pallet IDs", "Qty", "CBM", "First IN", "Last move"]].concat(sortB(rowsNow).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
+      return [b.custName, whName(b.wh), b.desc, pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, (b.pids || []).join(", "), fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, b.first, b.last];
     }));
+    var byC = [["Customer", "Items", "Qty", "CBM", "Warehouses"]].concat(sm.custs.map(function (x) { return [x.name, x.items, r3(x.qty), r3(x.cbm), Object.keys(x.whs).map(whName).join(", ")]; }));
+    var byW = [["Warehouse", "Customers", "Items", "Qty", "CBM"]].concat(sm.whs.map(function (x) { return [x.name, Object.keys(x.custs).length, x.items, r3(x.qty), r3(x.cbm)]; }));
     if (kind === "report") {
       var d = reportData(), sum = [["Customer", "Opening pcs", "Opening CBM", "IN pcs", "IN CBM", "OUT pcs", "OUT CBM", "Closing pcs", "Closing CBM"]], items = [["Customer", "Item", "Package", "Location", "Warehouse", "Opening", "IN", "OUT", "Closing", "Closing CBM"]];
       d.custs.forEach(function (c) {
@@ -385,8 +408,9 @@
       });
       var days = [["Date", "IN pcs", "IN CBM", "OUT pcs", "OUT CBM", "Balance pcs", "Balance CBM"]].concat(d.days.map(function (x) { return [x.date, x.iq, r3(x.ic), x.xq, r3(x.xc), x.bq, r3(x.bc)]; }));
       sheets = [{ name: "Summary", rows: sum }, { name: "By item", rows: items }, { name: "Day by day", rows: days }, { name: "Stock now", rows: stock }];
-    } else sheets = [{ name: "Stock on hand", rows: stock }];
-    A.saveFile(window.EZBackup.xlsx(sheets), fileBase(kind) + ".xlsx");
+    } else sheets = [{ name: "Stock on hand", rows: stock }, { name: "By customer", rows: byC }, { name: "By warehouse", rows: byW }];
+    var xb = window.EZBackup.xlsx(sheets);
+    if (share) A.shareFile(xb, fileBase(kind) + ".xlsx", fileBase(kind)); else A.saveFile(xb, fileBase(kind) + ".xlsx");
   }
   function r3(x) { return Math.round((Number(x) || 0) * 1000) / 1000; }
 
@@ -401,7 +425,7 @@
     else if (a === "prev") shift(-1);
     else if (a === "next") shift(1);
     else if (a === "pdf") { pdf(t.getAttribute("data-k"), !!t.getAttribute("data-share")); return; }
-    else if (a === "xlsx") { xlsx(t.getAttribute("data-k")); return; }
+    else if (a === "xlsx") { xlsx(t.getAttribute("data-k"), !!t.getAttribute("data-share")); return; }
     A.route();
   });
   document.addEventListener("change", function (ev) {
@@ -419,5 +443,30 @@
 
   window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
+
+  // 8.5 (owner): back as "Stock" in More – remaining stock for all customers, one customer or one warehouse, PDF / Excel
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: {
+      inv: function (parts) {
+        A = window.EZApp;
+        if (parts[1] === "i") return viewItem(decodeURIComponent(parts[2] || ""));
+        return viewMain();
+      }
+    },
+    menu: function () {
+      A = window.EZApp;
+      return canInv() ? [{ href: "#/inv", label: "Stock", icon: A.ICON.box || A.ICON.list, note: "🔒 Remaining stock by customer and warehouse · PDF / Excel" }] : [];
+    },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      I.moves = null;
+      if (!canInv()) return;
+      add(A.S.db().collection("whmoves").onSnapshot(function (s) {
+        I.moves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        A.refresh();
+      }, function (x) { I.moves = { err: A.S.friendly ? A.S.friendly(x).message : x.message }; A.refresh(); }));
+    }
+  });
 
 })();

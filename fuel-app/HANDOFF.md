@@ -78,6 +78,10 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.4 web (no APK): **More → Stock is back** (owner; `inventory.js` module `#/inv`, was switched off in 7.16.27). Who: owner, CEO, and office
+  people with the owner's People tick "📦 Stock reports" (`users.inv`, already protected in the rules). Stock on hand now shows totals
+  **By customer** and **By warehouse** above the items (also in the PDF); filters warehouse / customer / search; PDF + Share PDF, Excel + Share
+  Excel (sheets Stock on hand with Pallet IDs, By customer, By warehouse); Report (day / week / month / dates) and Locations tabs as in 7.13.
 - 8.4 web (no APK): **one shipment on several shelves** (owner: 30 CBM shipment, shelves hold 8–10 CBM). IN note → "📍 Shelves" card:
   "Put on shelves – scan the shelf" → sheet for that shelf: scan the pallets put there (multi scan, own Pallet IDs or app labels) or type how
   many of each line, "All that is left"; saves `it.put` = [{loc, qty, pids}], rest of the line stays at `it.loc` ("" = not on a shelf);
