@@ -7,6 +7,7 @@
   "use strict";
 
   var AR = {
+    "Expiry reminders": "تذكيرات انتهاء الصلاحية", "See all →": "عرض الكل ←", "✅ Renewed": "✅ تم التجديد", "✓ Done": "✓ تم", "Show again": "إظهار مرة أخرى", "Show the reminder again": "إظهار التذكير مرة أخرى", "✅ Renewed – new date": "✅ تم التجديد – تاريخ جديد", "✓ Mark done": "✓ تحديد كمنجز", "✓ Mark as done?": "✓ تحديد كمنجز؟", "New expiry date": "تاريخ الانتهاء الجديد", "Number (change it if the new one is different)": "الرقم (غيّره إذا كان الجديد مختلفاً)", "Save new date": "حفظ التاريخ الجديد", "What was done? (optional)": "ماذا تم؟ (اختياري)", "Please enter the new expiry date.": "يرجى إدخال تاريخ الانتهاء الجديد.", "Marked done": "تم التحديد كمنجز", "The reminder shows again": "سيظهر التذكير مرة أخرى", "Within 7 days": "خلال 7 أيام", "Within 60 days": "خلال 60 يوماً", "Marked done (date not changed yet)": "محددة كمنجزة (لم يتغير التاريخ بعد)", "✅ Nothing waiting": "✅ لا شيء بانتظارك", "No document expires in the next 60 days.": "لا توجد وثيقة تنتهي خلال الـ 60 يوماً القادمة.", "🪪 Staff documents": "🪪 وثائق الموظفين", "🚗 Vehicles": "🚗 المركبات", "Civil ID, passport, vehicle papers": "البطاقة المدنية، الجواز، أوراق المركبات", "📄 Documents": "📄 الوثائق", "Documents and expiry dates": "الوثائق وتواريخ الانتهاء", "Registration (istimara)": "دفتر المركبة (الاستمارة)", "Registration (istimara) no. (optional)": "رقم الاستمارة (اختياري)", "Insurance company / policy no. (optional)": "شركة التأمين / رقم الوثيقة (اختياري)", "Other documents": "وثائق أخرى", "+ Add another document (permit, pass, extinguisher…)": "+ إضافة وثيقة أخرى (تصريح، بطاقة دخول، طفاية…)", "Municipality / food transport permit": "تصريح البلدية / نقل الأغذية", "MOI / traffic permit": "تصريح الداخلية / المرور", "Port pass (KPA)": "تصريح الميناء", "Fire extinguisher": "طفاية الحريق", "Tracking device (GPS)": "جهاز التتبع (GPS)", "Vehicle / gate pass": "تصريح المركبة / البوابة", "No date": "بدون تاريخ", "Valid": "ساري", "Insurance": "التأمين",
     // ---- navigation and common ----
     "EZ Staff": "EZ Staff", "Home": "الرئيسية", "My time": "وقتي", "Profile": "الملف الشخصي", "Dashboard": "لوحة التحكم",
     "Time": "الوقت", "Fuel": "الوقود", "Payroll": "الرواتب", "Me": "أنا", "People": "الموظفون", "Add bill": "إضافة فاتورة",
@@ -647,6 +648,7 @@
   };
 
   var PATTERNS = [
+    [/^⏰ Expiry reminders · (\d+)$/, "⏰ تذكيرات انتهاء الصلاحية · $1"], [/^Saved – valid until (.+)$/, "تم الحفظ – ساري حتى $1"], [/^The new date must be after (.+)\.$/, "يجب أن يكون التاريخ الجديد بعد $1."], [/^\+ (\d+) more →$/, "+ $1 أخرى ←"], [/^✓ Done · (.+)$/, "✓ تم · $1"], [/^Please enter the expiry date for (.+)\.$/, "يرجى إدخال تاريخ الانتهاء لـ $1."],
     [/^✅ (\d+) \/ (\d+) confirmed$/, "✅ $1 / $2 أكّدوا"],
     [/^New version of (.+) ready$/, "إصدار جديد من $1 جاهز"],
     [/^App files: (.+)$/, "ملفات التطبيق: $1"],

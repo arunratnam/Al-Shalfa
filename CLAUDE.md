@@ -496,6 +496,24 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   (`remindExpiry`, from a manager's / admin's app 4 s after start): once per document at 60, 30, 7 days and expired (`staffdocs.notified`
   arrayUnion), ping to the person + `_managers`, high priority at ≤ 7 days.
 
+## Expiry reminders (8.2.1, owner: "remind us on the home page until we confirm done")
+
+- `web/expiry.js` (`window.EZExpiry`): one **"⏰ Expiry reminders"** card in the office Home / dashboard banners (`banners()`), up to 5 rows + "See all",
+  and page `#/expiry` (More tile "Expiry reminders" with a count): staff / company documents expiring within 60 days or expired (`EZDocs`, managers /
+  admins) and vehicle documents (`EZVeh.docItems()`, supervisors and above), soonest first. Each row: **✅ Renewed** (sheet: new expiry date – must be
+  after the old date and not in the past – and number → `EZDocs.renew` / `EZVeh.renew`, clears the done mark) or **✓ Done** (optional note → `done`
+  {exp, by, byUid, at, note}; hides it until the expiry date changes; "Show again" undoes). The office no longer gets the old "N documents expiring" banner
+  (the card replaces it); staff still see their own documents / their vehicle as banners. Done items leave the bell, menu badges and dashboard counts.
+- Staff documents: `staffdocs.done` (same shape); doc page has the two buttons; the Expiring tab also lists done ones ("✓ Done · …").
+  Pop-ups (`remindExpiry`) now keep `notified` per date (`"<expiry>|<level>"`; older plain levels still count) so a renewed document reminds again.
+- Vehicle documents: `regNo` + `regExpiry`, `insNo` + `insExpiry`, and `vdocs` [{id, type, number, expiry}] (types `VDOC_TYPES`: Municipality / food
+  transport permit, MOI / traffic permit, Port pass (KPA), Fire extinguisher, Tracking device (GPS), Vehicle / gate pass, Other; "+ Add another document"
+  rows `.vd-row` in the vehicle form, an expiry date is required); `docDone` {<reg|ins|vdoc id>: {exp, by, byUid, at, note}}; vehicle page "📄 Documents"
+  (`docsCard`) with status and the two buttons. Reminders from 60 days (`DOC_WARN`, was 30); `alerts(v, noDocs)` – the vehicle banner for the office is
+  service-only now. Pop-ups `remindVehDocs()` from a manager's / admin's app once per start: `_managers` + the assigned driver at 60, 30, 7 days and
+  expired (high priority ≤ 7 days), kept in `vehicles.vnotified` ("<key>|<expiry>|<level>"). No rules change (vehicles: office writes; staffdocs: canApprove).
+- Tested on the emulator: renew insurance (refuses a past date), mark a Civil ID done with a note, pop-ups to `_managers` and the driver, no repeat pop-ups.
+
 ## Google Play (4.1)
 
 - `android/build-aab.sh` (after `build.sh`) makes `EZ-STORAGES.aab` without bundletool: aapt2 `--proto-format` link, dex compiled against

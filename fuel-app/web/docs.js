@@ -28,7 +28,10 @@
     if (d <= WARN_DAYS) return { cls: "warn", text: "Expires in " + d + " day" + (d === 1 ? "" : "s"), d: d };
     return { cls: "good", text: "Valid until " + A.fmtDate(x.expiry), d: d };
   }
-  function soon(list) { return list.filter(function (x) { var s = state(x); return s.d !== null && s.d <= WARN_DAYS; }).sort(function (a, b) { return (a.expiry || "").localeCompare(b.expiry || ""); }); }
+  /** 8.2.1: the office marked this expiry date as handled ("✓ Done") – it stops showing until the date changes. */
+  function isDone(x) { return !!(x.done && x.done.exp === x.expiry); }
+  function soonAll(list) { return list.filter(function (x) { var s = state(x); return s.d !== null && s.d <= WARN_DAYS; }).sort(function (a, b) { return (a.expiry || "").localeCompare(b.expiry || ""); }); }
+  function soon(list) { return list.filter(function (x) { var s = state(x); return !isDone(x) && s.d !== null && s.d <= WARN_DAYS; }).sort(function (a, b) { return (a.expiry || "").localeCompare(b.expiry || ""); }); }
   function mine() { var me = user().uid; return D.list.filter(function (x) { return x.ownerUid === me; }); }
 
   // ------------------------------------------------------------------ pages
@@ -37,7 +40,7 @@
     var s = state(x);
     return '<a class="item" href="#/docs/d/' + e(x.id) + '"><span class="avatar">' + (x.ownerUid === COMPANY ? A.ICON.office : A.ICON.file) + '</span><div class="main"><b>' +
       (showWho ? e(x.ownerUid === COMPANY ? "Company" : x.ownerName) + " · " : "") + e(x.type) + "</b><span>" + e([x.number, x.expiry ? "until " + A.fmtDate(x.expiry) : ""].filter(Boolean).join(" · ")) +
-      '</span></div><div class="side"><span class="status ' + s.cls + '">' + e(s.text) + "</span></div></a>";
+      '</span></div><div class="side"><span class="status ' + (isDone(x) ? "good" : s.cls) + '">' + e(isDone(x) ? "✓ Done · " + s.text : s.text) + "</span></div></a>";
   }
   function viewList() {
     var h = back("#/more", "More") + '<div class="spread"><h1>Documents</h1><a class="btn small primary" href="#/docs/new">+ Add document</a></div>';
@@ -54,6 +57,7 @@
       '<div class="chips" style="margin-bottom:12px">' + [["soon", "Expiring" + (s.length ? " (" + s.length + ")" : "")], ["staff", "By staff"], ["company", "Company"], ["mine", "Mine"]].map(function (t) {
         return '<button class="chip' + (D.tab === t[0] ? " on" : "") + '" data-da="tab" data-v="' + t[0] + '">' + e(t[1]) + "</button>";
       }).join("") + "</div>";
+    if (D.tab === "soon") s = soonAll(D.list);
     if (D.tab === "soon") return h + (s.length ? '<div class="card flush list">' + s.map(function (x) { return row(x, true); }).join("") + "</div>" : '<div class="card empty"><b>Nothing expires in the next ' + WARN_DAYS + " days</b></div>") +
       '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-da="pdf-share">Share expiry report</button>' : "") + '<button class="btn" data-da="pdf">Expiry report PDF</button><button class="btn" data-da="csv">Excel (CSV)</button></div>';
     if (D.tab === "company") {
@@ -80,7 +84,10 @@
     var s = state(x), kv = function (k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v || "—") + "</b></div>"; };
     return back("#/docs", "Documents") + '<div class="spread"><h1>' + e(x.type) + '</h1><span class="row"><button class="btn small" data-da="ppdf" data-uid="' + e(x.ownerUid) + '" data-only="' + e(x.id) + '">⬇ PDF</button><a class="btn small" href="#/docs/edit/' + e(x.id) + '">Edit</a></span></div>' +
       '<p class="sub">' + e(x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName) + "</p>" +
-      '<div class="banner ' + (s.cls === "good" ? "info" : s.cls === "muted" ? "info" : s.cls) + '">' + e(s.text) + (s.d !== null && s.d <= WARN_DAYS ? ". Please renew it and update the date here." : "") + "</div>" +
+      (isDone(x) ? '<div class="banner info">✓ Marked done by ' + e(x.done.by || "") + " on " + e(A.fmtDate(A.dateOf(x.done.at))) + (x.done.note ? " – " + e(x.done.note) : "") + ". " + e(s.text) + ".</div>" :
+      '<div class="banner ' + (s.cls === "good" ? "info" : s.cls === "muted" ? "info" : s.cls) + '">' + e(s.text) + (s.d !== null && s.d <= WARN_DAYS ? ". Please renew it and update the date here." : "") + "</div>") +
+      (hr() && s.d !== null && s.d <= WARN_DAYS && window.EZExpiry ? '<div class="btn-row" style="margin:0 0 12px"><button class="btn primary" data-ex="renew" data-k="d:' + e(x.id) + '">✅ Renewed – new date</button>' +
+        (isDone(x) ? '<button class="btn" data-ex="undo" data-k="d:' + e(x.id) + '">Show the reminder again</button>' : '<button class="btn" data-ex="done" data-k="d:' + e(x.id) + '">✓ Mark done</button>') + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Number", x.number) + kv("Issued", x.issued ? A.fmtDate(x.issued) : "") + kv("Expires", x.expiry ? A.fmtDate(x.expiry) : "") + kv("Last updated by", x.updatedBy) + "</div>" +
       (x.notes ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.notes) + "</p>" : "") + "</div>" +
       '<div class="section-title"><h2>Photos</h2></div><div class="card">' + ((x.photoIds || []).length ? '<div class="wh-photos view">' + x.photoIds.map(function (p) {
@@ -196,7 +203,18 @@
         (A.canShare && A.canShare() ? '<button class="btn small" data-da="ppdf-share" data-uid="' + e(uid) + '">Share PDF</button>' : "") : "") +
       '<a class="btn small primary" href="#/docs/new/' + e(uid) + '">+ Add Civil ID / passport</a></div>';
   }
-  window.EZDocs = { staffSection: staffSection, personPdf: personPdf, all: function () { return D.list; }, state: function (x) { return state(x); } };
+  window.EZDocs = { staffSection: staffSection, personPdf: personPdf, all: function () { return D.list; }, state: function (x) { return state(x); }, isDone: isDone, canAct: hr, loaded: function () { return D.loaded; },
+    find: findD, company: COMPANY,
+    /** 8.2.1: renewed – a new expiry date (and number); the "done" mark goes, reminders start again before the new date. */
+    renew: function (id, expiry, number) {
+      return db().collection("staffdocs").doc(id).update(A.S.clean({ expiry: expiry, number: number, updatedAt: now(), updatedBy: user().name, done: firebase.firestore.FieldValue.delete() }));
+    },
+    markDone: function (id, note) {
+      var x = findD(id);
+      return db().collection("staffdocs").doc(id).update({ done: { exp: x.expiry, by: user().name, byUid: user().uid, at: now(), note: note || "" } });
+    },
+    undoDone: function (id) { return db().collection("staffdocs").doc(id).update({ done: firebase.firestore.FieldValue.delete() }); }
+  };
 
   /** Phone pop-ups before documents expire: sent once per document at 60, 30 and 7 days and when expired, from a manager's / admin's app. */
   function remindExpiry() {
@@ -204,11 +222,12 @@
     D.reminding = true;
     D.list.forEach(function (x) {
       var s = state(x);
-      if (s.d === null || s.d > WARN_DAYS) return;
-      var level = s.d < 0 ? "expired" : s.d <= 7 ? "7" : s.d <= 30 ? "30" : "60";
-      if ((x.notified || []).indexOf(level) >= 0) return;
+      if (s.d === null || s.d > WARN_DAYS || isDone(x)) return;
+      var level = s.d < 0 ? "expired" : s.d <= 7 ? "7" : s.d <= 30 ? "30" : "60", nt = x.notified || [], tag = x.expiry + "|" + level;
+      // 8.2.1: levels are kept per expiry date, so a renewed document reminds again next time (older plain levels still count)
+      if (nt.indexOf(tag) >= 0 || (nt.indexOf(level) >= 0 && !nt.some(function (t) { return String(t).indexOf("|") > 0; }))) return;
       var who = x.ownerUid === COMPANY ? (A.C.companyName || "Company") : x.ownerName || "";
-      db().collection("staffdocs").doc(x.id).update({ notified: firebase.firestore.FieldValue.arrayUnion(level) }).then(function () {
+      db().collection("staffdocs").doc(x.id).update({ notified: firebase.firestore.FieldValue.arrayUnion(tag) }).then(function () {
         var to = ["_managers"];
         if (x.ownerUid && x.ownerUid !== COMPANY) to.push(x.ownerUid);
         A.ping(to, { title: (s.d < 0 ? "Expired: " : "Expiring: ") + x.type + " · " + who, body: s.text + (x.number ? " · No. " + x.number : "") + ". Please renew it.", href: "#/docs/d/" + x.id, prio: s.d <= 7 ? "high" : "" });
@@ -292,14 +311,11 @@
     banners: function () {
       A = window.EZApp;
       var h = "";
+      if (hr()) return ""; // 8.2.1: the office sees every expiry (theirs too) in the "⏰ Expiry reminders" card (expiry.js)
       soon(mine()).slice(0, 2).forEach(function (x) {
         var s = state(x);
         h += '<a class="banner ' + (s.d < 0 ? "bad" : "warn") + ' banner-link" href="#/docs/d/' + e(x.id) + '">🪪 Your ' + e(x.type) + ": " + e(s.text.toLowerCase()) + " →</a>";
       });
-      if (hr()) {
-        var all = soon(D.list.filter(function (x) { return x.ownerUid !== user().uid; })), exp = all.filter(function (x) { return state(x).d < 0; }).length;
-        if (all.length) h += '<a class="banner ' + (exp ? "bad" : "warn") + ' banner-link" href="#/docs">🪪 ' + A.plural(all.length, "document") + " expiring or expired" + (exp ? " (" + exp + " expired)" : "") + " →</a>";
-      }
       return h;
     },
     notify: function () {

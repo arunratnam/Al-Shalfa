@@ -76,6 +76,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.2.1 (web only) **Expiry reminders** card on the office Home: staff Civil ID / passport / other documents and vehicle documents (registration,
+  insurance + numbers, permits, port pass, extinguisher…) from 60 days before; stays until "✅ Renewed" (new date) or "✓ Done"; pop-ups to managers +
+  the driver at 60 / 30 / 7 days and expired. No rules change.
 - **8.2** APK versionCode 98 / versionName 8.2 (online "8.2-<hash>"): company vehicles (Car / Van / Lorry / Frozen lorry …, fuel type, tank, chassis, colour, odometer) and **fuel prices**
   (Fuel tab, 4 fuels, KD per litre): fuel bills pick a company vehicle or "my own vehicle", the person types only the amount and litres are worked
   out; km/L and odometer checks per vehicle; vehicle odometer follows the bills (new rule – publish!).

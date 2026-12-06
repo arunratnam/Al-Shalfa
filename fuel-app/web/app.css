@@ -1626,3 +1626,30 @@ button.cq-fit:active { transform: scale(.96); }
 
 /* 7.16.27 responsible person + team on the schedule card */
 .ops-sch-main small.ops-sch-who { opacity: .95; color: #fde68a; font-weight: 600; white-space: normal; }
+
+/* 8.2.1 expiry reminders card (expiry.js) and vehicle documents */
+.exp-card { border-left: 4px solid var(--warn, #d97706); }
+.exp-card.has-bad { border-left-color: var(--bad, #c8102e); }
+.exp-red { color: var(--bad, #c8102e); font-weight: 700; }
+.exp-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.exp-row { border: 1px solid var(--line, rgba(0,0,0,.08)); border-radius: 12px; padding: 10px 10px 8px; background: var(--card, #fff); }
+.exp-row.bad { background: var(--bad-bg); border-color: transparent; }
+.exp-row.warn { background: var(--warn-bg); border-color: transparent; }
+.exp-main { display: flex; align-items: flex-start; gap: 10px; color: inherit; text-decoration: none; }
+.exp-ic { font-size: 22px; line-height: 1.2; }
+.exp-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.exp-tx b { font-size: 14.5px; }
+.exp-tx small { color: var(--muted); font-size: 12.5px; }
+.exp-tx small.exp-done { color: var(--good, #15803d); }
+.exp-main .status { white-space: nowrap; flex-shrink: 0; }
+.exp-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.exp-more { display: inline-block; margin-top: 8px; }
+.vd-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.vd-row .spread { align-items: flex-end; gap: 8px; }
+.vd-row .grow { flex: 1; min-width: 0; }
+.vd-row .vd-x { flex-shrink: 0; }
+.veh-docs .vd-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
+.veh-docs .vd-line > div:first-child { flex: 1; min-width: 160px; display: flex; flex-direction: column; }
+.veh-docs .vd-line span { color: var(--muted); font-size: 12.5px; }
+.veh-docs .vd-line .status { color: inherit; font-size: 12px; }
+.veh-docs .vd-acts { display: flex; gap: 6px; width: 100%; justify-content: flex-end; }

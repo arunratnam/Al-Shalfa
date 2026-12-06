@@ -115,7 +115,20 @@
     if (s) return { km: Number(s.odo) || 0, date: s.date };
     return v.lastServiceKm || v.lastServiceDate ? { km: Number(v.lastServiceKm) || 0, date: v.lastServiceDate || "" } : null;
   }
-  function alerts(v) {
+  // 8.2.1 vehicle documents: registration + insurance (fields) and any number of others (vdocs [{id, type, number, expiry}]);
+  // docDone {<key>: {exp, by, byUid, at, note}} = the office marked that expiry date as handled; reminders from DOC_WARN days before
+  var VDOC_TYPES = ["Municipality / food transport permit", "MOI / traffic permit", "Port pass (KPA)", "Fire extinguisher", "Tracking device (GPS)", "Vehicle / gate pass", "Other"];
+  var DOC_WARN = 60;
+  function vdocs(v) {
+    var out = [];
+    if (v.regExpiry) out.push({ key: "reg", type: "Registration (istimara)", number: v.regNo || "", expiry: v.regExpiry });
+    if (v.insExpiry) out.push({ key: "ins", type: "Insurance", number: v.insNo || "", expiry: v.insExpiry });
+    (v.vdocs || []).forEach(function (d) { if (d && d.id && d.expiry) out.push({ key: d.id, type: d.type || "Document", number: d.number || "", expiry: d.expiry }); });
+    out.forEach(function (d) { var a = (v.docDone || {})[d.key]; d.done = a && a.exp === d.expiry ? a : null; d.days = daysTo(d.expiry); });
+    return out;
+  }
+  function docText(d) { return d.days < 0 ? "Expired " + Math.abs(d.days) + " day" + (Math.abs(d.days) === 1 ? "" : "s") + " ago" : d.days === 0 ? "Expires today" : "Expires in " + d.days + " day" + (d.days === 1 ? "" : "s"); }
+  function alerts(v, noDocs) {
     var out = [], odo = odometer(v).km, ls = lastService(v);
     var everyKm = Number(v.serviceKm) || 0, everyMo = Number(v.serviceMonths) || 0;
     if (ls && everyKm && ls.km) {
@@ -129,11 +142,10 @@
       else if (dd <= 14) out.push(["warn", "Service due on " + A.fmtDate(addMonths(ls.date, everyMo))]);
     }
     if (!ls && (everyKm || everyMo)) out.push(["warn", "No service recorded yet"]);
-    [["regExpiry", "Registration"], ["insExpiry", "Insurance"]].forEach(function (f) {
-      var d = daysTo(v[f[0]]);
-      if (d === null) return;
-      if (d < 0) out.push(["bad", f[1] + " expired on " + A.fmtDate(v[f[0]])]);
-      else if (d <= 30) out.push(["warn", f[1] + " expires in " + d + " day" + (d === 1 ? "" : "s")]);
+    if (!noDocs) vdocs(v).forEach(function (d) {
+      if (d.done || d.days === null || d.days > DOC_WARN) return;
+      if (d.days < 0) out.push(["bad", d.type + " expired on " + A.fmtDate(d.expiry)]);
+      else out.push(["warn", d.type + ": " + docText(d).toLowerCase()]);
     });
     return out;
   }
@@ -163,6 +175,31 @@
     }).join("") + "</div>";
   }
 
+  /** 8.2.1: the vehicle's documents with their expiry and status; the office marks them renewed / done here too. */
+  function docsCard(v) {
+    var list = vdocs(v);
+    if (!v.regExpiry) list.unshift({ key: "reg", type: "Registration (istimara)", number: v.regNo || "", expiry: "", days: null });
+    if (!v.insExpiry) list.splice(1, 0, { key: "ins", type: "Insurance", number: v.insNo || "", expiry: "", days: null });
+    return '<div class="veh-docs"><div class="eyebrow" style="margin:14px 0 6px">📄 Documents</div>' + list.map(function (d) {
+      var cls = d.days === null ? "muted" : d.done ? "good" : d.days < 0 ? "bad" : d.days <= DOC_WARN ? "warn" : "good";
+      var txt = d.days === null ? "No date" : d.done ? "✓ Done · " + docText(d) : d.days <= DOC_WARN ? docText(d) : "Valid";
+      var act = isOffice() && d.days !== null && d.days <= DOC_WARN && window.EZExpiry;
+      return '<div class="vd-line"><div><b>' + e(d.type) + "</b><span>" + e([d.number ? "No. " + d.number : "", d.expiry ? "until " + A.fmtDate(d.expiry) : ""].filter(Boolean).join(" · ") || "—") + "</span></div>" +
+        '<span class="status ' + cls + '">' + e(txt) + "</span>" +
+        (act ? '<div class="vd-acts"><button class="btn small primary" data-ex="renew" data-k="v:' + e(v.id) + ":" + e(d.key) + '">✅ Renewed</button>' +
+          (d.done ? '<button class="btn small" data-ex="undo" data-k="v:' + e(v.id) + ":" + e(d.key) + '">Show again</button>' : '<button class="btn small" data-ex="done" data-k="v:' + e(v.id) + ":" + e(d.key) + '">✓ Done</button>') + "</div>" : "") + "</div>";
+    }).join("") + "</div>";
+  }
+  function vdRow(d) {
+    d = d || {};
+    return '<div class="vd-row" data-vdid="' + e(d.id || "") + '"><div class="spread"><div class="field grow" style="margin:0"><label>Document</label><select data-vd="type">' +
+      VDOC_TYPES.map(function (t) { return '<option' + (d.type === t ? " selected" : "") + ">" + e(t) + "</option>"; }).join("") +
+      (d.type && VDOC_TYPES.indexOf(d.type) < 0 ? "<option selected>" + e(d.type) + "</option>" : "") + "</select></div>" +
+      '<button type="button" class="btn small vd-x" data-va="vd-del" aria-label="Remove">✕</button></div>' +
+      '<div class="grid2"><div class="field" style="margin:0"><label>Number (optional)</label><input data-vd="number" value="' + e(d.number || "") + '"></div>' +
+      '<div class="field" style="margin:0"><label>Expires</label><input data-vd="expiry" type="date" value="' + e(d.expiry || "") + '"></div></div></div>';
+  }
+
   function viewVehicle(id) {
     var v = findV(id);
     if (!v) return back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="card empty"><b>' + (V.loaded ? "Vehicle not found" : "Loading…") + "</b></div>";
@@ -173,7 +210,7 @@
       (al.length ? '<div class="stack" style="margin-bottom:12px">' + al.map(function (a) { return '<div class="banner ' + (a[0] === "bad" ? "bad" : "warn") + '">' + e(a[1]) + "</div>"; }).join("") + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Driver", v.assignedName || "Not assigned") + kv("Odometer", o.km ? o.km.toLocaleString() + " km" + (o.date ? " (" + A.fmtDate(o.date) + ")" : "") : "") +
       kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + kv("Next service", next) +
-      kv("Registration until", v.regExpiry ? A.fmtDate(v.regExpiry) : "") + kv("Insurance until", v.insExpiry ? A.fmtDate(v.insExpiry) : "") + "</div>" +
+      "</div>" + docsCard(v) +
       (v.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(v.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0">' + (isOffice() ? '<a class="btn primary" href="#/veh/m/new/' + e(v.id) + '">+ Service / repair record</a>' : "") +
       '<a class="btn' + (isOffice() ? "" : " primary") + '" href="#/exp/new/' + e(v.id) + '">' + (isOffice() ? "+ Expense" : "I paid for something") + "</a>" +
@@ -232,8 +269,12 @@
       A.field("serviceMonths", "or every (months)", "number", v.serviceMonths || "", 'inputmode="numeric"') + "</div>" +
       '<div class="grid2">' + A.field("lastServiceKm", "Last service at (km)", "number", v.lastServiceKm || "", 'inputmode="numeric"') + A.field("lastServiceDate", "Last service date", "date", v.lastServiceDate || "", "") + "</div>" +
       '<p class="sub" style="margin:0;font-size:12.5px">Later services you record on the vehicle page update this automatically. The odometer also follows the driver\'s fuel bills.</p></div>' +
-      '<div class="card stack"><div class="eyebrow">Documents</div><div class="grid2">' + A.field("regExpiry", "Registration (istimara) until", "date", v.regExpiry || "", "") +
-      A.field("insExpiry", "Insurance until", "date", v.insExpiry || "", "") + '</div><p class="sub" style="margin:0;font-size:12.5px">You get a reminder 30 days before each one expires.</p></div>' +
+      '<div class="card stack"><div class="eyebrow">Documents and expiry dates</div>' +
+      '<div class="grid2">' + A.field("regNo", "Registration (istimara) no. (optional)", "text", v.regNo || "", "") + A.field("regExpiry", "Registration (istimara) until", "date", v.regExpiry || "", "") + "</div>" +
+      '<div class="grid2">' + A.field("insNo", "Insurance company / policy no. (optional)", "text", v.insNo || "", "") + A.field("insExpiry", "Insurance until", "date", v.insExpiry || "", "") + "</div>" +
+      '<div class="eyebrow" style="margin-top:4px">Other documents</div><div id="vd-rows" class="stack">' + (v.vdocs || []).map(vdRow).join("") + "</div>" +
+      '<button type="button" class="btn small" data-va="vd-add">+ Add another document (permit, pass, extinguisher…)</button>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">Reminders start ' + DOC_WARN + ' days before a date: on the Home screen until someone taps "Renewed" or "Done", and phone pop-ups at 60, 30 and 7 days and when expired.</p></div>' +
       '<div class="card stack"><div class="field"><label for="f-vnotes">Notes (optional)</label><textarea id="f-vnotes" name="notes">' + e(v.notes || "") + "</textarea></div>" +
       (id ? '<label class="check"><input type="checkbox" name="active"' + (v.active === false ? "" : " checked") + "><span>In use</span></label>" : "") + "</div>" +
       '<div id="v-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/veh/v/" + e(id) : "#/veh") + '">Cancel</a><button class="btn primary" type="submit">Save</button></div></form>';
@@ -458,8 +499,17 @@
     if (!v.plate) return fail("Please enter the plate number.");
     var dup = V.vehicles.filter(function (x) { return x.id !== id && (x.plate || "").replace(/\s/g, "").toLowerCase() === v.plate.replace(/\s/g, "").toLowerCase(); })[0];
     if (dup) return fail("There is already a vehicle " + dup.plate + ".");
+    var vd = [], bad = "";
+    Array.prototype.forEach.call(f.querySelectorAll(".vd-row"), function (r) {
+      var d = { id: r.getAttribute("data-vdid") || "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: r.querySelector('[data-vd="type"]').value,
+        number: r.querySelector('[data-vd="number"]').value.trim(), expiry: r.querySelector('[data-vd="expiry"]').value };
+      if (!d.number && !d.expiry) return; // empty row
+      if (!d.expiry) bad = bad || "Please enter the expiry date for " + d.type + ".";
+      vd.push(d);
+    });
+    if (bad) return fail(bad);
     var u = (A.st.users || []).filter(function (x) { return x.uid === v.assignedUid; })[0];
-    var data = { plate: v.plate.toUpperCase(), model: v.model, type: v.type, year: num(v.year), fuelType: v.fuelType || "petrol", tankL: num(v.tankL), chassis: v.chassis || "", color: v.color || "", assignedUid: v.assignedUid || "", assignedName: u ? u.name : "",
+    var data = { regNo: v.regNo || "", insNo: v.insNo || "", vdocs: vd, plate: v.plate.toUpperCase(), model: v.model, type: v.type, year: num(v.year), fuelType: v.fuelType || "petrol", tankL: num(v.tankL), chassis: v.chassis || "", color: v.color || "", assignedUid: v.assignedUid || "", assignedName: u ? u.name : "",
       odometer: num(v.odometer), odoDate: v.odoDate, serviceKm: num(v.serviceKm), serviceMonths: num(v.serviceMonths), lastServiceKm: num(v.lastServiceKm),
       lastServiceDate: v.lastServiceDate, regExpiry: v.regExpiry, insExpiry: v.insExpiry, notes: v.notes, active: id ? !!f.querySelector('[name="active"]').checked : true, updatedAt: now() };
     var ref = id ? db().collection("vehicles").doc(id) : db().collection("vehicles").doc();
@@ -566,6 +616,8 @@
     else if (a === "month") { V.month = el.getAttribute("data-v"); A.route(); }
     else if (a === "rep") { V.rep = el.getAttribute("data-v"); A.route(); }
     else if (a === "rep-file") reportFile(el.getAttribute("data-v"), !!el.getAttribute("data-share"));
+    else if (a === "vd-add") { var box = document.getElementById("vd-rows"); box.insertAdjacentHTML("beforeend", vdRow()); }
+    else if (a === "vd-del") { var rw = el.closest(".vd-row"); if (rw) rw.remove(); }
     else if (a === "ph-del") { V.keep.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "ph-del-new") { V.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "decide") decide(findX(id), el.getAttribute("data-d"));
@@ -618,8 +670,48 @@
     list: function () { return V.vehicles.filter(function (v) { return v.active !== false; }).sort(function (a, b) { return (a.plate || "").localeCompare(b.plate || ""); }); },
     find: function (id) { return findV(id); },
     mine: function () { return myVehicle(); },
-    odometer: function (v) { return odometer(v); }
+    odometer: function (v) { return odometer(v); },
+    DOC_WARN: DOC_WARN,
+    /** 8.2.1: every dated document of the vehicles in use: {vid, plate, key, type, number, expiry, days, done}. */
+    docItems: function () {
+      var out = [];
+      V.vehicles.forEach(function (v) { if (v.active === false) return; vdocs(v).forEach(function (d) { d.vid = v.id; d.plate = v.plate; d.vtype = v.type; out.push(d); }); });
+      return out;
+    },
+    loaded: function () { return V.loaded; },
+    renew: function (vid, key, expiry, number) {
+      var v = findV(vid), up = { updatedAt: now() };
+      if (key === "reg") { up.regExpiry = expiry; up.regNo = number; }
+      else if (key === "ins") { up.insExpiry = expiry; up.insNo = number; }
+      else up.vdocs = (v.vdocs || []).map(function (d) { return d.id === key ? Object.assign({}, d, { expiry: expiry, number: number }) : d; });
+      up["docDone." + key] = firebase.firestore.FieldValue.delete();
+      return db().collection("vehicles").doc(vid).update(up);
+    },
+    markDone: function (vid, key, note) {
+      var d = vdocs(findV(vid)).filter(function (x) { return x.key === key; })[0], up = {};
+      up["docDone." + key] = { exp: d.expiry, by: user().name, byUid: user().uid, at: now(), note: note || "" };
+      return db().collection("vehicles").doc(vid).update(up);
+    },
+    undoDone: function (vid, key) { var up = {}; up["docDone." + key] = firebase.firestore.FieldValue.delete(); return db().collection("vehicles").doc(vid).update(up); }
   };
+  /** 8.2.1 phone pop-ups before vehicle documents expire: once per document and date at 60, 30, 7 days and expired, from a manager's / admin's app. */
+  function remindVehDocs() {
+    if (V.reminded || ["manager", "admin"].indexOf(role()) < 0) return;
+    V.reminded = true;
+    V.vehicles.forEach(function (v) {
+      if (v.active === false) return;
+      vdocs(v).forEach(function (d) {
+        if (d.done || d.days === null || d.days > DOC_WARN) return;
+        var level = d.days < 0 ? "expired" : d.days <= 7 ? "7" : d.days <= 30 ? "30" : "60", tag = d.key + "|" + d.expiry + "|" + level;
+        if ((v.vnotified || []).indexOf(tag) >= 0) return;
+        db().collection("vehicles").doc(v.id).update({ vnotified: firebase.firestore.FieldValue.arrayUnion(tag) }).then(function () {
+          var to = ["_managers"];
+          if (v.assignedUid) to.push(v.assignedUid);
+          A.ping(to, { title: (d.days < 0 ? "Expired: " : "Expiring: ") + d.type + " · " + v.plate, body: docText(d) + (d.number ? " · No. " + d.number : "") + ". Please renew it.", href: "#/veh/v/" + v.id, prio: d.days <= 7 ? "high" : "" });
+        }).catch(function () {});
+      });
+    });
+  }
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: expenses to act on and vehicles that need service / papers. */
     dash: function () {
@@ -661,8 +753,8 @@
       var h = "", conf = V.exps.filter(function (x) { return x.ownerUid === user().uid && toConfirm(x); });
       if (conf.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(conf[0].id) + '">💵 You were paid ' + kd(conf[0].paidAmount || conf[0].amount) + " KD for " + e(conf[0].no) + ": confirm and sign →</a>";
       if (isOffice()) {
-        var na = needAttention(), todo = V.exps.filter(toAct);
-        if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + (na.length === 1 ? " needs" : " need") + " attention (service, registration or insurance) →</a>";
+        var na = V.vehicles.filter(function (v) { return v.active !== false && alerts(v, true).length; }), todo = V.exps.filter(toAct);
+        if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + (na.length === 1 ? " needs" : " need") + " a service →</a>";
         if (todo.length) h += '<a class="banner info banner-link" href="#/exp">🧾 ' + A.plural(todo.length, "expense") + " waiting for you →</a>";
       } else {
         var ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; });
@@ -719,7 +811,7 @@
       V.vehicles = []; V.maint = []; V.exps = [];
       var list = function (snap) { return snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
       var done = function () { V.loaded = true; A.refresh(); };
-      add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); }, function () { done(); }));
+      add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); if (!V.remindT) V.remindT = setTimeout(remindVehDocs, 5000); }, function () { done(); }));
       if (isOffice()) {
         add(db().collection("vmaint").onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
         add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s); done(); }, function () { done(); }));
