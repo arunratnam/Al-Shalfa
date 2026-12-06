@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 99, versionName 8.3), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 100, versionName 8.4), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -75,6 +75,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - No pull requests unless asked. No secrets in the repository. Don't share the owner's email anywhere.
 
 ## 8. Latest changes (newest first)
+
+- **8.4** APK versionCode 100 / versionName 8.4 (online "8.4-<hash>"): includes the expiry slider for everyone.
 
 - 8.3.3 everyone sees everyone's Civil ID / passport expiry (no numbers) in the slider; supervisors and above see the details and confirm Renewed / Done. **New rules: staffdocs + docexp – publish!**
 - 8.3.2 expiry slider redesign: colours by urgency, big days counter, light sweep, progress bar, smooth entrance.
