@@ -508,6 +508,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   announcement slider (`bannersFirst`, expiry.js loads after notify.js): one document per slide (`.exs-slide`, amber / orange ≤ 7 days / red expired,
   "⏰ Expiry 2 / 5", status pill, type · who, number · until, "See all →", ✓ Done / ✅ Renewed), dots, next slide every 4 s (`play()`), waits 12 s after
   a touch and while a sheet is open; touch listeners only on the slider itself. The announcement slider is untouched.
+- 8.3.1 (owner: "show it to everyone"): the slider is on every app user's Home – staff see **their own** documents (`EZDocs.all()` is only theirs:
+  rules keep other people's documents private) and **all company vehicles'** papers; items carry `canRenew` (office, or the person for their own document)
+  and `canDone` (office only: managers / admins for staff documents, supervisors and above for vehicles); otherwise the slide shows "Open →".
+  docs.js no longer shows its own "Your Civil ID …" banners, and the driver's vehicle banner is service-only (the papers are in the slider).
 - Staff documents: `staffdocs.done` (same shape); doc page has the two buttons; the Expiring tab also lists done ones ("✓ Done · …").
   Pop-ups (`remindExpiry`) now keep `notified` per date (`"<expiry>|<level>"`; older plain levels still count) so a renewed document reminds again.
 - Vehicle documents: `regNo` + `regExpiry`, `insNo` + `insExpiry`, and `vdocs` [{id, type, number, expiry}] (types `VDOC_TYPES`: Municipality / food

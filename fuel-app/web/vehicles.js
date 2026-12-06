@@ -759,7 +759,7 @@
       } else {
         var ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; });
         if (ret.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(ret[0].id) + '">🧾 Your expense ' + e(ret[0].no) + " was returned: please check →</a>";
-        var mv = myVehicle(), al = mv ? alerts(mv) : [];
+        var mv = myVehicle(), al = mv ? alerts(mv, true) : []; // papers are in the expiry slider (expiry.js)
         if (al.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + e(mv.plate) + ": " + e(al[0][1]) + " →</a>";
       }
       return h;

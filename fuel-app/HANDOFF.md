@@ -76,6 +76,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.3.1 the expiry slider shows for everyone: staff see their own documents + all company vehicle papers (Done stays with the office).
 - **8.3** APK versionCode 99 / versionName 8.3 (online "8.3-<hash>"): includes vehicles, fuel prices and expiry reminders.
 
 - 8.2.2 expiry reminders run as a small auto slider under the announcements (4 s per slide, ✓ Done / ✅ Renewed on each slide).

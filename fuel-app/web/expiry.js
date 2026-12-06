@@ -13,25 +13,29 @@
   function user() { return A.st.user || {}; }
   function canDocs() { return !!(window.EZDocs && window.EZDocs.canAct()); }
   function canVeh() { return !!(window.EZVeh && A.isOffice()); }
+  // 8.3.1 (owner: "show it to everyone"): every app user sees the slider – staff see their own documents and the company vehicles' papers;
+  // other people's documents stay private (rules: staffdocs only the person and managers / admins). Done / show again stays with the office.
+  function anyone() { return !!(window.EZDocs || window.EZVeh); }
   function dtext(d) { return d < 0 ? "Expired " + Math.abs(d) + " day" + (Math.abs(d) === 1 ? "" : "s") + " ago" : d === 0 ? "Expires today" : "Expires in " + d + " day" + (d === 1 ? "" : "s"); }
 
   /** Everything this person may act on that expires within the reminder window, soonest first. */
   function items() {
     var out = [];
-    if (canDocs()) {
+    if (window.EZDocs) {
       window.EZDocs.all().forEach(function (x) {
         var s = window.EZDocs.state(x);
         if (s.d === null || s.d > 60) return;
         var co = x.ownerUid === window.EZDocs.company;
         out.push({ k: "d:" + x.id, icon: co ? "🏢" : "🪪", who: co ? (A.C.companyName || "Company") : x.ownerName || "", type: x.type, number: x.number || "", expiry: x.expiry,
-          days: s.d, done: window.EZDocs.isDone(x) ? x.done : null, href: "#/docs/d/" + x.id });
+          days: s.d, done: window.EZDocs.isDone(x) ? x.done : null, href: "#/docs/d/" + x.id,
+          canDone: canDocs(), canRenew: canDocs() || x.ownerUid === user().uid });
       });
     }
-    if (canVeh()) {
+    if (window.EZVeh) {
       window.EZVeh.docItems().forEach(function (d) {
         if (d.days === null || d.days > window.EZVeh.DOC_WARN) return;
         out.push({ k: "v:" + d.vid + ":" + d.key, icon: /lorry|truck/i.test(d.vtype || "") ? "🚚" : "🚗", who: d.plate, type: d.type, number: d.number, expiry: d.expiry,
-          days: d.days, done: d.done, href: "#/veh/v/" + d.vid });
+          days: d.days, done: d.done, href: "#/veh/v/" + d.vid, canDone: canVeh(), canRenew: canVeh() });
       });
     }
     return out.sort(function (a, b) { return a.days - b.days || (a.who || "").localeCompare(b.who || ""); });
@@ -44,8 +48,8 @@
       e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small>" +
       (x.done ? '<small class="exp-done">✓ Marked done by ' + e(x.done.by || "") + " · " + e(A.fmtDate(A.dateOf(x.done.at))) + (x.done.note ? " – " + e(x.done.note) : "") + "</small>" : "") +
       '</span><span class="status ' + cls + '">' + e(dtext(x.days)) + "</span></a>" +
-      '<div class="exp-btns"><button class="btn small primary" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' +
-      (x.done ? '<button class="btn small" data-ex="undo" data-k="' + e(x.k) + '">Show again</button>' : '<button class="btn small" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>') + "</div></div>";
+      (x.canRenew || x.canDone ? '<div class="exp-btns">' + (x.canRenew ? '<button class="btn small primary" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : "") +
+      (!x.canDone ? "" : x.done ? '<button class="btn small" data-ex="undo" data-k="' + e(x.k) + '">Show again</button>' : '<button class="btn small" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>') + "</div>" : "") + "</div>";
   }
 
   /** Home / dashboard: a small slider right under the announcements (same swipe + page-turn style), one document per slide. */
@@ -59,8 +63,8 @@
         '<span class="exs-st">' + e(dtext(x.days)) + "</span></div>" +
         '<a class="exs-main" href="' + e(x.href) + '"><span class="exs-ic">' + x.icon + '</span><span class="exs-tx"><b>' + e(x.type) + " · " + e(x.who) + "</b><small>" +
         e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small></span></a>" +
-        '<div class="exs-foot"><a class="exs-all" href="#/expiry">See all →</a><span><button type="button" class="exs-btn" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>' +
-        '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button></span></div></div>';
+        '<div class="exs-foot"><a class="exs-all" href="#/expiry">See all →</a><span>' + (x.canDone ? '<button type="button" class="exs-btn" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>' : "") +
+        (x.canRenew ? '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : '<a class="exs-btn" href="' + e(x.href) + '">Open →</a>') + "</span></div></div>";
     }).join("") + "</div>" + (n > 1 ? '<div class="ann-dots exs-dots">' + open.map(function (x, i) { return '<button type="button" class="ann-dot" data-exs="' + i + '" aria-label="Show reminder ' + (i + 1) + '"></button>'; }).join("") + "</div>" : "") + "</div>";
   }
   /** Plays the expiry slider: next one every 4 s, waits 12 s after a touch; listeners only on the slider itself. */
@@ -91,17 +95,17 @@
   }
 
   function viewPage() {
-    if (!canDocs() && !canVeh()) return '<div class="card empty"><b>Only the office sees the expiry reminders.</b></div>';
+    if (!anyone()) return '<div class="card empty"><b>Nothing to show.</b></div>';
     var all = items(), open = all.filter(function (x) { return !x.done; }), done = all.filter(function (x) { return x.done; });
     var h = '<a class="link back-link" href="#/">← Home</a><h1>Expiry reminders</h1><p class="sub">' +
-      (canDocs() ? "Staff and company documents (Civil ID, passport, residency…)" : "") + (canDocs() && canVeh() ? " and " : "") + (canVeh() ? "vehicle documents (registration, insurance, permits…)" : "") +
+      (canDocs() ? "Staff and company documents (Civil ID, passport, residency…)" : "Your documents (Civil ID, passport, residency…)") + " and company vehicle documents (registration, insurance, permits…)" +
       " that expire within 60 days. Each one stays on Home until someone taps ✅ Renewed (and types the new date) or ✓ Done.</p>" +
       '<div class="kpis">' + A.kpi("Expired", open.filter(function (x) { return x.days < 0; }).length, "", "", open.some(function (x) { return x.days < 0; })) +
       A.kpi("Within 7 days", open.filter(function (x) { return x.days >= 0 && x.days <= 7; }).length, "", "") + A.kpi("Within 60 days", open.filter(function (x) { return x.days >= 0; }).length, "", "") +
       A.kpi("Marked done", done.length, "", "") + "</div>";
     h += open.length ? '<div class="card exp-card"><div class="exp-list">' + open.map(row).join("") + "</div></div>" : '<div class="card empty"><b>✅ Nothing waiting</b>No document expires in the next 60 days.</div>';
     if (done.length) h += '<div class="section-title"><h2>Marked done (date not changed yet)</h2></div><div class="card exp-card"><div class="exp-list">' + done.map(row).join("") + "</div></div>";
-    return h + '<div class="btn-row" style="margin-top:14px">' + (canDocs() ? '<a class="btn" href="#/docs">🪪 Staff documents</a>' : "") + (canVeh() ? '<a class="btn" href="#/veh">🚗 Vehicles</a>' : "") + "</div>";
+    return h + '<div class="btn-row" style="margin-top:14px">' + '<a class="btn" href="#/docs">🪪 ' + (canDocs() ? "Staff documents" : "My documents") + "</a>" + (canVeh() ? '<a class="btn" href="#/veh">🚗 Vehicles</a>' : "") + "</div>";
   }
 
   // ------------------------------------------------------------------ actions
@@ -109,6 +113,7 @@
   function act(kind, k) {
     var x = find(k);
     if (!x) return A.toast("Not found – it may have changed");
+    if (kind === "renew" ? !x.canRenew : !x.canDone) return A.toast("Only the office can do this");
     var p = k.split(":"), isDoc = p[0] === "d";
     var renew = function (exp, num) { return isDoc ? window.EZDocs.renew(p[1], exp, num) : window.EZVeh.renew(p[1], p[2], exp, num); };
     var markDone = function (note) { return isDoc ? window.EZDocs.markDone(p[1], note) : window.EZVeh.markDone(p[1], p[2], note); };
@@ -156,7 +161,7 @@
     afterRender: function () { A = window.EZApp; play(); },
     menu: function () {
       A = window.EZApp;
-      if (!canDocs() && !canVeh()) return [];
+      if (!anyone()) return [];
       var n = items().filter(function (x) { return !x.done; }).length;
       return [{ href: "#/expiry", label: "Expiry reminders", icon: A.ICON.file, note: "Civil ID, passport, vehicle papers", badge: n || "" }];
     },

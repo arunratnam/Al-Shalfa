@@ -308,16 +308,7 @@
       var n = soon(hr() ? D.list : mine()).length;
       return [{ href: "#/docs", label: "Documents", icon: A.ICON.file, note: hr() ? "Staff and company expiry dates" : "Civil ID, residency, passport, licence", badge: n || "" }];
     },
-    banners: function () {
-      A = window.EZApp;
-      var h = "";
-      if (hr()) return ""; // 8.2.1: the office sees every expiry (theirs too) in the "⏰ Expiry reminders" card (expiry.js)
-      soon(mine()).slice(0, 2).forEach(function (x) {
-        var s = state(x);
-        h += '<a class="banner ' + (s.d < 0 ? "bad" : "warn") + ' banner-link" href="#/docs/d/' + e(x.id) + '">🪪 Your ' + e(x.type) + ": " + e(s.text.toLowerCase()) + " →</a>";
-      });
-      return h;
-    },
+    // 8.3.1: no banners – everyone sees their documents in the "⏰ Expiry" slider under the announcements (expiry.js)
     notify: function () {
       A = window.EZApp;
       var todo = [];
