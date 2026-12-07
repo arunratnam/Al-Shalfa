@@ -219,7 +219,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 
 ## Managers and admins clock in, no overtime (8.6.3, owner: "managers, admins, without me, including Harichandra")
 
-- `clocks(u)` (app.js) = everyone except the **main owner** (`isMainOwnerU`: owner/main.uid, or `users.mainOwner == true`, which the owner's device writes
+- 8.6.7 (owner): the **CEO** (`ceo == true`) never clocks in either – only monitors; an old open clock-in is hidden. `clocks(u)` (app.js) = everyone except the **main owner** and the CEO (`isMainOwnerU`: owner/main.uid, or `users.mainOwner == true`, which the owner's device writes
   once so other admins know too; rules protect `mainOwner`). Managers, admins, the CEO, second owners and people ticked "👔 Management" all clock in / out,
   share location while clocked in (`hasTrack` = `clocks`) and show in Who's in, staff counts, Time entries and the Hours & OT report (`staffList()`);
   `dropMgmt()` now hides only the main owner's attendance. The "Management" tick still keeps them out of pickers, the team list and hides their number.

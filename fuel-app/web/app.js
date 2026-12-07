@@ -79,7 +79,8 @@
   /** 8.6.3 (owner): everyone clocks in / out except the main owner – managers, admins, the CEO and the second owners too.
    *  The owner's device marks its own account `mainOwner: true`, so other admins (who can't read owner/main) also know. */
   function isMainOwnerU(u) { return !!u && ((!!st.owner && !st.owner.hidden && st.owner.uid === u.uid) || u.mainOwner === true); }
-  function clocks(u) { return !LOCAL && !!u && !isMainOwnerU(u); }
+  // 8.6.7 (owner: "the CEO only monitors, no IN and OUT"): the CEO never clocks in either; an old open clock-in of the CEO is hidden too
+  function clocks(u) { return !LOCAL && !!u && !isMainOwnerU(u) && u.ceo !== true; }
   /** 8.6.3 (owner): managers and admins (CEO and second owners included) never get overtime, however long they work. */
   //  8.6.4: and anyone on a "Regular" shift (a shift with noOt: fixed working time, no overtime payment).
   function noOt(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin" || !!(u.shiftId && shiftOf(u).noOt)); }
@@ -1638,7 +1639,7 @@
       "<b>Admin:</b> everything in the office; the owner allows people and chooses roles.<br>" +
       "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts and gives the final approval. Only People and app updates stay with the owner.<br>" +
       "<b>👔 Management – monitors only:</b> the owner, the CEO and anyone ticked. They watch all staff activity: not in task / schedule pickers, the team list or the staff master file, and their number is not shown to anyone.<br>" +
-      "<b>🕒 Clock in / out:</b> everyone except the owner – managers, admins, the CEO and second owners too. <b>Managers and admins never get overtime</b>, however long they work (supervisors and staff do).<br>" +
+      "<b>🕒 Clock in / out:</b> everyone except the owner and the CEO (they only monitor) – managers, admins and second owners too. <b>Managers and admins never get overtime</b>, however long they work (supervisors and staff do).<br>" +
       "<b>Regular shift:</b> fixed working time – they clock in and out, but never get overtime. Pick \"Regular\" as the person's shift (times in Company settings).<br>" +
       "<b>HR:</b> a manager who gives the final approval of CEO-approved overtime and gets the Hours & OT report (gets a notification when the CEO approves).<br>" +
       
