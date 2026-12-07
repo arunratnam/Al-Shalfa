@@ -81,7 +81,8 @@
   function isMainOwnerU(u) { return !!u && ((!!st.owner && !st.owner.hidden && st.owner.uid === u.uid) || u.mainOwner === true); }
   function clocks(u) { return !LOCAL && !!u && !isMainOwnerU(u); }
   /** 8.6.3 (owner): managers and admins (CEO and second owners included) never get overtime, however long they work. */
-  function noOt(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin"); }
+  //  8.6.4: and anyone on a "Regular" shift (a shift with noOt: fixed working time, no overtime payment).
+  function noOt(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin" || !!(u.shiftId && shiftOf(u).noOt)); }
   /** Management's own clock-ins (e.g. from before they were marked management) and overtime never show anywhere: Who's in, counts, OT, payroll. */
   function dropMgmt() {
     var mg = {}, no = {};
@@ -1638,6 +1639,7 @@
       "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts and gives the final approval. Only People and app updates stay with the owner.<br>" +
       "<b>👔 Management – monitors only:</b> the owner, the CEO and anyone ticked. They watch all staff activity: not in task / schedule pickers, the team list or the staff master file, and their number is not shown to anyone.<br>" +
       "<b>🕒 Clock in / out:</b> everyone except the owner – managers, admins, the CEO and second owners too. <b>Managers and admins never get overtime</b>, however long they work (supervisors and staff do).<br>" +
+      "<b>Regular shift:</b> fixed working time – they clock in and out, but never get overtime. Pick \"Regular\" as the person's shift (times in Company settings).<br>" +
       "<b>HR:</b> a manager who gives the final approval of CEO-approved overtime and gets the Hours & OT report (gets a notification when the CEO approves).<br>" +
       
       '<span class="sub" style="font-size:12.5px">Nobody can verify or approve their own claim.</span></div>';
@@ -2632,7 +2634,10 @@
     var s = st.settings || {}, d = TIME_DEFAULTS;
     var ot = {};
     for (var k in d.ot) ot[k] = s.ot && s.ot[k] !== undefined && s.ot[k] !== "" ? Number(s.ot[k]) : d.ot[k];
-    return { warehouses: s.warehouses && s.warehouses.length ? s.warehouses : d.warehouses, shifts: s.shifts && s.shifts.length ? s.shifts : d.shifts,
+    var shifts = (s.shifts && s.shifts.length ? s.shifts : d.shifts).slice();
+    // 8.6.4 (owner): a "Regular" shift is always offered – fixed working time, clock in / out, never overtime
+    if (!shifts.some(function (x) { return x.noOt; })) shifts.push({ id: "regular", name: "Regular", start: "08:00", end: "17:00", noOt: true });
+    return { warehouses: s.warehouses && s.warehouses.length ? s.warehouses : d.warehouses, shifts: shifts,
       ot: ot, holidays: s.holidays || [], mapsKey: s.mapsKey || C.mapsKey || "" };
   }
   function hm(min) {
@@ -2658,7 +2663,7 @@
   function userById(uid) { return uid === st.user.uid ? st.user : st.users.filter(function (u) { return u.uid === uid; })[0] || { uid: uid, name: "" }; }
   function shiftOf(u) { var sh = tcfg().shifts; return sh.filter(function (x) { return x.id === (u && u.shiftId); })[0] || sh[0]; }
   function shiftMin(sh) { var m = minsOf(sh.end) - minsOf(sh.start); return m <= 0 ? m + 1440 : m; }
-  function shiftLabel(sh) { return sh.name + " " + sh.start + "–" + sh.end; }
+  function shiftLabel(sh) { return sh.name + " " + sh.start + "–" + sh.end + (sh.noOt ? " · no OT" : ""); }
   /** When overtime starts for a shift: its "Overtime from" time, or when the shift ends. */
   function otFromOf(sh) { return sh && sh.otFrom ? sh.otFrom : sh && sh.end ? sh.end : "18:00"; }
   function fixedOt() { return Number(tcfg().ot.calc) === 1; }
@@ -2789,7 +2794,7 @@
       h += (open.warehouse === LIVE_WH ? '<div class="att-where"><b class="live-tag">● LIVE</b> outside' + (open.inLoc && open.inLoc.place ? " · " + esc(open.inLoc.place) : "") + " since " + clock(open.inAt) + "</div></div>"
         : '<div class="att-where">At <b>' + esc(whName(open.warehouse)) + '</b> since ' + clock(open.inAt) + "</div></div>") +
         '<span class="status good">Clocked in</span></div>' +
-        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (noOt(st.user) ? "<div><span>Overtime</span><b>Not for managers / admins</b></div></div>" :
+        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (noOt(st.user) ? "<div><span>Overtime</span><b>" + (shiftOf(st.user).noOt && st.user.shiftId ? "None – Regular shift" : "Not for managers / admins") + "</b></div></div>" :
         (fixedOt() ? "<div><span>Overtime from</span><b>" + esc(otFromOf(sh)) + "</b></div>" : "<div><span>Normal day</span><b>" + hm(standardMin()) + "</b></div>") +
         "<div><span>Overtime</span><b>" + (dc.ot ? hm(dc.ot) : "—") + "</b></div></div>") +
         (type !== "normal" && !noOt(st.user) ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") +
@@ -3035,7 +3040,7 @@
     var wait = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; });
     var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
       '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Hours worked", hm(worked), "", "") +
-      (noOt(st.user) ? kpi("Overtime", "None", "", "managers / admins") : kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0)) + "</div>";
+      (noOt(st.user) ? kpi("Overtime", "None", "", shiftOf(st.user).noOt && st.user.shiftId ? "Regular shift" : "managers / admins") : kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0)) + "</div>";
     var list = Object.keys(days).sort().reverse();
     h += '<div class="section-title"><h2>Days</h2></div>';
     if (!list.length) return h + '<div class="card empty"><b>No time recorded this month</b>Clock in on the Home screen when you start work.</div>';
@@ -3480,6 +3485,7 @@
       }).join("") + "</div>" +
       '<div class="card stack"><div class="eyebrow">Shifts</div>' + c.shifts.map(function (sh, i) {
         return '<div class="set-row" data-sh="' + i + '"><input aria-label="Shift name" data-k="name" value="' + esc(sh.name) + '"><input aria-label="Start" type="time" data-k="start" value="' + esc(sh.start) + '"><input aria-label="End" type="time" data-k="end" value="' + esc(sh.end) + '"><label class="mini-field">Overtime from<input aria-label="Overtime from" type="time" data-k="otFrom" value="' + esc(otFromOf(sh)) + '"></label>' +
+          '<label class="check" style="margin:0"><input type="checkbox" data-k="noOt"' + (sh.noOt ? " checked" : "") + "> No overtime (Regular)</label>" +
           (c.shifts.length > 1 ? '<button type="button" class="btn small bad" data-act="sh-del" data-i="' + i + '">Remove</button>' : "") + "</div>";
       }).join("") + '<button type="button" class="btn small" data-act="sh-add">+ Add shift</button><p class="sub" style="margin:0;font-size:12.5px">The shift shows when each person is expected to start. Choose it on the People page.</p></div>' +
       '<div class="card stack"><div class="eyebrow">Overtime pay</div><div class="grid3">' +
@@ -3521,6 +3527,8 @@
       sh.end = row.querySelector('[data-k="end"]').value || sh.end;
       var of = row.querySelector('[data-k="otFrom"]');
       if (of && of.value) sh.otFrom = of.value;
+      var no = row.querySelector('[data-k="noOt"]');
+      if (no) { if (no.checked) sh.noOt = true; else delete sh.noOt; }
     });
     f.querySelectorAll("[data-ot]").forEach(function (i) { c.ot[i.getAttribute("data-ot")] = Number(i.value); });
     var mk = document.getElementById("maps-key");
