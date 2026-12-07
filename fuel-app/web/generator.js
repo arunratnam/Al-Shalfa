@@ -77,9 +77,75 @@
         o.daysFull = g.tank / perDay; o.next = addDays(last.l.date, Math.floor(o.daysFull)); o.nextIn = dDiff(A.today(), o.next);
       }
     }
+    o.svc = svcOf(g, o);
     var m = A.today().slice(0, 7), mon = S.filter(function (x) { return x.l.date.slice(0, 7) === m; });
     o.mon = { litres: A.sum(mon, function (x) { return Number(x.l.litres) || 0; }), kd: A.sum(mon, function (x) { return x.kd; }), hrs: A.sum(mon, function (x) { return x.hrs || 0; }), n: mon.length };
     return o;
+  }
+
+  // ------------------------------------------------------------------ service (8.6.19, owner: "service details as well have to be there")
+  // generators/{id}.svcEvery (running hours between services) + services [{id, date, meter, kind, cost, note, by, at}] – office writes (no rules change)
+  var SVC_EVERY = 300; // owner: "every 300 hrs has to be service" (changeable per generator)
+  var SVC_KINDS = ["Oil + filter change", "Full service", "Repair", "Battery", "Other"];
+  function svcList(g) { return (g.services || []).slice().sort(function (a, b) { return (Number(a.meter) || 0) - (Number(b.meter) || 0) || String(a.date).localeCompare(String(b.date)); }); }
+  function svcOf(g, o) {
+    var every = Number(g.svcEvery) || SVC_EVERY, L = svcList(g), last = L.length ? L[L.length - 1] : null;
+    var r = { every: every, list: L, last: last, now: o.meterNow != null ? o.meterNow : o.last ? Number(o.last.l.meter) || 0 : null };
+    if (!every || !last) { r.none = !last; return r; }
+    r.nextAt = (Number(last.meter) || 0) + every;
+    if (r.now == null) return r;
+    r.left = r.nextAt - r.now;
+    r.days = o.hpd ? r.left / o.hpd : null;
+    r.date = r.days != null ? addDays(A.today(), Math.floor(r.days)) : null;
+    r.level = r.left <= 0 ? "bad" : (r.left <= Math.max(24, every * 0.1) || (r.days != null && r.days <= 3)) ? "warn" : "ok";
+    return r;
+  }
+  function svcLine(v) {
+    if (!v.every) return "Set “service every … hours” in ⚙ Generators";
+    if (v.none) return "No service recorded yet – add the last one";
+    if (v.left == null) return "Next service at " + n1(v.nextAt) + " h";
+    return v.left <= 0 ? "Service overdue by " + n1(-v.left) + " h (due at " + n1(v.nextAt) + " h)"
+      : "Next service at " + n1(v.nextAt) + " h · in " + n1(v.left) + " h" + (v.days != null ? " (~" + Math.max(0, Math.floor(v.days)) + " day" + (Math.floor(v.days) === 1 ? "" : "s") + ")" : "");
+  }
+  function svcCard(o) {
+    var g = o.g, v = o.svc, off = A.isOffice();
+    var h = '<div class="section-title"><h2>🔧 Service</h2>' + (off ? '<button class="btn small primary" data-gn="svc-add" data-v="' + e(g.id) + '">+ Service done</button>' : "") + "</div>";
+    h += '<div class="card gs-card ' + (v.level || "") + '">';
+    if (v.every && v.nextAt != null) {
+      var pct = v.left == null ? 0 : Math.max(0, Math.min(100, (1 - v.left / v.every) * 100));
+      h += '<div class="gs-top"><div><small>Next service</small><b>' + n1(v.nextAt) + ' h</b></div><div class="gs-left"><small>' + (v.left != null && v.left <= 0 ? "Overdue" : "Hours left") + "</small><b>" +
+        (v.left == null ? "—" : n1(Math.abs(v.left)) + " h") + "</b></div>" + (v.date && v.left > 0 ? '<div><small>About</small><b>' + e(A.fmtDate(v.date).replace(/,? \d{4}$/, "")) + "</b></div>" : "") + "</div>" +
+        '<div class="gs-bar"><i style="--w:' + pct.toFixed(1) + '%"></i></div>' +
+        '<div class="gs-sub">Every ' + n1(v.every) + " running hours · last at " + n1(v.last.meter) + " h on " + e(A.fmtDate(v.last.date)) + (v.now != null ? " · meter now about " + n1(v.now) + " h" : "") + "</div>";
+    } else h += '<div class="gs-sub">' + e(svcLine(v)) + (off && !v.every ? ' <button class="link" data-gn="gen-edit" data-id="' + e(g.id) + '">Set it</button>' : "") + "</div>";
+    h += "</div>";
+    if (v.list.length) h += '<div class="card flush list">' + v.list.slice().reverse().map(function (x) {
+      return '<div class="item"><div class="main"><b>🔧 ' + e(x.kind || "Service") + " · " + n1(x.meter) + " h</b><span>" + e(A.fmtDate(x.date)) + (x.cost ? " · " + kd3(x.cost) + " KD" : "") + (x.note ? " · " + e(x.note) : "") + (x.by ? " · " + e(x.by) : "") + "</span></div>" +
+        (off ? '<div class="side"><button class="link" data-gn="svc-del" data-v="' + e(g.id) + '" data-id="' + e(x.id) + '">Delete</button></div>' : "") + "</div>";
+    }).join("") + "</div>";
+    return h;
+  }
+  function svcForm(g) {
+    var o = stats(g), def = o.svc.now != null ? Math.round(o.svc.now) : "";
+    A.sheet('<h2 style="margin:0 0 4px">🔧 Service done</h2><p class="sub" style="margin:0 0 10px">' + e(g.name) + "</p>" +
+      A.field("gs-date", "Date", "date", A.today(), 'max="' + A.today() + '"') +
+      A.field("gs-meter", "Hour meter at the service (h)", "number", def, 'inputmode="decimal" min="0" step="0.1"') +
+      '<div class="field"><label for="f-gs-kind">What was done</label><select id="f-gs-kind">' + SVC_KINDS.map(function (k) { return "<option>" + e(k) + "</option>"; }).join("") + "</select></div>" +
+      A.field("gs-cost", "Cost KD (optional)", "number", "", 'inputmode="decimal" min="0" step="0.001"') +
+      A.field("gs-note", "Note (optional)", "text", "", 'maxlength="120" placeholder="e.g. oil 15W-40, 2 filters"') +
+      '<div id="gs-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="gs-go">Save</button></div>', function (box, close) {
+      box.querySelector("#gs-go").addEventListener("click", function () {
+        var m = box.querySelector("#gs-msg"), date = box.querySelector("#f-gs-date").value, mt = box.querySelector("#f-gs-meter").value;
+        var bad = function (t) { m.hidden = false; m.textContent = t; };
+        if (!date || date > A.today()) return bad("Choose the service date (not in the future).");
+        if (mt === "" || !(Number(mt) >= 0)) return bad("Type the hour meter reading.");
+        var x = { id: String(now()), date: date, meter: Math.round(Number(mt) * 10) / 10, kind: box.querySelector("#f-gs-kind").value, cost: Number(box.querySelector("#f-gs-cost").value) || 0,
+          note: box.querySelector("#f-gs-note").value.trim(), by: user().name || "", byUid: (A.st.user || {}).uid || "", at: now() };
+        var d = { services: (g.services || []).concat([x]), updatedAt: now(), by: user().name || "" };
+        this.disabled = true; var btn = this;
+        db().collection("generators").doc(g.id).update(d).then(function () { close(); A.toast("Service saved"); }).catch(function (er) { btn.disabled = false; bad(errText(er)); });
+      });
+    });
   }
 
   // ------------------------------------------------------------------ pages
@@ -102,6 +168,7 @@
     if (o.meterNow != null && o.since) h += '<div class="gp-line"><span>Meter now about <b>' + n1(o.meterNow) + " h</b></span>" + (o.perDay ? "<span>~" + n1(o.perDay) + " L a day</span>" : "") + "</div>";
     if (o.next) h += '<div class="gp-next ' + (o.nextIn <= 1 ? "hot" : "") + '">⏳ Next pump about <b>' + e(A.fmtDate(o.next)) + "</b> · " + (o.nextIn < 0 ? "due now" : o.nextIn === 0 ? "today" : "in " + o.nextIn + " day" + (o.nextIn === 1 ? "" : "s")) + "</div>";
     else if (o.n < 2) h += '<div class="gp-next">From the next pump the app works out litres / hour, hours a day and cost.</div>';
+    if (o.svc && o.svc.every && o.svc.nextAt != null) h += '<div class="gp-next gp-svc ' + (o.svc.level === "bad" ? "hot" : o.svc.level === "warn" ? "warn" : "") + '">🔧 ' + e(svcLine(o.svc)) + "</div>";
     return h + "</div>";
   }
   function bars(o) {
@@ -134,7 +201,7 @@
     h += hero(o) + '<a class="btn primary block big gp-add" href="#/gen/log/' + e(g.id) + '">⛽ Diesel pumped – add</a>';
     if (o.n) h += '<div class="kpis gp-month">' + A.kpi("This month", n1(o.mon.litres), "L", o.mon.n + " pump" + (o.mon.n === 1 ? "" : "s")) + A.kpi("This month", kd3(o.mon.kd), "KD", "at the pump price") +
       A.kpi("All pumps", n1(o.litres), "L", kd3(o.kd) + " KD") + A.kpi("Hours logged", n1(o.hrs), "h", "between pumps") + "</div>";
-    h += bars(o) + list(o);
+    h += svcCard(o) + bars(o) + list(o);
     if (o.n) h += '<div class="btn-row" style="margin-top:14px"><button class="btn" data-gn="xls">⬇ Excel</button>' + (A.canShare() ? '<button class="btn good" data-gn="share">' + (A.ICON.whatsapp || "") + "Share summary</button>" : "") + "</div>";
     return h;
   }
@@ -219,12 +286,13 @@
         return '<option value="' + e(w.id) + '"' + (g.warehouse === w.id ? " selected" : "") + ">" + e(w.name) + "</option>";
       }).join("") + "</select></div>" +
       A.field("gg-tank", "Diesel tank size (litres, optional)", "number", g.tank || "", 'inputmode="decimal" min="0"') +
+      A.field("gg-every", "Service every (running hours)", "number", g.svcEvery || SVC_EVERY, 'inputmode="numeric" min="0"') +
       (g.id ? '<label class="fuel-tog" style="margin:4px 0 10px"><input type="checkbox" id="f-gg-off"' + (g.active === false ? " checked" : "") + "> Not in use any more (hide it)</label>" : "") +
       '<div id="gg-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="gg-go">Save</button></div>', function (box, close) {
       box.querySelector("#gg-go").addEventListener("click", function () {
         var name = box.querySelector("#f-gg-name").value.trim(), m = box.querySelector("#gg-msg");
         if (!name) { m.hidden = false; m.textContent = "Type a name."; return; }
-        var d = { name: name, warehouse: box.querySelector("#f-gg-wh").value, tank: Number(box.querySelector("#f-gg-tank").value) || 0,
+        var d = { name: name, warehouse: box.querySelector("#f-gg-wh").value, tank: Number(box.querySelector("#f-gg-tank").value) || 0, svcEvery: Number(box.querySelector("#f-gg-every").value) || SVC_EVERY,
           active: !(box.querySelector("#f-gg-off") && box.querySelector("#f-gg-off").checked), updatedAt: now(), by: user().name || "" };
         var ref = g.id ? db().collection("generators").doc(g.id) : db().collection("generators").doc();
         if (!g.id) d.at = now();
@@ -242,10 +310,11 @@
     return out;
   }
   function xls() {
-    var gs = gensOn(), sheets = [], sum = [["Generator", "Pumps", "Litres", "KD", "Litres / hour", "Litres / day", "KD / hour", "KD / day", "Hours a day", "Last pump", "Meter at last pump"]];
+    var gs = gensOn(), sheets = [], sum = [["Generator", "Pumps", "Litres", "KD", "Litres / hour", "Litres / day", "KD / hour", "KD / day", "Hours a day", "Last pump", "Meter at last pump", "Service every (h)", "Last service (h)", "Next service at (h)", "Hours left to service"]];
     gs.forEach(function (g) {
       var o = stats(g);
-      sum.push([g.name, o.n, Math.round(o.litres * 100) / 100, Math.round(o.kd * 1000) / 1000, o.lph ? Math.round(o.lph * 100) / 100 : "", o.perDay ? Math.round(o.perDay * 10) / 10 : "", o.kdh ? Math.round(o.kdh * 1000) / 1000 : "", o.perDay && o.lph ? Math.round(o.perDay * o.kdh / o.lph * 1000) / 1000 : "", o.hpd != null ? Math.round(o.hpd * 10) / 10 : "", o.last ? o.last.l.date : "", o.last ? Number(o.last.l.meter) : ""]);
+      sum.push([g.name, o.n, Math.round(o.litres * 100) / 100, Math.round(o.kd * 1000) / 1000, o.lph ? Math.round(o.lph * 100) / 100 : "", o.perDay ? Math.round(o.perDay * 10) / 10 : "", o.kdh ? Math.round(o.kdh * 1000) / 1000 : "", o.perDay && o.lph ? Math.round(o.perDay * o.kdh / o.lph * 1000) / 1000 : "", o.hpd != null ? Math.round(o.hpd * 10) / 10 : "", o.last ? o.last.l.date : "", o.last ? Number(o.last.l.meter) : "", o.svc.every || "", o.svc.last ? Number(o.svc.last.meter) : "", o.svc.nextAt != null ? o.svc.nextAt : "", o.svc.left != null ? Math.round(o.svc.left * 10) / 10 : ""]);
+      if (o.svc.list.length) sheets.push({ name: ("Service " + String(g.name).replace(/[\\/?*\[\]:]/g, " ")).slice(0, 30), rows: [["Date", "Hour meter (h)", "What was done", "Cost (KD)", "Note", "By"]].concat(o.svc.list.map(function (x) { return [x.date, Number(x.meter) || 0, x.kind || "", Number(x.cost) || 0, x.note || "", x.by || ""]; })) });
       sheets.push({ name: String(g.name).replace(/[\\/?*\[\]:]/g, " ").slice(0, 30) || "Generator", rows: rows(g) });
     });
     try { A.saveFile(window.EZBackup.xlsx([{ name: "Summary", rows: sum }].concat(sheets)), "Generator diesel " + A.today() + ".xlsx"); }
@@ -256,7 +325,7 @@
     var o = stats(g), last = o.last;
     var t = "⚡ " + g.name + " – diesel\n" + (last ? "Last pump " + A.fmtDate(last.l.date) + ": " + n1(last.l.litres) + " L, " + kd3(last.kd) + " KD, meter " + n1(last.l.meter) + " h\n" : "") +
       (o.lph ? "Litres per hour: " + n2(o.lph) + "\n" : "") + (o.perDay ? "Litres per day: " + n1(o.perDay) + "\n" : "") + (o.hpd != null ? "Runs about " + n1(o.hpd) + " h a day\n" : "") + (o.kdh ? "Cost: " + kd3(o.kdh) + " KD per hour" + (o.perDay ? " · " + kd3(o.perDay * o.kdh / o.lph) + " KD per day" : "") + "\n" : "") +
-      "This month: " + n1(o.mon.litres) + " L · " + kd3(o.mon.kd) + " KD" + (o.next ? "\nNext pump about " + A.fmtDate(o.next) : "");
+      (o.svc.every && o.svc.nextAt != null ? "🔧 " + svcLine(o.svc) + "\n" : "") + "This month: " + n1(o.mon.litres) + " L · " + kd3(o.mon.kd) + " KD" + (o.next ? "\nNext pump about " + A.fmtDate(o.next) : "");
     window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank");
   }
 
@@ -268,6 +337,12 @@
     else if (a === "gens") gensSheet();
     else if (a === "gen-new") genForm(null);
     else if (a === "gen-edit") genForm(genOf(el.getAttribute("data-id")));
+    else if (a === "svc-add") { var sg = genOf(v); if (sg) svcForm(sg); }
+    else if (a === "svc-del") {
+      var dg = genOf(v), sid = el.getAttribute("data-id"); if (!dg || !confirm("Delete this service record?")) return;
+      db().collection("generators").doc(dg.id).update({ services: (dg.services || []).filter(function (x) { return x.id !== sid; }), updatedAt: now() })
+        .then(function () { A.toast("Deleted"); }).catch(function (er) { A.toast(errText(er)); });
+    }
     else if (a === "xls") xls();
     else if (a === "share") shareText();
     else if (a === "del") {
@@ -321,7 +396,8 @@
       var o = stats(g);
       return '<div class="gx-gen">' + ring(o.left) + '<div class="gx-gi"><b>' + e(g.name) + "</b><small>" +
         e(o.lph ? n2(o.lph) + " L/h · " + (o.perDay ? n1(o.perDay) + " L/day · " + kd3(o.perDay * o.kdh / o.lph) + " KD/day" : "") : o.last ? "Last pump " + A.fmtDate(o.last.l.date) : "No pump yet") + "</small></div>" +
-        (o.next ? '<span class="gx-next' + (o.nextIn <= 1 ? " hot" : "") + '"><small>Next pump</small><b>' + (o.nextIn <= 0 ? "Now" : o.nextIn + "d") + "</b></span>" : "") + "</div>";
+        (o.next ? '<span class="gx-next' + (o.nextIn <= 1 ? " hot" : "") + '"><small>Next pump</small><b>' + (o.nextIn <= 0 ? "Now" : o.nextIn + "d") + "</b></span>" : "") +
+        (o.svc.left != null ? '<span class="gx-next gx-svc' + (o.svc.level === "bad" ? " hot" : o.svc.level === "warn" ? " warn" : "") + '"><small>🔧 Service</small><b>' + (o.svc.left <= 0 ? "Due" : n1(o.svc.left) + "h") + "</b></span>" : "") + "</div>";
     }).join("") : '<div class="gx-gen"><div class="gx-gi"><b>Add your generator</b><small>⚙ Generators → + Add</small></div></div>';
     var mon = A.sum(gs.map(stats), function (o) { return o.mon.kd; }), lit = A.sum(gs.map(stats), function (o) { return o.mon.litres; });
     return '<a class="gx" href="#/gen"><span class="gx-aura"></span><span class="gx-icon">' + GENART + '</span><span class="gx-body"><span class="gx-t"><b>Generator</b><i>' +

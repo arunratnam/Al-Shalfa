@@ -774,6 +774,13 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   animated **Generator tile** at the top of the office Fuel tab (also on staff Home for `gen` people): glossy orange 3D icon with a spinning fan, flickering bolt,
   blinking LED and exhaust puffs (`GENART`), "N L · KD this month", one row per generator with a tank ring gauge (`ring()`), "L/h · L/day · KD/day" and a
   "Next pump Nd" chip (red pulse ≤ 1 day); tap = `#/gen`. Page hero stays the 8.6.17 layout (owner: "this layout much better" – Litres / hour, Runs / day, KD / hour, "~N L a day"); pump rows show L/day; Excel and WhatsApp text include L/day and KD/day. CSS `.gx-*`, `.gp-run`.
+- 8.6.19 (owner: "service details as well" + "every 300 hrs has to be service"): generator **service by the hour meter** – `generators/{id}.svcEvery`
+  (default `SVC_EVERY` 300 running hours, changeable in ⚙ Generators) and `services` [{id, date, meter, kind (Oil + filter change / Full service / Repair /
+  Battery / Other), cost, note, by, byUid, at}] (office writes, no rules change). `svcOf(g, o)`: next service = last service meter + every; hours left against
+  the estimated meter now (last pump meter + hours a day × days since), ~days / date from hours a day; level warn (≤ max(24 h, 10 %) or ≤ 3 days) / bad.
+  Page: "🔧 Service" card (next at, hours left, about date, coloured progress bar, every / last / meter now, "+ Service done" sheet with the meter now
+  pre-filled, history with Delete), hero line "🔧 Next service at 1,300 h · in 120 h (~6 days)", tile chip "🔧 Service 120h", Excel (summary columns +
+  "Service <generator>" sheet), WhatsApp text.
 
 ## Operations schedule on the dashboard (7.16.5)
 
