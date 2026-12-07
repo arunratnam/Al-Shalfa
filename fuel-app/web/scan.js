@@ -311,7 +311,7 @@
   // ------------------------------------------------------------------ pages
 
   function viewHome() {
-    var u = A.st.user, isAdmin = A.isAdmin(), wh = A.hasWh(), clocks = !A.isMgmt(u);
+    var u = A.st.user, isAdmin = A.isAdmin(), wh = A.hasWh(), clocks = A.clocks ? A.clocks(u) : !A.isMgmt(u);
     var card = function (icon, title, text) { return '<div class="scan-use"><span>' + icon + "</span><div><b>" + title + "</b><p>" + text + "</p></div></div>"; };
     return '<div class="scan-hero"><div class="scan-hero-ico">' + A.ICON.qr + "</div><h1>EZ Scan</h1><p>One scanner for everything with a QR code.</p>" +
       '<button class="btn big block scan-go" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Start scanning</button></div>' +

@@ -211,6 +211,16 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   `dropMgmt()` keeps management's own attendance and OT (e.g. a clock-in left open from before) out of `st.allAtt` / `st.allOt` (raw lists in
   `st.allAttRaw` / `st.allOtRaw`; re-run when users, owner, attendance or OT change), so Who's in, counts, OT to approve and payroll never show them.
 
+## Managers and admins clock in, no overtime (8.6.3, owner: "managers, admins, without me, including Harichandra")
+
+- `clocks(u)` (app.js) = everyone except the **main owner** (`isMainOwnerU`: owner/main.uid, or `users.mainOwner == true`, which the owner's device writes
+  once so other admins know too; rules protect `mainOwner`). Managers, admins, the CEO, second owners and people ticked "👔 Management" all clock in / out,
+  share location while clocked in (`hasTrack` = `clocks`) and show in Who's in, staff counts, Time entries and the Hours & OT report (`staffList()`);
+  `dropMgmt()` now hides only the main owner's attendance. The "Management" tick still keeps them out of pickers, the team list and hides their number.
+- `noOt(u)` = role manager or admin (CEO and second owners included): `syncOtDay` never makes an `ot` doc, the clock card / My time say
+  "Overtime: Not for managers / admins", their old OT is left out of `st.allOt`. Supervisors and staff keep overtime.
+  Rules `ot` create: `otPerson()` – the person's role must be driver or supervisor (publish!).
+
 ## Fuel allowance (2.5)
 
 - `users/{uid}.fuel`: `false` means attendance only (no bills, claims or fuel on Home). New accounts start with

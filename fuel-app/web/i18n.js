@@ -102,6 +102,8 @@
       "الموقع محظور، لذلك لا يستطيع المكتب رؤية مكانك. اسمح به من الإعدادات ← التطبيقات ← EZ Staff ← الأذونات ← الموقع.",
     "Live location couldn't start (": "تعذر بدء الموقع المباشر (",
     "Days worked": "أيام العمل", "Hours worked": "ساعات العمل", "Overtime approved": "العمل الإضافي المعتمد",
+    "Not for managers / admins": "لا يوجد للمديرين / المسؤولين", "managers / admins": "المديرون / المسؤولون", "None": "لا يوجد",
+    "The owner doesn't clock in.": "المالك لا يسجل الحضور.", "Management: monitors only – number hidden": "الإدارة: مراقبة فقط – الرقم مخفي",
     "Overtime waiting": "العمل الإضافي بانتظار الموافقة", "Overtime approved:": "العمل الإضافي المعتمد:", "Overtime rejected": "تم رفض العمل الإضافي",
     "Worked": "عمل", "worked this month": "ساعات العمل هذا الشهر", "In": "دخول", "Out": "خروج", "In location": "موقع الدخول",
     "Out location": "موقع الخروج", "No location": "لا يوجد موقع", "no location": "لا يوجد موقع", "Location saved": "تم حفظ الموقع",

@@ -76,13 +76,19 @@
   /** Management (the owner, the CEO, and people the owner ticks "Management – monitors only"): they watch the staff, they are not staff –
    *  no clock in / out, not in staff lists, counts, task / team pickers or the staff master file, and their number is never shown. */
   function isMgmt(u) { return !LOCAL && !!u && ((u.monitor === true && ["supervisor", "manager", "admin"].indexOf(u.role) >= 0) || u.ceo === true || (!!st.owner && !st.owner.hidden && st.owner.uid === u.uid)); }
+  /** 8.6.3 (owner): everyone clocks in / out except the main owner – managers, admins, the CEO and the second owners too.
+   *  The owner's device marks its own account `mainOwner: true`, so other admins (who can't read owner/main) also know. */
+  function isMainOwnerU(u) { return !!u && ((!!st.owner && !st.owner.hidden && st.owner.uid === u.uid) || u.mainOwner === true); }
+  function clocks(u) { return !LOCAL && !!u && !isMainOwnerU(u); }
+  /** 8.6.3 (owner): managers and admins (CEO and second owners included) never get overtime, however long they work. */
+  function noOt(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin"); }
   /** Management's own clock-ins (e.g. from before they were marked management) and overtime never show anywhere: Who's in, counts, OT, payroll. */
   function dropMgmt() {
-    var mg = {};
-    (st.users || []).forEach(function (u) { if (isMgmt(u)) mg[u.uid] = true; });
-    if (st.owner && !st.owner.hidden && st.owner.uid) mg[st.owner.uid] = true;
+    var mg = {}, no = {};
+    (st.users || []).forEach(function (u) { if (!clocks(u)) mg[u.uid] = true; if (!clocks(u) || noOt(u)) no[u.uid] = true; });
+    if (st.owner && !st.owner.hidden && st.owner.uid) mg[st.owner.uid] = no[st.owner.uid] = true;
     if (st.allAttRaw) st.allAtt = st.allAttRaw.filter(function (e) { return !mg[e.ownerUid]; });
-    if (st.allOtRaw) st.allOt = st.allOtRaw.filter(function (o) { return !mg[o.ownerUid]; });
+    if (st.allOtRaw) st.allOt = st.allOtRaw.filter(function (o) { return !no[o.ownerUid]; });
   }
   function staffOnly(list) { return (list || []).filter(function (u) { return !isMgmt(u); }); }
   /** A management person's number is shown only to the owner and to themselves. */
@@ -101,7 +107,7 @@
   function mods() { return window.EZModules || []; }
   /** Live location while on duty (Android app), switched on per person by the admin. */
   // 8.5 (owner): everyone who clocks in shares their location while on duty (management never clocks in)
-  function hasTrack(u) { return !LOCAL && !!u && !isMgmt(u); }
+  function hasTrack(u) { return clocks(u); }
   function canTrackHere() { return !!(window.EZAndroid && window.EZAndroid.startTracking); }
   function isOffice() { return ["supervisor", "manager", "admin"].indexOf(role()) >= 0; }
   function canApprove() { return role() === "manager" || role() === "admin"; }
@@ -604,7 +610,7 @@
   function viewMore() {
     var tiles = [];
     mods().forEach(function (md) { if (md.menu) (md.menu() || []).forEach(function (t) { tiles.push(t); }); });
-    if (isOffice() && !isMgmt(st.user)) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
+    if (isOffice() && clocks(st.user)) tiles.push({ href: "#/mine", label: "My time & fuel", icon: ICON.user, note: "Your own attendance, bills and claims" });
     else if (isOffice() && hasFuel(st.user)) tiles.push({ href: "#/mine", label: "My fuel bills", icon: ICON.user, note: "Your own fuel bills and claims" });
     if (isAdmin()) tiles.push({ href: "#/settings", label: "Company settings", icon: ICON.office, note: "Warehouses, shifts, overtime, holidays" });
     if (!LOCAL) tiles.push({ href: "#/team", label: "Team contacts", icon: ICON.users, note: "Call or WhatsApp anyone in the team" });
@@ -1610,7 +1616,7 @@
       var office = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0;
       var ceoTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="ceo" data-uid="' + esc(u.uid) + '"' + (u.ceo === true ? " checked" : "") + "> CEO – approves overtime</label>" : "";
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – final approval of overtime, Hours & OT report</label>" : "";
-      var monTog = office ? '<label class="fuel-tog" title="Watches the staff; not staff: no attendance, not in staff lists, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
+      var monTog = office ? '<label class="fuel-tog" title="Watches the staff: clocks in, but not in staff pickers or the team list, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
       var invTog = office && !(u.ceo === true) ? '<label class="fuel-tog" title="More → Stock: remaining stock by customer and warehouse, PDF and Excel (the owner and the CEO always have it)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Stock reports</label>" : "";
       var sheetTog = u.role === "admin" ? '<label class="fuel-tog" title="May add or change the Google Sheet link on the Operations schedule card"><input type="checkbox" data-flag="sheet" data-uid="' + esc(u.uid) + '"' + (u.sheet === true ? " checked" : "") + "> 📊 Changes the schedule sheet link</label>" : "";
       var genTog = !office ? '<label class="fuel-tog" title="Logs the generator running hours and diesel each day (the office always can)"><input type="checkbox" data-flag="gen" data-uid="' + esc(u.uid) + '"' + (u.gen === true ? " checked" : "") + "> ⚡ Generator log</label>" : "";
@@ -1630,7 +1636,8 @@
       "<b>Manager:</b> also approves claims and marks them paid.<br>" +
       "<b>Admin:</b> everything in the office; the owner allows people and chooses roles.<br>" +
       "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts and gives the final approval. Only People and app updates stay with the owner.<br>" +
-      "<b>👔 Management – monitors only:</b> the owner, the CEO and anyone ticked. They watch all staff activity but are not staff: no clock in / out, not in staff counts, lists, tasks or the staff master file, and their number is not shown to anyone.<br>" +
+      "<b>👔 Management – monitors only:</b> the owner, the CEO and anyone ticked. They watch all staff activity: not in task / schedule pickers, the team list or the staff master file, and their number is not shown to anyone.<br>" +
+      "<b>🕒 Clock in / out:</b> everyone except the owner – managers, admins, the CEO and second owners too. <b>Managers and admins never get overtime</b>, however long they work (supervisors and staff do).<br>" +
       "<b>HR:</b> a manager who gives the final approval of CEO-approved overtime and gets the Hours & OT report (gets a notification when the CEO approves).<br>" +
       
       '<span class="sub" style="font-size:12.5px">Nobody can verify or approve their own claim.</span></div>';
@@ -2349,7 +2356,7 @@
   }
 
   /** The office person's own clock in / out and fuel bills, at the top of the dashboard (same as staff have on Home). */
-  function myCorner() { return isMgmt(st.user) ? "" : '<div class="section-title"><h2>My attendance</h2></div>' + attendanceCard(); }
+  function myCorner() { return !clocks(st.user) ? "" : '<div class="section-title"><h2>My attendance</h2></div>' + attendanceCard(); }
   /** The person's own fuel bills (office accounts with Fuel allowance); shown at the top of the Fuel tab. */
   function myFuelCard() {
     var h = "";
@@ -2376,7 +2383,7 @@
       try { var x = md.dash(); if (!x) return; ["tiles", "actions", "feed", "stats", "quick"].forEach(function (k) { if (x[k]) d[k] = d[k].concat(x[k]); }); if (x.sites) d.sites = x.sites; } catch (e) {}
     });
     var inNow = st.allAtt.filter(function (e) { return !e.outAt; });
-    var people = staffOnly(st.users).filter(function (u) { return !u.pending && u.active !== false; }).length;
+    var people = (st.users || []).filter(function (u) { return clocks(u) && !u.pending && u.active !== false; }).length;
     var otMine = st.allOt.filter(function (o) { return otStep(o) && o.ownerUid !== st.user.uid; });
     var forMe = st.all.filter(function (cl) { var a = claimActions(cl); return a.indexOf("verify") >= 0 || a.indexOf("approve") >= 0; });
     var toPay = canApprove() ? st.all.filter(function (cl) { return cl.status === "approved"; }) : [];
@@ -2755,7 +2762,9 @@
 
   /** Saves the day's worked time and OT so a supervisor can approve it. */
   function syncOtDay(uid, date, entries) {
-    var u = userById(uid), c = dayCalc(entries.filter(function (e) { return e.ownerUid === uid; }), u, date, true);
+    var u = userById(uid);
+    if (noOt(u) || !clocks(u)) return Promise.resolve(); // 8.6.3: managers / admins / owners: no overtime
+    var c = dayCalc(entries.filter(function (e) { return e.ownerUid === uid; }), u, date, true);
     var pool = uid === st.user.uid ? st.ot : st.allOt;
     var ex = pool.filter(function (o) { return o.id === uid + "_" + date; })[0];
     if (ex && ex.workedMin === c.worked && ex.otMin === c.ot && ex.dayType === c.type) return Promise.resolve();
@@ -2772,7 +2781,7 @@
   // ---- staff: clock in / out card ----
 
   function attendanceCard() {
-    if (LOCAL || isMgmt(st.user)) return ""; // management doesn't clock in
+    if (!clocks(st.user)) return ""; // 8.6.3: only the main owner doesn't clock in
     var c = tcfg(), sh = shiftOf(st.user), open = openEntry(st.att, st.user.uid), td = today();
     var dc = dayCalc(st.att, st.user, td, false), type = dayType(td);
     var h = '<div class="card stack att-card' + (open ? " on" : "") + '"><div class="spread"><div><div class="eyebrow">Attendance · ' + esc(shiftLabel(sh)) + "</div>";
@@ -2780,9 +2789,10 @@
       h += (open.warehouse === LIVE_WH ? '<div class="att-where"><b class="live-tag">● LIVE</b> outside' + (open.inLoc && open.inLoc.place ? " · " + esc(open.inLoc.place) : "") + " since " + clock(open.inAt) + "</div></div>"
         : '<div class="att-where">At <b>' + esc(whName(open.warehouse)) + '</b> since ' + clock(open.inAt) + "</div></div>") +
         '<span class="status good">Clocked in</span></div>' +
-        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (fixedOt() ? "<div><span>Overtime from</span><b>" + esc(otFromOf(sh)) + "</b></div>" : "<div><span>Normal day</span><b>" + hm(standardMin()) + "</b></div>") +
-        "<div><span>Overtime</span><b>" + (dc.ot ? hm(dc.ot) : "—") + "</b></div></div>" +
-        (type !== "normal" ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") +
+        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (noOt(st.user) ? "<div><span>Overtime</span><b>Not for managers / admins</b></div></div>" :
+        (fixedOt() ? "<div><span>Overtime from</span><b>" + esc(otFromOf(sh)) + "</b></div>" : "<div><span>Normal day</span><b>" + hm(standardMin()) + "</b></div>") +
+        "<div><span>Overtime</span><b>" + (dc.ot ? hm(dc.ot) : "—") + "</b></div></div>") +
+        (type !== "normal" && !noOt(st.user) ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") +
         '<div class="btn-row"><button class="btn" data-act="att-switch">Switch warehouse</button><button class="btn bad" data-act="att-out">Clock out</button></div>';
     } else {
       h += '<div class="att-where">' + (dc.worked ? "Clocked out · worked " + hm(dc.worked) + " today" : "Not clocked in") + "</div></div>" +
@@ -2973,7 +2983,7 @@
   function qrClock(wh) {
     var w = tcfg().warehouses.filter(function (x) { return x.id === wh; })[0];
     if (!w) return Promise.reject(new Error("This QR is for a warehouse that is not in the app any more."));
-    if (LOCAL || isMgmt(st.user)) return Promise.reject(new Error("Management doesn't clock in."));
+    if (!clocks(st.user)) return Promise.reject(new Error("The owner doesn't clock in."));
     var open = openEntry(st.att, st.user.uid);
     if (open && open.warehouse === wh) { attOut(); return Promise.resolve({ kind: "out-sheet", wh: w }); }
     return new Promise(function (ok, bad) {
@@ -3025,7 +3035,7 @@
     var wait = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; });
     var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
       '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Hours worked", hm(worked), "", "") +
-      kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0) + "</div>";
+      (noOt(st.user) ? kpi("Overtime", "None", "", "managers / admins") : kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0)) + "</div>";
     var list = Object.keys(days).sort().reverse();
     h += '<div class="section-title"><h2>Days</h2></div>';
     if (!list.length) return h + '<div class="card empty"><b>No time recorded this month</b>Clock in on the Home screen when you start work.</div>';
@@ -3034,7 +3044,7 @@
       return '<div class="day-row"><div class="main"><b>' + esc(fmtDate(d)) + (c.type !== "normal" ? ' <span class="status info">' + esc(holidayName(d) || DAY_LABEL[c.type]) + "</span>" : "") + "</b>" +
         days[d].sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
           return "<span>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · " + clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "now") + (e.source === "supervisor" || e.editedBy ? " · by " + esc(e.editedBy || "supervisor") : "") + "</span>";
-        }).join("") + '</div><div class="side"><b>' + hm(c.worked) + "</b>" + (o ? otChip(o) : c.ot ? '<span class="status muted">OT ' + hm(c.ot) + "</span>" : "") + "</div></div>";
+        }).join("") + '</div><div class="side"><b>' + hm(c.worked) + "</b>" + (o ? otChip(o) : c.ot && !noOt(st.user) ? '<span class="status muted">OT ' + hm(c.ot) + "</span>" : "") + "</div></div>";
     }).join("") + "</div>";
     return h;
   }
@@ -3042,7 +3052,7 @@
   // ---- office: time ----
 
   function staffList() {
-    return staffOnly(st.users).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    return (st.users || []).filter(function (u) { return clocks(u) && !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
   }
 
   function viewTimeOffice(tab, m) {
@@ -3934,7 +3944,7 @@
         if (fl === "gen") { toast(t.checked ? "Generator log on" : "Generator log off"); return; }
         if (fl === "schedop") { toast(t.checked ? "May update the schedule" : "Schedule: view only"); return; }
         if (fl === "sheet") { toast(t.checked ? "May change the schedule sheet link" : "Schedule sheet link: owner only"); return; }
-        toast(fl === "monitor" ? (t.checked ? "Management: monitors only – no attendance, number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR final approval ") + (t.checked ? "on" : "off"));
+        toast(fl === "monitor" ? (t.checked ? "Management: monitors only – number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR final approval ") + (t.checked ? "on" : "off"));
       }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-empid")) {
       S.setUser(t.getAttribute("data-empid"), { employeeId: t.value.trim() }).then(function () { toast("Employee ID saved"); }).catch(function (x) { toast(x.message); });
@@ -4361,7 +4371,7 @@
   function mapPeople() {
     var date = mapState.date || today(), isToday = date === today();
     var byUid = {};
-    st.users.forEach(function (u) { if (hasTrack(u) && !u.pending && !isMgmt(u)) byUid[u.uid] = { uid: u.uid, name: u.name || u.email, live: null, open: null }; });
+    st.users.forEach(function (u) { if (hasTrack(u) && !u.pending) byUid[u.uid] = { uid: u.uid, name: u.name || u.email, live: null, open: null }; });
     st.live.forEach(function (l) {
       if (!byUid[l.ownerUid]) byUid[l.ownerUid] = { uid: l.ownerUid, name: l.name || "", live: null, open: null };
       byUid[l.ownerUid].live = l;
@@ -4653,9 +4663,10 @@
       if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) {
         st.owner = o; dropMgmt();
         // the owner is management: once, mark it on their account so every screen (also other admins') leaves them out of the staff lists
-        if (o && !o.hidden && o.uid === st.user.uid && st.user.monitor === undefined && !st.monSet) {
+        if (o && !o.hidden && o.uid === st.user.uid && (st.user.monitor === undefined || st.user.mainOwner !== true) && !st.monSet) {
           st.monSet = true;
-          S.setUser(st.user.uid, { monitor: true }).then(function () { st.user.monitor = true; S.syncAvatar(true); }).catch(function () {});
+          var mo = { mainOwner: true }; if (st.user.monitor === undefined) mo.monitor = true;
+          S.setUser(st.user.uid, mo).then(function () { st.user.mainOwner = true; if (mo.monitor) { st.user.monitor = true; S.syncAvatar(true); } }).catch(function () {});
         }
         ensurePay(); refresh();
       }));
@@ -4689,7 +4700,7 @@
   // helpers the section files (warehouse.js ...) use
   window.EZApp = {
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
-    isMgmt: isMgmt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
+    isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,

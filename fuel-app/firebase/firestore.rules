@@ -67,8 +67,8 @@ service cloud.firestore {
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl']))
-        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl']))
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner']))
         // second owners can't change the main owner's account
         || (isOwner() && !(ownerSet() && ownerDoc().uid == uid && request.auth.uid != uid))
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
@@ -167,9 +167,11 @@ service cloud.firestore {
     match /ot/{id} {
       allow read: if mine(resource.data) || isOffice();
       // staff record their own overtime as waiting; they can't approve it or change a decision
-      allow create: if (mine(request.resource.data) && id == request.auth.uid + '_' + request.resource.data.date
+      // 8.6.3 (owner): managers and admins never get overtime – only staff (drivers / team leaders) and supervisors
+      function otPerson() { return get(/databases/$(database)/documents/users/$(request.resource.data.ownerUid)).data.get('role', 'driver') in ['driver', 'supervisor']; }
+      allow create: if ((mine(request.resource.data) && id == request.auth.uid + '_' + request.resource.data.date
                         && request.resource.data.status == 'pending' && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt']))
-        || (isOffice() && request.resource.data.ownerUid != request.auth.uid);
+        || (isOffice() && request.resource.data.ownerUid != request.auth.uid)) && otPerson();
       allow update: if (mine(resource.data) && resource.data.status == 'pending' && request.resource.data.status == 'pending'
                         && request.resource.data.ownerUid == request.auth.uid
                         && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt']))
