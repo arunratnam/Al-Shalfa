@@ -351,6 +351,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
 - 8.6.9 (owner: "1st service at 1000 km, then every 5000"): vehicle `firstServiceKm` (form "First service at (km, new vehicle)"); while no service is
   recorded the reminder is "First service due in N km (at 1,000 km)" / overdue (warning from min(500, max(200, first/2)) km before), after that every
   `serviceKm` from the last recorded service. Vehicle page "Next service: First service at 1,000 km, then every 5,000 km".
+- 8.6.10 (owner: "service reminder in the same place as the Civil ID expiry"): `svc(v)` in vehicles.js = next service {nextKm, left, first, dueDate, dd, odo,
+  warnKm, level ok|warn|bad}; `EZVeh.serviceItems()` (office: every vehicle, others: their own) adds services due (≤ 500 km / ≤ 14 days) or overdue to the
+  expiry slider (`.exs-svc` slide, "350 KM LEFT" / "100 KM OVER", office button "🔧 Record service" → `#/veh/m/new/<id>`) and a "🔧 Vehicle service" list on
+  `#/expiry`. The driver's Home always shows "🔧 plate: next service at 6,020 km (620 km left)" while not yet due.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,

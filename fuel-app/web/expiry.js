@@ -45,11 +45,25 @@
           days: d.days, done: d.done, href: "#/veh/v/" + d.vid, canDone: canVeh(), canRenew: canVeh() });
       });
     }
+    // 8.6.10 (owner): vehicle services due soon / overdue in the same slider (office: every vehicle, a driver: their own). Nothing to mark here –
+    // the office records the service on the vehicle page, which moves the next one on.
+    if (window.EZVeh && window.EZVeh.serviceItems) window.EZVeh.serviceItems().forEach(function (x) {
+      var s = x.s, kmBad = s.left !== null && s.left <= 0, dBad = s.dd !== null && s.dd < 0, km = s.left !== null ? Math.abs(s.left) : null;
+      var useKm = km !== null && (kmBad || !dBad && (s.dd === null || s.left <= s.warnKm));
+      out.push({ k: "s:" + x.vid, svc: true, icon: "🔧", who: x.plate, type: s.first ? "First service" : "Service due", number: "",
+        sub: [s.nextKm ? "at " + s.nextKm.toLocaleString() + " km" : "", s.dueDate ? "on " + A.fmtDate(s.dueDate) : "", s.odo ? "now " + s.odo.toLocaleString() + " km" : ""].filter(Boolean).join(" · "),
+        big: useKm ? km.toLocaleString() : Math.abs(s.dd), unit: useKm ? (kmBad ? "km over" : "km left") : dBad ? "days over" : "days left",
+        bad: s.level === "bad", days: s.level === "bad" ? -0.5 : useKm ? Math.round(s.left / 100) : s.dd,
+        expiry: s.dueDate || "", done: null, href: "#/veh/v/" + x.vid, canDone: false, canRenew: false,
+        svcAdd: canVeh() ? "#/veh/m/new/" + x.vid : "" });
+    });
     return out.sort(function (a, b) { return a.days - b.days || (a.who || "").localeCompare(b.who || ""); });
   }
   function find(k) { return items().filter(function (x) { return x.k === k; })[0] || null; }
 
   function row(x) {
+    if (x.svc) return '<div class="exp-row ' + (x.bad ? "bad" : "warn") + '"><a class="exp-main" href="' + e(x.href) + '"><span class="exp-ic">🔧</span><span class="exp-tx"><b>' + e(x.type) + " · " + e(x.who) + "</b><small>" + e(x.sub) + "</small></span>" +
+      '<span class="status ' + (x.bad ? "bad" : "warn") + '">' + e(x.big + " " + x.unit) + "</span></a>" + (x.svcAdd ? '<div class="exp-btns"><a class="btn small primary" href="' + e(x.svcAdd) + '">🔧 Record the service</a></div>' : "") + "</div>";
     var cls = x.done ? "good" : x.days < 0 ? "bad" : x.days <= 7 ? "bad" : "warn";
     return '<div class="exp-row ' + cls + '">' + (x.href ? '<a class="exp-main" href="' + e(x.href) + '">' : '<span class="exp-main">') + '<span class="exp-ic">' + x.icon + "</span><span class=\"exp-tx\"><b>" + e(x.type) + " · " + e(x.who) + "</b><small>" +
       e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small>" +
@@ -63,8 +77,12 @@
   function card() {
     var open = items().filter(function (x) { return !x.done; });
     if (!open.length) return "";
-    var n = open.length, exp = open.filter(function (x) { return x.days < 0; }).length;
+    var n = open.length, exp = open.filter(function (x) { return x.days < 0 && !x.svc; }).length;
     return '<div class="exs"><div class="exs-track" id="exs-track">' + open.map(function (x, i) {
+      if (x.svc) return '<div class="exs-slide ' + (x.bad ? "exs-bad" : "exs-hot") + " exs-svc" + (i === 0 ? " on" : "") + '"><span class="exs-shine"></span><div class="exs-top"><span class="exs-tag">' + (x.bad ? '<i class="exs-dot"></i>Overdue' : "🔧 Service") + " · " + (i + 1) + " / " + n + "</span></div>" +
+        '<a class="exs-main" href="' + e(x.href) + '"><span class="exs-ic">🔧</span><span class="exs-tx"><b>' + e(x.type) + '</b><b class="exs-who">' + e(x.who) + "</b><small>" + e(x.sub) + "</small></span>" +
+        '<span class="exs-days"><b>' + e(String(x.big)) + "</b><small>" + e(x.unit) + "</small></span></a>" +
+        '<div class="exs-foot"><a class="exs-all" href="#/expiry">See all →</a><span>' + (x.svcAdd ? '<a class="exs-btn main" href="' + e(x.svcAdd) + '">🔧 Record service</a>' : '<a class="exs-btn" href="' + e(x.href) + '">Open →</a>') + "</span></div>" + (n > 1 ? '<span class="exs-prog"></span>' : "") + "</div>";
       var cls = x.days < 0 ? "exs-bad" : x.days <= 7 ? "exs-hot" : "exs-warn";
       // 8.3.2: big days counter, glass icon, light sweep, progress bar (CSS only; .on marks the slide on screen)
       var big = x.days < 0 ? Math.abs(x.days) : x.days, unit = x.days < 0 ? (big === 1 ? "day ago" : "days ago") : x.days === 0 ? "today" : big === 1 ? "day left" : "days left";
@@ -117,13 +135,14 @@
 
   function viewPage() {
     if (!anyone()) return '<div class="card empty"><b>Nothing to show.</b></div>';
-    var all = items(), open = all.filter(function (x) { return !x.done; }), done = all.filter(function (x) { return x.done; });
+    var all = items(), svcs = all.filter(function (x) { return x.svc; }), open = all.filter(function (x) { return !x.done && !x.svc; }), done = all.filter(function (x) { return x.done; });
     var h = '<a class="link back-link" href="#/">← Home</a><h1>Expiry reminders</h1><p class="sub">' +
       (canDocs() ? "Staff and company documents (Civil ID, passport, residency…)" : "Everyone's Civil ID, passport and other staff documents (only supervisors and above see the numbers and confirm them)") + " and company vehicle documents (registration, insurance, permits…)" +
       " that expire within 60 days. Each one stays on Home until someone taps ✅ Renewed (and types the new date) or ✓ Done.</p>" +
       '<div class="kpis">' + A.kpi("Expired", open.filter(function (x) { return x.days < 0; }).length, "", "", open.some(function (x) { return x.days < 0; })) +
       A.kpi("Within 7 days", open.filter(function (x) { return x.days >= 0 && x.days <= 7; }).length, "", "") + A.kpi("Within 60 days", open.filter(function (x) { return x.days >= 0; }).length, "", "") +
-      A.kpi("Marked done", done.length, "", "") + "</div>";
+      A.kpi("Marked done", done.length, "", "") + (svcs.length ? A.kpi("Vehicle service", svcs.length, "", "due / overdue", svcs.some(function (x) { return x.bad; })) : "") + "</div>";
+    if (svcs.length) h += '<div class="section-title"><h2>🔧 Vehicle service</h2></div><div class="card exp-card"><div class="exp-list">' + svcs.map(row).join("") + "</div></div>";
     h += open.length ? '<div class="card exp-card"><div class="exp-list">' + open.map(row).join("") + "</div></div>" : '<div class="card empty"><b>✅ Nothing waiting</b>No document expires in the next 60 days.</div>';
     if (done.length) h += '<div class="section-title"><h2>Marked done (date not changed yet)</h2></div><div class="card exp-card"><div class="exp-list">' + done.map(row).join("") + "</div></div>";
     return h + '<div class="btn-row" style="margin-top:14px">' + '<a class="btn" href="#/docs">🪪 ' + (canDocs() ? "Staff documents" : "My documents") + "</a>" + (canVeh() ? '<a class="btn" href="#/veh">🚗 Vehicles</a>' : "") + "</div>";

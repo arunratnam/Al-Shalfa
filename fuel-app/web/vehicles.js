@@ -131,26 +131,34 @@
     return out;
   }
   function docText(d) { return d.days < 0 ? "Expired " + Math.abs(d.days) + " day" + (Math.abs(d.days) === 1 ? "" : "s") + " ago" : d.days === 0 ? "Expires today" : "Expires in " + d.days + " day" + (d.days === 1 ? "" : "s"); }
+  /** 8.6.10 the vehicle's next service: {nextKm, left (km, may be < 0), first, dueDate, dd (days), odo, level ok|warn|bad}; null = no plan.
+   *  First service at firstServiceKm (8.6.9) until a service is recorded, then every serviceKm / serviceMonths from the last service. */
+  function svc(v) {
+    var odo = odometer(v).km, ls = lastService(v), everyKm = Number(v.serviceKm) || 0, everyMo = Number(v.serviceMonths) || 0, firstKm = Number(v.firstServiceKm) || 0;
+    var r = { odo: odo, first: false, nextKm: 0, dueDate: "", left: null, dd: null };
+    if (ls) {
+      if (everyKm && ls.km) r.nextKm = ls.km + everyKm;
+      if (everyMo && ls.date) r.dueDate = addMonths(ls.date, everyMo);
+    } else if (firstKm) { r.nextKm = firstKm; r.first = true; }
+    if (!r.nextKm && !r.dueDate) return null;
+    if (r.nextKm) r.left = r.nextKm - odo;
+    if (r.dueDate) r.dd = daysTo(r.dueDate);
+    var warnKm = r.warnKm = r.first ? Math.min(500, Math.max(200, Math.round(firstKm / 2))) : 500;
+    r.level = (r.left !== null && r.left <= 0) || (r.dd !== null && r.dd < 0) ? "bad" : (r.left !== null && r.left <= warnKm) || (r.dd !== null && r.dd <= 14) ? "warn" : "ok";
+    return r;
+  }
   function alerts(v, noDocs) {
-    var out = [], odo = odometer(v).km, ls = lastService(v);
-    var everyKm = Number(v.serviceKm) || 0, everyMo = Number(v.serviceMonths) || 0;
-    if (ls && everyKm && ls.km) {
-      var left = ls.km + everyKm - odo;
-      if (left <= 0) out.push(["bad", "Service overdue by " + Math.abs(left).toLocaleString() + " km"]);
-      else if (left <= 500) out.push(["warn", "Service due in " + left.toLocaleString() + " km"]);
+    var out = [], s = svc(v), ls = lastService(v), nm = s && s.first ? "First service" : "Service";
+    if (s && s.left !== null) {
+      var at = s.first ? " (" + (s.left <= 0 ? "due " : "") + "at " + s.nextKm.toLocaleString() + " km)" : "";
+      if (s.left <= 0) out.push(["bad", nm + " overdue by " + Math.abs(s.left).toLocaleString() + " km" + at]);
+      else if (s.left <= s.warnKm) out.push(["warn", nm + " due in " + s.left.toLocaleString() + " km" + at]);
     }
-    if (ls && everyMo && ls.date) {
-      var dd = daysTo(addMonths(ls.date, everyMo));
-      if (dd < 0) out.push(["bad", "Service overdue since " + A.fmtDate(addMonths(ls.date, everyMo))]);
-      else if (dd <= 14) out.push(["warn", "Service due on " + A.fmtDate(addMonths(ls.date, everyMo))]);
+    if (s && s.dd !== null) {
+      if (s.dd < 0) out.push(["bad", "Service overdue since " + A.fmtDate(s.dueDate)]);
+      else if (s.dd <= 14) out.push(["warn", "Service due on " + A.fmtDate(s.dueDate)]);
     }
-    // 8.6.9 (owner): a new vehicle's FIRST service at its own km (e.g. Toyota 1,000 km), then every serviceKm from the last service
-    var firstKm = Number(v.firstServiceKm) || 0;
-    if (!ls && firstKm) {
-      var left1 = firstKm - odo;
-      if (left1 <= 0) out.push(["bad", "First service overdue by " + Math.abs(left1).toLocaleString() + " km (due at " + firstKm.toLocaleString() + " km)"]);
-      else if (left1 <= Math.min(500, Math.max(200, Math.round(firstKm / 2)))) out.push(["warn", "First service due in " + left1.toLocaleString() + " km (at " + firstKm.toLocaleString() + " km)"]);
-    } else if (!ls && (everyKm || everyMo)) out.push(["warn", "No service recorded yet"]);
+    if (!s && !ls && (Number(v.serviceKm) || Number(v.serviceMonths))) out.push(["warn", "No service recorded yet"]);
     if (!noDocs) vdocs(v).forEach(function (d) {
       if (d.done || d.days === null || d.days > DOC_WARN) return;
       if (d.days < 0) out.push(["bad", d.type + " expired on " + A.fmtDate(d.expiry)]);
@@ -698,6 +706,14 @@
     mine: function () { return myVehicle(); },
     odometer: function (v) { return odometer(v); },
     DOC_WARN: DOC_WARN,
+    /** 8.6.10 services due soon / overdue for the expiry slider: office all vehicles, others only their own. [{vid, plate, vtype, s}] */
+    serviceItems: function () {
+      var mv = myVehicle();
+      return V.vehicles.filter(function (v) { return v.active !== false && (isOffice() || (mv && mv.id === v.id)); }).map(function (v) {
+        return { vid: v.id, plate: v.plate, vtype: v.type, s: svc(v) };
+      }).filter(function (x) { return x.s && x.s.level !== "ok"; });
+    },
+    svc: function (v) { return svc(v); },
     /** 8.2.1: every dated document of the vehicles in use: {vid, plate, key, type, number, expiry, days, done}. */
     docItems: function () {
       var out = [];
@@ -779,14 +795,19 @@
       var h = "", conf = V.exps.filter(function (x) { return x.ownerUid === user().uid && toConfirm(x); });
       if (conf.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(conf[0].id) + '">💵 You were paid ' + kd(conf[0].paidAmount || conf[0].amount) + " KD for " + e(conf[0].no) + ": confirm and sign →</a>";
       if (isOffice()) {
-        var na = V.vehicles.filter(function (v) { return v.active !== false && alerts(v, true).length; }), todo = V.exps.filter(toAct);
+        // service due / overdue is in the expiry slider (8.6.10); this banner is left for "No service recorded yet"
+        var na = V.vehicles.filter(function (v) { var s = svc(v); return v.active !== false && !(s && s.level !== "ok") && alerts(v, true).length; }), todo = V.exps.filter(toAct);
         if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + (na.length === 1 ? " needs" : " need") + " a service →</a>";
         if (todo.length) h += '<a class="banner info banner-link" href="#/exp">🧾 ' + A.plural(todo.length, "expense") + " waiting for you →</a>";
       } else {
         var ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; });
         if (ret.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(ret[0].id) + '">🧾 Your expense ' + e(ret[0].no) + " was returned: please check →</a>";
         var mv = myVehicle(), al = mv ? alerts(mv, true) : []; // papers are in the expiry slider (expiry.js)
-        if (al.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + e(mv.plate) + ": " + e(al[0][1]) + " →</a>";
+        // 8.6.10 (owner): the driver always sees the next service; when it is close it moves into the expiry slider
+        var ms = mv ? svc(mv) : null;
+        if (ms && ms.level === "ok") h += '<a class="banner info banner-link" href="#/veh">🔧 ' + e(mv.plate) + ": next service " +
+          e([ms.nextKm ? "at " + ms.nextKm.toLocaleString() + " km (" + ms.left.toLocaleString() + " km left)" : "", ms.dueDate ? (ms.nextKm ? "or " : "") + "on " + A.fmtDate(ms.dueDate) : ""].filter(Boolean).join(" ")) + " →</a>";
+        else if (!ms && al.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + e(mv.plate) + ": " + e(al[0][1]) + " →</a>";
       }
       return h;
     },
