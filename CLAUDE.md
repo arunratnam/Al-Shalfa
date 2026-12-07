@@ -221,7 +221,7 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   "Overtime: Not for managers / admins", their old OT is left out of `st.allOt`. Supervisors and staff keep overtime.
   Rules `ot` create: `otPerson()` – the person's role must be driver or supervisor (publish!).
 
-- 8.6.4 (owner) **Regular shift**: `tcfg()` always offers a shift with `noOt: true` (default "Regular 08:00–17:00", added when no shift has `noOt`;
+- 8.6.4 / 8.6.5 (owner) **Regular shifts**: `tcfg()` always adds the built-in `REG_SHIFTS` (ids `regular` 08:00–17:00 and `regular6` 06:00–17:00, "Regular 6 to 5 pm no O/T"; no Remove button) – shifts with `noOt: true` (default "Regular 08:00–17:00", added when no shift has `noOt`;
   times / name changed in Company settings, each shift row has a "No overtime (Regular)" tick). People's shift picker shows "Regular 08:00–17:00 · no OT".
   `noOt(u)` is also true for anyone whose `shiftId` is a noOt shift: they clock in / out, hours are recorded, never an `ot` doc ("Overtime: None – Regular shift").
   App only (rules unchanged: a Regular staff member is still role driver / supervisor). Second owners clock in since 8.6.3.

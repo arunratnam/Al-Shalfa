@@ -2630,13 +2630,15 @@
     holidays: []
   };
 
+  var REG_SHIFTS = [{ id: "regular", name: "Regular", start: "08:00", end: "17:00", noOt: true }, { id: "regular6", name: "Regular", start: "06:00", end: "17:00", noOt: true }];
   function tcfg() {
     var s = st.settings || {}, d = TIME_DEFAULTS;
     var ot = {};
     for (var k in d.ot) ot[k] = s.ot && s.ot[k] !== undefined && s.ot[k] !== "" ? Number(s.ot[k]) : d.ot[k];
     var shifts = (s.shifts && s.shifts.length ? s.shifts : d.shifts).slice();
     // 8.6.4 (owner): a "Regular" shift is always offered – fixed working time, clock in / out, never overtime
-    if (!shifts.some(function (x) { return x.noOt; })) shifts.push({ id: "regular", name: "Regular", start: "08:00", end: "17:00", noOt: true });
+    // 8.6.5 (owner): also "Regular 6 to 5 pm, no O/T". Built-in ones are added when missing (name / times can be changed, not removed).
+    REG_SHIFTS.forEach(function (r) { if (!shifts.some(function (x) { return x.id === r.id; })) shifts.push(Object.assign({}, r)); });
     return { warehouses: s.warehouses && s.warehouses.length ? s.warehouses : d.warehouses, shifts: shifts,
       ot: ot, holidays: s.holidays || [], mapsKey: s.mapsKey || C.mapsKey || "" };
   }
@@ -3486,7 +3488,7 @@
       '<div class="card stack"><div class="eyebrow">Shifts</div>' + c.shifts.map(function (sh, i) {
         return '<div class="set-row" data-sh="' + i + '"><input aria-label="Shift name" data-k="name" value="' + esc(sh.name) + '"><input aria-label="Start" type="time" data-k="start" value="' + esc(sh.start) + '"><input aria-label="End" type="time" data-k="end" value="' + esc(sh.end) + '"><label class="mini-field">Overtime from<input aria-label="Overtime from" type="time" data-k="otFrom" value="' + esc(otFromOf(sh)) + '"></label>' +
           '<label class="check" style="margin:0"><input type="checkbox" data-k="noOt"' + (sh.noOt ? " checked" : "") + "> No overtime (Regular)</label>" +
-          (c.shifts.length > 1 ? '<button type="button" class="btn small bad" data-act="sh-del" data-i="' + i + '">Remove</button>' : "") + "</div>";
+          (c.shifts.length > 1 && !REG_SHIFTS.some(function (r) { return r.id === sh.id; }) ? '<button type="button" class="btn small bad" data-act="sh-del" data-i="' + i + '">Remove</button>' : "") + "</div>";
       }).join("") + '<button type="button" class="btn small" data-act="sh-add">+ Add shift</button><p class="sub" style="margin:0;font-size:12.5px">The shift shows when each person is expected to start. Choose it on the People page.</p></div>' +
       '<div class="card stack"><div class="eyebrow">Overtime pay</div><div class="grid3">' +
       '<div class="field"><label for="ot-calc">How overtime is worked out</label><select id="ot-calc" data-ot="calc"><option value="1"' + (Number(c.ot.calc) === 1 ? " selected" : "") + ">After the shift's overtime time, fixed KD per hour</option>" +
