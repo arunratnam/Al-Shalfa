@@ -784,6 +784,9 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
 - 8.6.20 (owner: "option to add pictures – service and fuel pump day"): up to 6 photos (Take photo / Choose, shrunk to 1280 px / 300 KB) on the diesel pump
   form and the "+ Service done" sheet, kept in `vphotos` {data, ownerUid, createdAt} (office reads all, the person their own – no rules change); `photoIds`
   on the pump (`genlogs`) and on each service; pump rows show "📷 N" (photos on the pump page, removable), service history shows thumbnails → `A.photoViewer`.
+- 8.6.21 (owner: "share monthly summary as a PDF"): "📄 Month summary PDF" on the Generator page → sheet (last 12 months, ⬇ Download / Share PDF);
+  `monthData(ym)` + `EZPdf.buildGenMonthly(d)` (A4): A. summary (diesel L, cost, pumps, hours ran, L / hour, L / day, KD / day, services), B. by generator
+  (+ total), C. diesel pumps of the month, D. services done, E. service status today, prepared / checked / approved.
 
 ## Operations schedule on the dashboard (7.16.5)
 

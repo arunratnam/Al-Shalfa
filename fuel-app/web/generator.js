@@ -247,7 +247,7 @@
     if (o.n) h += '<div class="kpis gp-month">' + A.kpi("This month", n1(o.mon.litres), "L", o.mon.n + " pump" + (o.mon.n === 1 ? "" : "s")) + A.kpi("This month", kd3(o.mon.kd), "KD", "at the pump price") +
       A.kpi("All pumps", n1(o.litres), "L", kd3(o.kd) + " KD") + A.kpi("Hours logged", n1(o.hrs), "h", "between pumps") + "</div>";
     h += svcCard(o) + bars(o) + list(o);
-    if (o.n) h += '<div class="btn-row" style="margin-top:14px"><button class="btn" data-gn="xls">⬇ Excel</button>' + (A.canShare() ? '<button class="btn good" data-gn="share">' + (A.ICON.whatsapp || "") + "Share summary</button>" : "") + "</div>";
+    if (o.n) h += '<div class="btn-row" style="margin-top:14px"><button class="btn primary" data-gn="mpdf">📄 Month summary PDF</button><button class="btn" data-gn="xls">⬇ Excel</button>' + (A.canShare() ? '<button class="btn good" data-gn="share">' + (A.ICON.whatsapp || "") + "Share summary</button>" : "") + "</div>";
     return h;
   }
   function viewLog(genId, date) {
@@ -369,6 +369,61 @@
     try { A.saveFile(window.EZBackup.xlsx([{ name: "Summary", rows: sum }].concat(sheets)), "Generator diesel " + A.today() + ".xlsx"); }
     catch (er) { A.toast("Couldn't make the Excel file: " + er.message); }
   }
+  // 8.6.21 (owner: "share monthly summary as a PDF"): every generator for one month
+  function monName(ym) { var p = ym.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" }); }
+  function monthData(ym) {
+    var gs = gensOn(), sum = [], pumps = [], svcs = [], stat = [], T = { n: 0, lit: 0, kd: 0, hrs: 0, rl: 0, rk: 0, days: 0, sv: 0, svkd: 0 };
+    gs.forEach(function (g) {
+      var o = stats(g), M = o.S.filter(function (x) { return x.l.date.slice(0, 7) === ym; }), R = M.filter(function (x) { return x.prev && x.hrs > 0; });
+      var lit = A.sum(M, function (x) { return Number(x.l.litres) || 0; }), kd = A.sum(M, function (x) { return x.kd; });
+      var hrs = A.sum(R, function (x) { return x.hrs; }), days = A.sum(R, function (x) { return x.days; }), rl = A.sum(R, function (x) { return Number(x.l.litres) || 0; }), rk = A.sum(R, function (x) { return x.kd; });
+      T.n += M.length; T.lit += lit; T.kd += kd; T.hrs += hrs; T.rl += rl; T.rk += rk; T.days += days;
+      var v = o.svc;
+      sum.push([g.name, String(M.length), n1(lit), kd3(kd), hrs ? n1(hrs) : "-", hrs ? n2(rl / hrs) : "-", days ? n1(rl / days) : "-", days ? kd3(rk / days) : "-",
+        v.left == null ? "-" : v.left <= 0 ? "Overdue" : "in " + n1(v.left) + " h"]);
+      M.forEach(function (x) {
+        pumps.push([A.fmtDate(x.l.date), g.name, n1(x.l.meter), x.prev ? n1(x.hrs) : "first", x.prev ? String(x.days) : "", n1(x.l.litres), kd3(priceOf(x.l)), kd3(x.kd), x.lph ? n2(x.lph) : "-"]);
+      });
+      v.list.filter(function (x) { return String(x.date).slice(0, 7) === ym; }).forEach(function (x) {
+        T.sv++; T.svkd += Number(x.cost) || 0;
+        svcs.push([A.fmtDate(x.date), g.name, n1(x.meter), x.kind || "Service", x.cost ? kd3(x.cost) : "", x.note || ""]);
+      });
+      stat.push([g.name, n1(v.every) + " h", v.last ? n1(v.last.meter) + " h · " + A.fmtDate(v.last.date) : "Not recorded", v.nextAt != null ? n1(v.nextAt) + " h" : "-",
+        v.left == null ? "-" : v.left <= 0 ? "Overdue " + n1(-v.left) + " h" : n1(v.left) + " h", v.date && v.left > 0 ? A.fmtDate(v.date) : v.left != null && v.left <= 0 ? "Now" : "-"]);
+    });
+    pumps.sort(function (a, b) { return new Date(a[0]) - new Date(b[0]); });
+    if (gs.length > 1) sum.push(["Total", String(T.n), n1(T.lit), kd3(T.kd), T.hrs ? n1(T.hrs) : "-", T.hrs ? n2(T.rl / T.hrs) : "-", "", "", ""]);
+    return {
+      period: monName(ym), gens: gs.map(function (g) { return g.name; }).join(", "), by: user().name || "", T: T,
+      kpis: [["Diesel pumped", n1(T.lit) + " L"], ["Diesel cost", kd3(T.kd) + " KD"], ["Diesel pumps", String(T.n)], ["Hours ran", T.hrs ? n1(T.hrs) + " h" : "-"],
+        ["Litres / hour", T.hrs ? n2(T.rl / T.hrs) : "-"], ["Litres / day", T.days ? n1(T.rl / T.days) : "-"], ["KD / day", T.days ? kd3(T.rk / T.days) : "-"],
+        ["Services done", T.sv ? T.sv + (T.svkd ? " · " + kd3(T.svkd) + " KD" : "") : "None"]],
+      sections: [
+        { title: "BY GENERATOR", boldLast: gs.length > 1, rows: sum, cols: [["Generator", 32, "left"], ["Pumps", 13], ["Litres", 20, "right"], ["KD", 22, "right"], ["Hours ran", 19, "right"], ["L / hour", 17, "right"], ["L / day", 18, "right"], ["KD / day", 20, "right"], ["Service", 21]],
+          note: "Hours ran = hour meter at this pump - hour meter at the pump before. Litres / hour = litres pumped / those hours (the tank is filled each time)." },
+        { title: "DIESEL PUMPS", rows: pumps, empty: "No diesel pump this month.", cols: [["Date", 22, "left"], ["Generator", 32, "left"], ["Meter h", 20, "right"], ["Hours ran", 20, "right"], ["Days", 12], ["Litres", 20, "right"], ["Price / L", 18, "right"], ["Amount KD", 20, "right"], ["L / hour", 18, "right"]] },
+        { title: "SERVICES DONE", rows: svcs, empty: "No service this month.", cols: [["Date", 22, "left"], ["Generator", 32, "left"], ["Meter h", 20, "right"], ["What was done", 38, "left"], ["Cost KD", 20, "right"], ["Note", 50, "left"]] },
+        { title: "SERVICE STATUS (TODAY)", rows: stat, cols: [["Generator", 36, "left"], ["Every", 20], ["Last service", 46, "left"], ["Next at", 26, "right"], ["Hours left", 28, "right"], ["About", 26]] }
+      ]
+    };
+  }
+  function monthPdf(ym, share) {
+    try {
+      var d = monthData(ym), blob = A.P.buildGenMonthly(d).output("blob"), name = "Generator diesel " + ym + ".pdf";
+      if (share) A.shareFile(blob, name, "Generator diesel · " + d.period + " · " + n1(d.T.lit) + " L · " + kd3(d.T.kd) + " KD"); else A.saveFile(blob, name);
+    } catch (er) { A.toast("Couldn't make the PDF: " + er.message); }
+  }
+  function monthSheet() {
+    var ms = [], d = new Date(); d.setDate(1);
+    for (var i = 0; i < 12; i++) { ms.push(iso(d).slice(0, 7)); d.setMonth(d.getMonth() - 1); }
+    A.sheet('<h2 style="margin:0 0 6px">📄 Month summary PDF</h2><p class="sub" style="margin:0 0 10px">All generators: diesel, cost, hours ran, litres / hour and day, pumps, services.</p>' +
+      '<div class="field"><label for="f-gm-m">Month</label><select id="f-gm-m">' + ms.map(function (m) { return '<option value="' + m + '">' + e(monName(m)) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="btn-row"><button class="btn" id="gm-dl">⬇ Download</button>' + (A.canShare() ? '<button class="btn good" id="gm-sh">' + (A.ICON.whatsapp || "") + "Share PDF</button>" : "") + "</div>", function (box, close) {
+      var m = function () { return box.querySelector("#f-gm-m").value; };
+      box.querySelector("#gm-dl").addEventListener("click", function () { monthPdf(m(), false); close(); });
+      var sh = box.querySelector("#gm-sh"); if (sh) sh.addEventListener("click", function () { monthPdf(m(), true); close(); });
+    });
+  }
   function shareText() {
     var g = genOf(G.gen) || gensOn()[0]; if (!g) return;
     var o = stats(g), last = o.last;
@@ -394,6 +449,7 @@
         .then(function () { A.toast("Deleted"); }).catch(function (er) { A.toast(errText(er)); });
     }
     else if (a === "xls") xls();
+    else if (a === "mpdf") monthSheet();
     else if (a === "share") shareText();
     else if (a === "del") {
       if (!confirm("Delete this diesel pump?")) return;
