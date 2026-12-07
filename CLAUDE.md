@@ -366,6 +366,10 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   as company vehicles. "✅ I did the service" (date + km, default today's km). Home: info line "🚗 My car: next service at …" while not due, then the
   expiry slider item `s:mycar` (`EZVeh.myCarItem()`). 8.6.14: "Is the car new or used?" chips – Used (default): last service km + date, or "Don't know?
   Count from today's km" (fills the km from the fuel bills + today); New: first service km. Save refuses a used car without a starting km.
+- 8.6.15 (owner: "everyone can notice, reminder to the driver"): `EZVeh.serviceItems()` = every company vehicle for everyone (slider on every Home);
+  `remindVehDocs` (managers / admins' app, re-run 5 s after each vehicles snapshot, safe because each reminder is kept in `vnotified`) also pings
+  the assigned driver + `_managers` once per service and level: tag `svc|<nextKm>|<dueDate>|warn|bad`, "🔧 Service due soon / overdue: plate",
+  high priority when overdue. Own cars stay private to the person.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,

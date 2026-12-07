@@ -807,8 +807,8 @@
     DOC_WARN: DOC_WARN,
     /** 8.6.10 services due soon / overdue for the expiry slider: office all vehicles, others only their own. [{vid, plate, vtype, s}] */
     serviceItems: function () {
-      var mv = myVehicle();
-      return V.vehicles.filter(function (v) { return v.active !== false && (isOffice() || (mv && mv.id === v.id)); }).map(function (v) {
+      // 8.6.15 (owner: "everyone can notice, same as company vehicle papers"): every company vehicle for everyone
+      return V.vehicles.filter(function (v) { return v.active !== false; }).map(function (v) {
         return { vid: v.id, plate: v.plate, vtype: v.type, s: svc(v) };
       }).filter(function (x) { return x.s && x.s.level !== "ok"; });
     },
@@ -839,8 +839,7 @@
   };
   /** 8.2.1 phone pop-ups before vehicle documents expire: once per document and date at 60, 30, 7 days and expired, from a manager's / admin's app. */
   function remindVehDocs() {
-    if (V.reminded || ["manager", "admin"].indexOf(role()) < 0) return;
-    V.reminded = true;
+    if (["manager", "admin"].indexOf(role()) < 0) return; // safe to run again: each reminder is kept in vnotified
     V.vehicles.forEach(function (v) {
       if (v.active === false) return;
       vdocs(v).forEach(function (d) {
@@ -853,6 +852,19 @@
           A.ping(to, { title: (d.days < 0 ? "Expired: " : "Expiring: ") + d.type + " · " + v.plate, body: docText(d) + (d.number ? " · No. " + d.number : "") + ". Please renew it.", href: "#/veh/v/" + v.id, prio: d.days <= 7 ? "high" : "" });
         }).catch(function () {});
       });
+      // 8.6.15 service due / overdue: a pop-up to the driver and the managers once per service (next km / date) and level
+      var s = svc(v);
+      if (!s || s.level === "ok") return;
+      var stag = "svc|" + (s.nextKm || "") + "|" + (s.dueDate || "") + "|" + s.level;
+      if ((v.vnotified || []).indexOf(stag) >= 0) return;
+      db().collection("vehicles").doc(v.id).update({ vnotified: firebase.firestore.FieldValue.arrayUnion(stag) }).then(function () {
+        var to = ["_managers"];
+        if (v.assignedUid) to.push(v.assignedUid);
+        var over = s.level === "bad", what = (s.first ? "First service" : "Service") + (over ? " overdue: " : " due soon: ") + v.plate;
+        var body = [s.nextKm ? "Due at " + s.nextKm.toLocaleString() + " km, now " + s.odo.toLocaleString() + " km (" + (s.left <= 0 ? Math.abs(s.left).toLocaleString() + " km over" : s.left.toLocaleString() + " km left") + ")" : "",
+          s.dueDate ? "date " + A.fmtDate(s.dueDate) : ""].filter(Boolean).join(" · ") + ". Please book the service.";
+        A.ping(to, { title: "🔧 " + what, body: body, href: "#/veh/v/" + v.id, prio: over ? "high" : "" });
+      }).catch(function () {});
     });
   }
   (window.EZModules = window.EZModules || []).push({
@@ -965,7 +977,7 @@
       V.vehicles = []; V.maint = []; V.exps = [];
       var list = function (snap) { return snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
       var done = function () { V.loaded = true; A.refresh(); };
-      add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); if (!V.remindT) V.remindT = setTimeout(remindVehDocs, 5000); }, function () { done(); }));
+      add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); clearTimeout(V.remindT); V.remindT = setTimeout(remindVehDocs, 5000); }, function () { done(); }));
       if (isOffice()) {
         add(db().collection("vmaint").onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
         add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s); done(); }, function () { done(); }));
