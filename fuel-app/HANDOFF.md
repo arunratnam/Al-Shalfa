@@ -78,6 +78,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.6.8 vehicle documents = the Kuwait registration card (daftar): its fields, one expiry date, card photo (take / choose); no rules change.
 - 8.6.7 the CEO never clocks in (only monitors); an old open CEO clock-in is hidden from Who's in.
 - 8.6.6 new versions open by themselves (no Reload tap; waits while someone is typing); Android re-checks every 31 min while open.
 - 8.6.4 "Regular" shift (fixed time, clock in / out, no overtime) in the People shift picker and Company settings; no rules change.

@@ -342,6 +342,12 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   km / km/L and the odometer check run per person **and vehicle** (`billsWithMileage` key `ownerUid|vehicleId`); saving a higher odometer bumps the
   vehicle (`S.bumpVehicleOdo`; rules: any active person may update only odometer / odoDate / odoBy and only upwards). Claim receipts carry the
   plate and fuel (PDF station column "· plate"); a claim's vehicle = the one plate when all receipts share it.
+- 8.6.8 (owner: "this is the document we have for vehicles in Kuwait – enough; other dates removed; upload or capture"): the vehicle form's documents card is
+  now the **Kuwait registration card** (إجازة تسيير مركبة / daftar): `licPurpose` (`LIC_PURPOSES`), `regIssued`, `regOwner`, `regOwnerNo`, `insCo`, `insNo` (policy),
+  **one expiry date** `regExpiry` (registration and insurance end together; saving sets `insExpiry: ""`, older vehicles fall back to `insExpiry`), `chassis`,
+  `engineNo`, `shape`, `seats`, `weight`, `payload`; photo box "Registration card photo (front / back)" (Take photo / Choose, `regPhotoIds` in `vphotos`).
+  The separate insurance date and "+ Add another document" are gone (old `vdocs` still show in the form so they can be removed). `vdocs()` = one item
+  key "reg" "Registration card (daftar)", number = policy; renew sets `regExpiry` + `insNo`. Vehicle page "🪪 Registration card" (details, photo for office). No rules change.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,
