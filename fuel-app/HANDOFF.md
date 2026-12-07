@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-06, app 8.6)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-07, app 8.6.16 / APK 8.6.15)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 102, versionName 8.6), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 105, versionName 8.6.15), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -58,14 +58,18 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Playwright + Chromium are preinstalled (`require('playwright')`); test at phone size 412 × 860.
 - After changing calculations run `fuel-app/tests/accuracy.js`.
 
-## 6. Waiting on the owner (2026-12-06)
+## 6. Waiting on the owner (2026-12-07)
 
-- Publish the newest rules (8.3.3: docexp + supervisors confirm documents; 8.2: vehicle odometer from fuel bills; 7.16.30: warehouse staff note photos; 7.16.29: LIVE location for everyone; 7.16.27: schedule jobs only for the responsible person / booker; 7.16.26: `tl` owner-only). The generator and view-only schedule rules are already published.
-- Deploy the functions (`deleteUserAccount`) from the zip, so "🗑 Delete account + email" also frees the email. Until then the app offers
-  "Remove from the app only".
-- Release the newest web version to Android phones (Profile → Release). Latest APK sent: 8.6 (versionCode 102) – every Android phone needs it for the location-off alerts.
-- Owner to set the 4 fuel prices (Fuel tab) and add vehicles with document dates (More → Vehicles).
-- Open question: in the LIVE clock-in request the owner wrote "2. I'll tell" – a second request never came; ask if he still has it.
+- Publish the rules file (505 lines, last changed in 8.6.3: `otPerson()` – managers / admins never get overtime; also `mainOwner`). Nothing
+  changed in the rules after 8.6.3. If unsure whether he published it, send `fuel-app/firebase/firestore.rules` again.
+- Deploy the functions from `fuel-app/firebase/ez-storages-server.zip` (second owners, `deleteUserAccount`).
+- Release the newest web version to Android phones (Profile → Release). Latest APK sent: **8.6.15 (versionCode 105)**.
+- Make Harichandra an Admin, then add him as second owner (People → "👑 Add a second owner"); he will do all OT approval steps.
+- Set each person's shift on People (Regular 08:00–17:00 / Regular 6–5 pm = no overtime).
+- Fill each vehicle: Kuwait registration card (Edit), Driver / user, and Service (every 5000 km + last service, or first service at 1000 km
+  for a new vehicle). A vehicle with a service plan but no service recorded shows "Service not recorded yet" in the Home slider.
+- Offered, not answered: a one-tap "✅ Approve all steps" OT button for owners.
+- Open question from earlier: in the LIVE clock-in request the owner wrote "2. I'll tell" – a second request never came.
 
 ## 7. Owner's preferences (keep them)
 
@@ -75,8 +79,19 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Announcement slider version 7.16-fb40d519 is settled; never add global touch / hashchange listeners without asking.
 - The "email sign-in" feature was stopped by the owner – don't do it.
 - No pull requests unless asked. No secrets in the repository. Don't share the owner's email anywhere.
+- Each time he asks "new APK and rules?": build a new APK (bump versionCode / versionName), send it plus the rules file, and say clearly whether the rules changed.
+- Show reminders in the Home expiry slider (same place as the Civil ID reminder), not as separate banners.
 
 ## 8. Latest changes (newest first)
+
+- 8.6.16 vehicle service only in the Home expiry slider (the office banner "N vehicles need a service" is gone; "Service not recorded yet" slide).
+- 8.6.15 company vehicle service reminders on everyone's Home slider; pop-up to the assigned driver + `_managers` once per service and level (from a manager's / admin's app).
+- 8.6.13 / 8.6.14 **My car service** (More, staff with Fuel allowance): own car, new or used ("Don't know? Count from today's km"), km from own fuel bills, "✅ I did the service". Private to the person.
+- 8.6.12 schedule orders: **⏩ Postpone** (new date / time + reason, "Postponed 7 Dec → 8 Dec" everywhere, team + office pinged).
+- 8.6.11 vehicle km comes from the fuel bills: a lower reading than the vehicle's last one is refused, a jump of 1,500+ km asks once; own-car bills never move a company vehicle.
+- 8.6.10 service due / overdue in the Home expiry slider ("350 KM LEFT" / "KM OVER"); driver always sees "next service at …" on Home.
+- 8.6.9 vehicle "First service at (km)" (e.g. 1,000), then every N km from the last recorded service.
+- 8.6.5 second built-in Regular shift 06:00–17:00 ("Regular 6 to 5 pm no O/T").
 
 - 8.6.8 vehicle documents = the Kuwait registration card (daftar): its fields, one expiry date, card photo (take / choose); no rules change.
 - 8.6.7 the CEO never clocks in (only monitors); an old open CEO clock-in is hidden from Who's in.
