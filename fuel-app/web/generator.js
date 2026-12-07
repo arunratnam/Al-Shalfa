@@ -94,17 +94,12 @@
     var g = o.g, last = o.last;
     var h = '<div class="gp-hero"><div class="gp-glow"></div><div class="gp-top"><div><div class="gp-name"><i class="gp-bolt">⚡</i>' + e(g.name) + "</div><small>" + e([g.warehouse ? whName(g.warehouse) : "", g.tank ? "tank " + n1(g.tank) + " L" : ""].filter(Boolean).join(" · ")) + "</small></div>" + tank(o) + "</div>";
     if (!last) return h + '<p class="gp-empty">No diesel pump yet. Tap <b>⛽ Diesel pumped</b> and type the hour meter + litres.</p></div>';
-    // 8.6.18 (owner: "auto calculated per day and per hour – litres burnt and cost"): 2 × 2 tiles + running hours a day
-    var kdd = o.perDay ? o.perDay * (o.kdh / o.lph) : null;
     h += '<div class="gp-kpis">' +
-      '<div><small>⛽ Litres / hour</small>' + (o.lph ? cnt(o.lph, 2) : "<b>—</b>") + "</div>" +
-      '<div><small>⛽ Litres / day</small>' + (o.perDay ? cnt(o.perDay, 1) : "<b>—</b>") + "</div>" +
-      '<div><small>💰 KD / hour</small>' + (o.kdh ? cnt(o.kdh, 3) : "<b>—</b>") + "</div>" +
-      '<div><small>💰 KD / day</small>' + (kdd ? cnt(kdd, 3) : "<b>—</b>") + "</div></div>" +
-      (o.hpd != null ? '<div class="gp-run"><i></i>Runs about <b>' + n1(o.hpd) + " h a day</b> · " + Math.round(Math.min(100, o.hpd / 24 * 100)) + "% of the day" +
-        (kdd ? " · about <b>" + kd3(kdd * 30) + " KD a month</b>" : "") + "</div>" : "");
+      '<div><small>Litres / hour</small>' + (o.lph ? cnt(o.lph, 2) : "<b>—</b>") + "</div>" +
+      '<div><small>Runs / day</small>' + (o.hpd != null ? cnt(o.hpd, 1, "", " h") : "<b>—</b>") + "</div>" +
+      '<div><small>KD / hour</small>' + (o.kdh ? cnt(o.kdh, 3) : "<b>—</b>") + "</div></div>";
     h += '<div class="gp-line"><span>⛽ Last pump <b>' + e(A.fmtDate(last.l.date)) + "</b>" + (o.since ? " · " + o.since + (o.since === 1 ? " day ago" : " days ago") : " · today") + "</span><span>Meter <b>" + n1(last.l.meter) + " h</b></span></div>";
-    if (o.meterNow != null && o.since) h += '<div class="gp-line"><span>Meter now about <b>' + n1(o.meterNow) + " h</b></span>" + (o.perDay ? "<span>~" + n1(o.perDay * o.since) + " L burnt since</span>" : "") + "</div>";
+    if (o.meterNow != null && o.since) h += '<div class="gp-line"><span>Meter now about <b>' + n1(o.meterNow) + " h</b></span>" + (o.perDay ? "<span>~" + n1(o.perDay) + " L a day</span>" : "") + "</div>";
     if (o.next) h += '<div class="gp-next ' + (o.nextIn <= 1 ? "hot" : "") + '">⏳ Next pump about <b>' + e(A.fmtDate(o.next)) + "</b> · " + (o.nextIn < 0 ? "due now" : o.nextIn === 0 ? "today" : "in " + o.nextIn + " day" + (o.nextIn === 1 ? "" : "s")) + "</div>";
     else if (o.n < 2) h += '<div class="gp-next">From the next pump the app works out litres / hour, hours a day and cost.</div>';
     return h + "</div>";

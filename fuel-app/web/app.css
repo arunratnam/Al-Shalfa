@@ -1839,7 +1839,7 @@ button.cq-fit:active { transform: scale(.96); }
 .gx-next.hot { background: rgba(239,68,68,.35); animation: gpPulse 1.6s ease-in-out infinite; } .gx-next.hot b { color: #fff; }
 .gx-go { font-size: 30px; color: rgba(255,255,255,.6); flex: none; }
 @media (prefers-reduced-motion: reduce) { .gx-aura, .gx-icon, .gx-fan, .gx-bolt, .gx-led, .gx-puffs circle, .gx-ring-v, .gx-next.hot { animation: none !important; } }
-.gp-kpis { grid-template-columns: repeat(2, 1fr); }
+
 .gp-run { position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; padding: 8px 10px; margin: 0 0 8px; border-radius: 12px;
   background: linear-gradient(90deg, rgba(52,211,153,.22), rgba(52,211,153,.06)); color: rgba(255,255,255,.92); }
 .gp-run i { width: 9px; height: 9px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 0 rgba(52,211,153,.7); animation: gpBeat 1.6s ease-out infinite; flex: none; }

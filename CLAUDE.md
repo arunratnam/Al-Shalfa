@@ -773,8 +773,7 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
 - 8.6.18 (owner: "a real separate icon under Fuel, attractive and animated" + "auto calculated per day and per hour how many litres burnt"): `EZGen.card()` =
   animated **Generator tile** at the top of the office Fuel tab (also on staff Home for `gen` people): glossy orange 3D icon with a spinning fan, flickering bolt,
   blinking LED and exhaust puffs (`GENART`), "N L · KD this month", one row per generator with a tank ring gauge (`ring()`), "L/h · L/day · KD/day" and a
-  "Next pump Nd" chip (red pulse ≤ 1 day); tap = `#/gen`. Page hero: 2 × 2 tiles **Litres / hour, Litres / day, KD / hour, KD / day** + "Runs about N h a day ·
-  % of the day · about N KD a month"; pump rows show L/day; Excel and WhatsApp text include L/day and KD/day. CSS `.gx-*`, `.gp-run`.
+  "Next pump Nd" chip (red pulse ≤ 1 day); tap = `#/gen`. Page hero stays the 8.6.17 layout (owner: "this layout much better" – Litres / hour, Runs / day, KD / hour, "~N L a day"); pump rows show L/day; Excel and WhatsApp text include L/day and KD/day. CSS `.gx-*`, `.gp-run`.
 
 ## Operations schedule on the dashboard (7.16.5)
 
