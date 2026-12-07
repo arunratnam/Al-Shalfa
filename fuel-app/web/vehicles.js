@@ -101,13 +101,14 @@
     return list.sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
   }
   function odometer(v) {
-    var best = { km: Number(v.odometer) || 0, date: v.odoDate || "" };
+    var best = { km: Number(v.odometer) || 0, date: v.odoDate || "", src: v.odoBy ? "fuel bill · " + v.odoBy : "" };
     var bills = (isOffice() ? A.st.allBills : A.st.bills) || [];
     bills.forEach(function (b) {
-      var mine = b.vehicleId ? b.vehicleId === v.id : v.assignedUid && b.ownerUid === v.assignedUid;
-      if (mine && Number(b.odometer) > best.km) best = { km: Number(b.odometer), date: b.date };
+      // bills since 8.2 always say which vehicle ("" = the driver's own car); only older bills without the field count for the assigned driver's vehicle
+      var mine = b.vehicleId ? b.vehicleId === v.id : b.vehicleId === undefined && v.assignedUid && b.ownerUid === v.assignedUid;
+      if (mine && Number(b.odometer) > best.km) best = { km: Number(b.odometer), date: b.date, src: "fuel bill · " + (b.driverName || "") };
     });
-    history(v).forEach(function (h) { if (Number(h.odo) > best.km) best = { km: Number(h.odo), date: h.date }; });
+    history(v).forEach(function (h) { if (Number(h.odo) > best.km) best = { km: Number(h.odo), date: h.date, src: h.kind || "record" }; });
     return best;
   }
   function lastService(v) {
@@ -231,7 +232,7 @@
     var h = back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="spread"><h1>' + e(v.plate) + "</h1>" + (isOffice() ? '<a class="btn small" href="#/veh/edit/' + e(v.id) + '">Edit</a>' : "") + "</div>" +
       '<p class="sub">' + e([v.model, v.type, v.year, fuelName(v.fuelType), v.tankL ? v.tankL + " L tank" : "", v.color].filter(Boolean).join(" · ")) + "</p>" +
       (al.length ? '<div class="stack" style="margin-bottom:12px">' + al.map(function (a) { return '<div class="banner ' + (a[0] === "bad" ? "bad" : "warn") + '">' + e(a[1]) + "</div>"; }).join("") + "</div>" : "") +
-      '<div class="card"><div class="kv">' + kv("Driver", v.assignedName || "Not assigned") + kv("Odometer", o.km ? o.km.toLocaleString() + " km" + (o.date ? " (" + A.fmtDate(o.date) + ")" : "") : "") +
+      '<div class="card"><div class="kv">' + kv("Driver", v.assignedName || "Not assigned") + kv("Odometer", o.km ? o.km.toLocaleString() + " km" + (o.date || o.src ? " (" + [o.date ? A.fmtDate(o.date) : "", o.src].filter(Boolean).join(" · ") + ")" : "") : "") +
       kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + kv("Next service", next) +
       "</div>" + docsCard(v) +
       (v.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(v.notes) + "</p>" : "") + "</div>" +

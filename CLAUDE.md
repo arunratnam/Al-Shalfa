@@ -355,6 +355,11 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   warnKm, level ok|warn|bad}; `EZVeh.serviceItems()` (office: every vehicle, others: their own) adds services due (≤ 500 km / ≤ 14 days) or overdue to the
   expiry slider (`.exs-svc` slide, "350 KM LEFT" / "100 KM OVER", office button "🔧 Record service" → `#/veh/m/new/<id>`) and a "🔧 Vehicle service" list on
   `#/expiry`. The driver's Home always shows "🔧 plate: next service at 6,020 km (620 km left)" while not yet due.
+- 8.6.11 (owner: "vehicles tracked by the fuel bills, accurate"): a fuel bill on a company vehicle (new bill) is refused when its odometer is below the
+  vehicle's latest reading (`EZVeh.odometer`, any driver, dated on / before the bill); a jump of more than 1,500 km over the last reading asks once
+  ("tap Save bill again", `btn.__jumpOk`) – a typing slip would otherwise move the vehicle's km for good (rules: odometer only upwards).
+  `odometer(v)` counts bills with `vehicleId === ""` (own car) no longer for the assigned driver's vehicle (only old bills without the field) and
+  returns `src` ("fuel bill · driver" / record kind), shown on the vehicle page.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,

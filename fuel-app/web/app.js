@@ -2196,6 +2196,21 @@
           m.textContent = "The odometer must be lower than the later bill (" + Number(nb.next.odometer).toLocaleString() + " km on " + fmtDate(nb.next.date) + "). Check the date and reading.";
           return;
         }
+        // 8.6.11 (owner: "vehicles tracked by the fuel bills, accurate"): a company vehicle's reading must not go below what any driver
+        // already gave for it, and a big jump (typing slip, e.g. 54000 for 5400) is asked once before it moves the vehicle's km for good
+        var cv = vehById(r.vehicleId), cvo = cv && window.EZVeh ? EZVeh.odometer(cv) : null;
+        if (cv && !b && cvo && cvo.km && (!cvo.date || cvo.date <= r.date) && r.odometer < cvo.km) {
+          m.hidden = false;
+          m.textContent = cv.plate + " was already at " + cvo.km.toLocaleString() + " km" + (cvo.date ? " on " + fmtDate(cvo.date) : "") + ". The odometer can't be lower – check the reading on the dashboard.";
+          return;
+        }
+        var base = Math.max(nb.prev ? Number(nb.prev.odometer) || 0 : 0, cvo && (!cvo.date || cvo.date <= r.date) ? cvo.km : 0), jump = base ? r.odometer - base : 0;
+        if (jump > 1500 && btn.__jumpOk !== r.odometer) {
+          btn.__jumpOk = r.odometer;
+          m.hidden = false;
+          m.textContent = "⚠ That is " + jump.toLocaleString() + " km more than the last reading (" + base.toLocaleString() + " km). Is " + r.odometer.toLocaleString() + " km right? Check the number, then tap Save bill again.";
+          return;
+        }
         btn.disabled = true;
         btn.textContent = "Saving…";
         var before = st.bills.filter(function (x) { return !x.claimId; }).length;
