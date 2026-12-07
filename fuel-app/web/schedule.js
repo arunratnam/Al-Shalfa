@@ -119,7 +119,7 @@
     if (o.temp && o.temp !== "ambient") f.push('<span class="sch-flag cold">❄ ' + e(o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== undefined && o.tempC !== "" ? " " + e(o.tempC) + "°C" : "") + "</span>");
     if (o.dg) f.push('<span class="sch-flag dg">☢ Dangerous goods' + (o.dgClass ? " class " + e(o.dgClass) : "") + "</span>");
     if (o.fragile) f.push('<span class="sch-flag frag">🍷 Fragile</span>');
-    if (o.postponedFrom && o.status !== "cancelled") f.push('<span class="sch-flag pp">⏩ Postponed from ' + e(A.fmtDate(o.postponedFrom)) + (o.postponed > 1 ? " (" + o.postponed + "×)" : "") + "</span>");
+    if (o.postponedFrom && o.status !== "cancelled") f.push('<span class="sch-flag pp">⏩ Postponed ' + e(A.fmtDate(o.postponedFrom)) + " → " + e(A.fmtDate(o.date) + (o.time ? " " + o.time : "")) + (o.postponed > 1 ? " (" + o.postponed + "×)" : "") + "</span>");
     return f.length ? '<span class="sch-flags">' + f.join("") + "</span>" : "";
   }
   /** another open booking at the same warehouse and dock whose slot overlaps this one */
@@ -238,7 +238,7 @@
       var k = opKind(o), place = isVisit(o) ? (o.siteAddress || "") : whName(o.warehouse);
       h += '<a class="ops-sch-row ' + k.cls + (open(o) ? "" : " done") + '" href="#/sched/o/' + e(o.id) + '"><span class="ops-sch-time">' + e(o.time || "--:--") + "</span>" +
         '<span class="ops-sch-main"><span class="ops-sch-kind">' + e(k.t) + "</span><b>" + e(o.customerName || o.custName || "Customer") + "</b>" +
-        '<small>' + e([o.postponedFrom && open(o) ? "⏩ postponed from " + A.fmtDate(o.postponedFrom) : "", place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small>" + whoLine(o) + "</span>" +
+        '<small>' + e([o.postponedFrom && open(o) ? "⏩ postponed " + A.fmtDate(o.postponedFrom) + " → " + A.fmtDate(o.date) : "", place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small>" + whoLine(o) + "</span>" +
         '<span class="ops-sch-st">' + e(step(o.status)[1]) + "</span></a>";
     });
     return h + "</div>" + add + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a></div>";
@@ -310,7 +310,7 @@
     else if (open(o)) h += viewOnly(o);
     // 8.6.12: customer moved it – Postpone right under the day's buttons (office), not only at the bottom
     if (o.status === "scheduled" && canBook()) h += '<button class="btn block" style="margin:-4px 0 14px" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone to another day</button>';
-    if (o.postponedFrom && open(o)) h += '<div class="banner warn">⏩ Postponed from ' + e(A.fmtDate(o.postponedFrom)) + (o.postponed > 1 ? " (" + o.postponed + " times)" : "") + (o.postponeNote ? " – " + e(o.postponeNote) : "") + (o.postponedBy ? " · by " + e(o.postponedBy) : "") + "</div>";
+    if (o.postponedFrom && open(o)) h += '<div class="banner warn">⏩ Postponed from ' + e(A.fmtDate(o.postponedFrom)) + " to <b>" + e(A.fmtDate(o.date) + (o.time ? " " + o.time : "")) + "</b>" + (o.postponed > 1 ? " (" + o.postponed + " times)" : "") + (o.postponeNote ? " – " + e(o.postponeNote) : "") + (o.postponedBy ? " · by " + e(o.postponedBy) : "") + "</div>";
     // performance: gate in / out, on time, turnaround, expected vs received
     if (o.arrivedAt || o.moveId) {
       var exp = o.totals || {}, act = o.actual || null;
