@@ -87,6 +87,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.6.17 generator = diesel pumps only (date, hour meter, litres, 0.140 KD / L editable); litres / hour, hours a day, cost, next pump, animated page.
 - 8.6.18 animated Generator tile at the top of the Fuel tab (spinning fan icon, tank rings, next-pump chips); litres / hour, litres / day, KD / hour, KD / day worked out automatically.
 - 8.6.19 generator service every 300 running hours (hour meter): next service, hours left, about date, + Service done, history.
+- 8.6.20 photos (up to 6) on each diesel pump and each generator service.
 
 - 8.6.16 vehicle service only in the Home expiry slider (the office banner "N vehicles need a service" is gone; "Service not recorded yet" slide).
 - 8.6.15 company vehicle service reminders on everyone's Home slider; pop-up to the assigned driver + `_managers` once per service and level (from a manager's / admin's app).

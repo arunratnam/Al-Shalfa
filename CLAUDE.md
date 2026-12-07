@@ -781,6 +781,9 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   Page: "🔧 Service" card (next at, hours left, about date, coloured progress bar, every / last / meter now, "+ Service done" sheet with the meter now
   pre-filled, history with Delete), hero line "🔧 Next service at 1,300 h · in 120 h (~6 days)", tile chip "🔧 Service 120h", Excel (summary columns +
   "Service <generator>" sheet), WhatsApp text.
+- 8.6.20 (owner: "option to add pictures – service and fuel pump day"): up to 6 photos (Take photo / Choose, shrunk to 1280 px / 300 KB) on the diesel pump
+  form and the "+ Service done" sheet, kept in `vphotos` {data, ownerUid, createdAt} (office reads all, the person their own – no rules change); `photoIds`
+  on the pump (`genlogs`) and on each service; pump rows show "📷 N" (photos on the pump page, removable), service history shows thumbnails → `A.photoViewer`.
 
 ## Operations schedule on the dashboard (7.16.5)
 

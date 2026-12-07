@@ -83,6 +83,49 @@
     return o;
   }
 
+  // ------------------------------------------------------------------ photos (8.6.20, owner: "option to add pictures – service and fuel pump day")
+  // kept in vphotos {data, ownerUid, createdAt} like receipts (office reads all, the person their own); pump / service keep photoIds
+  var MAXPH = 6, PC = {};
+  G.keep = []; G.ph = []; G.fkey = "";
+  function phGet(id) {
+    if (PC[id]) return Promise.resolve(PC[id]);
+    return db().collection("vphotos").doc(id).get().then(function (x) { var d = x.exists ? x.data().data : null; if (d) PC[id] = d; return d; }).catch(function () { return null; });
+  }
+  function phStart(key, ids) { if (G.fkey !== key) { G.fkey = key; G.keep = (ids || []).slice(); G.ph = []; } }
+  function phBox() {
+    return '<div class="gp-phbox"><div class="spread"><b>📷 Photos <small>(optional – meter, receipt, the work)</small></b><span class="sub" id="gp-phn" style="margin:0"></span></div>' +
+      '<div class="wh-photos" id="gp-photos"></div><div class="row"><label class="btn small primary">' + (A.ICON.camera || "📷 ") + 'Take photo<input type="file" accept="image/*" capture="environment" data-gn-file="1" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-gn-file="1" hidden></label></div></div>';
+  }
+  function phDraw() {
+    var box = document.getElementById("gp-photos"); if (!box) return;
+    box.innerHTML = G.keep.map(function (id, i) {
+      return '<div class="wh-ph"><img alt="Photo" data-gph="' + e(id) + '"' + (PC[id] ? ' src="' + PC[id] + '"' : "") + '><button type="button" class="wh-ph-x" data-gn="ph-x" data-v="k' + i + '">×</button></div>';
+    }).join("") + G.ph.map(function (d, i) {
+      return '<div class="wh-ph"><img alt="New photo" src="' + d + '"><button type="button" class="wh-ph-x" data-gn="ph-x" data-v="n' + i + '">×</button></div>';
+    }).join("");
+    var c = document.getElementById("gp-phn"), n = G.keep.length + G.ph.length; if (c) c.textContent = n ? n + " / " + MAXPH : "";
+    phLoad();
+  }
+  /** fill every <img data-gph> on screen that has no picture yet */
+  function phLoad() {
+    document.querySelectorAll("img[data-gph]:not([src])").forEach(function (im) {
+      var id = im.getAttribute("data-gph"); phGet(id).then(function (d) { if (d) im.src = d; });
+    });
+  }
+  /** uploads the new photos → all photo ids */
+  function phSave() {
+    var uid = (A.st.user || {}).uid;
+    return Promise.all(G.ph.map(function (d) {
+      var ref = db().collection("vphotos").doc();
+      return ref.set({ data: d, ownerUid: uid, createdAt: now() }).then(function () { PC[ref.id] = d; return ref.id; });
+    })).then(function (ids) { return G.keep.concat(ids); });
+  }
+  function thumbs(ids, title) {
+    if (!ids || !ids.length) return "";
+    return '<div class="gp-thumbs">' + ids.map(function (id) { return '<img alt="' + e(title || "Photo") + '" data-gph="' + e(id) + '"' + (PC[id] ? ' src="' + PC[id] + '"' : "") + ' data-act="photo-view" data-title="' + e(title || "") + '">'; }).join("") + "</div>";
+  }
+
   // ------------------------------------------------------------------ service (8.6.19, owner: "service details as well have to be there")
   // generators/{id}.svcEvery (running hours between services) + services [{id, date, meter, kind, cost, note, by, at}] – office writes (no rules change)
   var SVC_EVERY = 300; // owner: "every 300 hrs has to be service" (changeable per generator)
@@ -120,7 +163,7 @@
     } else h += '<div class="gs-sub">' + e(svcLine(v)) + (off && !v.every ? ' <button class="link" data-gn="gen-edit" data-id="' + e(g.id) + '">Set it</button>' : "") + "</div>";
     h += "</div>";
     if (v.list.length) h += '<div class="card flush list">' + v.list.slice().reverse().map(function (x) {
-      return '<div class="item"><div class="main"><b>🔧 ' + e(x.kind || "Service") + " · " + n1(x.meter) + " h</b><span>" + e(A.fmtDate(x.date)) + (x.cost ? " · " + kd3(x.cost) + " KD" : "") + (x.note ? " · " + e(x.note) : "") + (x.by ? " · " + e(x.by) : "") + "</span></div>" +
+      return '<div class="item"><div class="main"><b>🔧 ' + e(x.kind || "Service") + " · " + n1(x.meter) + " h</b><span>" + e(A.fmtDate(x.date)) + (x.cost ? " · " + kd3(x.cost) + " KD" : "") + (x.note ? " · " + e(x.note) : "") + (x.by ? " · " + e(x.by) : "") + "</span>" + thumbs(x.photoIds, (x.kind || "Service") + " · " + A.fmtDate(x.date)) + "</div>" +
         (off ? '<div class="side"><button class="link" data-gn="svc-del" data-v="' + e(g.id) + '" data-id="' + e(x.id) + '">Delete</button></div>' : "") + "</div>";
     }).join("") + "</div>";
     return h;
@@ -132,8 +175,9 @@
       A.field("gs-meter", "Hour meter at the service (h)", "number", def, 'inputmode="decimal" min="0" step="0.1"') +
       '<div class="field"><label for="f-gs-kind">What was done</label><select id="f-gs-kind">' + SVC_KINDS.map(function (k) { return "<option>" + e(k) + "</option>"; }).join("") + "</select></div>" +
       A.field("gs-cost", "Cost KD (optional)", "number", "", 'inputmode="decimal" min="0" step="0.001"') +
-      A.field("gs-note", "Note (optional)", "text", "", 'maxlength="120" placeholder="e.g. oil 15W-40, 2 filters"') +
+      A.field("gs-note", "Note (optional)", "text", "", 'maxlength="120" placeholder="e.g. oil 15W-40, 2 filters"') + phBox() +
       '<div id="gs-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="gs-go">Save</button></div>', function (box, close) {
+      G.fkey = ""; phStart("svc", []); phDraw();
       box.querySelector("#gs-go").addEventListener("click", function () {
         var m = box.querySelector("#gs-msg"), date = box.querySelector("#f-gs-date").value, mt = box.querySelector("#f-gs-meter").value;
         var bad = function (t) { m.hidden = false; m.textContent = t; };
@@ -143,7 +187,8 @@
           note: box.querySelector("#f-gs-note").value.trim(), by: user().name || "", byUid: (A.st.user || {}).uid || "", at: now() };
         var d = { services: (g.services || []).concat([x]), updatedAt: now(), by: user().name || "" };
         this.disabled = true; var btn = this;
-        db().collection("generators").doc(g.id).update(d).then(function () { close(); A.toast("Service saved"); }).catch(function (er) { btn.disabled = false; bad(errText(er)); });
+        phSave().then(function (ids) { if (ids.length) x.photoIds = ids; return db().collection("generators").doc(g.id).update(d); })
+          .then(function () { G.fkey = ""; close(); A.toast("Service saved"); }).catch(function (er) { btn.disabled = false; bad(errText(er)); });
       });
     });
   }
@@ -184,7 +229,7 @@
     return '<div class="section-title"><h2>Diesel pumps</h2></div><div class="gp-list">' + o.S.slice().reverse().map(function (x, i) {
       var l = x.l;
       return '<a class="gp-row" style="--d:' + Math.min(i, 10) * 60 + 'ms" href="#/gen/log/' + e(l.genId) + "/" + e(l.date) + '"><div class="gp-dt"><b>' + e(A.fmtDate(l.date).replace(/,? \d{4}$/, "")) + "</b><small>" + e(l.date.slice(0, 4)) + "</small></div>" +
-        '<div class="gp-mid"><b>⛽ ' + n1(l.litres) + " L · " + kd3(x.kd) + " KD</b><small>Meter " + n1(l.meter) + " h" + (x.prev ? " · ran " + n1(x.hrs) + " h in " + x.days + " day" + (x.days === 1 ? "" : "s") + (x.days ? " · " + n1((Number(l.litres) || 0) / x.days) + " L/day" : "") : " · first entry") + "</small></div>" +
+        '<div class="gp-mid"><b>⛽ ' + n1(l.litres) + " L · " + kd3(x.kd) + " KD</b><small>Meter " + n1(l.meter) + " h" + (x.prev ? " · ran " + n1(x.hrs) + " h in " + x.days + " day" + (x.days === 1 ? "" : "s") + (x.days ? " · " + n1((Number(l.litres) || 0) / x.days) + " L/day" : "") : " · first entry") + (l.photoIds && l.photoIds.length ? " · 📷 " + l.photoIds.length : "") + "</small></div>" +
         '<div class="gp-side">' + (x.lph ? "<b>" + n2(x.lph) + "</b><small>L / h</small>" : "<small>start</small>") + "</div></a>";
     }).join("") + "</div>";
   }
@@ -211,6 +256,7 @@
     if (!g) return viewMain();
     var old = date ? G.logs.filter(function (l) { return l.genId === g.id && l.date === date && (l.pump || Number(l.litres) > 0); })[0] : null;
     var pr = old ? priceOf(old) : lastPrice(g.id), lit = old ? old.litres : "";
+    phStart("pump|" + g.id + "|" + (old ? old.id : "new"), old ? old.photoIds : []);
     return back("#/gen", "Generator") + "<h1>" + (old ? "Change diesel pump" : "⛽ Diesel pumped") + '</h1><form id="gn-form" class="card stack gp-form" data-gen="' + e(g.id) + '"' + (old ? ' data-old="' + e(old.date) + '"' : "") + ">" +
       '<div class="gp-fgen"><i class="gp-bolt">⚡</i><b>' + e(g.name) + "</b></div>" +
       A.field("gn-date", "Pump date", "date", old ? old.date : A.today(), 'max="' + e(A.today()) + '"') +
@@ -218,7 +264,7 @@
       '<div class="grid2">' + A.field("gn-litres", "Litres pumped", "number", lit, 'inputmode="decimal" step="0.01" required') + A.field("gn-price", "Price per litre (KD)", "number", kd3(pr), 'inputmode="decimal" step="0.001"') + "</div>" +
       '<div class="gp-amt"><small>Amount</small><b id="gp-amt">0.000 KD</b></div>' +
       '<div id="gp-prev" class="gp-prev"></div>' +
-      A.field("gn-note", "Note (optional)", "text", old ? old.note || "" : "", "") +
+      A.field("gn-note", "Note (optional)", "text", old ? old.note || "" : "", "") + phBox() +
       '<div id="gn-msg" class="banner bad" hidden></div><div class="btn-row"><a class="btn" href="#/gen">Cancel</a><button class="btn primary" type="submit">Save</button></div>' +
       (old && A.isOffice() ? '<button type="button" class="btn bad block" data-gn="del" data-v="' + e(old.id) + '">Delete this pump</button>' : "") + "</form>";
   }
@@ -260,9 +306,12 @@
       amount: Math.round(L * pr * 1000) / 1000, note: f.querySelector("#f-gn-note").value.trim(), updatedAt: now(), updBy: u.name || "" };
     if (keep) { d.byUid = keep.byUid; d.byName = keep.byName || ""; d.at = keep.at; } else { d.byUid = u.uid; d.byName = u.name || ""; d.at = now(); }
     var btn = f.querySelector("button[type=submit]"); btn.disabled = true;
+    phSave().then(function (ids) {
+    d.photoIds = ids;
     var ops = [db().collection("genlogs").doc(genId + "_" + date).set(d)];
     if (oldDate && oldDate !== date) ops.push(db().collection("genlogs").doc(genId + "_" + oldDate).delete().catch(function () {}));
-    Promise.all(ops).then(function () {
+    return Promise.all(ops); }).then(function () {
+      G.fkey = "";
       var pm = pv ? meter - Number(pv.meter) : 0;
       A.toast("Saved: " + n1(d.litres) + " L · " + kd3(d.amount) + " KD" + (pm > 0 ? " · " + n2(d.litres / pm) + " L/h" : ""));
       location.hash = "#/gen";
@@ -337,6 +386,7 @@
     else if (a === "gens") gensSheet();
     else if (a === "gen-new") genForm(null);
     else if (a === "gen-edit") genForm(genOf(el.getAttribute("data-id")));
+    else if (a === "ph-x") { var k = v.charAt(0), i = Number(v.slice(1)); (k === "k" ? G.keep : G.ph).splice(i, 1); phDraw(); }
     else if (a === "svc-add") { var sg = genOf(v); if (sg) svcForm(sg); }
     else if (a === "svc-del") {
       var dg = genOf(v), sid = el.getAttribute("data-id"); if (!dg || !confirm("Delete this service record?")) return;
@@ -349,6 +399,16 @@
       if (!confirm("Delete this diesel pump?")) return;
       db().collection("genlogs").doc(v).delete().then(function () { A.toast("Deleted"); location.hash = "#/gen"; }).catch(function (er) { A.toast(errText(er)); });
     }
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (!t.getAttribute || !t.getAttribute("data-gn-file") || !t.files || !t.files.length || !A) return;
+    var files = Array.prototype.slice.call(t.files), room = MAXPH - G.keep.length - G.ph.length;
+    if (files.length > room) A.toast("Up to " + MAXPH + " photos");
+    files.slice(0, Math.max(0, room)).reduce(function (ch, f) {
+      return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { G.ph.push(d); phDraw(); }); });
+    }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+    t.value = "";
   });
   document.addEventListener("input", function (ev) { if (ev.target.closest && ev.target.closest("#gn-form")) preview(); });
   document.addEventListener("submit", function (ev) { if (ev.target.id === "gn-form") { ev.preventDefault(); save(ev.target); } });
@@ -418,7 +478,7 @@
       return [{ href: "#/gen", label: "Generator diesel", icon: A.ICON.fuel || A.ICON.clock, note: "Diesel pumps, litres per hour, cost" }];
     },
     banners: function () { A = window.EZApp; return can() && !A.isOffice() ? card() : ""; },
-    afterRender: function () { A = window.EZApp; if (/^#\/gen/.test(location.hash)) { countUp(); preview(); } },
+    afterRender: function () { A = window.EZApp; if (/^#\/gen/.test(location.hash)) { countUp(); preview(); phDraw(); phLoad(); } },
     holdRefresh: function (hash) { return /^#\/gen\/log\b/.test(hash); },
     subscribe: function (st, add) {
       A = window.EZApp;
