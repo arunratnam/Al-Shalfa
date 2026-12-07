@@ -763,6 +763,14 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   day-by-day table (bar of 24 h, missing days in amber), "Between diesel pumps" table. PDF `EZPdf.buildGenReport`, Excel (Summary, Day by day, Between pumps).
   Loads the last 400 days. Tested on the emulator: 10 / 20 / 24 / 16 h with 100 L then 150 L → 70 h of 96 h (73 %), 2.50 L/h.
 
+- 8.6.17 (owner: "daily hours log is boring – only the pump day, hour meter, litres, 0.140 KD per litre, animated"): the page is now **⚡ Generator diesel**.
+  A pump = `genlogs/{genId_date}` {pump: true, meter (hour meter at the pump), litres, price (default the last price, else 0.140), amount = litres × price,
+  hours: 0 (rules need it), note, byUid…}; old daily logs are ignored. Worked out between pumps (`segs`, `stats`): hours ran = meter − meter before,
+  litres / hour = this pump's litres ÷ those hours (tank filled each time), hours a day, KD / hour; meter now (estimated), litres a day, tank % left and
+  next pump date when the generator has a tank size. Form: date, meter (must be above the pump before / below the one after), litres, price,
+  amount live, preview "Since 1 Dec: ran 80 h in 4 days · 3.25 L / hour". Animated hero (`.gp-*`: flowing gradient, tank with moving diesel, count-up
+  numbers via `afterRender`), L/h bars, pump list, Excel (Summary + one sheet per generator), WhatsApp summary. No daily reminder banner. No rules change.
+
 ## Operations schedule on the dashboard (7.16.5)
 
 - The office dashboard's dark header keeps "Operations schedule" (was "Operations overview") + date but the 4 boxes (on site / waiting / IN / OUT) are gone: it shows

@@ -84,6 +84,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.6.17 generator = diesel pumps only (date, hour meter, litres, 0.140 KD / L editable); litres / hour, hours a day, cost, next pump, animated page.
+
 - 8.6.16 vehicle service only in the Home expiry slider (the office banner "N vehicles need a service" is gone; "Service not recorded yet" slide).
 - 8.6.15 company vehicle service reminders on everyone's Home slider; pop-up to the assigned driver + `_managers` once per service and level (from a manager's / admin's app).
 - 8.6.13 / 8.6.14 **My car service** (More, staff with Fuel allowance): own car, new or used ("Don't know? Count from today's km"), km from own fuel bills, "✅ I did the service". Private to the person.
