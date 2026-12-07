@@ -517,6 +517,12 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   (`#/sched/new/<visitId>/in`: IN booking with the estimate as the goods line, fragile / DG from the answers). Purple chip / row / day count, "📍 Visits" filter.
   Rules: type may be `visit`; the team may also write arriveLoc, arriveDist, check, report, photoIds, signName, sig.
 
+- 8.6.12 (owner: "customer postponed to tomorrow") **⏩ Postpone** on a schedule order / visit (office, `canBook()`; status scheduled → button under the
+  day's buttons, any open order → next to Edit): sheet with Tomorrow / In 2 days / Next week, new date (today or later) + time, reason (suggestions) →
+  `date`, `time`, `status: "scheduled"`, `postponedFrom` (first original date), `postponed` (count), `postponeNote`, `postponedAt/By`, history
+  "Postponed 7 Dec 12:03 → 8 Dec 12:03"; ping team + lead + booker + `_office`. Flag "⏩ Postponed from …" on rows, the order page banner and the
+  dashboard schedule card. No rules change (office full edit).
+
 ## Customer movement ledger (7.10, owner only) – REMOVED in 7.16.27 (owner); `ledger.js` deleted, `ledger` data and rules left as they are
 
 - `web/ledger.js` (More → "Customer movement ledger", only `canPeople()` = the owner; rules `ledger/{id}` read / write `isOwner()`):

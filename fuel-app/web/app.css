@@ -921,7 +921,7 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .sch-flag { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: var(--surface-2); color: var(--fg); display: inline-block; }
 .item .main .sch-flag { display: inline-block; font-size: 11.5px; color: var(--fg); }
 .sch-flag.pri { background: #fff3cf; color: #7a5000; } .sch-flag.cold { background: #e3f1ff; color: #1b5fae; }
-.sch-flag.dg { background: #fdeaea; color: #b42323; } .sch-flag.frag { background: #f3e8ff; color: #6b2fb3; }
+.sch-flag.dg { background: #fdeaea; color: #b42323; } .sch-flag.frag { background: #f3e8ff; color: #6b2fb3; } .sch-flag.pp { background: #fff1d6; color: #9a5b00; }
 .sch-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 10px 0 14px; }
 .sch-steps div { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 12px; color: var(--muted); position: relative; }
 .sch-steps div::before { content: ""; position: absolute; top: 14px; left: -50%; right: 50%; height: 3px; background: var(--line); z-index: 0; }

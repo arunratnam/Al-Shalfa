@@ -119,6 +119,7 @@
     if (o.temp && o.temp !== "ambient") f.push('<span class="sch-flag cold">❄ ' + e(o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== undefined && o.tempC !== "" ? " " + e(o.tempC) + "°C" : "") + "</span>");
     if (o.dg) f.push('<span class="sch-flag dg">☢ Dangerous goods' + (o.dgClass ? " class " + e(o.dgClass) : "") + "</span>");
     if (o.fragile) f.push('<span class="sch-flag frag">🍷 Fragile</span>');
+    if (o.postponedFrom && o.status !== "cancelled") f.push('<span class="sch-flag pp">⏩ Postponed from ' + e(A.fmtDate(o.postponedFrom)) + (o.postponed > 1 ? " (" + o.postponed + "×)" : "") + "</span>");
     return f.length ? '<span class="sch-flags">' + f.join("") + "</span>" : "";
   }
   /** another open booking at the same warehouse and dock whose slot overlaps this one */
@@ -145,7 +146,7 @@
     if (isVisit(o)) {
       return '<a class="item sch-row sch-vrow' + (late(o) ? " late" : "") + '" href="#/sched/o/' + e(o.id) + '">' +
         '<div class="sch-time"><b>' + e(o.time || "—") + "</b><span>" + e(o.date === A.today() ? "Today" : A.fmtDate(o.date)) + "</span></div>" +
-        '<div class="main"><b>' + e(o.customerName || "Customer") + "</b><span>" + e([purposeName(o.purpose), o.siteAddress, o.contactName].filter(Boolean).join(" · ")) + "</span>" +
+        '<div class="main"><b>' + e(o.customerName || "Customer") + "</b>" + flags(o) + "<span>" + e([purposeName(o.purpose), o.siteAddress, o.contactName].filter(Boolean).join(" · ")) + "</span>" +
         (late(o) ? '<span class="warnline">⏰ was due ' + e(A.fmtDate(o.date)) + "</span>" : "") + (delay(o) !== null ? '<span class="' + (onTime(o) ? "goodline" : "warnline") + '">📍 ' + e(delayText(o)) + (turnaround(o) !== null ? " · on site " + e(dur(turnaround(o))) : "") + "</span>" : "") + who(o, 3) + "</div>" +
         '<div class="side">' + typeChip(o) + badge(o) + "</div></a>";
     }
@@ -237,7 +238,7 @@
       var k = opKind(o), place = isVisit(o) ? (o.siteAddress || "") : whName(o.warehouse);
       h += '<a class="ops-sch-row ' + k.cls + (open(o) ? "" : " done") + '" href="#/sched/o/' + e(o.id) + '"><span class="ops-sch-time">' + e(o.time || "--:--") + "</span>" +
         '<span class="ops-sch-main"><span class="ops-sch-kind">' + e(k.t) + "</span><b>" + e(o.customerName || o.custName || "Customer") + "</b>" +
-        '<small>' + e([place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small>" + whoLine(o) + "</span>" +
+        '<small>' + e([o.postponedFrom && open(o) ? "⏩ postponed from " + A.fmtDate(o.postponedFrom) : "", place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small>" + whoLine(o) + "</span>" +
         '<span class="ops-sch-st">' + e(step(o.status)[1]) + "</span></a>";
     });
     return h + "</div>" + add + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a></div>";
@@ -307,6 +308,9 @@
     }
     if (acts.length) h += '<div class="t-doit">' + acts.join("") + "</div>";
     else if (open(o)) h += viewOnly(o);
+    // 8.6.12: customer moved it – Postpone right under the day's buttons (office), not only at the bottom
+    if (o.status === "scheduled" && canBook()) h += '<button class="btn block" style="margin:-4px 0 14px" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone to another day</button>';
+    if (o.postponedFrom && open(o)) h += '<div class="banner warn">⏩ Postponed from ' + e(A.fmtDate(o.postponedFrom)) + (o.postponed > 1 ? " (" + o.postponed + " times)" : "") + (o.postponeNote ? " – " + e(o.postponeNote) : "") + (o.postponedBy ? " · by " + e(o.postponedBy) : "") + "</div>";
     // performance: gate in / out, on time, turnaround, expected vs received
     if (o.arrivedAt || o.moveId) {
       var exp = o.totals || {}, act = o.actual || null;
@@ -345,7 +349,7 @@
     h += '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn good" data-sa="opdf-share" data-id="' + e(o.id) + '">' + (A.ICON.whatsapp || "") + "Share on WhatsApp</button>" : "") +
       '<button class="btn" data-sa="opdf" data-id="' + e(o.id) + '">⬇ PDF</button></div>';
     if (canBook()) {
-      h += '<div class="btn-row" style="margin-top:10px">' + (open(o) ? '<a class="btn" href="#/sched/edit/' + e(o.id) + '">Edit</a><button class="btn bad" data-sa="cancel" data-id="' + e(o.id) + '">Cancel order</button>' :
+      h += '<div class="btn-row" style="margin-top:10px">' + (open(o) ? '<button class="btn primary" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone</button><a class="btn" href="#/sched/edit/' + e(o.id) + '">Edit</a><button class="btn bad" data-sa="cancel" data-id="' + e(o.id) + '">Cancel order</button>' :
         '<button class="btn" data-sa="reopen" data-id="' + e(o.id) + '">Reopen</button>') + '<a class="btn" href="#/sched/new/' + e(o.id) + '">Copy as new</a></div>';
     }
     if ((o.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + o.history.map(function (x) {
@@ -404,7 +408,7 @@
     h += '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn good" data-sa="opdf-share" data-id="' + e(o.id) + '">' + (A.ICON.whatsapp || "") + "Share on WhatsApp</button>" : "") +
       '<button class="btn" data-sa="opdf" data-id="' + e(o.id) + '">⬇ PDF</button></div>';
     if (canBook()) {
-      h += '<div class="btn-row" style="margin-top:10px">' + (open(o) ? '<a class="btn" href="#/sched/edit/' + e(o.id) + '">Edit</a><button class="btn bad" data-sa="cancel" data-id="' + e(o.id) + '">Cancel visit</button>' :
+      h += '<div class="btn-row" style="margin-top:10px">' + (open(o) ? '<button class="btn primary" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone</button><a class="btn" href="#/sched/edit/' + e(o.id) + '">Edit</a><button class="btn bad" data-sa="cancel" data-id="' + e(o.id) + '">Cancel visit</button>' :
         '<button class="btn" data-sa="reopen" data-id="' + e(o.id) + '">Reopen</button>') + '<a class="btn" href="#/sched/new/' + e(o.id) + '">Copy as new</a></div>';
     }
     if ((o.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + o.history.map(function (x) {
@@ -1020,6 +1024,32 @@
           var note = box.querySelector("#f-scn").value.trim();
           db().collection("schedorders").doc(o.id).update({ status: "cancelled", cancelNote: note, updatedAt: now(), history: (o.history || []).concat([{ what: "Cancelled", by: user().name, at: now(), note: note }]) })
             .then(function () { close(); A.toast("Order cancelled"); if (A.ping && (o.team || []).length) A.ping(o.team.filter(function (x) { return x !== user().uid; }), { title: "Cancelled: " + (o.customerName || "") + " " + A.fmtDate(o.date), body: (o.no || "") + (note ? " · " + note : ""), href: "#/sched/o/" + o.id }); })
+            .catch(function (x) { A.toast(A.S.friendly(x).message); });
+        });
+      });
+    }
+    // 8.6.12 (owner): the customer moved the booking to another day – new date / time, the reason, history, the team and the office are told
+    else if (a === "postpone" && o) {
+      var tmr = addDays(o.date > A.today() ? o.date : A.today(), 1);
+      A.sheet('<h2 style="margin:0 0 6px">⏩ Postpone</h2><p class="sub">' + e((o.no || "") + " · " + (o.customerName || "")) + " · now " + e(A.fmtDate(o.date)) + (o.time ? " " + e(o.time) : "") + "</p>" +
+        '<div class="btn-row" style="margin:0 0 10px"><button type="button" class="chip" data-pp="1">Tomorrow</button><button type="button" class="chip" data-pp="2">In 2 days</button><button type="button" class="chip" data-pp="7">Next week</button></div>' +
+        '<div class="grid2">' + A.field("pp-date", "New date", "date", tmr, 'required min="' + e(A.today()) + '"') + A.field("pp-time", "Time", "time", o.time || "", "") + "</div>" +
+        '<div class="field"><label for="f-pp-why">Why</label><input id="f-pp-why" list="pp-whys" placeholder="e.g. Customer asked to come tomorrow"><datalist id="pp-whys">' +
+        ["Customer asked to postpone", "Truck / container not ready", "Customs clearance not done", "Documents not ready", "No space / team busy", "Weather"].map(function (w) { return "<option>" + e(w) + "</option>"; }).join("") + "</datalist></div>" +
+        '<div id="pp-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pp-go">⏩ Postpone</button></div>', function (box, close) {
+        box.querySelectorAll("[data-pp]").forEach(function (c) { c.addEventListener("click", function () { box.querySelector("#f-pp-date").value = addDays(A.today(), Number(c.getAttribute("data-pp"))); }); });
+        box.querySelector("#pp-go").addEventListener("click", function () {
+          var d = box.querySelector("#f-pp-date").value, tm = box.querySelector("#f-pp-time").value, why = box.querySelector("#f-pp-why").value.trim(), m = box.querySelector("#pp-msg");
+          if (!d || d < A.today()) { m.hidden = false; m.textContent = "Please choose the new date (today or later)."; return; }
+          if (d === o.date && tm === (o.time || "")) { m.hidden = false; m.textContent = "That is the same date and time."; return; }
+          var what = "Postponed " + A.fmtDate(o.date) + (o.time ? " " + o.time : "") + " → " + A.fmtDate(d) + (tm ? " " + tm : "");
+          db().collection("schedorders").doc(o.id).update({ date: d, time: tm, status: "scheduled", postponedFrom: o.postponedFrom || o.date, postponed: (Number(o.postponed) || 0) + 1, postponeNote: why,
+            postponedAt: now(), postponedBy: user().name, updatedAt: now(), history: (o.history || []).concat([{ what: what, by: user().name, at: now(), note: why }]) })
+            .then(function () {
+              close(); A.toast("Moved to " + A.fmtDate(d));
+              var to = (o.team || []).concat(o.leadUid ? [o.leadUid] : []).concat(o.createdByUid ? [o.createdByUid] : []).filter(function (x, i, arr) { return x && x !== user().uid && arr.indexOf(x) === i; });
+              if (A.ping) A.ping(to.concat(["_office"]), { title: "⏩ Postponed: " + (o.customerName || "") + " → " + A.fmtDate(d) + (tm ? " " + tm : ""), body: [o.no, "was " + A.fmtDate(o.date), why, "by " + user().name].filter(Boolean).join(" · "), href: "#/sched/o/" + o.id });
+            })
             .catch(function (x) { A.toast(A.S.friendly(x).message); });
         });
       });
