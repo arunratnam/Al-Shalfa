@@ -78,6 +78,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.6.6 new versions open by themselves (no Reload tap; waits while someone is typing); Android re-checks every 31 min while open.
 - 8.6.4 "Regular" shift (fixed time, clock in / out, no overtime) in the People shift picker and Company settings; no rules change.
 - 8.6.3 managers, admins, CEO and second owners clock in / out (only the main owner never does); managers / admins never get overtime (app + rules `otPerson()`). **New rules – publish!**
 - 8.6.2 second owners (Harichandra): main owner adds on People → "👑 Add a second owner". **New rules + functions – publish / deploy!**

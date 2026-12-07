@@ -4750,13 +4750,29 @@
       (u.mode !== "off" ? ' <button class="link" data-act="upd-mode" data-v="off">Pause all updates</button>' : "") + "</p></div>";
   }
 
+  /** Someone is filling in a form / a sheet is open: don't reload under their fingers. */
+  function updBusy() {
+    var h = location.hash || "", a = document.activeElement;
+    if (document.querySelector(".scrim")) return true;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    if (/\/(new|edit)\b/.test(h) || /^#\/(new|edit)\b/.test(h)) return true;
+    return mods().some(function (md) { try { return md.holdRefresh && md.holdRefresh(h); } catch (e) { return false; } });
+  }
+  /** 8.6.6 (owner: "update everyone without touching Reload"): a downloaded / newer version switches over by itself –
+   *  at once when nobody is filling in a form (or the app is in the background), otherwise as soon as they finish. */
+  function autoApply() {
+    if (st.autoApply) return;
+    st.autoApply = setInterval(function () { if (document.hidden || !updBusy()) location.reload(); }, 3000);
+  }
   /** Android: a new version was downloaded in the background. */
   window.EZUpdateReady = function (v) {
+    if (document.hidden || !updBusy()) { location.reload(); return; }
+    autoApply();
     if (document.getElementById("upd-bar")) return;
     var bar = document.createElement("div");
     bar.id = "upd-bar";
     bar.className = "upd-bar";
-    bar.innerHTML = "<span>New version of " + esc(APP) + ' ready</span><button class="btn small primary" type="button">Reload</button>';
+    bar.innerHTML = "<span>New version of " + esc(APP) + ' ready – it opens by itself when you finish</span><button class="btn small primary" type="button">Reload</button>';
     bar.querySelector("button").addEventListener("click", function () { location.reload(); });
     document.body.appendChild(bar);
   };
@@ -4784,6 +4800,7 @@
     // Android: newer app files are downloaded from the website (see WebUpdate.java); checked on start and when reopened
     // only the version the owner allowed (appupdate/main) is taken; checked once signed in, and when reopened
     if (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl) {
+      setInterval(function () { if (st.user) maybeUpdate(false); }, 31 * 60 * 1000); // 8.6.6: also while the app stays open all day
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) return;
         maybeUpdate(false);
@@ -4804,15 +4821,9 @@
   function webAutoUpdate() {
     if (window.EZAndroid || LOCAL && !C.updateUrl) return;
     var get = function () { return fetch("update.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : {}; }); };
-    var busy = function () {
-      var h = location.hash || "", a = document.activeElement;
-      if (document.querySelector(".scrim")) return true;
-      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
-      if (/\/(new|edit)\b/.test(h) || /^#\/(new|edit)\b/.test(h)) return true;
-      return mods().some(function (md) { try { return md.holdRefresh && md.holdRefresh(h); } catch (e) { return false; } });
-    };
+    var busy = updBusy;
     var check = function (manual) {
-      if (document.hidden && !manual) return;
+      if (document.hidden && !manual && st.webVer) return;
       get().then(function (j) {
         if (!j.version) { if (manual) toast("Couldn't check for updates: no connection?"); return; }
         if (!st.webVer) { st.webVer = j.version; if (manual) toast("You have the latest version"); return; }

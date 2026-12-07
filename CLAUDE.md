@@ -84,6 +84,12 @@ the version and "Check for updates". A new APK (versionCode change) clears the d
 `python3 fuel-app/tools/make-update.py` and commit update.json** – that is what reaches the phones. Native (Java/manifest)
 changes still need a new APK. JVM test approach: `WebUpdate.assets` hook + a ContextWrapper with getFilesDir/getSharedPreferences.
 
+8.6.6 (owner: "update everyone without touching Reload"): a new version switches over by itself – `EZUpdateReady` (Android after the download, and
+the web checker) reloads at once when nobody is busy (`updBusy()`: sheet open, input focused, new / edit page, modules' `holdRefresh`) or the app is in
+the background; otherwise the bar says "it opens by itself when you finish" and `autoApply()` reloads within 3 s of them finishing. Android also re-checks
+every 31 min while the app stays open. Older APK web code still shows its own Reload bar for that one step (the files are already swapped, so the next
+app start opens the new version).
+
 **Signing keys** are NOT in the repository (the repository is public). The owner keeps
 `EZFuel-signing-key.keystore` (alias `app`) and `AlwaysOnTasks-signing-key.keystore` (alias `app`) privately.
 Ask for them before building an Android update; without the same key, phones must uninstall first and lose saved data.
