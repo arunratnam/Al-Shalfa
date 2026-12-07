@@ -227,7 +227,7 @@
         return Promise.resolve(profile);
       },
       updateProfile: function (f) {
-        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "mustChangePw"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
+        ["name", "employeeId", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "mustChangePw", "myCar"].forEach(function (k) { if (k in f) profile[k] = f[k]; });
         write(PROFILE, profile);
         tellAuth();
         return Promise.resolve(profile);
@@ -597,7 +597,7 @@
       },
       updateProfile: function (f) {
         var allowed = {};
-        ["name", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "mustChangePw"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
+        ["name", "department", "vehicle", "signature", "lang", "notifSeen", "deleteRequested", "phone", "civilId", "nationality", "emergencyName", "emergencyPhone", "photo", "mustChangePw", "myCar"].forEach(function (k) { if (k in f) allowed[k] = f[k]; });
         return db.collection("users").doc(current.uid).update(allowed).then(function () {
           for (var k in allowed) current[k] = allowed[k];
           if ("photo" in allowed || "phone" in allowed || "name" in allowed) store.syncAvatar();

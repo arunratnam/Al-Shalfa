@@ -134,8 +134,8 @@
   function docText(d) { return d.days < 0 ? "Expired " + Math.abs(d.days) + " day" + (Math.abs(d.days) === 1 ? "" : "s") + " ago" : d.days === 0 ? "Expires today" : "Expires in " + d.days + " day" + (d.days === 1 ? "" : "s"); }
   /** 8.6.10 the vehicle's next service: {nextKm, left (km, may be < 0), first, dueDate, dd (days), odo, level ok|warn|bad}; null = no plan.
    *  First service at firstServiceKm (8.6.9) until a service is recorded, then every serviceKm / serviceMonths from the last service. */
-  function svc(v) {
-    var odo = odometer(v).km, ls = lastService(v), everyKm = Number(v.serviceKm) || 0, everyMo = Number(v.serviceMonths) || 0, firstKm = Number(v.firstServiceKm) || 0;
+  function svc(v) { return svcCore(odometer(v).km, lastService(v), Number(v.serviceKm) || 0, Number(v.serviceMonths) || 0, Number(v.firstServiceKm) || 0); }
+  function svcCore(odo, ls, everyKm, everyMo, firstKm) {
     var r = { odo: odo, first: false, nextKm: 0, dueDate: "", left: null, dd: null };
     if (ls) {
       if (everyKm && ls.km) r.nextKm = ls.km + everyKm;
@@ -169,6 +169,54 @@
   }
   function alertChips(list) {
     return list.map(function (a) { return '<span class="status ' + a[0] + '">' + e(a[1]) + "</span>"; }).join(" ");
+  }
+
+  // ------------------------------------------------------------------ 8.6.13 my own car's service (owner: "staff own car too")
+  // users/{uid}.myCar {plate, model, everyKm, everyMo, firstKm, services: [{date, km, note, at}]} – written by the person (updateProfile);
+  // the km comes from their own fuel bills marked "My own vehicle" (vehicleId "", or older bills without a vehicle when no company vehicle is theirs)
+  function myCar() { return user().myCar || null; }
+  function myCarOdo() {
+    var c = myCar() || {}, best = { km: 0, date: "" }, mv = myVehicle();
+    (A.st.bills || []).forEach(function (b) {
+      var own = b.vehicleId === "" || ((b.vehicleId === undefined || b.vehicleId === null) && !mv);
+      if (own && Number(b.odometer) > best.km) best = { km: Number(b.odometer), date: b.date };
+    });
+    (c.services || []).forEach(function (x) { if (Number(x.km) > best.km) best = { km: Number(x.km), date: x.date }; });
+    return best;
+  }
+  function myCarLast() {
+    var l = ((myCar() || {}).services || []).slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || (Number(b.km) || 0) - (Number(a.km) || 0); })[0];
+    return l ? { km: Number(l.km) || 0, date: l.date || "" } : null;
+  }
+  function myCarSvc() {
+    var c = myCar();
+    if (!c || !(Number(c.everyKm) || Number(c.everyMo) || Number(c.firstKm))) return null;
+    return svcCore(myCarOdo().km, myCarLast(), Number(c.everyKm) || 0, Number(c.everyMo) || 0, Number(c.firstKm) || 0);
+  }
+  function svcLine(s) {
+    return [s.nextKm ? "at " + s.nextKm.toLocaleString() + " km (" + (s.left <= 0 ? Math.abs(s.left).toLocaleString() + " km over" : s.left.toLocaleString() + " km left") + ")" : "",
+      s.dueDate ? (s.nextKm ? "or " : "") + "on " + A.fmtDate(s.dueDate) : ""].filter(Boolean).join(" ");
+  }
+  function viewMyCar() {
+    var c = myCar() || {}, o = myCarOdo(), s = myCarSvc(), ls = myCarLast(), sv = (c.services || []).slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
+    var h = back("#/more", "More") + '<h1>🚗 My car service</h1><p class="sub">For your own car (not a company vehicle). The km comes by itself from your fuel bills marked "🚗 My own vehicle" – the app reminds you on Home before the service is due.</p>';
+    if (s) h += '<div class="banner ' + (s.level === "bad" ? "bad" : s.level === "warn" ? "warn" : "info") + '">🔧 ' + (s.first ? "First service " : "Next service ") + e(svcLine(s)) + "</div>";
+    h += '<div class="card"><div class="kv">' + kv("Car", [c.plate, c.model].filter(Boolean).join(" · ") || "—") + kv("Km now", o.km ? o.km.toLocaleString() + " km" + (o.date ? " (" + A.fmtDate(o.date) + ")" : "") : "No fuel bill yet") +
+      kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + "</div>" +
+      (myCar() ? '<button class="btn primary block" style="margin-top:12px" data-va="mc-done">✅ I did the service</button>' : "") + "</div>";
+    h += '<form id="mycar-form" class="card stack"><div class="eyebrow">' + (myCar() ? "Settings" : "Set up") + "</div>" +
+      '<div class="grid2">' + A.field("plate", "Plate no. (optional)", "text", c.plate || "", "") + A.field("model", "Make / model (optional)", "text", c.model || "", 'placeholder="e.g. Toyota Corolla"') + "</div>" +
+      '<div class="grid2">' + A.field("everyKm", "Service every (km)", "number", c.everyKm || (myCar() ? "" : 5000), 'inputmode="numeric"') + A.field("everyMo", "or every (months)", "number", c.everyMo || "", 'inputmode="numeric"') + "</div>" +
+      (ls ? "" : '<div class="grid2">' + A.field("lastKm", "Last service at (km)", "number", "", 'inputmode="numeric"') + A.field("lastDate", "Last service date", "date", "", "") + "</div>" +
+        '<div class="grid2">' + A.field("firstKm", "New car: first service at (km)", "number", c.firstKm || "", 'inputmode="numeric" placeholder="e.g. 1000"') + "<div></div></div>") +
+      '<button class="btn primary block" type="submit">Save</button>' + (myCar() ? '<button type="button" class="btn block" data-va="mc-off">Stop the reminders</button>' : "") + "</form>";
+    if (sv.length) h += '<div class="section-title"><h2>Services</h2></div><div class="card flush list">' + sv.map(function (x, i) {
+      return '<div class="item"><div class="main"><b>' + e(A.fmtDate(x.date)) + "</b><span>" + e([x.km ? Number(x.km).toLocaleString() + " km" : "", x.note].filter(Boolean).join(" · ")) + '</span></div><div class="side"><button class="btn small" data-va="mc-del" data-i="' + e(x.at || "") + '">Remove</button></div></div>';
+    }).join("") + "</div>";
+    return h;
+  }
+  function saveMyCar(c) {
+    return A.S.updateProfile({ myCar: c }).then(function () { user().myCar = c; if (A.refresh) A.refresh(); });
   }
 
   // ------------------------------------------------------------------ vehicles pages
@@ -648,6 +696,26 @@
     if (!el || !A) return;
     var a = el.getAttribute("data-va"), id = el.getAttribute("data-id");
     if (a === "tab") { V.tab = el.getAttribute("data-v"); A.route(); }
+    else if (a === "mc-done") {
+      var o0 = myCarOdo();
+      A.sheet('<h2 style="margin:0 0 6px">✅ I did the service</h2><p class="sub">The next reminder counts from this km.</p><div class="grid2">' + A.field("mc-date", "Date", "date", A.today(), 'max="' + e(A.today()) + '"') +
+        A.field("mc-km", "Km on the dashboard", "number", o0.km || "", 'inputmode="numeric"') + "</div>" + A.field("mc-note", "Note (optional)", "text", "", 'placeholder="e.g. Oil + filter, garage name"') +
+        '<div id="mc-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mc-go">Save</button></div>', function (box, close) {
+        box.querySelector("#mc-go").addEventListener("click", function () {
+          var d = box.querySelector("#f-mc-date").value, km = Number(box.querySelector("#f-mc-km").value) || 0, m = box.querySelector("#mc-msg");
+          if (!d || d > A.today()) { m.hidden = false; m.textContent = "Please choose the date (today or before)."; return; }
+          if (!km) { m.hidden = false; m.textContent = "Please type the km on the dashboard."; return; }
+          var c = Object.assign({}, myCar()); c.services = (c.services || []).concat([{ date: d, km: km, note: box.querySelector("#f-mc-note").value.trim(), at: Date.now() }]);
+          saveMyCar(c).then(function () { close(); A.toast("Service saved"); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+        });
+      });
+    }
+    else if (a === "mc-del") {
+      var at = Number(el.getAttribute("data-i")), c1 = Object.assign({}, myCar());
+      c1.services = (c1.services || []).filter(function (x) { return Number(x.at) !== at; });
+      saveMyCar(c1).catch(function (er) { A.toast(A.S.friendly(er).message); });
+    }
+    else if (a === "mc-off") saveMyCar(null).then(function () { A.toast("Reminders stopped"); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
     else if (a === "month") { V.month = el.getAttribute("data-v"); A.route(); }
     else if (a === "rep") { V.rep = el.getAttribute("data-v"); A.route(); }
     else if (a === "rep-file") reportFile(el.getAttribute("data-v"), !!el.getAttribute("data-share"));
@@ -692,6 +760,19 @@
   document.addEventListener("submit", function (ev) {
     var id = ev.target.id;
     if (id === "veh-form") { ev.preventDefault(); saveVehicle(ev.target); }
+    else if (id === "mycar-form") {
+      ev.preventDefault();
+      var f = ev.target, g = function (n) { var x = f.querySelector('[name="' + n + '"]'); return x ? x.value.trim() : ""; };
+      var c = Object.assign({}, myCar() || {}, { plate: g("plate").toUpperCase(), model: g("model"), everyKm: Number(g("everyKm")) || 0, everyMo: Number(g("everyMo")) || 0 });
+      if (f.querySelector('[name="firstKm"]')) c.firstKm = Number(g("firstKm")) || 0;
+      if (!c.everyKm && !c.everyMo && !c.firstKm) return A.toast("Please enter how often the service is (km or months)");
+      c.services = (c.services || []).slice();
+      if (g("lastKm") || g("lastDate")) {
+        if (g("lastDate") > A.today()) return A.toast("The last service date can't be in the future");
+        c.services.push({ date: g("lastDate") || A.today(), km: Number(g("lastKm")) || 0, note: "Before the app", at: Date.now() });
+      }
+      saveMyCar(c).then(function () { A.toast("Saved"); }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+    }
     else if (id === "vm-form") { ev.preventDefault(); saveMaint(ev.target); }
     else if (id === "exp-form") { ev.preventDefault(); saveExp(ev.target); }
   });
@@ -715,6 +796,8 @@
       }).filter(function (x) { return x.s && x.s.level !== "ok"; });
     },
     svc: function (v) { return svc(v); },
+    /** 8.6.13 the person's own car: {plate, s} when its service is due soon / overdue, else null */
+    myCarItem: function () { var s = myCarSvc(), c = myCar(); return s && s.level !== "ok" ? { plate: c.plate || c.model || "My car", s: s } : null; },
     /** 8.2.1: every dated document of the vehicles in use: {vid, plate, key, type, number, expiry, days, done}. */
     docItems: function () {
       var out = [];
@@ -769,6 +852,7 @@
     pages: {
       veh: function (parts) {
         A = window.EZApp;
+        if (parts[1] === "mycar") return viewMyCar();
         if (parts[1] === "v") return viewVehicle(parts[2]);
         if (parts[1] === "new") return viewVehicleForm(null);
         if (parts[1] === "edit") return viewVehicleForm(parts[2]);
@@ -788,6 +872,7 @@
       var t = [], todo = V.exps.filter(toAct).length, ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; }).length;
       if (isOffice()) t.push({ href: "#/veh", label: "Vehicles", icon: A.ICON.car, note: "Service, registration, insurance, repairs", badge: needAttention().length || "" });
       else if (myVehicle()) t.push({ href: "#/veh", label: "My vehicle", icon: A.ICON.car, note: myVehicle().plate });
+      if (A.hasFuel(user()) && !A.isMgmt(user())) { var mcs = myCarSvc(); t.push({ href: "#/veh/mycar", label: "My car service", icon: A.ICON.car, note: mcs ? (mcs.first ? "First service " : "Next service ") + svcLine(mcs) : "Your own car: service reminders from your fuel bills", badge: mcs && mcs.level !== "ok" ? 1 : "" }); }
       t.push({ href: "#/exp", label: "Expenses", icon: A.ICON.receipt, note: isOffice() ? "Staff expenses to approve and pay" : "Paid for something? Claim it back", badge: (isOffice() ? todo : ret) || "" });
       return t;
     },
@@ -808,8 +893,11 @@
         var ms = mv ? svc(mv) : null;
         if (ms && ms.level === "ok") h += '<a class="banner info banner-link" href="#/veh">🔧 ' + e(mv.plate) + ": next service " +
           e([ms.nextKm ? "at " + ms.nextKm.toLocaleString() + " km (" + ms.left.toLocaleString() + " km left)" : "", ms.dueDate ? (ms.nextKm ? "or " : "") + "on " + A.fmtDate(ms.dueDate) : ""].filter(Boolean).join(" ")) + " →</a>";
-        else if (!ms && al.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + e(mv.plate) + ": " + e(al[0][1]) + " →</a>";
+        if (!ms && al.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + e(mv.plate) + ": " + e(al[0][1]) + " →</a>";
       }
+      // 8.6.13 my own car: always the next service while not yet due (then it is in the expiry slider)
+      var cs = A.isMgmt(user()) ? null : myCarSvc();
+      if (cs && cs.level === "ok") h += '<a class="banner info banner-link" href="#/veh/mycar">🚗 My car: next service ' + e(svcLine(cs)) + " →</a>";
       return h;
     },
     // for the bell: what is waiting, and what happened to my expenses

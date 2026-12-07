@@ -57,6 +57,16 @@
         expiry: s.dueDate || "", done: null, href: "#/veh/v/" + x.vid, canDone: false, canRenew: false,
         svcAdd: canVeh() ? "#/veh/m/new/" + x.vid : "" });
     });
+    // 8.6.13 the person's own car
+    var mc = window.EZVeh && window.EZVeh.myCarItem ? window.EZVeh.myCarItem() : null;
+    if (mc) {
+      var cs = mc.s, ckBad = cs.left !== null && cs.left <= 0, cdBad = cs.dd !== null && cs.dd < 0, ckm = cs.left !== null ? Math.abs(cs.left) : null;
+      var cUse = ckm !== null && (ckBad || !cdBad && (cs.dd === null || cs.left <= cs.warnKm));
+      out.push({ k: "s:mycar", svc: true, icon: "🚗", who: "My car" + (mc.plate && mc.plate !== "My car" ? " · " + mc.plate : ""), type: cs.first ? "First service" : "Service due", number: "",
+        sub: [cs.nextKm ? "at " + cs.nextKm.toLocaleString() + " km" : "", cs.dueDate ? "on " + A.fmtDate(cs.dueDate) : "", cs.odo ? "now " + cs.odo.toLocaleString() + " km" : ""].filter(Boolean).join(" · "),
+        big: cUse ? ckm.toLocaleString() : Math.abs(cs.dd), unit: cUse ? (ckBad ? "km over" : "km left") : cdBad ? "days over" : "days left",
+        bad: cs.level === "bad", days: cs.level === "bad" ? -0.5 : cUse ? Math.round(cs.left / 100) : cs.dd, expiry: cs.dueDate || "", done: null, href: "#/veh/mycar", canDone: false, canRenew: false, svcAdd: "" });
+    }
     return out.sort(function (a, b) { return a.days - b.days || (a.who || "").localeCompare(b.who || ""); });
   }
   function find(k) { return items().filter(function (x) { return x.k === k; })[0] || null; }

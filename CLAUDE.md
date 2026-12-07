@@ -360,6 +360,11 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   ("tap Save bill again", `btn.__jumpOk`) – a typing slip would otherwise move the vehicle's km for good (rules: odometer only upwards).
   `odometer(v)` counts bills with `vehicleId === ""` (own car) no longer for the assigned driver's vehicle (only old bills without the field) and
   returns `src` ("fuel bill · driver" / record kind), shown on the vehicle page.
+- 8.6.13 (owner: "staff own car too") **My car service** (`#/veh/mycar`, More tile for people with Fuel allowance, not management): `users.myCar`
+  {plate, model, everyKm, everyMo, firstKm, services [{date, km, note, at}]} written by the person (`updateProfile` allows `myCar`; no rules change).
+  Km = their own bills with `vehicleId ""` (or older bills without the field when no company vehicle is theirs) and recorded services; same `svcCore`
+  as company vehicles. "✅ I did the service" (date + km, default today's km). Home: info line "🚗 My car: next service at …" while not due, then the
+  expiry slider item `s:mycar` (`EZVeh.myCarItem()`).
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,
