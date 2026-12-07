@@ -364,7 +364,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   {plate, model, everyKm, everyMo, firstKm, services [{date, km, note, at}]} written by the person (`updateProfile` allows `myCar`; no rules change).
   Km = their own bills with `vehicleId ""` (or older bills without the field when no company vehicle is theirs) and recorded services; same `svcCore`
   as company vehicles. "✅ I did the service" (date + km, default today's km). Home: info line "🚗 My car: next service at …" while not due, then the
-  expiry slider item `s:mycar` (`EZVeh.myCarItem()`).
+  expiry slider item `s:mycar` (`EZVeh.myCarItem()`). 8.6.14: "Is the car new or used?" chips – Used (default): last service km + date, or "Don't know?
+  Count from today's km" (fills the km from the fuel bills + today); New: first service km. Save refuses a used car without a starting km.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,

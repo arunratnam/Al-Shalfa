@@ -207,8 +207,12 @@
     h += '<form id="mycar-form" class="card stack"><div class="eyebrow">' + (myCar() ? "Settings" : "Set up") + "</div>" +
       '<div class="grid2">' + A.field("plate", "Plate no. (optional)", "text", c.plate || "", "") + A.field("model", "Make / model (optional)", "text", c.model || "", 'placeholder="e.g. Toyota Corolla"') + "</div>" +
       '<div class="grid2">' + A.field("everyKm", "Service every (km)", "number", c.everyKm || (myCar() ? "" : 5000), 'inputmode="numeric"') + A.field("everyMo", "or every (months)", "number", c.everyMo || "", 'inputmode="numeric"') + "</div>" +
-      (ls ? "" : '<div class="grid2">' + A.field("lastKm", "Last service at (km)", "number", "", 'inputmode="numeric"') + A.field("lastDate", "Last service date", "date", "", "") + "</div>" +
-        '<div class="grid2">' + A.field("firstKm", "New car: first service at (km)", "number", c.firstKm || "", 'inputmode="numeric" placeholder="e.g. 1000"') + "<div></div></div>") +
+      // 8.6.14 (owner: "own used car also"): a used car has no first service – it starts from its last service, or from today's km when nobody knows
+      (ls ? "" : '<div class="field"><label>Is the car new or used?</label><div class="btn-row" style="margin:0"><button type="button" class="chip' + (c.firstKm ? "" : " on") + '" data-va="mc-kind" data-v="used">Used car</button>' +
+        '<button type="button" class="chip' + (c.firstKm ? " on" : "") + '" data-va="mc-kind" data-v="new">New car</button></div></div>' +
+        '<div class="mc-used stack"' + (c.firstKm ? " hidden" : "") + '><div class="grid2">' + A.field("lastKm", "Last service at (km)", "number", "", 'inputmode="numeric"') + A.field("lastDate", "Last service date", "date", "", 'max="' + e(A.today()) + '"') + "</div>" +
+        '<button type="button" class="btn small" data-va="mc-nokm">Don\'t know? Count from today\'s km' + (myCarOdo().km ? " (" + myCarOdo().km.toLocaleString() + " km)" : "") + "</button></div>" +
+        '<div class="mc-new"' + (c.firstKm ? "" : " hidden") + '><div class="grid2">' + A.field("firstKm", "First service at (km)", "number", c.firstKm || "", 'inputmode="numeric" placeholder="e.g. 1000"') + "<div></div></div></div>") +
       '<button class="btn primary block" type="submit">Save</button>' + (myCar() ? '<button type="button" class="btn block" data-va="mc-off">Stop the reminders</button>' : "") + "</form>";
     if (sv.length) h += '<div class="section-title"><h2>Services</h2></div><div class="card flush list">' + sv.map(function (x, i) {
       return '<div class="item"><div class="main"><b>' + e(A.fmtDate(x.date)) + "</b><span>" + e([x.km ? Number(x.km).toLocaleString() + " km" : "", x.note].filter(Boolean).join(" · ")) + '</span></div><div class="side"><button class="btn small" data-va="mc-del" data-i="' + e(x.at || "") + '">Remove</button></div></div>';
@@ -710,6 +714,17 @@
         });
       });
     }
+    else if (a === "mc-kind") {
+      var fm = el.closest("form"), nw = el.getAttribute("data-v") === "new";
+      fm.querySelectorAll('[data-va="mc-kind"]').forEach(function (b) { b.classList.toggle("on", b === el); });
+      fm.querySelector(".mc-new").hidden = !nw; fm.querySelector(".mc-used").hidden = nw;
+    }
+    else if (a === "mc-nokm") {
+      var od = myCarOdo().km, fm2 = el.closest("form");
+      if (!od) { A.toast("Add a fuel bill first (it gives today's km), or type the km"); return; }
+      fm2.querySelector('[name="lastKm"]').value = od; fm2.querySelector('[name="lastDate"]').value = A.today();
+      A.toast("Counting from " + od.toLocaleString() + " km – tap Save");
+    }
     else if (a === "mc-del") {
       var at = Number(el.getAttribute("data-i")), c1 = Object.assign({}, myCar());
       c1.services = (c1.services || []).filter(function (x) { return Number(x.at) !== at; });
@@ -764,7 +779,9 @@
       ev.preventDefault();
       var f = ev.target, g = function (n) { var x = f.querySelector('[name="' + n + '"]'); return x ? x.value.trim() : ""; };
       var c = Object.assign({}, myCar() || {}, { plate: g("plate").toUpperCase(), model: g("model"), everyKm: Number(g("everyKm")) || 0, everyMo: Number(g("everyMo")) || 0 });
-      if (f.querySelector('[name="firstKm"]')) c.firstKm = Number(g("firstKm")) || 0;
+      var isNew = f.querySelector(".mc-new") && !f.querySelector(".mc-new").hidden;
+      if (f.querySelector('[name="firstKm"]')) c.firstKm = isNew ? Number(g("firstKm")) || 0 : 0;
+      if (f.querySelector(".mc-used") && !isNew && !g("lastKm") && !(c.services || []).length) return A.toast("Used car: type the last service km, or tap \"Don't know? Count from today's km\"");
       if (!c.everyKm && !c.everyMo && !c.firstKm) return A.toast("Please enter how often the service is (km or months)");
       c.services = (c.services || []).slice();
       if (g("lastKm") || g("lastDate")) {
