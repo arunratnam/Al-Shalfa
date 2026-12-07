@@ -629,8 +629,17 @@
       },
       /** The owner (owner/main {uid, name}): the one admin who changes people's access and settings. */
       watchOwner: function (cb) {
-        // not allowed to read = someone else is the owner (their name stays hidden)
-        return db.collection("owner").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () { cb({ hidden: true }); });
+        // not allowed to read = someone else is the owner (their name stays hidden); 8.6.2: look again every minute, so a person
+        // just made a second owner gets the owner options without reopening the app
+        var off = null, timer = null, stopped = false;
+        function go() {
+          off = db.collection("owner").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () {
+            cb({ hidden: true });
+            if (!stopped) timer = setTimeout(go, 60000);
+          });
+        }
+        go();
+        return function () { stopped = true; clearTimeout(timer); if (off) off(); };
       },
       /** appupdate/main {mode: latest | pin | off, version}: which online update the Android phones may take. */
       watchAppUpdate: function (cb) {
@@ -639,6 +648,10 @@
       setAppUpdate: function (data) {
         data.at = now(); data.by = current.name || "";
         return db.collection("appupdate").doc("main").set(data).catch(function (e) { throw friendly(e); });
+      },
+      /** 8.6.2 the main owner sets the second owners (owner/main.co). */
+      setCoOwners: function (co, names) {
+        return db.collection("owner").doc("main").update({ co: co, coNames: names || {}, coAt: now() }).catch(function (e) { throw friendly(e); });
       },
       claimOwner: function () {
         return db.collection("owner").doc("main").set({ uid: current.uid, name: current.name || "", at: now() }).catch(function (e) { throw friendly(e); });

@@ -26,12 +26,17 @@ function recipients(id, users) {
  * May this person set a new password for someone else? Admins and above (admin role, so admin / CEO / owner), allowed and active;
  * never for themselves (they use "Forgot password?"); another admin's password only by the owner (when an owner is set).
  */
+/** 8.6.2 owners = [main owner uid, …second owners] (or one uid string, as before). */
+function ownerList(o) { return (Array.isArray(o) ? o : [o]).filter(Boolean); }
+
 function canSetPassword(callerUid, caller, targetUid, target, ownerUid) {
+  const owners = ownerList(ownerUid), isOwn = owners.indexOf(callerUid) >= 0;
   if (!caller || caller.role !== "admin" || caller.active === false || caller.pending) return "Only admins can set passwords.";
   if (!target) return "That person was not found.";
   if (callerUid === targetUid) return "Use Profile → Change password for your own.";
-  if (ownerUid && targetUid === ownerUid) return "Only the owner can change the owner's password.";
-  if (ownerUid && target.role === "admin" && callerUid !== ownerUid) return "Only the owner can set an admin's password.";
+  if (owners.length && targetUid === owners[0]) return "Only the owner can change the owner's password.";
+  if (owners.length && owners.indexOf(targetUid) >= 0 && callerUid !== owners[0]) return "Only the owner can change an owner's password.";
+  if (owners.length && target.role === "admin" && !isOwn) return "Only the owner can set an admin's password.";
   return "";
 }
 
@@ -42,10 +47,11 @@ function canSetPassword(callerUid, caller, targetUid, target, ownerUid) {
  */
 function canDeleteAccount(callerUid, caller, targetUid, target, ownerUid) {
   if (!caller || caller.role !== "admin" || caller.active === false || caller.pending) return "Only the owner can delete accounts.";
-  if (ownerUid && callerUid !== ownerUid) return "Only the owner can delete accounts.";
+  const owners = ownerList(ownerUid);
+  if (owners.length && owners.indexOf(callerUid) < 0) return "Only the owner can delete accounts.";
   if (!targetUid) return "That person was not found.";
   if (callerUid === targetUid) return "You can't delete your own account here.";
-  if (ownerUid && targetUid === ownerUid) return "The owner's account can't be deleted.";
+  if (owners.indexOf(targetUid) >= 0) return "The owner's account can't be deleted.";
   return "";
 }
 

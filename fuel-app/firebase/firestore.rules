@@ -30,19 +30,27 @@ service cloud.firestore {
     }
 
     // ---- overtime approvers, given only by the owner on People: CEO and HR (the owner can do both steps) ----
-    function isCEO() { return isOffice() && (me().get('ceo', false) == true || (isAdmin() && ownerSet() && get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid)); }
-    function isHR() { return isOffice() && (me().get('hr', false) == true || me().get('ceo', false) == true || (isAdmin() && ownerSet() && get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid)); }
+    function isCEO() { return isOffice() && (me().get('ceo', false) == true || (isAdmin() && isOwnerUid(request.auth.uid))); }
+    function isHR() { return isOffice() && (me().get('hr', false) == true || me().get('ceo', false) == true || (isAdmin() && isOwnerUid(request.auth.uid))); }
 
     // ---- the owner: one admin (set once from People) is the only one who changes people's access and settings ----
     function ownerSet() { return exists(/databases/$(database)/documents/owner/main); }
-    function isOwner() { return isAdmin() && (!ownerSet() || get(/databases/$(database)/documents/owner/main).data.uid == request.auth.uid); }
+    function ownerDoc() { return get(/databases/$(database)/documents/owner/main).data; }
+    // 8.6.2: the owner (uid) and up to 3 second owners (co: [uid]) – second owners have every owner power, but can't touch the main owner
+    function isOwnerUid(u) { return ownerSet() && (ownerDoc().uid == u || u in ownerDoc().get('co', [])); }
+    function isMainOwner() { return isAdmin() && ownerSet() && ownerDoc().uid == request.auth.uid; }
+    function isOwner() { return isAdmin() && (!ownerSet() || isOwnerUid(request.auth.uid)); }
     match /owner/{id} {
       // only the owner sees it (other admins just find it locked); before anyone claims it, admins see that it is free.
       // The rules themselves read it with get(), which isn't limited by this.
-      allow read: if isAdmin() && (resource == null || resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() && (resource == null || resource.data.uid == request.auth.uid || request.auth.uid in resource.data.get('co', []));
       // claimed once by an admin for themselves; to change the owner later, delete this document in the Firebase console
       allow create: if isAdmin() && id == 'main' && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if false;
+      // only the main owner adds / removes second owners (co, coNames, coAt); the main owner itself never changes here
+      allow update: if isAdmin() && id == 'main' && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['co', 'coNames', 'coAt'])
+        && request.resource.data.co is list && request.resource.data.co.size() <= 3 && !(request.auth.uid in request.resource.data.co);
+      allow delete: if false;
     }
 
     // ---- which app version the Android phones may download online (only the owner decides) ----
@@ -61,11 +69,12 @@ service cloud.firestore {
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
       allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl']))
         || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl']))
-        || isOwner()
+        // second owners can't change the main owner's account
+        || (isOwner() && !(ownerSet() && ownerDoc().uid == uid && request.auth.uid != uid))
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
         || (canApprove() && request.auth.uid != uid && resource.data.get('pending', false) == true && resource.data.active == false
           && changes().hasOnly(['active', 'pending', 'allowedAt', 'allowedBy']) && request.resource.data.active == true && request.resource.data.pending == false);
-      allow delete: if isOwner();
+      allow delete: if isOwner() && !isOwnerUid(uid);
     }
 
     // ---- fuel bills ----

@@ -35,6 +35,12 @@ Firebase console) is the only one who changes people's access and settings: rule
 fuel, track, wh, sales, leaveDays, shiftId, allowedAt/By, offBy/At and user delete; other admins see People read-only (`canPeople()`,
 `lockRow`). Before an owner is set every admin can (old behaviour). The owner doc is readable only by the owner (other admins get
 permission-denied → `{hidden:true}` → locked, no name shown).
+8.6.2 **second owners** (owner: "give all owner options to Harichandra", both stay owners): `owner/main.co` [uid] (≤ 3, `coNames`, `coAt`), set only by the main
+owner on People → "👑 Add a second owner" (admins only; `coOwnerBox()`, `S.setCoOwners`). Rules: `isOwnerUid(u)` (main or co) → `isOwner()`, `isCEO()` / `isHR()`;
+second owners may read owner/main but never change it, never change the main owner's users doc, and no owner's users doc can be deleted. App: `isOwnerUid()`,
+`isMainOwner()`, `ownerUids()` (CEO / HR pings), `canPeople()` / `canDel()` use them; the main owner's People row is locked for second owners; `isMgmt` / auto `monitor`
+stay main-owner only (tick "Management" for a second owner if wanted). `watchOwner` re-tries every 60 s after permission-denied, so a new second owner gets
+the options without reopening. Functions logic takes `[main, ...co]`: second owners delete accounts / set admin passwords, never an owner's account.
 Update approval: `appupdate/main` {mode latest|pin|off, version} (owner writes, everyone reads). Android takes an online update only
 when allowed (`maybeUpdate`: pin = the update.json version must equal the allowed one; no doc = off). Owner card in Profile
 ("Allow this version" / "Always the latest" / "Pause updates"). iPhone/PC always load the newest website.

@@ -78,6 +78,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.6.2 second owners (Harichandra): main owner adds on People → "👑 Add a second owner". **New rules + functions – publish / deploy!**
+
 - 8.6.1 web: tap an announcement photo → full-screen viewer with pinch / double-tap zoom, Save / Share, Back closes it.
 
 - **8.6** APK versionCode 102 / versionName 8.6: location on for everyone while clocked in (Android even with the app closed, iPhone / PC while open); switching location off is detected → loud notice on the phone, `live.locOff`, urgent ping to managers after 3 min, red tile on the office dashboard + "⚠ Location OFF" on the Live map. No rules change. See CLAUDE.md "Location on for everyone".

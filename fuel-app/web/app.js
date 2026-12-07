@@ -88,8 +88,12 @@
   /** A management person's number is shown only to the owner and to themselves. */
   function showPhoneOf(u) { return !isMgmt(u) || canPeople() || (u && st.user && u.uid === st.user.uid); }
   /** 7.16.23 the owner turns off / deletes staff accounts (never their own, never the owner's). */
-  function canDel(u) { return !LOCAL && canPeople() && !!u && !!u.uid && u.uid !== (st.user || {}).uid && !(st.owner && st.owner.uid === u.uid); }
-  function canPeople() { return isAdmin() && (!st.owner || st.owner.uid === (st.user || {}).uid); }
+  function canDel(u) { return !LOCAL && canPeople() && !!u && !!u.uid && u.uid !== (st.user || {}).uid && !isOwnerUid(u.uid); }
+  function canPeople() { return isAdmin() && (!st.owner || isOwnerUid((st.user || {}).uid)); }
+  /** 8.6.2: the owner and the second owners (owner/main.co) – the same powers; only the main owner adds / removes second owners. */
+  function isOwnerUid(uid) { return !!uid && !!st.owner && !st.owner.hidden && (st.owner.uid === uid || (st.owner.co || []).indexOf(uid) >= 0); }
+  function isMainOwner() { return !!st.owner && !st.owner.hidden && st.owner.uid === (st.user || {}).uid; }
+  function ownerUids() { return st.owner && !st.owner.hidden && st.owner.uid ? [st.owner.uid].concat(st.owner.co || []) : []; }
   function hasFuel(u) { return LOCAL || !u || u.fuel !== false; }
   /** Warehouse IN/OUT: supervisors and above, and people the admin ticked on the People page. */
   function hasWh(u) { u = u || st.user; return !LOCAL && !!u && u.active !== false && (["supervisor", "manager", "admin"].indexOf(u.role) >= 0 || u.wh === true); }
@@ -735,7 +739,7 @@
   /** What a person still has to fill in on their profile. */
   function profileMissing(u) {
     if (LOCAL || !u) return [];
-    if (roleKey(u) === "ceo" || u.ceo === true || isMgmt(u) || (st.owner && st.owner.uid === u.uid)) return []; // management, the CEO and the owner are never asked
+    if (roleKey(u) === "ceo" || u.ceo === true || isMgmt(u) || isOwnerUid(u.uid)) return []; // management, the CEO and the owners are never asked
     var m = [];
     if (!u.name || u.name.trim().length < 3 || u.name.trim().indexOf(" ") < 0) m.push("full name");
     if (!u.phone) m.push("mobile number");
@@ -1552,6 +1556,23 @@
   function roleName(r) { return r === "ceo" ? "CEO" : r === "hr" ? "HR" : r === "tl" ? "Team Leader" : S.ROLE_LABELS[r] || r; }
   function roleOf(u) { return u ? roleName(roleKey(u)) : ""; }
 
+  /** 8.6.2 People: who the owners are; the main owner adds / removes second owners (admins only). */
+  function coOwnerBox() {
+    var o = st.owner || {}, co = o.co || [], name = function (uid) { var u = st.users.filter(function (x) { return x.uid === uid; })[0]; return u ? u.name || u.email : (o.coNames || {})[uid] || "?"; };
+    var h = '<div class="card stack" style="margin-bottom:12px;border-left:4px solid var(--brand)"><b>🔒 Owners – only they change people\'s access and settings</b>' +
+      '<div class="sub" style="margin:0">👑 ' + esc(name(o.uid)) + " (main owner)" + co.map(function (u) { return '<br>👑 ' + esc(name(u)) + " (second owner)" + (isMainOwner() ? ' <button class="link bad-link" data-act="co-del" data-uid="' + esc(u) + '">Remove</button>' : ""); }).join("") + "</div>";
+    if (isMainOwner() && co.length < 3) h += '<button class="btn small" data-act="co-add" style="align-self:flex-start">👑 Add a second owner</button>';
+    else if (!isMainOwner()) h += '<div class="sub" style="margin:0;font-size:12.5px">You have every owner option. Only the main owner adds or removes owners.</div>';
+    return h + "</div>";
+  }
+  function coOwnerSet(co, toastMsg) {
+    var names = {};
+    co.forEach(function (uid) { var u = st.users.filter(function (x) { return x.uid === uid; })[0]; if (u) names[uid] = u.name || u.email || ""; });
+    return S.setCoOwners(co, names).then(function () { toast(toastMsg); }).catch(function (x) {
+      toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet – publish them first." : x.message);
+    });
+  }
+
   function viewUsers() {
     if (!isAdmin()) return '<div class="card empty"><b>Admin only</b></div>';
     var order = function (u) { return u.pending && u.active === false ? 0 : u.active === false ? 2 : 1; };
@@ -1559,7 +1580,7 @@
     var offCount = st.users.filter(function (x) { return x.active === false && !x.pending; }).length, lock = !canPeople();
     var ownerNote = !st.owner ? '<div class="banner info stack" style="margin-bottom:12px"><div><b>Who may change people\'s access?</b> Right now every admin can. Make yourself the owner and only you can change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales, shifts and leave days. Other admins can still see them.</div>' +
         '<button class="btn small primary" data-act="claim-owner" style="align-self:flex-start">Make me the owner</button></div>'
-      : st.owner.uid === st.user.uid ? '<p class="sub" style="font-size:13px">🔒 You are the owner: only you can change people\'s access and settings.</p>'
+      : isOwnerUid(st.user.uid) ? coOwnerBox()
       : '<div class="banner warn" style="margin-bottom:12px">🔒 Only the owner can change people\'s access and settings. You can see them here.</div>';
     var h = ownerNote + (offCount > 1 && !lock ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
       '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div>' + masterBar() + '<p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list people">';
@@ -1601,7 +1622,7 @@
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
-        " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock ? lockRow(btn) : btn) + pwBtn + "</div></div>";
+        " · " + esc(u.employeeId || "no ID") + " · " + esc(u.vehicle || "no vehicle") + '</span></div><div class="side">' + state + (lock || (st.owner && !isMainOwner() && st.owner.uid === u.uid && !me) ? lockRow(btn) : btn) + pwBtn + "</div></div>";
     }).join("");
     return h + "</div>" + '<div class="card" style="margin-top:14px;font-size:13.5px"><b>Roles</b><br>' +
       "<b>Driver / Staff:</b> adds their own fuel bills and claims.<br>" +
@@ -3185,12 +3206,12 @@
   }
   function pingCEO(o, min) {
     var to = st.users.filter(function (u) { return u.ceo === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
-    if (st.owner && st.owner.uid) to.push(st.owner.uid);
+    ownerUids().forEach(function (x) { if (to.indexOf(x) < 0) to.push(x); });
     ping(to, { title: "Overtime to approve: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min), href: "#/time/ot" });
   }
   function pingHR(o, min) {
     var to = st.users.filter(function (u) { return u.hr === true && u.uid !== o.ownerUid; }).map(function (u) { return u.uid; });
-    if (st.owner && st.owner.uid && to.indexOf(st.owner.uid) < 0) to.push(st.owner.uid);
+    ownerUids().forEach(function (x) { if (to.indexOf(x) < 0) to.push(x); });
     ping(to, { title: "CEO approved overtime: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min) + " · " + kd(otKD(min)) + " KD – approved by " + st.user.name + ". Please give the final approval.", href: "#/time/ot", prio: "high" });
   }
 
@@ -3629,6 +3650,30 @@
           });
         });
         break;
+      case "co-add": {
+        var cands = st.users.filter(function (u) { return u.role === "admin" && u.active !== false && !u.pending && !isOwnerUid(u.uid); });
+        sheet('<h2 style="margin:0 0 8px">👑 Add a second owner</h2><p class="sub">They get every owner option: People access, roles, allow / turn off, ticks, staff details, app updates, CEO / HR steps, deleting accounts. ' +
+          'They can\'t change your account or add / remove owners. Only <b>admins</b> can be owners – make the person Admin first.</p>' +
+          (cands.length ? '<div class="field"><label>Admin</label><select id="co-pick">' + cands.map(function (u) { return '<option value="' + esc(u.uid) + '">' + esc(u.name || u.email) + "</option>"; }).join("") + "</select></div>" +
+            '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="co-go">Make second owner</button></div>'
+            : '<div class="banner warn">No other admin yet. On People, set the person\'s role to Admin, then come back.</div><div class="btn-row"><button class="btn" data-close>Close</button></div>'), function (box, close) {
+          var go = box.querySelector("#co-go");
+          if (go) go.addEventListener("click", function () {
+            var uid = box.querySelector("#co-pick").value, u = st.users.filter(function (x) { return x.uid === uid; })[0];
+            close(); coOwnerSet((st.owner.co || []).concat([uid]), "👑 " + ((u && u.name) || "They") + " is now a second owner");
+          });
+        });
+        break;
+      }
+      case "co-del": {
+        var cu = el.getAttribute("data-uid"), cn = (st.users.filter(function (x) { return x.uid === cu; })[0] || {}).name || "this person";
+        sheet('<h2 style="margin:0 0 8px">Remove ' + esc(cn) + ' as owner?</h2><p class="sub">They stay an admin but lose the owner options.</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="co-x">Remove</button></div>', function (box, close) {
+          box.querySelector("#co-x").addEventListener("click", function () {
+            close(); coOwnerSet((st.owner.co || []).filter(function (x) { return x !== cu; }), cn + " is no longer an owner");
+          });
+        });
+        break;
+      }
       case "claim-owner":
         sheet('<h2 style="margin:0 0 8px">Make yourself the owner?</h2><p class="sub">Only you will be able to change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales access, shifts and leave days. This can only be undone in the Firebase console.</p>' +
           '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="own-go">Make me the owner</button></div>', function (box, close) {
@@ -4643,7 +4688,7 @@
 
   // helpers the section files (warehouse.js ...) use
   window.EZApp = {
-    photoViewer: photoViewer,
+    photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,

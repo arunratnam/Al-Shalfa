@@ -69,7 +69,7 @@ async function setPassword(callerUid, data) {
   if (!uid || pw.length < 6 || pw.length > 64) throw new functions.https.HttpsError("invalid-argument", "The password needs at least 6 characters.");
   const db = admin.firestore();
   const [c, t, o] = await Promise.all([db.collection("users").doc(callerUid).get(), db.collection("users").doc(uid).get(), db.collection("owner").doc("main").get()]);
-  const why = canSetPassword(callerUid, c.exists ? c.data() : null, uid, t.exists ? t.data() : null, o.exists ? o.data().uid : "");
+  const why = canSetPassword(callerUid, c.exists ? c.data() : null, uid, t.exists ? t.data() : null, o.exists ? [o.data().uid].concat(o.data().co || []) : []);
   if (why) throw new functions.https.HttpsError("permission-denied", why);
   await admin.auth().updateUser(uid, { password: pw });
   await db.collection("users").doc(uid).update({ mustChangePw: true, pwSetBy: c.data().name || "", pwSetAt: Date.now() });
@@ -88,7 +88,7 @@ async function deleteAccount(callerUid, data) {
   if (!callerUid) throw new functions.https.HttpsError("unauthenticated", "Please sign in again.");
   const db = admin.firestore();
   const [c, t, o] = await Promise.all([db.collection("users").doc(callerUid).get(), uid ? db.collection("users").doc(uid).get() : null, db.collection("owner").doc("main").get()]);
-  const why = canDeleteAccount(callerUid, c.exists ? c.data() : null, uid, t && t.exists ? t.data() : null, o.exists ? o.data().uid : "");
+  const why = canDeleteAccount(callerUid, c.exists ? c.data() : null, uid, t && t.exists ? t.data() : null, o.exists ? [o.data().uid].concat(o.data().co || []) : []);
   if (why) throw new functions.https.HttpsError("permission-denied", why);
   let email = (t && t.exists && t.data().email) || "";
   try { const a = await admin.auth().getUser(uid); email = a.email || email; await admin.auth().deleteUser(uid); }
