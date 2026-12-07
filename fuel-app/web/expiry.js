@@ -48,6 +48,11 @@
     // 8.6.10 (owner): vehicle services due soon / overdue in the same slider (office: every vehicle, a driver: their own). Nothing to mark here –
     // the office records the service on the vehicle page, which moves the next one on.
     if (window.EZVeh && window.EZVeh.serviceItems) window.EZVeh.serviceItems().forEach(function (x) {
+      if (x.s.none) { // 8.6.16: service plan set but no service recorded yet
+        out.push({ k: "s:" + x.vid, svc: true, icon: "🔧", who: x.plate, type: "Service not recorded yet", number: "", sub: "Record the last service so the reminder can count" + (x.s.odo ? " · now " + x.s.odo.toLocaleString() + " km" : ""),
+          big: "!", unit: "to record", bad: false, days: 59, expiry: "", done: null, href: "#/veh/v/" + x.vid, canDone: false, canRenew: false, svcAdd: canVeh() ? "#/veh/m/new/" + x.vid : "" });
+        return;
+      }
       var s = x.s, kmBad = s.left !== null && s.left <= 0, dBad = s.dd !== null && s.dd < 0, km = s.left !== null ? Math.abs(s.left) : null;
       var useKm = km !== null && (kmBad || !dBad && (s.dd === null || s.left <= s.warnKm));
       out.push({ k: "s:" + x.vid, svc: true, icon: "🔧", who: x.plate, type: s.first ? "First service" : "Service due", number: "",

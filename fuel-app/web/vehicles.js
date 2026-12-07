@@ -809,7 +809,10 @@
     serviceItems: function () {
       // 8.6.15 (owner: "everyone can notice, same as company vehicle papers"): every company vehicle for everyone
       return V.vehicles.filter(function (v) { return v.active !== false; }).map(function (v) {
-        return { vid: v.id, plate: v.plate, vtype: v.type, s: svc(v) };
+        var sv = svc(v);
+        // 8.6.16 (owner: "same place as the ID reminder"): a vehicle with a service plan but no service recorded yet is in the slider too
+        if (!sv && !lastService(v) && (Number(v.serviceKm) || Number(v.serviceMonths))) sv = { none: true, level: "warn", odo: odometer(v).km };
+        return { vid: v.id, plate: v.plate, vtype: v.type, s: sv };
       }).filter(function (x) { return x.s && x.s.level !== "ok"; });
     },
     svc: function (v) { return svc(v); },
@@ -912,7 +915,7 @@
       if (isOffice()) {
         // service due / overdue is in the expiry slider (8.6.10); this banner is left for "No service recorded yet"
         var na = V.vehicles.filter(function (v) { var s = svc(v); return v.active !== false && !(s && s.level !== "ok") && alerts(v, true).length; }), todo = V.exps.filter(toAct);
-        if (na.length) h += '<a class="banner warn banner-link" href="#/veh">🚗 ' + A.plural(na.length, "vehicle") + (na.length === 1 ? " needs" : " need") + " a service →</a>";
+        // 8.6.16: vehicle service lives in the expiry slider only (no separate banner)
         if (todo.length) h += '<a class="banner info banner-link" href="#/exp">🧾 ' + A.plural(todo.length, "expense") + " waiting for you →</a>";
       } else {
         var ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; });

@@ -370,6 +370,8 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   `remindVehDocs` (managers / admins' app, re-run 5 s after each vehicles snapshot, safe because each reminder is kept in `vnotified`) also pings
   the assigned driver + `_managers` once per service and level: tag `svc|<nextKm>|<dueDate>|warn|bad`, "🔧 Service due soon / overdue: plate",
   high priority when overdue. Own cars stay private to the person.
+- 8.6.16 (owner: "same place as the ID reminder"): the office banner "N vehicles need a service" is gone; a vehicle with a service plan but no
+  service recorded (`serviceItems` → `{none: true}`) is a slider item "Service not recorded yet · ! TO RECORD" with "🔧 Record service" for the office.
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,
