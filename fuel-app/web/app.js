@@ -2487,9 +2487,10 @@
     var monthBills = billsWithMileage(st.allBills).filter(function (b) { return monthOf(b.date) === month; });
     var h = '<div class="spread"><h1>Fuel</h1><span class="row"><a class="btn small" href="#/reports">Monthly reports</a><a class="btn small" href="#/claims/all">All claims</a></span></div>' +
       '<p class="sub">Fuel bills and claims from drivers · ' + esc(monthLabel(month)) + "</p>";
+    if (window.EZGen) h += EZGen.card(); // 8.6.18 the animated Generator tile right at the top of Fuel
     h += myFuelCard();
     h += fuelPricesCard();
-    if (window.EZGen) h += EZGen.card();
+
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
     h += '<div class="kpis">' +
       kpi("Drivers", ds.filter(function (d) { return d.active; }).length, "", ds.filter(function (d) { return driverStats(d).open >= CLAIM_SIZE; }).length + " ready to claim") +

@@ -770,6 +770,11 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   next pump date when the generator has a tank size. Form: date, meter (must be above the pump before / below the one after), litres, price,
   amount live, preview "Since 1 Dec: ran 80 h in 4 days · 3.25 L / hour". Animated hero (`.gp-*`: flowing gradient, tank with moving diesel, count-up
   numbers via `afterRender`), L/h bars, pump list, Excel (Summary + one sheet per generator), WhatsApp summary. No daily reminder banner. No rules change.
+- 8.6.18 (owner: "a real separate icon under Fuel, attractive and animated" + "auto calculated per day and per hour how many litres burnt"): `EZGen.card()` =
+  animated **Generator tile** at the top of the office Fuel tab (also on staff Home for `gen` people): glossy orange 3D icon with a spinning fan, flickering bolt,
+  blinking LED and exhaust puffs (`GENART`), "N L · KD this month", one row per generator with a tank ring gauge (`ring()`), "L/h · L/day · KD/day" and a
+  "Next pump Nd" chip (red pulse ≤ 1 day); tap = `#/gen`. Page hero: 2 × 2 tiles **Litres / hour, Litres / day, KD / hour, KD / day** + "Runs about N h a day ·
+  % of the day · about N KD a month"; pump rows show L/day; Excel and WhatsApp text include L/day and KD/day. CSS `.gx-*`, `.gp-run`.
 
 ## Operations schedule on the dashboard (7.16.5)
 

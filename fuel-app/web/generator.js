@@ -94,12 +94,17 @@
     var g = o.g, last = o.last;
     var h = '<div class="gp-hero"><div class="gp-glow"></div><div class="gp-top"><div><div class="gp-name"><i class="gp-bolt">⚡</i>' + e(g.name) + "</div><small>" + e([g.warehouse ? whName(g.warehouse) : "", g.tank ? "tank " + n1(g.tank) + " L" : ""].filter(Boolean).join(" · ")) + "</small></div>" + tank(o) + "</div>";
     if (!last) return h + '<p class="gp-empty">No diesel pump yet. Tap <b>⛽ Diesel pumped</b> and type the hour meter + litres.</p></div>';
+    // 8.6.18 (owner: "auto calculated per day and per hour – litres burnt and cost"): 2 × 2 tiles + running hours a day
+    var kdd = o.perDay ? o.perDay * (o.kdh / o.lph) : null;
     h += '<div class="gp-kpis">' +
-      '<div><small>Litres / hour</small>' + (o.lph ? cnt(o.lph, 2) : "<b>—</b>") + "</div>" +
-      '<div><small>Runs / day</small>' + (o.hpd != null ? cnt(o.hpd, 1, "", " h") : "<b>—</b>") + "</div>" +
-      '<div><small>KD / hour</small>' + (o.kdh ? cnt(o.kdh, 3) : "<b>—</b>") + "</div></div>";
+      '<div><small>⛽ Litres / hour</small>' + (o.lph ? cnt(o.lph, 2) : "<b>—</b>") + "</div>" +
+      '<div><small>⛽ Litres / day</small>' + (o.perDay ? cnt(o.perDay, 1) : "<b>—</b>") + "</div>" +
+      '<div><small>💰 KD / hour</small>' + (o.kdh ? cnt(o.kdh, 3) : "<b>—</b>") + "</div>" +
+      '<div><small>💰 KD / day</small>' + (kdd ? cnt(kdd, 3) : "<b>—</b>") + "</div></div>" +
+      (o.hpd != null ? '<div class="gp-run"><i></i>Runs about <b>' + n1(o.hpd) + " h a day</b> · " + Math.round(Math.min(100, o.hpd / 24 * 100)) + "% of the day" +
+        (kdd ? " · about <b>" + kd3(kdd * 30) + " KD a month</b>" : "") + "</div>" : "");
     h += '<div class="gp-line"><span>⛽ Last pump <b>' + e(A.fmtDate(last.l.date)) + "</b>" + (o.since ? " · " + o.since + (o.since === 1 ? " day ago" : " days ago") : " · today") + "</span><span>Meter <b>" + n1(last.l.meter) + " h</b></span></div>";
-    if (o.meterNow != null && o.since) h += '<div class="gp-line"><span>Meter now about <b>' + n1(o.meterNow) + " h</b></span>" + (o.perDay ? "<span>~" + n1(o.perDay) + " L a day</span>" : "") + "</div>";
+    if (o.meterNow != null && o.since) h += '<div class="gp-line"><span>Meter now about <b>' + n1(o.meterNow) + " h</b></span>" + (o.perDay ? "<span>~" + n1(o.perDay * o.since) + " L burnt since</span>" : "") + "</div>";
     if (o.next) h += '<div class="gp-next ' + (o.nextIn <= 1 ? "hot" : "") + '">⏳ Next pump about <b>' + e(A.fmtDate(o.next)) + "</b> · " + (o.nextIn < 0 ? "due now" : o.nextIn === 0 ? "today" : "in " + o.nextIn + " day" + (o.nextIn === 1 ? "" : "s")) + "</div>";
     else if (o.n < 2) h += '<div class="gp-next">From the next pump the app works out litres / hour, hours a day and cost.</div>';
     return h + "</div>";
@@ -117,14 +122,14 @@
     return '<div class="section-title"><h2>Diesel pumps</h2></div><div class="gp-list">' + o.S.slice().reverse().map(function (x, i) {
       var l = x.l;
       return '<a class="gp-row" style="--d:' + Math.min(i, 10) * 60 + 'ms" href="#/gen/log/' + e(l.genId) + "/" + e(l.date) + '"><div class="gp-dt"><b>' + e(A.fmtDate(l.date).replace(/,? \d{4}$/, "")) + "</b><small>" + e(l.date.slice(0, 4)) + "</small></div>" +
-        '<div class="gp-mid"><b>⛽ ' + n1(l.litres) + " L · " + kd3(x.kd) + " KD</b><small>Meter " + n1(l.meter) + " h" + (x.prev ? " · ran " + n1(x.hrs) + " h in " + x.days + " day" + (x.days === 1 ? "" : "s") : " · first entry") + "</small></div>" +
+        '<div class="gp-mid"><b>⛽ ' + n1(l.litres) + " L · " + kd3(x.kd) + " KD</b><small>Meter " + n1(l.meter) + " h" + (x.prev ? " · ran " + n1(x.hrs) + " h in " + x.days + " day" + (x.days === 1 ? "" : "s") + (x.days ? " · " + n1((Number(l.litres) || 0) / x.days) + " L/day" : "") : " · first entry") + "</small></div>" +
         '<div class="gp-side">' + (x.lph ? "<b>" + n2(x.lph) + "</b><small>L / h</small>" : "<small>start</small>") + "</div></a>";
     }).join("") + "</div>";
   }
   function viewMain() {
     if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Not for this account</b>Ask the owner for the "⚡ Generator log" tick.</div>';
     var gs = gensOn();
-    var h = back("#/fuel", "Fuel") + '<div class="spread"><h1>⚡ Generator diesel</h1>' + (A.isOffice() ? '<button class="btn small" data-gn="gens">⚙ Generators</button>' : "") + "</div>" +
+    var h = back("#/claims", "Fuel") + '<div class="spread"><h1>⚡ Generator diesel</h1>' + (A.isOffice() ? '<button class="btn small" data-gn="gens">⚙ Generators</button>' : "") + "</div>" +
       '<p class="sub">Only at each diesel pump: the hour meter, the litres and the price (' + kd3(PRICE) + " KD a litre, changeable). The app works out the rest.</p>";
     if (!G.loaded) return h + '<div class="card empty"><b>Loading…</b></div>';
     if (!gs.length) return h + '<div class="card empty"><b>No generator yet</b>' + (A.isOffice() ? '<button class="btn primary" data-gn="gen-new" style="margin-top:10px">+ Add generator</button>' : "The office adds the generators.") + "</div>";
@@ -234,18 +239,18 @@
   }
 
   function rows(g) {
-    var out = [["Pump date", "Generator", "Hour meter (h)", "Hours ran since last pump", "Days", "Hours a day", "Litres pumped", "Price / L (KD)", "Amount (KD)", "Litres / hour", "KD / hour", "Note", "By"]];
+    var out = [["Pump date", "Generator", "Hour meter (h)", "Hours ran since last pump", "Days", "Hours a day", "Litres pumped", "Price / L (KD)", "Amount (KD)", "Litres / hour", "Litres / day", "KD / hour", "KD / day", "Note", "By"]];
     segs(g.id).forEach(function (x) {
       var l = x.l, r = function (v, d) { return v == null ? "" : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); };
-      out.push([l.date, g.name, Number(l.meter) || 0, x.prev ? r(x.hrs, 1) : "first", x.prev ? x.days : "", r(x.hpd, 1), Number(l.litres) || 0, priceOf(l), r(x.kd, 3), r(x.lph, 2), r(x.kdh, 3), l.note || "", l.byName || ""]);
+      out.push([l.date, g.name, Number(l.meter) || 0, x.prev ? r(x.hrs, 1) : "first", x.prev ? x.days : "", r(x.hpd, 1), Number(l.litres) || 0, priceOf(l), r(x.kd, 3), r(x.lph, 2), x.prev && x.days ? r((Number(l.litres) || 0) / x.days, 1) : "", r(x.kdh, 3), x.prev && x.days ? r(x.kd / x.days, 3) : "", l.note || "", l.byName || ""]);
     });
     return out;
   }
   function xls() {
-    var gs = gensOn(), sheets = [], sum = [["Generator", "Pumps", "Litres", "KD", "Litres / hour", "Hours a day", "Last pump", "Meter at last pump"]];
+    var gs = gensOn(), sheets = [], sum = [["Generator", "Pumps", "Litres", "KD", "Litres / hour", "Litres / day", "KD / hour", "KD / day", "Hours a day", "Last pump", "Meter at last pump"]];
     gs.forEach(function (g) {
       var o = stats(g);
-      sum.push([g.name, o.n, Math.round(o.litres * 100) / 100, Math.round(o.kd * 1000) / 1000, o.lph ? Math.round(o.lph * 100) / 100 : "", o.hpd != null ? Math.round(o.hpd * 10) / 10 : "", o.last ? o.last.l.date : "", o.last ? Number(o.last.l.meter) : ""]);
+      sum.push([g.name, o.n, Math.round(o.litres * 100) / 100, Math.round(o.kd * 1000) / 1000, o.lph ? Math.round(o.lph * 100) / 100 : "", o.perDay ? Math.round(o.perDay * 10) / 10 : "", o.kdh ? Math.round(o.kdh * 1000) / 1000 : "", o.perDay && o.lph ? Math.round(o.perDay * o.kdh / o.lph * 1000) / 1000 : "", o.hpd != null ? Math.round(o.hpd * 10) / 10 : "", o.last ? o.last.l.date : "", o.last ? Number(o.last.l.meter) : ""]);
       sheets.push({ name: String(g.name).replace(/[\\/?*\[\]:]/g, " ").slice(0, 30) || "Generator", rows: rows(g) });
     });
     try { A.saveFile(window.EZBackup.xlsx([{ name: "Summary", rows: sum }].concat(sheets)), "Generator diesel " + A.today() + ".xlsx"); }
@@ -255,7 +260,7 @@
     var g = genOf(G.gen) || gensOn()[0]; if (!g) return;
     var o = stats(g), last = o.last;
     var t = "⚡ " + g.name + " – diesel\n" + (last ? "Last pump " + A.fmtDate(last.l.date) + ": " + n1(last.l.litres) + " L, " + kd3(last.kd) + " KD, meter " + n1(last.l.meter) + " h\n" : "") +
-      (o.lph ? "Litres per hour: " + n2(o.lph) + "\n" : "") + (o.hpd != null ? "Runs about " + n1(o.hpd) + " h a day\n" : "") + (o.kdh ? "Cost: " + kd3(o.kdh) + " KD per hour\n" : "") +
+      (o.lph ? "Litres per hour: " + n2(o.lph) + "\n" : "") + (o.perDay ? "Litres per day: " + n1(o.perDay) + "\n" : "") + (o.hpd != null ? "Runs about " + n1(o.hpd) + " h a day\n" : "") + (o.kdh ? "Cost: " + kd3(o.kdh) + " KD per hour" + (o.perDay ? " · " + kd3(o.perDay * o.kdh / o.lph) + " KD per day" : "") + "\n" : "") +
       "This month: " + n1(o.mon.litres) + " L · " + kd3(o.mon.kd) + " KD" + (o.next ? "\nNext pump about " + A.fmtDate(o.next) : "");
     window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank");
   }
@@ -295,17 +300,37 @@
     });
   }
 
-  /** Card in the office Fuel tab */
+  /** 8.6.18 (owner: "a real separate icon under Fuel, very attractive and animated"): the generator tile – a glossy 3D app icon with a running
+   *  generator drawing (spinning fan, flickering bolt, exhaust puffs), and per generator a tank ring + litres / hour + next pump. */
+  var GENART = '<svg class="gx-art" viewBox="0 0 96 96" aria-hidden="true">' +
+    '<g class="gx-puffs"><circle cx="74" cy="14" r="5"/><circle cx="80" cy="8" r="4"/><circle cx="70" cy="6" r="3"/></g>' +
+    '<rect x="66" y="18" width="7" height="14" rx="2" fill="#475569"/>' +
+    '<rect x="10" y="30" width="76" height="46" rx="9" fill="url(#gxBody)" stroke="rgba(255,255,255,.55)" stroke-width="1.5"/>' +
+    '<rect x="16" y="76" width="10" height="7" rx="2" fill="#334155"/><rect x="70" y="76" width="10" height="7" rx="2" fill="#334155"/>' +
+    '<circle cx="34" cy="53" r="15" fill="#0f172a" stroke="#fde68a" stroke-width="2"/>' +
+    '<g class="gx-fan"><path d="M34 53 L34 40 A13 13 0 0 1 45 47 Z M34 53 L45 59 A13 13 0 0 1 34 66 Z M34 53 L23 59 A13 13 0 0 1 23 47 Z" fill="#fbbf24"/><circle cx="34" cy="53" r="3" fill="#fff"/></g>' +
+    '<rect x="56" y="40" width="22" height="12" rx="3" fill="#0f172a"/><rect class="gx-led" x="59" y="43" width="7" height="6" rx="1.5" fill="#22c55e"/>' +
+    '<path class="gx-bolt" d="M68 55 l-6 10 h5 l-3 9 l9 -12 h-5 l3 -7 z" fill="#fde047" stroke="#f59e0b" stroke-width="1"/>' +
+    '<defs><linearGradient id="gxBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#c2410c"/></linearGradient></defs></svg>';
+  function ring(pct) {
+    var p = pct == null ? 0 : Math.max(0, Math.min(100, pct)), c = 2 * Math.PI * 16, col = pct == null ? "rgba(255,255,255,.35)" : p <= 20 ? "#f87171" : p <= 45 ? "#fb923c" : "#34d399";
+    return '<svg class="gx-ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="5"/>' +
+      '<circle class="gx-ring-v" cx="20" cy="20" r="16" fill="none" stroke="' + col + '" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" style="--off:' + (c * (1 - p / 100)).toFixed(1) + ';--full:' + c.toFixed(1) + '" transform="rotate(-90 20 20)"/>' +
+      '<text x="20" y="24" text-anchor="middle">' + (pct == null ? "⛽" : Math.round(p) + "%") + "</text></svg>";
+  }
   function card() {
     A = window.EZApp;
     if (!can() || !G.loaded) return "";
     var gs = gensOn();
-    if (!gs.length) return '<a class="card gn-card" href="#/gen"><div class="gn-ic">⚡</div><div class="main"><div class="eyebrow">Generator diesel</div><b>Track diesel pumps</b><div class="sub" style="margin:2px 0 0">Add your generator to start</div></div><span class="gn-go">›</span></a>';
-    return gs.map(function (g) {
+    var rowsH = gs.length ? gs.map(function (g) {
       var o = stats(g);
-      return '<a class="card gn-card" href="#/gen"><div class="gn-ic">⚡</div><div class="main"><div class="eyebrow">' + e(g.name) + "</div><b>" + (o.lph ? n2(o.lph) + " L / hour" : o.last ? "Last pump " + e(A.fmtDate(o.last.l.date)) : "No pump yet") + "</b>" +
-        '<div class="sub" style="margin:2px 0 0">' + e(["This month " + n1(o.mon.litres) + " L · " + kd3(o.mon.kd) + " KD", o.next ? "next pump ~" + A.fmtDate(o.next) : ""].filter(Boolean).join(" · ")) + "</div></div><span class=\"gn-go\">›</span></a>";
-    }).join("");
+      return '<div class="gx-gen">' + ring(o.left) + '<div class="gx-gi"><b>' + e(g.name) + "</b><small>" +
+        e(o.lph ? n2(o.lph) + " L/h · " + (o.perDay ? n1(o.perDay) + " L/day · " + kd3(o.perDay * o.kdh / o.lph) + " KD/day" : "") : o.last ? "Last pump " + A.fmtDate(o.last.l.date) : "No pump yet") + "</small></div>" +
+        (o.next ? '<span class="gx-next' + (o.nextIn <= 1 ? " hot" : "") + '"><small>Next pump</small><b>' + (o.nextIn <= 0 ? "Now" : o.nextIn + "d") + "</b></span>" : "") + "</div>";
+    }).join("") : '<div class="gx-gen"><div class="gx-gi"><b>Add your generator</b><small>⚙ Generators → + Add</small></div></div>';
+    var mon = A.sum(gs.map(stats), function (o) { return o.mon.kd; }), lit = A.sum(gs.map(stats), function (o) { return o.mon.litres; });
+    return '<a class="gx" href="#/gen"><span class="gx-aura"></span><span class="gx-icon">' + GENART + '</span><span class="gx-body"><span class="gx-t"><b>Generator</b><i>' +
+      (gs.length ? n1(lit) + " L · " + kd3(mon) + " KD this month" : "Diesel tracker") + "</i></span>" + rowsH + '</span><span class="gx-go">›</span></a>';
   }
 
   (window.EZModules = window.EZModules || []).push({
@@ -321,6 +346,7 @@
       if (!can()) return [];
       return [{ href: "#/gen", label: "Generator diesel", icon: A.ICON.fuel || A.ICON.clock, note: "Diesel pumps, litres per hour, cost" }];
     },
+    banners: function () { A = window.EZApp; return can() && !A.isOffice() ? card() : ""; },
     afterRender: function () { A = window.EZApp; if (/^#\/gen/.test(location.hash)) { countUp(); preview(); } },
     holdRefresh: function (hash) { return /^#\/gen\/log\b/.test(hash); },
     subscribe: function (st, add) {
