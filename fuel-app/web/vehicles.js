@@ -144,7 +144,13 @@
       if (dd < 0) out.push(["bad", "Service overdue since " + A.fmtDate(addMonths(ls.date, everyMo))]);
       else if (dd <= 14) out.push(["warn", "Service due on " + A.fmtDate(addMonths(ls.date, everyMo))]);
     }
-    if (!ls && (everyKm || everyMo)) out.push(["warn", "No service recorded yet"]);
+    // 8.6.9 (owner): a new vehicle's FIRST service at its own km (e.g. Toyota 1,000 km), then every serviceKm from the last service
+    var firstKm = Number(v.firstServiceKm) || 0;
+    if (!ls && firstKm) {
+      var left1 = firstKm - odo;
+      if (left1 <= 0) out.push(["bad", "First service overdue by " + Math.abs(left1).toLocaleString() + " km (due at " + firstKm.toLocaleString() + " km)"]);
+      else if (left1 <= Math.min(500, Math.max(200, Math.round(firstKm / 2)))) out.push(["warn", "First service due in " + left1.toLocaleString() + " km (at " + firstKm.toLocaleString() + " km)"]);
+    } else if (!ls && (everyKm || everyMo)) out.push(["warn", "No service recorded yet"]);
     if (!noDocs) vdocs(v).forEach(function (d) {
       if (d.done || d.days === null || d.days > DOC_WARN) return;
       if (d.days < 0) out.push(["bad", d.type + " expired on " + A.fmtDate(d.expiry)]);
@@ -212,7 +218,8 @@
     var v = findV(id);
     if (!v) return back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="card empty"><b>' + (V.loaded ? "Vehicle not found" : "Loading…") + "</b></div>";
     var o = odometer(v), ls = lastService(v), al = alerts(v), hist = history(v);
-    var next = ls && (v.serviceKm || v.serviceMonths) ? [v.serviceKm && ls.km ? (ls.km + Number(v.serviceKm)).toLocaleString() + " km" : "", v.serviceMonths && ls.date ? A.fmtDate(addMonths(ls.date, Number(v.serviceMonths))) : ""].filter(Boolean).join(" or ") : "";
+    var next = !ls && Number(v.firstServiceKm) ? "First service at " + Number(v.firstServiceKm).toLocaleString() + " km, then every " + (Number(v.serviceKm) || 5000).toLocaleString() + " km" :
+      ls && (v.serviceKm || v.serviceMonths) ? [v.serviceKm && ls.km ? (ls.km + Number(v.serviceKm)).toLocaleString() + " km" : "", v.serviceMonths && ls.date ? A.fmtDate(addMonths(ls.date, Number(v.serviceMonths))) : ""].filter(Boolean).join(" or ") : "";
     var h = back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="spread"><h1>' + e(v.plate) + "</h1>" + (isOffice() ? '<a class="btn small" href="#/veh/edit/' + e(v.id) + '">Edit</a>' : "") + "</div>" +
       '<p class="sub">' + e([v.model, v.type, v.year, fuelName(v.fuelType), v.tankL ? v.tankL + " L tank" : "", v.color].filter(Boolean).join(" · ")) + "</p>" +
       (al.length ? '<div class="stack" style="margin-bottom:12px">' + al.map(function (a) { return '<div class="banner ' + (a[0] === "bad" ? "bad" : "warn") + '">' + e(a[1]) + "</div>"; }).join("") + "</div>" : "") +
@@ -275,8 +282,9 @@
       '<div class="grid2">' + A.field("odometer", "Odometer now (km)", "number", v.odometer || "", 'inputmode="numeric"') + A.field("odoDate", "Odometer date", "date", v.odoDate || A.today(), "") + "</div></div>" +
       '<div class="card stack"><div class="eyebrow">Service reminder</div><div class="grid2">' + A.field("serviceKm", "Service every (km)", "number", v.serviceKm || "", 'inputmode="numeric"') +
       A.field("serviceMonths", "or every (months)", "number", v.serviceMonths || "", 'inputmode="numeric"') + "</div>" +
+      '<div class="grid2">' + A.field("firstServiceKm", "First service at (km, new vehicle)", "number", v.firstServiceKm || "", 'inputmode="numeric" placeholder="e.g. 1000"') + "<div></div></div>" +
       '<div class="grid2">' + A.field("lastServiceKm", "Last service at (km)", "number", v.lastServiceKm || "", 'inputmode="numeric"') + A.field("lastServiceDate", "Last service date", "date", v.lastServiceDate || "", "") + "</div>" +
-      '<p class="sub" style="margin:0;font-size:12.5px">Later services you record on the vehicle page update this automatically. The odometer also follows the driver\'s fuel bills.</p></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">New vehicle: put the first service km (e.g. 1000) and leave Last service empty – after the first service is recorded, the reminder counts "every (km)" from it. Later services you record on the vehicle page update this automatically. The odometer also follows the driver\'s fuel bills.</p></div>' +
       '<div class="card stack"><div class="eyebrow">🪪 Registration card (إجازة تسيير مركبة)</div>' +
       '<p class="sub" style="margin:0;font-size:12.5px">Copy it from the vehicle\'s Kuwait registration card (daftar). The card has one expiry date – registration and insurance end together.</p>' +
       '<div class="grid2">' + A.selectField("licPurpose", "License purpose (غرض الترخيص)", LIC_PURPOSES, v.licPurpose || "") + A.field("regIssued", "Card issued on (optional)", "date", v.regIssued || "", "") + "</div>" +
@@ -524,7 +532,7 @@
     var u = (A.st.users || []).filter(function (x) { return x.uid === v.assignedUid; })[0];
     var data = { insNo: v.insNo || "", insCo: v.insCo || "", licPurpose: v.licPurpose || "", regOwner: v.regOwner || "", regOwnerNo: v.regOwnerNo || "", regIssued: v.regIssued || "",
       engineNo: v.engineNo || "", shape: v.shape || "", seats: num(v.seats), weight: v.weight || "", payload: v.payload || "", vdocs: vd, plate: v.plate.toUpperCase(), model: v.model, type: v.type, year: num(v.year), fuelType: v.fuelType || "petrol", tankL: num(v.tankL), chassis: v.chassis || "", color: v.color || "", assignedUid: v.assignedUid || "", assignedName: u ? u.name : "",
-      odometer: num(v.odometer), odoDate: v.odoDate, serviceKm: num(v.serviceKm), serviceMonths: num(v.serviceMonths), lastServiceKm: num(v.lastServiceKm),
+      odometer: num(v.odometer), odoDate: v.odoDate, serviceKm: num(v.serviceKm), serviceMonths: num(v.serviceMonths), firstServiceKm: num(v.firstServiceKm), lastServiceKm: num(v.lastServiceKm),
       lastServiceDate: v.lastServiceDate, regExpiry: v.regExpiry || "", insExpiry: "", notes: v.notes, active: id ? !!f.querySelector('[name="active"]').checked : true, updatedAt: now() };
     var ref = id ? db().collection("vehicles").doc(id) : db().collection("vehicles").doc();
     if (!id) { data.createdAt = now(); data.createdBy = user().name; }

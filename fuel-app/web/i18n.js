@@ -424,7 +424,7 @@
     "History PDF": "السجل PDF", "Service and repair history": "سجل الصيانة والإصلاح", "Nothing recorded yet": "لا يوجد شيء مسجل بعد",
     "Plate number": "رقم اللوحة", "Make / model": "الشركة / الموديل", "Type": "النوع", "Year (optional)": "السنة (اختياري)", "Driver / user": "السائق / المستخدم",
     "Odometer now (km)": "العداد الآن (كم)", "Odometer date": "تاريخ العداد", "Service reminder": "تذكير الصيانة", "Service every (km)": "صيانة كل (كم)",
-    "or every (months)": "أو كل (أشهر)", "Last service at (km)": "آخر صيانة عند (كم)", "Last service date": "تاريخ آخر صيانة", "Documents": "المستندات",
+    "or every (months)": "أو كل (أشهر)", "Last service at (km)": "آخر صيانة عند (كم)", "First service at (km, new vehicle)": "أول صيانة عند (كم، مركبة جديدة)", "Last service date": "تاريخ آخر صيانة", "Documents": "المستندات",
     "Registration (istimara) until": "التسجيل (الاستمارة) حتى", "In use": "قيد الاستخدام", "New service / repair": "صيانة / إصلاح جديد",
     "Service / repair record": "سجل صيانة / إصلاح", "What was done": "ما الذي تم", "Odometer (km)": "العداد (كم)", "Cost (KD)": "التكلفة (د.ك)",
     "Workshop / garage": "الورشة / الكراج", "Details": "التفاصيل", "Receipt / bill photos": "صور الإيصال / الفاتورة", "Delete record": "حذف السجل",

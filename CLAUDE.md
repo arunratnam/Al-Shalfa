@@ -348,6 +348,9 @@ local time (`dateOf(ms)` / `today()`), never `new Date(ms).toISOString()` (UTC: 
   `engineNo`, `shape`, `seats`, `weight`, `payload`; photo box "Registration card photo (front / back)" (Take photo / Choose, `regPhotoIds` in `vphotos`).
   The separate insurance date and "+ Add another document" are gone (old `vdocs` still show in the form so they can be removed). `vdocs()` = one item
   key "reg" "Registration card (daftar)", number = policy; renew sets `regExpiry` + `insNo`. Vehicle page "🪪 Registration card" (details, photo for office). No rules change.
+- 8.6.9 (owner: "1st service at 1000 km, then every 5000"): vehicle `firstServiceKm` (form "First service at (km, new vehicle)"); while no service is
+  recorded the reminder is "First service due in N km (at 1,000 km)" / overdue (warning from min(500, max(200, first/2)) km before), after that every
+  `serviceKm` from the last recorded service. Vehicle page "Next service: First service at 1,000 km, then every 5,000 km".
 - PDFs `buildExpense`, `buildVehicleHistory`. Modules can add `menu()` tiles to `#/more` and `banners()` on the home screens.
 - 7.4 office **Dashboard = operations overview** (`viewOfficeOnline`): dark header (date, Live, on site / waiting for you / IN / OUT today),
   announcement slider, "Needs your action" tiles (new accounts, overtime step, fuel claims, + modules), the waiting-to-be-allowed list,
