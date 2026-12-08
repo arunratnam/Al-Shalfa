@@ -873,6 +873,7 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   capacity, allocated, remaining, status pill), customers. "⚙ Set up" sheet saves `wh[<id>]` {shelf, load, cbm, sqm, unC, note, secs [{name, levels, locs, occ, un}],
   areas [{code, type, cap, alloc}]}; section occupied empty = counted from goods-note location codes containing the section name (`secOcc`). Loading CBM = Σ areas.
   Entrance animations only on first show (`.cd-play`, `K.played`), count-up from the last shown value (`K.shown`), reduced-motion off. CSS `.cd-*`. No rules change.
+  8.7.6 (owner: "red theme"): the dashboard uses the EZ red palette (hero, table heads, chips, total card) instead of navy.
 
 ## Own domain (live 2026-12-02)
 
