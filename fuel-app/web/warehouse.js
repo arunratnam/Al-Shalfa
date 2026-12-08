@@ -1376,7 +1376,7 @@
   }
   function itemByCode(cid, code) { var c = String(code || "").trim().toUpperCase(); return (W.items || []).filter(function (x) { return x.customerId === cid && String(x.code).toUpperCase() === c; })[0] || null; }
   function itemByScan(cid, txt) {
-    var t = String(txt || "").trim().toUpperCase();
+    var t = String(txt || "").split(/\s*\|\s*|[\r\n]+/)[0].trim().toUpperCase(); // 8.7.25 label QRs: "CODE | Customer … | Item …"
     if (!t) return null;
     return custItems(cid).filter(function (x) { return String(x.barcode || "").toUpperCase() === t; })[0] || itemByCode(cid, t);
   }
@@ -1479,7 +1479,7 @@
         isc.addEventListener("click", function () {
           var k = isc.getAttribute("data-iscan") === "code" ? "code" : "barcode";
           window.EZScan.open({ title: k === "code" ? "Scan the item code" : "Scan the item's barcode or QR", raw: true, onCode: function (c) {
-            var t = String(c.text || "").trim();
+            var t = String(c.text || "").split(/\s*\|\s*|[\r\n]+/)[0].trim();
             if (!t) throw new Error("Nothing read – try again.");
             if (/^https?:/i.test(t)) throw new Error("That is a link / app QR, not an item code.");
             if (k === "code" && c.code && c.code.kind === "pid") throw new Error("That is a Pallet ID – it belongs to one pallet. Scan the product's own code.");

@@ -735,6 +735,7 @@
       return "^FO" + (x + Math.max(0, Math.floor((w - mod * bw) / 2))) + "," + y + "^BY" + bw + ",3^BCN," + h + ",N,N,N^FD" + t + "^FS\n";
     };
     var qrc = function (x, y, s, t) {
+      t = zs(t);
       var n = qr(t).getModuleCount(), mag = Math.max(1, Math.min(10, Math.floor(s / (n + 2))));
       return "^FO" + (x + Math.floor((s - n * mag) / 2) ) + "," + y + "^BQN,2," + mag + "^FDMA," + t + "^FS\n";
     };
@@ -744,7 +745,7 @@
       var bh = useBar && L.bar ? Math.round(Math.min(14 * d, H * (land ? 0.24 : 0.1))) : 0;
       if (land && H < 45 * d) {
         // 8.7.23 small labels (owner's 65 × 36 mm item labels): big QR on the left, the text beside it, nothing cut
-        var sm = Math.round(1.5 * d), qq = useQr && L.qr ? Math.min(H - 2 * sm, Math.round(W * 0.4)) : 0, xt = sm + (qq ? qq + gap : 0), wt = W - sm - xt, yy2 = sm;
+        var sm = Math.round(1.5 * d), qq = useQr && L.qr ? Math.min(H - 2 * sm, Math.round(W * (L.mid ? 0.4 : 0.47))) : 0, xt = sm + (qq ? qq + gap : 0), wt = W - sm - xt, yy2 = sm;
         if (qq) z += qrc(sm, sm, qq, L.qr);
         var hh2 = Math.round(2.6 * d), ht = Math.min(hh2, fitH(L.head, wt - 8, hh2, Math.round(1.7 * d)));
         z += "^FO" + xt + "," + yy2 + "^GB" + wt + "," + (hh2 + 6) + "," + (hh2 + 6) + "^FS\n" + "^FO" + (xt + 4) + "," + (yy2 + 4) + "^A0N," + ht + "," + ht + "^FR^FB" + (wt - 8) + ",1,0,L^FD" + zs(L.head) + "^FS\n";
@@ -753,7 +754,7 @@
         z += text(xt, yy2, wt, bg, L.big, 1, "L"); yy2 += bg + Math.round(d * 0.6);
         var bh2 = useBar && L.bar && !qq ? Math.round(7 * d) : 0, yEnd = H - sm - bh2;
         if (L.mid) { var mh2 = Math.round(3 * d), ml = Math.min(2, Math.max(1, Math.ceil(zs(L.mid).length * mh2 * 0.55 / wt))); if (yy2 + mh2 * ml <= yEnd) { z += text(xt, yy2, wt, mh2, L.mid, ml, "L"); yy2 += mh2 * ml + Math.round(d * 0.6); } }
-        (L.lines || []).forEach(function (t) { var lh = Math.round(2.3 * d), rl = Math.min(2, Math.max(1, Math.ceil(zs(t).length * lh * 0.5 / wt))); if (yy2 + lh * rl > yEnd) rl = 1; if (yy2 + lh <= yEnd) { z += text(xt, yy2, wt, lh, t, rl); yy2 += lh * rl + Math.round(d * 0.5); } });
+        (L.lines || []).forEach(function (t) { var lh = !L.mid && L.lines.length <= 2 ? Math.min(Math.round(3.4 * d), fitH(t, wt, Math.round(3.4 * d), Math.round(2.3 * d))) : Math.round(2.3 * d), rl = Math.min(2, Math.max(1, Math.ceil(zs(t).length * lh * 0.5 / wt))); if (yy2 + lh * rl > yEnd) rl = 1; if (yy2 + lh <= yEnd) { z += text(xt, yy2, wt, lh, t, rl); yy2 += lh * rl + Math.round(d * 0.5); } });
         if (bh2) z += bar(xt, H - sm - bh2, wt, bh2, L.bar);
       } else if (land) {
         var fw = W - 2 * m, y = m;
@@ -788,11 +789,13 @@
       var it = x.it, pid = pidK(m, x.line, x.k), loc = locK(m, x.line, x.k);
       var qtxt = x.q ? fq(x.q, it.per) + " " + pkgName(it.pkg) : "Line total " + fq(it.qty, it.per) + " " + pkgName(it.pkg);
       var cbm = n3(x.q && it.qty ? it.cbm / it.qty * x.q : it.cbm);
+      // 8.7.25 (owner): the sticker shows only the Pallet ID, customer, job number and Goods IN date – the rest is inside the QR
+      var info = [url("l", [m.id, x.line, x.q, x.k, x.n]), m.no || "", "Item " + (it.sku ? it.sku + " " : "") + (it.desc || ""), "Qty " + qtxt, "CBM " + cbm,
+        loc ? "Location " + loc : "", m.warehouseName ? "Warehouse " + m.warehouseName : "", m.containerNo ? "Container " + m.containerNo : "", "Label " + x.k + "/" + x.n];
       return {
-        head: (A.C.companyName || "") + " · " + (it.pkg === "pallet" ? "PALLET " : "LABEL ") + x.k + "/" + x.n,
-        big: (m.customerName || "").toUpperCase(), mid: loc ? "LOC " + loc : "",
-        lines: [it.desc || "", qtxt + " · " + cbm + " CBM", (m.no || "") + " · " + A.fmtDate(m.date) + " · " + (m.warehouseName || ""), m.jobNo ? "Job " + m.jobNo : "", m.containerNo ? "Cont " + m.containerNo : ""].filter(Boolean),
-        qr: url("l", [m.id, x.line, x.q, x.k, x.n]), bar: pid,
+        head: (m.customerName || "").toUpperCase(), big: pid, mid: "",
+        lines: [m.jobNo ? "Job " + m.jobNo : "", "Goods IN " + A.fmtDate(m.date)].filter(Boolean),
+        qr: info.filter(Boolean).join(" | ").slice(0, 600), bar: pid,
         row: [pid, m.customerName || "", it.desc || "", x.q || it.qty || "", pkgName(it.pkg), cbm, loc, m.no || "", m.date || "", m.warehouseName || "", m.jobNo || "", m.containerNo || "", x.k + "/" + x.n, url("l", [m.id, x.line, x.q, x.k, x.n])]
       };
     });
@@ -846,7 +849,8 @@
         var its = pick();
         if (!its.length) { A.toast("Tick at least one item."); return null; }
         var zi = its.map(function (x) {
-          return { head: String(cust.name || "").toUpperCase(), big: x.code, mid: x.name || "", lines: [itemInfo(x), x.barcode ? "Barcode " + x.barcode : ""].filter(Boolean), qr: x.code, bar: x.code,
+          return { head: String(cust.name || "").toUpperCase(), big: x.code, mid: "", lines: [],
+            qr: [x.code, "Customer " + (cust.name || ""), "Item " + (x.name || ""), itemInfo(x), x.barcode ? "Barcode " + x.barcode : ""].filter(Boolean).join(" | ").slice(0, 500), bar: x.code,
             row: [x.code, x.name || "", cust.name || "", pkgName(x.pkg), Number(x.per) > 1 ? x.per : "", x.l || "", x.w || "", x.h || "", x.barcode || "", x.code] };
         });
         return { items: zi, csv: [["ItemCode", "Item", "Customer", "Package", "UnitsEach", "L", "W", "H", "Barcode", "QR"]].concat(zi.map(function (x) { return x.row; })), name: "Item-labels-" + (cust.name || "").replace(/[^\w-]+/g, "-") };

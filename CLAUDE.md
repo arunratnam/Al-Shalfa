@@ -947,6 +947,12 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   landscape labels under 45 mm high: QR on the left (≤ 40 % of the width), black band with the head (font shrinks to fit), big code, name on 2 lines, info lines
   wrapped to 2 lines; Code 128 only when the QR is off. Item labels' head = the customer name. Checked with a local ZPL preview (Labelary is blocked here).
 
+- 8.7.25 (owner: "no location, description, warehouse on the Zebra sticker – those inside the code; only Pallet / SKU ID, customer, job number,
+  goods-in date visible"): Zebra pallet labels (`palletItems`) print head = customer, big = Pallet ID, lines Job + Goods IN date; the QR holds
+  "<app link> | IN-no | Item <sku> <desc> | Qty | CBM | Location | Warehouse | Label k/n" (the app link first, so app scanning works as before; `qrc` runs `zs`
+  on the data). Zebra item labels show only customer + item code; QR "CODE | Customer | Item | info | Barcode" (`itemByScan` and the code scan take the part
+  before the first "|"). Small-label layout: QR 47 % of the width when there is no name line, Job / date lines up to 3.4 mm. A4 PDFs unchanged.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
