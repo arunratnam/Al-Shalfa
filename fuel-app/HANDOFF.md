@@ -218,3 +218,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.10 (owner: "don't give the setting to the 2nd owner, only me"): App settings = **main owner only** (`A.isMainOwner()`; rules `isMainOwner()`).
 - 8.7.11 (owner: "data is so messy, make it clear"): note page 📍 Shelves card redone – per shelf: code + green CBM pill + × on top, one line per item ("150  Table", `shelfItems()`), pallet IDs small below; the "not on a shelf yet" box lists items the same way.
 - 8.7.12: goods note PDF with item photos = one table with a Photo column per line (`photoTable()` in pdf.js), like the customer's Items List; the separate photo cards section is gone.
+- 8.7.13: Goods IN line "Pieces inside each box" under the sizes with live "10 × 5 = 50 pcs total" (also OUT from stock, note page, PDF, form totals). Same `per` field as before.

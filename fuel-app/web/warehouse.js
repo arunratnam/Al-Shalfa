@@ -287,6 +287,13 @@
 
   // ------------------------------------------------------------------ IN / OUT form
 
+  /** 8.7.13 (owner): boxes × pieces inside each = total pieces (worked out by itself, also when goods go out). */
+  function pcsOf(it) { var per = Number(it.per) || 0; return per > 1 ? Math.round((Number(it.qty) || 0) * per + (Number(it.loose) || 0)) : 0; }
+  function pcsLine(it) {
+    var n = pcsOf(it), per = Number(it.per) || 0;
+    if (!(per > 1)) return "";
+    return '<span>' + (Number(it.qty) || 0) + " × " + per + (Number(it.loose) > 0 ? " + " + it.loose : "") + " =</span> <b>" + n + " pcs</b> <span>total</span>";
+  }
   function itemRow(it) {
     it = it || {};
     calc(it);
@@ -304,6 +311,8 @@
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
       '<label>CBM<input data-k="cbmIn" type="number" inputmode="decimal" min="0" step="any" placeholder="or type" title="Worked out from L × W × H, or type the CBM when there are no sizes" value="' + (it.cbm > 0 ? n3(it.cbm) : "") + '"' + ((Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0) ? " readonly" : "") + "></label>" +
       (Number(it.cbmEa) > 0 ? '<input type="hidden" data-k="cbmEa" value="' + e(it.cbmEa) + '">' : "") + "</div>" +
+      (W.formType !== "out" ? '<div class="wh-per"' + (it.pkg === "pcs" ? " hidden" : "") + '><label>Pieces inside each ' + e((pkgName(it.pkg) || "box").toLowerCase()) + '<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 5" value="' + e(it.per || "") + '"></label><div class="wh-pcs-tot" data-pcs>' + pcsLine(it) + "</div></div>"
+        : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label><div class="wh-pcs-tot" data-pcs>' + pcsLine(it) + "</div>" : "")) +
       (W.formType !== "out"
         // 8.5 (owner): IN lines carry the Pallet ID barcode stuck on the goods; the shelf location is one for the whole shipment (below)
         ? '<div class="wh-item-loc"><label class="wh-pid">Pallet ID (barcode on the goods)<span class="wh-locrow"><input data-k="pid" autocomplete="off" autocapitalize="characters" placeholder="Scan or type" value="' + e(it.pid || "") + '">' +
@@ -311,8 +320,6 @@
           '<input type="hidden" data-k="loc" value="' + e(it.loc || "") + '">' + ((it.put || []).length ? '<input type="hidden" data-k="put" value="' + e(JSON.stringify(it.put)) + '">' : "")
         : '<div class="wh-item-loc"><label>Location (rack / row / bay)<span class="wh-locrow"><input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
         (!it.stk && window.EZScan ? '<button type="button" class="btn small" data-wa="loc-scan" aria-label="Scan the location code">' + A.ICON.qr + '</button>' : "") + "</span></label>") +
-      (W.formType !== "out" ? '<label class="wh-per"' + (it.pkg === "pcs" ? " hidden" : "") + '>Pieces in each (optional)<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 12" value="' + e(it.per || "") + '"></label>'
-        : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label>' : "")) +
       (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
       // 8.7.8 (owner): every line can carry its own photo(s) – shown beside the line on the note and its PDF
       (linePhotosOn() || W.lph[key].keep.length ? '<div class="wh-lph"><div class="wh-photos wh-lph-grid" data-lph="' + key + '"></div>' + (linePhotosOn() ? '<div class="row">' +
@@ -807,10 +814,12 @@
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
       var it = items[i], ci = row.querySelector('[data-k="cbmIn"]'), auto = Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0;
       if (ci) { ci.readOnly = auto; if (auto && document.activeElement !== ci) ci.value = it.cbm > 0 ? n3(it.cbm) : ""; }
+      var pt = row.querySelector("[data-pcs]"); if (pt) pt.innerHTML = pcsLine(it);
     });
+    var tp = A.sum(items, pcsOf);
     var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
     if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty + (t.loose ? " + " + t.loose + " loose pcs" : "") +
-      "</b></div><div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div>" +
+      "</b></div>" + (tp ? "<div><span>Total pieces</span><b>" + tp + " pcs</b></div>" : "") + "<div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div>" +
       (dq ? '<div><span>Damaged</span><b class="warnline">' + dq + "</b></div>" : "") + "</div>";
   }
 
@@ -972,7 +981,7 @@
       (isIn ? noteShelf(m) : "") +
       '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th>' + (linePh(m) ? "<th>Photo</th>" : "") + '<th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
-        return "<tr><td>" + (i + 1) + "</td>" + (linePh(m) ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") + "<td>" + e(it.desc) + (it.loc && !(isIn && m.loc) ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? '<div class="wh-pidv">🏷️ ' + e(it.pid) + "</div>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + "</td><td>" +
+        return "<tr><td>" + (i + 1) + "</td>" + (linePh(m) ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") + "<td>" + e(it.desc) + (it.loc && !(isIn && m.loc) ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? '<div class="wh-pidv">🏷️ ' + e(it.pid) + "</div>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + (pcsOf(it) ? '<small class="wh-pcs-sm">= ' + pcsOf(it) + " pcs</small>" : "") + "</td><td>" +
           (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
       }).join("") + '<tr class="tot"><td></td>' + (linePh(m) ? "<td></td>" : "") + '<td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + (t.loose ? " + " + t.loose + " pcs" : "") + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
@@ -1649,7 +1658,7 @@
       // fill the usual size for this package when the boxes are empty
       var p = PKGS.filter(function (x) { return x[0] === t.value; })[0], row = t.closest(".wh-item");
       if (p) ["l", "w", "h"].forEach(function (k, i) { var inp = row.querySelector('[data-k="' + k + '"]'); if (!inp.value && p[2][i] !== "") inp.value = p[2][i]; });
-      var perL = row.querySelector(".wh-per"); if (perL) { perL.hidden = t.value === "pcs"; if (perL.hidden) perL.querySelector("input").value = ""; }
+      var perL = row.querySelector(".wh-per"); if (perL) { perL.hidden = t.value === "pcs"; if (perL.hidden) perL.querySelector("input").value = ""; var pl = perL.querySelector("label"); if (pl && pl.firstChild) pl.firstChild.nodeValue = "Pieces inside each " + (pkgName(t.value) || "box").toLowerCase() + " "; }
       updateTotals();
     } else if (t.getAttribute && (t.getAttribute("data-wf") === "wh" || t.getAttribute("data-wf") === "cust")) {
       W.f[t.getAttribute("data-wf")] = t.value;

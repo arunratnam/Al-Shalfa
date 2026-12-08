@@ -910,6 +910,10 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
 - 8.7.12 (owner sent a customer's "Items List" PDF: "arrange the pictures this way"): with "Photo for each item" the goods note PDF's B. GOODS is one table
   `photoTable()` (pdf.js): red header No. / Description (bold, location · pallet · damage type small under it) / Package / Qty / CBM / Damaged / Photo (40 mm column,
   34 mm rows, photo fitted not cropped; 2–3 photos = big one + small ones under; "No photo"), zebra rows, total row. The old "C. GOODS WITH PHOTOS" cards are gone.
+- 8.7.13 (owner: "box qty 10, 5 pieces in each = 50, sizes are for the box, release works it out itself"): the existing `per` field is now
+  "Pieces inside each <package>" right under the sizes (`.wh-per`, label follows the package) with a live "10 × 5 = **50 pcs** total" (`pcsOf` / `pcsLine`
+  in warehouse.js; OUT lines from stock show "2 × 5 + 3 = 13 pcs"), "Total pieces" in the form totals, "= 50 pcs" under Qty on the note page, PDF Qty
+  "10 = 50 pcs" / photo table "= 50 pcs" and the total row "· N pieces inside" (`pcsN` in pdf.js). CBM stays sizes × boxes. No data / rules change.
 
 ## Own domain (live 2026-12-02)
 
