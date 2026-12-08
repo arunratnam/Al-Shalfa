@@ -100,6 +100,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 8. Latest changes (newest first)
 
 - 8.7.4 Warehouse capacity back to the simple page (owner's choice): per warehouse only Total shelves CBM + Loading area total CBM (+ SQM), total = sum. The 8.7.3 location Excel upload is removed.
+- 8.7.5 Warehouse capacity in the owner's Excel dashboard format (sections, loading areas, CBM tiles, occupancy, animated), typed in "⚙ Set up".
 - 8.7.2 Warehouse capacity (`#/cap`, main owner only): total CBM / SQM per warehouse, customers' start CBM + IN − OUT since, space left. **Rules changed (whcap) – owner must publish.**
 - 8.7.1 Gmail inside the app with a Google app password (IMAP via the `mailbox` function) – owner doesn't want the browser. Needs functions deployed.
 - 8.7 Email (`web/mail.js`, `functions/mail.js`): Gmail, Outlook / Microsoft 365, other email by IMAP / SMTP. 8.6.21 generator month summary PDF.
