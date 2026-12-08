@@ -764,7 +764,7 @@
       var method = u16(b, p + 10), csize = u32(b, p + 20), nl = u16(b, p + 28), xl = u16(b, p + 30), cl = u16(b, p + 32), lho = u32(b, p + 42);
       var name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
       p += 46 + nl + xl + cl;
-      if (!/^(xl\/(sharedStrings\.xml|workbook\.xml|worksheets\/sheet\d+\.xml)|word\/document\.xml)$/.test(name)) continue;
+      if (!/^(xl\/(sharedStrings\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/sheet\d+\.xml)|word\/document\.xml)$/.test(name)) continue;
       var start = lho + 30 + u16(b, lho + 26) + u16(b, lho + 28), data = b.subarray(start, start + csize);
       jobs.push((function (nm, d, m) {
         if (m === 0) { out[nm] = d; return Promise.resolve(); }
@@ -776,14 +776,37 @@
   }
   function xmlOf(u8) { return new DOMParser().parseFromString(new TextDecoder().decode(u8), "application/xml"); }
   function colNo(ref) { var m = /^([A-Z]+)/.exec(ref || ""), n = 0; if (!m) return -1; for (var i = 0; i < m[1].length; i++) n = n * 26 + m[1].charCodeAt(i) - 64; return n - 1; }
+  function sharedOf(z) {
+    var ss = [];
+    if (z["xl/sharedStrings.xml"]) Array.prototype.forEach.call(xmlOf(z["xl/sharedStrings.xml"]).getElementsByTagName("si"), function (si) {
+      ss.push(Array.prototype.map.call(si.getElementsByTagName("t"), function (t) { return t.textContent; }).join(""));
+    });
+    return ss;
+  }
+  /** 8.7.3: every sheet of an .xlsx with its name → [{name, rows}] (in the workbook's order) */
+  function readXlsxBook(buf) {
+    return unzip(buf).then(function (z) {
+      var ss = sharedOf(z), rel = {}, out = [];
+      if (z["xl/_rels/workbook.xml.rels"]) Array.prototype.forEach.call(xmlOf(z["xl/_rels/workbook.xml.rels"]).getElementsByTagName("Relationship"), function (x) {
+        rel[x.getAttribute("Id")] = String(x.getAttribute("Target") || "").replace(/^\/?(xl\/)?/, "xl/");
+      });
+      if (z["xl/workbook.xml"]) Array.prototype.forEach.call(xmlOf(z["xl/workbook.xml"]).getElementsByTagName("sheet"), function (sh, i) {
+        var id = sh.getAttribute("r:id") || sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+        var path = rel[id] || "xl/worksheets/sheet" + (i + 1) + ".xml";
+        if (z[path]) out.push({ name: sh.getAttribute("name") || "Sheet" + (i + 1), rows: sheetRows(z[path], ss) });
+      });
+      return out;
+    });
+  }
   function readXlsx(buf) {
     return unzip(buf).then(function (z) {
-      var ss = [];
-      if (z["xl/sharedStrings.xml"]) Array.prototype.forEach.call(xmlOf(z["xl/sharedStrings.xml"]).getElementsByTagName("si"), function (si) {
-        ss.push(Array.prototype.map.call(si.getElementsByTagName("t"), function (t) { return t.textContent; }).join(""));
-      });
+      var ss = sharedOf(z);
       var sheet = z["xl/worksheets/sheet1.xml"] || z[Object.keys(z).filter(function (k) { return /worksheets\/sheet/.test(k); }).sort()[0]];
       if (!sheet) throw new Error("No sheet found in this Excel file.");
+      return sheetRows(sheet, ss);
+    });
+  }
+  function sheetRows(sheet, ss) {
       var rows = [];
       Array.prototype.forEach.call(xmlOf(sheet).getElementsByTagName("row"), function (r) {
         var line = [];
@@ -799,7 +822,6 @@
         if (line.some(function (x) { return x; })) rows.push(line);
       });
       return rows;
-    });
   }
   /** Word (.docx): the biggest table in the document, as rows of cell text */
   function readDocx(buf) {
@@ -1097,7 +1119,7 @@
   // ------------------------------------------------------------------ registration
 
   // shared with the customer movement ledger import (ledger.js)
-  window.EZSheet = { xlsx: readXlsx, csv: readCsv, docx: readDocx };
+  window.EZSheet = { xlsx: readXlsx, book: readXlsxBook, csv: readCsv, docx: readDocx };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
