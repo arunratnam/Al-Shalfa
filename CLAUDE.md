@@ -862,14 +862,10 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   SQM is typed per customer (Open Yard). Per warehouse: CBM / SQM left, used of total, % full, bar (green / amber ≥ 80 % / red ≥ 95 %); "All warehouses" total;
   customer rows (tap = edit start / Remove start), "+ Add customer start CBM", "✏️ Total space", "↻ Recalculate now".
 
-- 8.7.3 **location list per warehouse** (owner's Excel, e.g. "LOCATION-SHUAIBA.xlsx"): "📥 Locations Excel" on each warehouse card → `EZSheet.book(buf)` (schedule.js, every sheet
-  with its name via workbook.xml + rels) → `parseBook`: the biggest sheet with Location + CBM columns (Location Code, Section, Level, Rack, CBM, Status, Customer, Item)
-  and a "Loading Allocations" sheet (Location Code, Customer Name, Allocated CBM, Status; released / dated-out rows skipped). Saved as `whcap/loc_<whId>`
-  {file, sheet, rows [JSON string of [code, section, level, rack, cbm, status, customer, item]], alloc [JSON of [code, customer, cbm]], at, by} (Firestore has no
-  nested arrays; Shuaiba = 1,534 rows ≈ 87 KB). `locStats(wh)`: loading areas (section "Loading…" or codes -LA-n / -MLB) = shared capacity, used = allocations + goods
-  there; shelves occupied when status Occupied / a customer / goods on notes at that code (stock bucket `loc`), unavailable by status; total = all location CBM
-  (Shuaiba 5,935.10 shelves + 1,039.65 loading = 6,974.75 – matches the owner's dashboard), available = total − occupied − unavailable. Card: KPIs, bar, section
-  table (locations / available / occupied / unavailable / CBM free), loading-area table, customer table (shelves, space CBM, goods CBM), warning for goods codes not in the list.
+- 8.7.4 (owner: "so simple and easy to read – only total shelves CBM and loading area total"): the 8.7.3 location-Excel upload and its tables are REMOVED.
+  "✏️ Total space" asks Total shelves CBM + Loading area total CBM (+ SQM); saved `whcap/main.wh[<whId>]` {shelf, load, cbm = shelf + load, sqm}; the card shows
+  "Shelves X + Loading area Y = Z CBM" and the CBM box uses Z (older saves with only `cbm` still work; `totC()`). Shuaiba 5,935.100 + 1,039.650 = 6,974.750.
+  Old `whcap/loc_*` docs (if any were saved) are ignored; `EZSheet.book` stays in schedule.js. No rules change.
 
 ## Own domain (live 2026-12-02)
 

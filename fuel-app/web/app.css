@@ -1947,13 +1947,3 @@ h1 .ml-h-ic { margin-right: 4px; }
   border: 1px solid var(--line, #e5e7eb); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .cap-row small { display: block; font-size: 12px; color: var(--muted, #6b7280); margin-top: 2px; }
 .cap-n { text-align: right; white-space: nowrap; } .cap-n b { font-size: 16px; }
-.cap-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.cap-loc { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 10px 12px; }
-.cap-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
-.cap-kpis span { display: flex; flex-direction: column; font-size: 12px; color: var(--muted, #6b7280); background: rgba(127,127,127,.08); border-radius: 10px; padding: 8px 10px; }
-.cap-kpis b { font-size: 18px; color: var(--ink, inherit); }
-.cap-t { width: 100%; border-collapse: collapse; font-size: 13px; }
-.cap-t th, .cap-t td { padding: 6px 8px; border-bottom: 1px solid var(--line, #e5e7eb); text-align: right; white-space: nowrap; }
-.cap-t th:first-child, .cap-t td:first-child { text-align: left; }
-.cap-t td small { display: block; font-size: 11px; color: var(--muted, #6b7280); white-space: normal; }
-.cap-t td.neg { color: #c8102e; font-weight: 700; }
