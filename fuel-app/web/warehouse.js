@@ -74,6 +74,7 @@
     var n = W.ph.keep.length + W.ph.add.length, cnt = document.getElementById("wh-ph-count");
     if (cnt) cnt.textContent = n ? n + " of " + MAX_PHOTOS + " photos" : "No photos yet";
     loadPhotos(box);
+    if (W.live) saveSoon();
   }
   function loadPhotos(root) {
     (root || document).querySelectorAll("img[data-whph]:not([src])").forEach(function (img) {
@@ -243,6 +244,7 @@
     var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
       '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + "</div>" +
+      draftCard(allDrafts(), true) +
       dayBoard() +
       '<div class="section-title"><h2>All notes</h2></div>' +
       '<div class="chips" style="margin-bottom:10px">' + [["all", "All"], ["in", "IN"], ["out", "OUT"], ["dmg", "⚠ Damaged"]].map(function (t) {
@@ -329,6 +331,7 @@
       return '<div class="wh-ph"><img alt="New damage photo" src="' + src + '"><button type="button" class="wh-ph-x" data-wa="dph-del-new" data-i="' + i + '" aria-label="Remove photo">×</button></div>';
     }).join("");
     loadPhotos(box);
+    if (W.live) saveSoon();
   }
 
   /** Confirmed job orders of a customer (and the one already on the note), for linking the note to the job. */
@@ -344,7 +347,10 @@
     }).join("");
   }
 
-  function viewForm(type, id, custId) {
+  function viewForm(type, id, custId, dkey) {
+    var dr = dkey ? getDraft(dkey) : null;
+    if (dkey && !dr) return back("#/wh", "Warehouse") + '<div class="card empty"><b>This unsaved note is no longer on this phone</b></div>';
+    if (dr) { type = dr.type; id = dr.id || null; }
     var m = id ? findMove(id) : null;
     if (id && !m) return '<div class="card empty"><b>Note not found</b></div>';
     if (m && !canEdit(m)) return '<div class="card empty"><b>Only the person who made this note, or the office, can change it.</b></div>';
@@ -359,12 +365,36 @@
         customerRef: pf.customerRef, notes: pf.notes, driverType: pf.driverName ? "customer" : "", driverName: pf.driverName || "",
         items: pf.items && pf.items.length ? pf.items.map(function (it) { return { desc: it.desc, pkg: pkgKey(it.pkgText), qty: it.qty || "", l: it.l || "", w: it.w || "", h: it.h || "" }; }) : m.items });
     }
+    // 8.7.7: an unsaved copy of this note on the phone comes back exactly as it was left
+    var dk = dkey || dkFor(type, id, pf ? pf.schedId : "");
+    dr = dr || getDraft(dk);
+    var schedId = pf ? pf.schedId : dr && dr.sched ? dr.sched : "";
+    W.draftSchedNo = pf ? pf.schedNo || "" : dr ? dr.schedNo || "" : "";
+    W.restore = null;
+    W.keepSig = "";
+    W.dirty = false;
+    if (dr) {
+      var df = dr.f || {};
+      m = Object.assign({}, m, { date: df.date || m.date, time: df.time, warehouse: df.warehouse || m.warehouse, customerId: df.customerId || "", jobId: df.jobId || "",
+        vehicleNo: df.vehicleNo, containerNo: df.containerNo, customerRef: df.customerRef, notes: df.notes, otherName: df.otherName,
+        driverType: df.driverSel === "cust" ? "customer" : df.driverSel && df.driverSel.indexOf("u:") === 0 ? "staff" : "",
+        driverUid: df.driverSel && df.driverSel.indexOf("u:") === 0 ? df.driverSel.slice(2) : "", driverName: df.driverSel === "cust" ? df.driverName || "" : "",
+        loc: df.shelf !== undefined ? df.shelf : m.loc, otherSig: dr.sig || (id ? m.otherSig : ""),
+        items: dr.items && dr.items.length ? dr.items : m.items });
+      W.restore = dr;
+      W.keepSig = dr.sig || "";
+      W.dirty = true;
+    }
     var isIn = type === "in", u = A.st.user;
     var h = back(id ? "#/wh/m/" + e(id) : "#/wh", id ? m.no : "Warehouse") +
       "<h1>" + (id ? "Edit " + e(m.no) : isIn ? "Goods IN" : "Goods OUT") + '</h1><p class="sub">' +
       (isIn ? "Goods received into the warehouse." : "Goods delivered or collected from the warehouse.") + "</p>" +
-      (pf ? '<div class="banner info">🗓️ From schedule order ' + e(pf.schedNo || "") + ": check the goods as they really are – counts, sizes, damages – then save.</div>" : "") +
-      '<form id="wh-form" class="stack" novalidate data-type="' + type + '"' + (id ? ' data-id="' + e(id) + '"' : "") + (pf ? ' data-sched="' + e(pf.schedId) + '"' : "") + ">" +
+      (pf || schedId ? '<div class="banner info">🗓️ From schedule order ' + e(W.draftSchedNo) + ": check the goods as they really are – counts, sizes, damages – then save.</div>" : "") +
+      (dr ? '<div class="banner ok wh-restored">📝 <span><b>Your unsaved note is back</b> – ' + A.plural(draftLines(dr), "line") + ", last change " + e(hm(dr.at)) +
+        (dr.photosLost ? ". ⚠ " + A.plural(dr.photosLost, "photo") + " did not fit on the phone – take them again" : "") +
+        '.</span><button type="button" class="link" data-wa="draft-drop">Start fresh</button></div>' : "") +
+      '<p class="sub wh-autosave">💾 Saved on this phone as you type – if the app closes, open Goods ' + (isIn ? "IN" : "OUT") + ' again and it comes back.</p>' +
+      '<form id="wh-form" class="stack" novalidate data-dk="' + e(dk) + '" data-type="' + type + '"' + (id ? ' data-id="' + e(id) + '"' : "") + (schedId ? ' data-sched="' + e(schedId) + '"' : "") + ">" +
       '<div class="card stack"><div class="grid2">' + A.field("date", "Date", "date", m.date, "required") + A.field("time", "Time", "time", m.time || "", "") + "</div>" +
       '<div class="field" data-f="warehouse"><label for="f-warehouse">Warehouse</label><select id="f-warehouse" name="warehouse">' +
       whList().map(function (w) { return '<option value="' + e(w.id) + '"' + (m.warehouse === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>" +
@@ -397,7 +427,7 @@
       '<p class="sub" style="margin:0;font-size:12.5px">' + (u.signature ? "Your saved signature goes on the PDF as " + (isIn ? "received" : "issued") + " by " + e(u.name) + "." :
         "Tip: add your signature in Profile and it goes on every note.") + "</p></div>" +
       '<div id="wh-msg" class="banner bad" hidden></div>' +
-      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/wh/m/" + e(id) : "#/wh") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save changes" : "Save note") + "</button></div></form>";
+      '<div class="sticky-actions"><a class="btn" data-wa="form-cancel" href="' + (id ? "#/wh/m/" + e(id) : "#/wh") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save changes" : "Save note") + "</button></div></form>";
     return h;
   }
 
@@ -749,6 +779,7 @@
   }
 
   function updateTotals() {
+    if (W.live) saveSoon();
     var items = readItems(), t = totals(items), box = document.getElementById("wh-total");
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
       var it = items[i], ci = row.querySelector('[data-k="cbmIn"]'), auto = Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0;
@@ -817,7 +848,7 @@
       data.items.forEach(function (it) { cleanPids(it.pid).forEach(function (x) { if (data.pids.indexOf(x) < 0) data.pids.push(x); }); });
     }
     var schedId = f.getAttribute("data-sched");
-    if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || ""; }
+    if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || W.draftSchedNo || ""; }
     // delivered / collected by: our staff member, the customer's person (typed), or nobody
     var sel = v.driverSel || "";
     if (sel.indexOf("u:") === 0) {
@@ -832,6 +863,7 @@
     if (!v.otherName) data.otherName = data.driverName;
     var id = f.getAttribute("data-id");
     if (W.pad && !W.pad.isEmpty()) data.otherSig = W.pad.toDataURL();
+    else if (W.keepSig && document.querySelector("#wh-form .sig-img")) data.otherSig = W.keepSig; // signed before the app closed
     else if (!id) data.otherSig = "";
     if (A.st.user.signature && !id) data.staffSig = A.st.user.signature;
     btn.disabled = true;
@@ -863,6 +895,9 @@
       }
       W.ph = { keep: [], add: [] };
       W.dph = {};
+      clearTimeout(draftTimer);
+      W.dirty = false;
+      dropDraft(f.getAttribute("data-dk"));
       if (schedId && !id) {
         // close the schedule order: link the note and record what really came / went (expected vs actual)
         var so = A.S.db().collection("schedorders").doc(schedId);
@@ -1242,12 +1277,132 @@
     });
   }
 
+
+  // ------------------------------------------------------------------ 8.7.7 unsaved notes kept on the phone
+  // Owner: "screen touched by accident, the app closed / went to the home screen – 10, 20 lines gone, we start again".
+  // Every change on the Goods IN / OUT form is kept in this phone's storage (per person and per note) and comes back
+  // when the form opens again – after the app closed, the phone restarted or someone tapped away. Cleared once saved or thrown away.
+  var DRAFT_DAYS = 7;
+  function dkFor(type, id, schedId) { return id ? "edit-" + id : schedId ? "sched-" + schedId : "new-" + (type === "out" ? "out" : "in"); }
+  function dStore(k) { return "ezstaff-whdraft-" + ((A.st.user || {}).uid || "x") + "-" + k; }
+  function getDraft(k) {
+    try {
+      var d = JSON.parse(localStorage.getItem(dStore(k)) || "null");
+      if (d && d.at && Date.now() - d.at < DRAFT_DAYS * 864e5) return d;
+      if (d) localStorage.removeItem(dStore(k));
+    } catch (x) {}
+    return null;
+  }
+  function dropDraft(k) { try { localStorage.removeItem(dStore(k)); } catch (x) {} }
+  function allDrafts() {
+    var out = [], pre = "ezstaff-whdraft-" + ((A.st.user || {}).uid || "x") + "-";
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (key && key.indexOf(pre) === 0) { var d = getDraft(key.slice(pre.length)); if (d) out.push(d); }
+      }
+    } catch (x) {}
+    return out.sort(function (a, b) { return b.at - a.at; });
+  }
+  function lineHas(it) { return !!(it.desc || Number(it.qty) || it.stk || it.pid || Number(it.cbmIn) || Number(it.l)); }
+  function draftLines(d) { return (d.items || []).filter(lineHas).length; }
+  function draftTitle(d) {
+    var c = findCust((d.f || {}).customerId);
+    return (d.id ? "Changes to " + (d.no || "a note") : d.type === "out" ? "Goods OUT" : "Goods IN") + (c ? " · " + c.name : "");
+  }
+  function draftHref(d) { return d.id ? "#/wh/edit/" + d.id : d.sched ? "#/wh/draft/" + d.k : "#/wh/new/" + d.type; }
+  function draftCard(list, big) {
+    if (!list.length) return "";
+    return '<div class="card wh-draft' + (big ? " big" : "") + '"><div class="eyebrow">📝 Not saved yet – kept on this phone</div>' + list.map(function (d) {
+      return '<a class="wh-draft-row" href="' + draftHref(d) + '"><span><b>' + e(draftTitle(d)) + "</b><small>" + A.plural(draftLines(d), "line") +
+        (d.ph && d.ph.length ? " · " + A.plural(d.ph.length, "photo") : "") + " · " + e(A.fmtDate(A.dateOf ? A.dateOf(d.at) : d.f.date)) + " " + e(hm(d.at)) + "</small></span><b class=\"wh-draft-go\">Continue →</b></a>";
+    }).join("") + "</div>";
+  }
+  function hm(ms) { var t = new Date(ms); return ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2); }
+
+  var draftTimer = null;
+  function saveSoon() {
+    W.dirty = true;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 400);
+  }
+  /** Writes the open form to this phone. Photos too while they fit; otherwise the lines are still kept. */
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    var f = document.getElementById("wh-form");
+    if (!f || !W.dirty || !A) return;
+    var k = f.getAttribute("data-dk"), v = {};
+    ["date", "time", "warehouse", "customerId", "jobId", "vehicleNo", "containerNo", "customerRef", "driverSel", "driverName", "shelf", "notes", "otherName"].forEach(function (n) {
+      var el = f.querySelector('[name="' + n + '"]');
+      if (el) v[n] = el.value;
+    });
+    var items = readItems().map(function (it) {
+      if (typeof it.put === "string") { try { it.put = JSON.parse(it.put); } catch (x) { delete it.put; } }
+      return it;
+    });
+    var dph = {};
+    items.forEach(function (it) { var dp = W.dph[it.key]; if (dp && (dp.add.length || dp.keep.length)) dph[it.key] = dp; });
+    var sig = W.pad && !W.pad.isEmpty() ? W.pad.toDataURL() : W.keepSig || "";
+    var mv = f.getAttribute("data-id") ? findMove(f.getAttribute("data-id")) : null;
+    var d = { v: 1, k: k, at: Date.now(), type: f.getAttribute("data-type"), id: f.getAttribute("data-id") || "", no: mv ? mv.no : "",
+      sched: f.getAttribute("data-sched") || "", schedNo: (W.prefill || {}).schedNo || W.draftSchedNo || "",
+      f: v, items: items, keep: W.ph.keep.slice(), ph: W.ph.add.slice(), dph: dph, sig: sig };
+    if (!d.id && !items.some(lineHas) && !d.ph.length && !v.notes && !sig) { dropDraft(k); return; } // nothing typed yet
+    var put = function (o) { localStorage.setItem(dStore(k), JSON.stringify(o)); };
+    try { put(d); }
+    catch (x) {
+      // phone storage full (photos are big): keep the lines and the signature, the photos are taken again
+      try {
+        var lean = Object.assign({}, d, { ph: [], dph: {}, photosLost: d.ph.length + Object.keys(dph).reduce(function (a, kk) { return a + dph[kk].add.length; }, 0) });
+        put(lean);
+      } catch (y) {}
+    }
+  }
+  /** Leaving the form on purpose: ask first when it has lines. */
+  function leaveForm(href) {
+    var f = document.getElementById("wh-form"), k = f && f.getAttribute("data-dk");
+    var n = readItems().filter(lineHas).length;
+    if (!W.dirty || !n) { if (k) dropDraft(k); W.dirty = false; location.hash = href; return; }
+    A.sheet('<h2>Leave this note?</h2><p class="sub" style="margin-top:0">' + A.plural(n, "line") + " typed and not saved.</p>" +
+      '<div class="stack"><button class="btn primary" data-close>✏️ Keep working on it</button>' +
+      '<button class="btn" data-lv="keep">Leave – keep it on this phone for later</button>' +
+      '<button class="btn bad" data-lv="drop">🗑 Throw it away</button></div>', function (sh, close) {
+      sh.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-lv]");
+        if (!b) return;
+        saveDraft();
+        if (b.getAttribute("data-lv") === "drop") dropDraft(k);
+        W.dirty = false;
+        close();
+        location.hash = href;
+      });
+    });
+  }
+
   // ------------------------------------------------------------------ events
 
   document.addEventListener("click", function (ev) {
+    // 8.7.7: any tap that leaves the form (tab bar, back link, menu) first writes the note to the phone
+    if (W.dirty && A && document.getElementById("wh-form") && ev.target.closest && ev.target.closest("a[href]")) saveDraft();
     var el = ev.target.closest("[data-wa]");
     if (!el || !A) return;
     var a = el.getAttribute("data-wa");
+    if (a === "form-cancel") { ev.preventDefault(); leaveForm(el.getAttribute("href")); return; }
+    if (a === "draft-drop") {
+      A.sheet('<h2>Start fresh?</h2><p class="sub" style="margin-top:0">The unsaved note on this phone is thrown away.</p><div class="stack">' +
+        '<button class="btn bad" data-df="1">🗑 Yes, start a new one</button><button class="btn" data-close>Keep it</button></div>', function (sh, close) {
+        sh.querySelector("[data-df]").addEventListener("click", function () {
+          var f = document.getElementById("wh-form");
+          clearTimeout(draftTimer);
+          if (f) dropDraft(f.getAttribute("data-dk"));
+          W.dirty = false;
+          close();
+          A.route();
+        });
+      });
+      return;
+    }
+    if (document.getElementById("wh-form") && el.closest("#wh-form")) saveSoon();
     if (a === "f-type") { W.f.type = el.getAttribute("data-v"); A.route(); }
     else if (a === "f-month") { W.f.month = el.getAttribute("data-v"); A.route(); }
     else if (a === "csv") csv();
@@ -1327,6 +1482,8 @@
       document.getElementById("wh-sig").hidden = false;
       document.querySelector('[data-wa="sig-clear"]').hidden = false;
       W.pad = A.signaturePad(document.getElementById("wh-sig"));
+      W.keepSig = "";
+      document.querySelector("#wh-sig canvas").addEventListener("pointerup", function () { saveSoon(); });
     } else if (a === "cust-new" || a === "cust-new-inline") {
       customerSheet(null, function (id, v) {
         var sel = document.getElementById("f-customerId");
@@ -1438,6 +1595,13 @@
     }
   });
 
+  // 8.7.7: typing on the form is kept on the phone; leaving the app (home button, a call, the screen off) writes it at once
+  function formEv(ev) { if (A && ev.target && ev.target.closest && ev.target.closest("#wh-form")) saveSoon(); }
+  document.addEventListener("input", formEv);
+  document.addEventListener("change", formEv);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") saveDraft(); });
+  window.addEventListener("pagehide", saveDraft);
+
   document.addEventListener("submit", function (ev) {
     if (ev.target.id === "wh-form") { ev.preventDefault(); submitForm(ev.target); }
   });
@@ -1470,6 +1634,12 @@
         quick: [{ href: "#/wh/new/in", label: "Goods IN", icon: "plus" }, { href: "#/wh/new/out", label: "Goods OUT", icon: "plus" }]
       };
     },
+    /** 8.7.7: unsaved Goods IN / OUT notes on this phone, on Home / the dashboard, so nobody has to start again. */
+    banners: function () {
+      A = window.EZApp;
+      if (!A.hasWh()) return "";
+      return draftCard(allDrafts(), false);
+    },
     pages: {
       wh: function (parts) {
         A = window.EZApp;
@@ -1478,6 +1648,7 @@
         var sub = parts[1] || "";
         if (sub === "new") return viewForm(parts[2], null, parts[3]);
         if (sub === "edit") return viewForm(null, parts[2]);
+        if (sub === "draft") return viewForm(null, null, null, parts[2]);
         if (sub === "m") return viewMove(parts[2]);
         if (sub === "customers") return viewCustomers();
         if (sub === "customer") return viewCustomer(parts[2]);
@@ -1486,20 +1657,31 @@
       }
     },
     afterRender: function () {
+      W.live = false;
       var form = document.getElementById("wh-form");
       if (form) {
         var mv = form.getAttribute("data-id") ? findMove(form.getAttribute("data-id")) : null;
         W.ph = { keep: mv ? (mv.photoIds || []).slice() : [], add: [] };
+        var rs = W.restore;
+        if (rs) {
+          // photos from the unsaved copy: new ones, and for a saved note the ones still kept
+          if (rs.keep) W.ph.keep = rs.keep.slice();
+          W.ph.add = (rs.ph || []).slice();
+          Object.keys(rs.dph || {}).forEach(function (k) { if (W.dph[k]) W.dph[k] = { keep: (rs.dph[k].keep || []).slice(), add: (rs.dph[k].add || []).slice() }; });
+          W.restore = null;
+        }
         drawFormPhotos();
         Object.keys(W.dph).forEach(drawDmgPhotos);
       }
       loadPhotos(document.getElementById("main"));
       var host = document.getElementById("wh-sig");
       W.pad = host && !host.hidden ? A.signaturePad(host) : null;
+      if (W.pad && form) host.querySelector("canvas").addEventListener("pointerup", function () { saveSoon(); });
       if (document.getElementById("wh-items")) updateTotals();
+      if (form) W.live = true;
     },
     // keep a half-filled note on screen while new data arrives
-    holdRefresh: function (hash) { return /^#\/wh\/(new|edit)\b/.test(hash); },
+    holdRefresh: function (hash) { return /^#\/wh\/(new|edit|draft)\b/.test(hash); },
     subscribe: function (st, add) {
       A = window.EZApp;
       W.loaded = false;

@@ -875,6 +875,16 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   Entrance animations only on first show (`.cd-play`, `K.played`), count-up from the last shown value (`K.shown`), reduced-motion off. CSS `.cd-*`. No rules change.
   8.7.6 (owner: "red theme"): the dashboard uses the EZ red palette (hero, table heads, chips, total card) instead of navy.
 
+## Unsaved Goods IN / OUT kept on the phone (8.7.7, owner: "screen touched by accident, app closed / went home – 10, 20 lines gone, start again")
+
+- warehouse.js: every change on the Goods IN / OUT form (typing, add / remove line, scan, pick from stock, photos, damage photos, signature) is written to
+  localStorage `ezstaff-whdraft-<uid>-<new-in|new-out|edit-<id>|sched-<schedId>>` (debounced 400 ms; at once when the app goes to the background –
+  visibilitychange / pagehide – and when a link that leaves the form is tapped). Photos are kept while they fit; if the phone storage is full the lines are
+  kept and the form says how many photos to take again. Kept 7 days.
+- Opening the same form again brings it back ("📝 Your unsaved note is back – N lines … Start fresh"); Home / dashboard (`banners()`) and the Warehouse page
+  show "📝 Not saved yet – kept on this phone · Continue →" (`#/wh/draft/<key>` for schedule-order notes). Cancel asks "Keep working / Leave – keep it for later /
+  Throw it away". Saving the note clears the copy. Nothing goes to Firestore; no rules change. Form-scoped input/change listeners only (no touch listeners).
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
