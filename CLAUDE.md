@@ -943,6 +943,10 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
   (`itemPdf`: red "ITEM · CUSTOMER" band, big code, name, package / each / size, QR = the item code as plain text, barcode line) and the Zebra box (kind "item",
   ZPL / CSV ItemCode…QR). The 📋 Item scan finds the item by that code (item match wins over a location of the same text).
 
+- 8.7.23 (owner's ZT411 photos, item labels 65 × 36 mm): Zebra size "65x36" (`ZSIZES`; default for kind "item"); `zpl()` has a small-label layout for
+  landscape labels under 45 mm high: QR on the left (≤ 40 % of the width), black band with the head (font shrinks to fit), big code, name on 2 lines, info lines
+  wrapped to 2 lines; Code 128 only when the QR is off. Item labels' head = the customer name. Checked with a local ZPL preview (Labelary is blocked here).
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

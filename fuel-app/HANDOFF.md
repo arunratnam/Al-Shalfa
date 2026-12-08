@@ -228,3 +228,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.20: items carry an optional barcode / QR (scan or type on the item sheet, one barcode per item); Goods IN / OUT "📋 Item" has a scan button that picks the item by its barcode or code.
 - 8.7.21: the line's scan button takes both the item barcode and the location code, in any order; the camera reopens for whichever is still missing.
 - 8.7.22: Item list → "🏷️ Print labels": QR label per item code (A4, 4 per page, copies per item) or Zebra ZPL / CSV; scanning it on Goods IN / OUT picks the item.
+- 8.7.23: Zebra 65 × 36 mm item labels (owner's ZT411 roll): small-label ZPL layout, QR left, text right; default size for item labels.

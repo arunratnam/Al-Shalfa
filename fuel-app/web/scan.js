@@ -674,11 +674,11 @@
   // ------------------------------------------------------------------ Zebra label printers (ZPL + CSV)
   // ZT411 and other Zebra printers print a .zpl file as it is: no driver, no design needed.
 
-  var ZSIZES = [["102x152", "4 × 6 in (102 × 152 mm)"], ["102x76", "4 × 3 in (102 × 76 mm)"], ["102x51", "4 × 2 in (102 × 51 mm)"], ["76x51", "3 × 2 in (76 × 51 mm)"], ["51x25", "2 × 1 in (51 × 25 mm)"]];
+  var ZSIZES = [["102x152", "4 × 6 in (102 × 152 mm)"], ["102x76", "4 × 3 in (102 × 76 mm)"], ["102x51", "4 × 2 in (102 × 51 mm)"], ["76x51", "3 × 2 in (76 × 51 mm)"], ["65x36", "65 × 36 mm (item label)"], ["51x25", "2 × 1 in (51 × 25 mm)"]];
   function zcfg(kind) {
     var c = {};
     try { c = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}")[kind] || {}; } catch (er) { c = {}; }
-    return { size: c.size || (kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both" };
+    return { size: c.size || (kind === "item" ? "65x36" : kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both" };
   }
   function zsave(kind, c) {
     try { var all = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}"); all[kind] = c; localStorage.setItem("ezstaff-zebra", JSON.stringify(all)); } catch (er) {}
@@ -742,7 +742,20 @@
       var z = "^XA\n^CI28\n^PW" + W + "\n^LL" + H + "\n^LH0,0\n", land = W >= H * 1.25;
       var hh = Math.round(Math.min(H, W) * (H < 40 * d ? 0.1 : 0.065)), small = Math.max(Math.round(2.2 * d), Math.round(hh * 0.85));
       var bh = useBar && L.bar ? Math.round(Math.min(14 * d, H * (land ? 0.24 : 0.1))) : 0;
-      if (land) {
+      if (land && H < 45 * d) {
+        // 8.7.23 small labels (owner's 65 × 36 mm item labels): big QR on the left, the text beside it, nothing cut
+        var sm = Math.round(1.5 * d), qq = useQr && L.qr ? Math.min(H - 2 * sm, Math.round(W * 0.4)) : 0, xt = sm + (qq ? qq + gap : 0), wt = W - sm - xt, yy2 = sm;
+        if (qq) z += qrc(sm, sm, qq, L.qr);
+        var hh2 = Math.round(2.6 * d), ht = Math.min(hh2, fitH(L.head, wt - 8, hh2, Math.round(1.7 * d)));
+        z += "^FO" + xt + "," + yy2 + "^GB" + wt + "," + (hh2 + 6) + "," + (hh2 + 6) + "^FS\n" + "^FO" + (xt + 4) + "," + (yy2 + 4) + "^A0N," + ht + "," + ht + "^FR^FB" + (wt - 8) + ",1,0,L^FD" + zs(L.head) + "^FS\n";
+        yy2 += hh2 + 6 + Math.round(d * 0.8);
+        var bg = fitH(L.big, wt, Math.round(6 * d), Math.round(3 * d));
+        z += text(xt, yy2, wt, bg, L.big, 1, "L"); yy2 += bg + Math.round(d * 0.6);
+        var bh2 = useBar && L.bar && !qq ? Math.round(7 * d) : 0, yEnd = H - sm - bh2;
+        if (L.mid) { var mh2 = Math.round(3 * d), ml = Math.min(2, Math.max(1, Math.ceil(zs(L.mid).length * mh2 * 0.55 / wt))); if (yy2 + mh2 * ml <= yEnd) { z += text(xt, yy2, wt, mh2, L.mid, ml, "L"); yy2 += mh2 * ml + Math.round(d * 0.6); } }
+        (L.lines || []).forEach(function (t) { var lh = Math.round(2.3 * d), rl = Math.min(2, Math.max(1, Math.ceil(zs(t).length * lh * 0.5 / wt))); if (yy2 + lh * rl > yEnd) rl = 1; if (yy2 + lh <= yEnd) { z += text(xt, yy2, wt, lh, t, rl); yy2 += lh * rl + Math.round(d * 0.5); } });
+        if (bh2) z += bar(xt, H - sm - bh2, wt, bh2, L.bar);
+      } else if (land) {
         var fw = W - 2 * m, y = m;
         z += "^FO" + m + "," + m + "^GB" + fw + "," + (hh + gap) + "," + (hh + gap) + "^FS\n" + "^FO" + (m + d) + "," + (m + Math.round(gap / 2)) + "^A0N," + hh + "," + hh + "^FR^FB" + (fw - 2 * d) + ",1,0,L^FD" + zs(L.head) + "^FS\n";
         y += hh + gap * 2;
@@ -833,7 +846,7 @@
         var its = pick();
         if (!its.length) { A.toast("Tick at least one item."); return null; }
         var zi = its.map(function (x) {
-          return { head: "ITEM · " + String(cust.name || "").toUpperCase(), big: x.code, mid: x.name || "", lines: [itemInfo(x), x.barcode ? "Barcode " + x.barcode : ""].filter(Boolean), qr: x.code, bar: x.code,
+          return { head: String(cust.name || "").toUpperCase(), big: x.code, mid: x.name || "", lines: [itemInfo(x), x.barcode ? "Barcode " + x.barcode : ""].filter(Boolean), qr: x.code, bar: x.code,
             row: [x.code, x.name || "", cust.name || "", pkgName(x.pkg), Number(x.per) > 1 ? x.per : "", x.l || "", x.w || "", x.h || "", x.barcode || "", x.code] };
         });
         return { items: zi, csv: [["ItemCode", "Item", "Customer", "Package", "UnitsEach", "L", "W", "H", "Barcode", "QR"]].concat(zi.map(function (x) { return x.row; })), name: "Item-labels-" + (cust.name || "").replace(/[^\w-]+/g, "-") };
