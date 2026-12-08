@@ -1380,6 +1380,34 @@
     if (!t) return null;
     return custItems(cid).filter(function (x) { return String(x.barcode || "").toUpperCase() === t; })[0] || itemByCode(cid, t);
   }
+  /** 8.7.21 (owner: "location code too – work with both"): one scan button on the line takes the item barcode / QR
+      AND the location code, in any order; after one, the camera opens again for the other one still missing. */
+  function skuScan(row, step) {
+    var isOut = W.formType === "out", locIn = isOut ? row.querySelector('[data-k="loc"]') : document.getElementById("f-shelf");
+    var ssel = row.querySelector('select[data-k="sku"]'), wsel = document.querySelector('#wh-form [name="warehouse"]');
+    var locSet = function () { return !locIn || !!locIn.value.trim() || (locIn.readOnly); };
+    window.EZScan.open({ title: step === "loc" ? "Now scan the location code" : step === "item" ? "Now scan the item's barcode / QR" : "Scan the item's barcode / QR or the location code", raw: true, onCode: function (c) {
+      var t = String(c.text || "").trim(), x = itemByScan(W.formCust, c.code && c.code.kind === "pid" ? c.code.pid : t);
+      var isLocQr = c.code && c.code.kind === "loc" && /#\/scan\/loc\//.test(t);
+      var known = c.code && c.code.kind === "loc" && knownLocs().indexOf(c.code.loc) >= 0;
+      if (x && !isLocQr) {
+        ssel.value = x.code; skuFill(row, x.code); saveSoon();
+        if (!locSet()) setTimeout(function () { skuScan(row, "loc"); }, 350);
+        else { var q = row.querySelector('[data-k="qty"]'); if (q) setTimeout(function () { q.focus(); }, 300); }
+        return "📋 " + x.code + " · " + x.name;
+      }
+      if (isLocQr || known) {
+        if (!locIn) throw new Error("This line takes its location from the stock.");
+        var loc = locFor(c.code, wsel && wsel.value);
+        locIn.value = loc; if (!isOut) locIn.placeholder = "e.g. A-01-02";
+        locIn.dispatchEvent(new Event("input", { bubbles: true })); saveSoon();
+        if (!ssel.value) setTimeout(function () { skuScan(row, "item"); }, 350);
+        else { var q2 = row.querySelector('[data-k="qty"]'); if (q2) setTimeout(function () { q2.focus(); }, 300); }
+        return "📍 " + loc;
+      }
+      throw new Error("“" + t.slice(0, 40) + "” is not in " + ((findCust(W.formCust) || {}).name || "this customer") + "'s item list and is not a location code – add the item on the customer's 📋 Item list.");
+    } });
+  }
   function itemCbm(x) { var v = (Number(x.l) || 0) * (Number(x.w) || 0) * (Number(x.h) || 0) / 1e6; return v; }
   function skuOptions(cid, cur) {
     var list = custItems(cid);
@@ -1739,15 +1767,8 @@
         } else if (a === "cust-new") location.hash = "#/wh/customer/" + id;
       });
     } else if (a === "sku-scan") {
-      var srow = el.closest(".wh-item"), ssel = srow.querySelector('select[data-k="sku"]');
       if (!W.formCust) { A.toast("Choose the customer first"); return; }
-      window.EZScan.open({ title: "Scan the item's barcode or QR", raw: true, onCode: function (c) {
-        var t = c.code && c.code.kind === "pid" ? c.code.pid : c.text, x = itemByScan(W.formCust, t);
-        if (!x) throw new Error("“" + String(t || "").slice(0, 40) + "” is not in " + ((findCust(W.formCust) || {}).name || "this customer") + "'s item list – add it on the customer's 📋 Item list.");
-        ssel.value = x.code; skuFill(srow, x.code); saveSoon();
-        var q = srow.querySelector('[data-k="qty"]'); if (q) setTimeout(function () { q.focus(); }, 300);
-        return "📋 " + x.code + " · " + x.name;
-      } });
+      skuScan(el.closest(".wh-item"));
     } else if (a === "item-new") {
       itemSheet(null, el.getAttribute("data-cid"));
     } else if (a === "item-edit") {

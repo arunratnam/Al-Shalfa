@@ -226,3 +226,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.18: "Total qty" renamed "Units" everywhere (PDF, note page, form, Goods OUT sheets).
 - 8.7.19 DEMO: item list (SKU) per customer – App settings → Item list Off / Only me / Everyone (`settings/appcfg.items`); `whitems` (rules: publish!); customer page "📋 Item list", Goods IN / OUT "📋 Item" picker fills the line; stock key `EZInv.keyOf` (sku first). Owner tries it alone first, then "Everyone" when happy.
 - 8.7.20: items carry an optional barcode / QR (scan or type on the item sheet, one barcode per item); Goods IN / OUT "📋 Item" has a scan button that picks the item by its barcode or code.
+- 8.7.21: the line's scan button takes both the item barcode and the location code, in any order; the camera reopens for whichever is still missing.
