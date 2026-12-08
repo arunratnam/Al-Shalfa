@@ -222,3 +222,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.14: that box only with the new package "Pcs / Qty" (`pq`): Qty box becomes "Pcs", "Qty inside each pcs", "10 × 5 = 50 total qty". Box and the rest as before.
 - 8.7.15: a Pallet ID can be on one item only – Goods IN refuses one already on another line or another saved note (scan, typing warning, Save check).
 - 8.7.16: goods note PDF + note page: Location, Pallet ID, Pcs, Qty each, Total qty in their own columns (not in the description); OUT picker / quantity sheet show the total qty.
+- 8.7.17: one "Location / Pallet ID" column, separate "Loose pcs" column, no "Qty each" column (package says "(12 each)"), wider Description.

@@ -593,14 +593,16 @@
     var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
     var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
     var anyPer = items.some(function (it) { return Number(it.per) > 1; }), anyDmg = items.some(function (it) { return it.dmg; });
+    var anyLoose = items.some(function (it) { return Number(it.loose) > 0; });
+    // 8.7.17 (owner): Location + Pallet ID share one column; loose pieces their own column; Total qty only when a line has pieces inside
     var cols = [["No.", 7, "c", "no"], ["Description", 0, "l", "desc"]];
-    if (anyLoc) cols.push(["Location", anyPh ? 19 : 22, "c", "loc"]);
-    if (anyPid) cols.push(["Pallet ID", anyPh ? 22 : 26, "c", "pid"]);
-    cols.push(["Package", anyPh ? 16 : 20, "c", "pkg"]);
-    cols.push([anyPer ? "Pcs / Qty" : "Qty", anyPh ? 13 : 15, "r", "qty"]);
-    if (anyPer) { cols.push(["Qty each", anyPh ? 11 : 13, "r", "per"]); cols.push(["Total qty", anyPh ? 14 : 16, "r", "tot"]); }
-    cols.push(["CBM", anyPh ? 15 : 17, "r", "cbm"]);
-    cols.push(["Dmg", anyPh ? 10 : (anyDmg ? 14 : 12), "r", "dmg"]);
+    if (anyLoc || anyPid) cols.push([anyLoc && anyPid ? "Location / Pallet ID" : anyLoc ? "Location" : "Pallet ID", anyPh ? 24 : 28, "c", "lp"]);
+    cols.push(["Package", anyPh ? 17 : 22, "c", "pkg"]);
+    cols.push(["Qty", anyPh ? 11 : 13, "r", "qty"]);
+    if (anyLoose) cols.push(["Loose pcs", anyPh ? 11 : 13, "r", "loose"]);
+    if (anyPer) cols.push(["Total qty", anyPh ? 13 : 15, "r", "tot"]);
+    cols.push(["CBM", anyPh ? 14 : 16, "r", "cbm"]);
+    cols.push(["Dmg", anyPh ? 9 : 11, "r", "dmg"]);
     if (anyPh) cols.push(["Photo", 30, "c", "ph"]);
     var used = cols.reduce(function (a, c) { return a + c[1]; }, 0);
     cols[1][1] = W - used;
@@ -645,9 +647,9 @@
       doc.setFont("helvetica", "bold");
       var dl = wrap("desc", it.desc);
       doc.setFont("helvetica", "normal");
-      var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", PKG[it.pkg] || it.pkg || "-");
+      var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", (PKG[it.pkg] || it.pkg || "-") + (per ? " (" + per + " each)" : ""));
       var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[1][1] - 3).slice(0, 2) : [];
-      var nLines = Math.max(dl.length + dmgT.length, ll.length, pl.length, kl.length, 1);
+      var nLines = Math.max(dl.length + dmgT.length, ll.length + pl.length, kl.length, 1);
       var rh = Math.max(anyPh && imgs.length ? 34 : 8.5, nLines * 3.8 + 4);
       if (y + rh > 282) { doc.addPage(); y = 16; head(); }
       if (i % 2) { doc.setFillColor(248, 248, 250); doc.rect(M, y, W, rh, "F"); }
@@ -669,10 +671,25 @@
         });
         doc.setFontSize(8.5); doc.setFont("helvetica", "normal");
       };
-      code("loc", ll, true); code("pid", pl); txt("pkg", kl);
-      txt("qty", num(it.qty, 0) + (it.loose ? " + " + it.loose : ""), true);
-      txt("per", per ? String(per) : "-");
-      txt("tot", per ? String(tot) : String(num(it.qty, 0)), true, per ? [22, 128, 61] : null);
+      // location (bold) on top, pallet ID(s) under it, in one column
+      (function () {
+        var ci = col("lp"); if (ci < 0) return;
+        var mw = cols[ci][1] - 2.4, n = 0, put = function (c, bold, grey) {
+          doc.setFont("helvetica", bold ? "bold" : "normal"); var sz = bold ? 8.5 : 7.8; doc.setFontSize(sz);
+          while (doc.getTextWidth(c) > mw && sz > 5) { sz -= 0.25; doc.setFontSize(sz); }
+          if (grey) doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+          doc.text(c, xs[ci] + cols[ci][1] / 2, y + 5.3 + n * 3.8, { align: "center" }); n++;
+          doc.setTextColor(INK[0], INK[1], INK[2]);
+        };
+        ll.forEach(function (c) { put(c, true); });
+        pl.forEach(function (c) { put(c, false, ll.length > 0); });
+        if (!n) put("-", false);
+        doc.setFontSize(8.5); doc.setFont("helvetica", "normal");
+      })();
+      txt("pkg", kl);
+      txt("qty", num(it.qty, 0), true);
+      txt("loose", Number(it.loose) > 0 ? String(it.loose) : "-");
+      txt("tot", String(tot), true, per ? [22, 128, 61] : null);
       txt("cbm", num(it.cbm, 3));
       txt("dmg", it.dmg ? num(it.dmgQty, 0) : "-", !!it.dmg, it.dmg ? [185, 28, 28] : null);
       var pi = col("ph");
@@ -695,7 +712,8 @@
     doc.setFontSize(8.5);
     var yy = y; y = y - 0.5;
     txt("desc", "Total · " + items.length + " line" + (items.length === 1 ? "" : "s"), true);
-    txt("qty", num(t.qty, 0) + (t.loose ? " + " + t.loose : ""), true);
+    txt("qty", num(t.qty, 0), true);
+    txt("loose", t.loose ? String(t.loose) : "-", true);
     txt("tot", String(sumTot), true, [22, 128, 61]);
     txt("cbm", num(t.cbm, 3), true);
     txt("dmg", t.dmgQty ? num(t.dmgQty, 0) : "-", true);

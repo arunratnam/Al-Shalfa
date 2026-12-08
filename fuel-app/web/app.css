@@ -2122,5 +2122,6 @@ h1 .ml-h-ic { margin-right: 4px; }
 /* 8.7.16 goods table: own columns for location, pallet ID, qty each, total qty */
 table.wh-goods td.wh-gcode { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 table.wh-goods .wh-pidv { margin: 0; white-space: nowrap; word-break: keep-all; overflow-wrap: normal; font-size: 12.5px; color: inherit; }
-table.wh-goods td.wh-gdesc { white-space: normal; min-width: 120px; }
+table.wh-goods td.wh-gdesc { white-space: normal; min-width: 170px; }
+table.wh-goods td.wh-gcode .inv-loc { display: inline-block; margin-bottom: 3px; }
 .wh-totq { color: var(--in-fg); }
