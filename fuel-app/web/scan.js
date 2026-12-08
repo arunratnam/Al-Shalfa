@@ -739,8 +739,41 @@
       var n = qr(t).getModuleCount(), mag = Math.max(1, Math.min(10, Math.floor(s / (n + 2))));
       return "^FO" + (x + Math.floor((s - n * mag) / 2) ) + "," + y + "^BQN,2," + mag + "^FDMA," + t + "^FS\n";
     };
+    /** 8.7.26 (owner: "nice look like the A4 label, with my details"): band with company + tag, QR on the left,
+        captioned fields on the right (CUSTOMER, the ID in a rounded box, JOB NO, GOODS IN). Any landscape size. */
+    var styled = function (L) {
+      var z = "", mm = Math.max(8, Math.round(1.3 * d)), g = Math.max(6, Math.round(H * 0.025));
+      var bh = Math.min(Math.round(H * 0.15), Math.round(7 * d)), bt = Math.round(bh * 0.62);
+      z += "^FO" + mm + "," + mm + "^GB" + (W - 2 * mm) + "," + bh + "," + bh + ",B,2^FS\n";
+      z += "^FO" + (mm + g + 2) + "," + (mm + Math.round((bh - bt) / 2) + 1) + "^A0N," + bt + "," + bt + "^FR^FB" + Math.round((W - 2 * mm) * 0.6) + ",1,0,L^FD" + zs(L.company) + "^FS\n";
+      z += "^FO" + (mm + Math.round((W - 2 * mm) * 0.4)) + "," + (mm + Math.round((bh - bt) / 2) + 1) + "^A0N," + bt + "," + bt + "^FR^FB" + Math.round((W - 2 * mm) * 0.6 - g - 2) + ",1,0,R^FD" + zs(L.tag) + "^FS\n";
+      var y0 = mm + bh + g, qs = useQr && L.qr ? Math.min(H - y0 - mm, Math.round(W * 0.44)) : 0;
+      if (qs) z += qrc(mm - Math.round(d * 0.4), y0 - 6, qs, L.qr);
+      var x = mm + (qs ? qs + g : 0), rw = W - mm - x, avail = H - mm - y0;
+      var cap = Math.max(Math.round(1.5 * d), Math.min(Math.round(3 * d), Math.round(H * 0.052))), val = Math.min(Math.round(5 * d), Math.round(H * 0.085)), big = Math.min(Math.round(7 * d), Math.round(H * 0.11)), pad = Math.round(g * 0.8);
+      var fitS = function (t, w, max) { var n = Math.max(1, zs(t).length); return Math.max(Math.round(1.8 * d), Math.min(max, Math.floor(w / (n * 0.7)))); };
+      var need = function (k) { return L.fields.reduce(function (a, f) { return a + (cap + 2 + (f.box ? Math.round(big * k) + 2 * pad : f.big ? Math.round(big * k) : Math.round(val * k)) + g); }, -g); };
+      var k = 1; while (k > 0.6 && need(k) > avail) k -= 0.05;
+      var y = y0 + Math.max(0, Math.round((avail - need(k)) / 2));
+      L.fields.forEach(function (f) {
+        var vh = f.box || f.big ? Math.round(big * k) : Math.round(val * k), inner = f.box ? rw - 2 * pad : rw;
+        vh = fitS(f.val, inner, vh);
+        if (f.box) {
+          var hb = cap + 2 + Math.round(big * k) + 2 * pad;
+          z += "^FO" + x + "," + y + "^GB" + rw + "," + hb + "," + Math.max(2, Math.round(d * 0.3)) + ",B,2^FS\n";
+          z += text(x + pad, y + pad - 2, inner, cap, f.cap) + text(x + pad, y + pad + cap + 2 + Math.round((Math.round(big * k) - vh) / 2), inner, vh, f.val, 1, "C");
+          y += hb + g;
+        } else {
+          z += text(x, y, rw, cap, f.cap) + text(x, y + cap + 2, rw, vh, f.val);
+          y += cap + 2 + (f.big ? Math.round(big * k) : Math.round(val * k)) + g;
+        }
+      });
+      if (!qs && useBar && L.bar && H - mm - y > 6 * d) z += bar(x, H - mm - Math.round(6 * d), rw, Math.round(6 * d), L.bar);
+      return z;
+    };
     return items.map(function (L) {
       var z = "^XA\n^CI28\n^PW" + W + "\n^LL" + H + "\n^LH0,0\n", land = W >= H * 1.25;
+      if (L.fields && land) return z + styled(L) + "^PQ1\n^XZ\n";
       var hh = Math.round(Math.min(H, W) * (H < 40 * d ? 0.1 : 0.065)), small = Math.max(Math.round(2.2 * d), Math.round(hh * 0.85));
       var bh = useBar && L.bar ? Math.round(Math.min(14 * d, H * (land ? 0.24 : 0.1))) : 0;
       if (land && H < 45 * d) {
@@ -790,9 +823,12 @@
       var qtxt = x.q ? fq(x.q, it.per) + " " + pkgName(it.pkg) : "Line total " + fq(it.qty, it.per) + " " + pkgName(it.pkg);
       var cbm = n3(x.q && it.qty ? it.cbm / it.qty * x.q : it.cbm);
       // 8.7.25 (owner): the sticker shows only the Pallet ID, customer, job number and Goods IN date – the rest is inside the QR
-      var info = [url("l", [m.id, x.line, x.q, x.k, x.n]), m.no || "", "Item " + (it.sku ? it.sku + " " : "") + (it.desc || ""), "Qty " + qtxt, "CBM " + cbm,
-        loc ? "Location " + loc : "", m.warehouseName ? "Warehouse " + m.warehouseName : "", m.containerNo ? "Container " + m.containerNo : "", "Label " + x.k + "/" + x.n];
+      var info = [url("l", [m.id, x.line, x.q, x.k, x.n]), m.no || "", (it.sku ? it.sku + " " : "") + (it.desc || ""), qtxt, cbm + " CBM",
+        loc ? "Loc " + loc : "", m.warehouseName || "", m.containerNo ? "Cont " + m.containerNo : ""];
       return {
+        company: String(A.C.companyName || "").toUpperCase(), tag: "LABEL " + x.k + " / " + x.n,
+        fields: [{ cap: "CUSTOMER", val: m.customerName || "", big: true }, { cap: "PALLET ID", val: pid, box: true },
+          m.jobNo ? { cap: "JOB NO", val: m.jobNo } : null, { cap: "GOODS IN", val: A.fmtDate(m.date) }].filter(Boolean),
         head: (m.customerName || "").toUpperCase(), big: pid, mid: "",
         lines: [m.jobNo ? "Job " + m.jobNo : "", "Goods IN " + A.fmtDate(m.date)].filter(Boolean),
         qr: info.filter(Boolean).join(" | ").slice(0, 600), bar: pid,
@@ -849,7 +885,9 @@
         var its = pick();
         if (!its.length) { A.toast("Tick at least one item."); return null; }
         var zi = its.map(function (x) {
-          return { head: String(cust.name || "").toUpperCase(), big: x.code, mid: "", lines: [],
+          return { company: String(A.C.companyName || "").toUpperCase(), tag: "ITEM",
+            fields: [{ cap: "CUSTOMER", val: cust.name || "", big: true }, { cap: "ITEM CODE", val: x.code, box: true }],
+            head: String(cust.name || "").toUpperCase(), big: x.code, mid: "", lines: [],
             qr: [x.code, "Customer " + (cust.name || ""), "Item " + (x.name || ""), itemInfo(x), x.barcode ? "Barcode " + x.barcode : ""].filter(Boolean).join(" | ").slice(0, 500), bar: x.code,
             row: [x.code, x.name || "", cust.name || "", pkgName(x.pkg), Number(x.per) > 1 ? x.per : "", x.l || "", x.w || "", x.h || "", x.barcode || "", x.code] };
         });

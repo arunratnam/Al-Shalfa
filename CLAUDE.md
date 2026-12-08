@@ -953,6 +953,11 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   on the data). Zebra item labels show only customer + item code; QR "CODE | Customer | Item | info | Barcode" (`itemByScan` and the code scan take the part
   before the first "|"). Small-label layout: QR 47 % of the width when there is no name line, Job / date lines up to 3.4 mm. A4 PDFs unchanged.
 
+- 8.7.26 (owner sent the A4 pallet label: "nice look like this, with my details, Zebra"): `zpl()` styled layout for labels with `fields`
+  (any landscape size): black rounded band (company left, "LABEL k / n" / "ITEM" right), QR on the left (≤ 44 % width), captioned fields on the right –
+  pallets CUSTOMER / PALLET ID (rounded box) / JOB NO / GOODS IN, items CUSTOMER / ITEM CODE (box); sizes shrink to fit (`fitS`, 0.7 per character).
+  Pallet QR text shortened to keep 0.5 mm squares on 65 × 36: "<app link> | IN-no | <sku> <desc> | qty | CBM | Loc | warehouse | Cont".
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
