@@ -1013,7 +1013,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + "</td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +
@@ -1920,7 +1920,7 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName };
+  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {

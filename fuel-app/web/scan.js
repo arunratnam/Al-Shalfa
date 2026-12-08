@@ -864,7 +864,7 @@
       var qtxt = x.q ? fq(x.q, it.per) + " " + pkgName(it.pkg) : "Line total " + fq(it.qty, it.per) + " " + pkgName(it.pkg);
       var cbm = n3(x.q && it.qty ? it.cbm / it.qty * x.q : it.cbm);
       // 8.7.25 (owner): the sticker shows only the Pallet ID, customer, job number and Goods IN date – the rest is inside the QR
-      var info = [url("l", [m.id, x.line, x.q, x.k, x.n]), m.no || "", (it.sku ? it.sku + " " : "") + (it.desc || ""), qtxt, cbm + " CBM",
+      var info = [url("l", [m.id, x.line, x.q, x.k, x.n]), m.no || "", (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? it.sku + " " : "") + (it.desc || ""), qtxt, cbm + " CBM",
         loc ? "Loc " + loc : "", m.warehouseName || "", m.containerNo ? "Cont " + m.containerNo : ""];
       return {
         company: String(A.C.companyName || "").toUpperCase(), tag: "LABEL " + x.k + " / " + x.n,

@@ -75,6 +75,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   Browser Print, set the ZT411 as default, open https://127.0.0.1:9101/ssl_support once, allow local network access. Next: ask for a photo of the result /
   of the message under the button and fix. Unknown yet: printer dpi (203 or 300) and whether the first printed sticker lines up.
   Test files online: https://app.ez-storages.com/zebra/test-pallet-65x36-203dpi.zpl (and -300dpi).
+- 8.7.29 (owner: "item list only me, don't show others"): while App settings → Item list is "Only me", item codes are hidden from everyone else everywhere –
+  note page Description, goods note PDF ("Item code"), Zebra pallet QR text (`EZWh.itemsOn()` exported for pdf.js / scan.js); the Item list page, picker and
+  labels were already owner-only. Stock keys still use `sku`, so stock stays correct. No rules change.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.7.24 (versionCode 107) sent 2026-12-09. Online version to release: **8.7.24-90e6003d**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

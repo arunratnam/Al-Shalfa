@@ -967,6 +967,10 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   Print, open https://127.0.0.1:9101/ssl_support once, allow local network access. Tested with a simulated service only. Hosting: `**/*.zpl` download as attachment;
   test stickers at /zebra/test-pallet-65x36-203dpi.zpl and -300dpi.zpl.
 
+- 8.7.29 (owner: "item list only me, don't show others"): while App settings → Item list is "Only me", item codes are hidden from everyone else everywhere –
+  note page Description, goods note PDF ("Item code"), Zebra pallet QR text (`EZWh.itemsOn()` exported for pdf.js / scan.js); the Item list page, picker and
+  labels were already owner-only. Stock keys still use `sku`, so stock stays correct. No rules change.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
