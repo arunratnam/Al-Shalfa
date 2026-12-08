@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-07, app 8.6.16 / APK 8.6.15)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-09, online 8.7.24-90e6003d / APK 8.7.24 versionCode 107)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -59,6 +59,29 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - After changing calculations run `fuel-app/tests/accuracy.js`.
 
 ## 6. Waiting on the owner (2026-12-08)
+
+### Where we stopped (2026-12-09) – continue here
+- **Warehouse goods notes (8.7.11–8.7.18, done):** Pcs / Qty package (`pq`, "Qty inside each pcs", Units = qty × each + loose), unique Pallet IDs,
+  goods table PDF / note page with "Location / Pallet ID", "Loose pcs", "Units" columns and item photos. Owner is happy with these.
+- **Item list (SKU) DEMO (8.7.19–8.7.24):** App settings → "📋 Item list (SKU)" Off / 🧪 Only me / Everyone (`settings/appcfg.items`). Customer page
+  "📋 Item list" (`#/wh/items/<cid>`, `whitems` docs: code, name, pkg, per, l/w/h, barcode, note, active). Goods IN / OUT "📋 Item" picker + scan button
+  (`skuScan`: item barcode / QR / code AND location code in any order). Stock key `EZInv.keyOf` (sku first). Owner will add customers' items when he
+  has time and decide later whether to switch it to Everyone ("go final"). **Rules with `whitems` must be published** (sent 2026-12-09 – not confirmed).
+- **Zebra ZT411 labels (8.7.22–8.7.28):** owner's roll is **65 × 36 mm** (size "65x36", default for item labels). Styled ZPL layout (black band
+  "EZ STORAGE · LABEL 1 / 2", QR left, CUSTOMER / PALLET ID box / JOB NO / GOODS IN right; item labels CUSTOMER / ITEM CODE). Everything else
+  (item, qty, CBM, location, warehouse) is inside the QR – owner's choice: no location / description / warehouse printed.
+  Printing: Windows shows .zpl as a media playlist (Zune) – don't double-click; USB stick → printer front port → Print from USB, or Zebra Setup
+  Utilities → Send file. **8.7.28 "🖨 Print on Zebra (this PC)" via Zebra Browser Print – NOT yet tried with the real printer**: owner was told to install
+  Browser Print, set the ZT411 as default, open https://127.0.0.1:9101/ssl_support once, allow local network access. Next: ask for a photo of the result /
+  of the message under the button and fix. Unknown yet: printer dpi (203 or 300) and whether the first printed sticker lines up.
+  Test files online: https://app.ez-storages.com/zebra/test-pallet-65x36-203dpi.zpl (and -300dpi).
+- **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
+- APK 8.7.24 (versionCode 107) sent 2026-12-09. Online version to release: **8.7.24-90e6003d**.
+- Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with
+  `vendor/qrcode.min.js` in Playwright; Arial is wider than Zebra font A0, so keep text-fit factors conservative (0.7 per character).
+- UI tests this session used Playwright pages with stubbed `window.EZApp` / `A.S.db()` (load `warehouse.js` / `scan.js` into a blank page served from a
+  scratchpad folder – never serve the scratchpad root, the signing key is there).
+
 
 - Publish the rules (509 lines, 8.7.2 added `whcap` for Warehouse capacity), then fill each warehouse's total CBM / SQM and customers' start CBM.
 
