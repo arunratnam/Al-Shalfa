@@ -1875,3 +1875,40 @@ button.cq-fit:active { transform: scale(.96); }
 .gp-phbox b small { font-weight: 400; color: var(--muted); font-size: 12px; }
 .gp-thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .gp-thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; background: rgba(127,127,127,.15); cursor: zoom-in; }
+/* 8.7 Email */
+.ml-hero { align-items: center; text-align: center; padding: 26px 18px; }
+.ml-g { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font: 800 34px/1 system-ui, sans-serif; color: #fff;
+  background: conic-gradient(from -45deg, #ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); box-shadow: 0 8px 22px rgba(66,133,244,.35); }
+.ml-gbtn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.ml-gi { width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #4285f4; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+.ml-steps { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.5; } .ml-steps code { font-size: 12px; word-break: break-all; }
+.ml-me { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
+.ml-me b { color: var(--ink, inherit); word-break: break-all; }
+.ml-tabs { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 10px; scrollbar-width: none; } .ml-tabs .chip { flex: none; }
+.ml-search { display: flex; gap: 8px; margin-bottom: 12px; }
+.ml-search input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: inherit; font: inherit; }
+.ml-list { overflow: hidden; }
+.ml-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line, rgba(127,127,127,.18)); }
+.ml-row:last-child { border-bottom: 0; } .ml-row:active { background: rgba(127,127,127,.1); }
+.ml-av { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 17px;
+  background: linear-gradient(135deg, hsl(var(--h), 65%, 55%), hsl(calc(var(--h) + 40), 65%, 42%)); }
+.ml-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ml-mid b, .ml-mid i, .ml-mid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ml-mid b { font-weight: 500; font-size: 15px; } .ml-mid i { font-style: normal; font-size: 14px; } .ml-mid small { color: var(--muted); font-size: 13px; }
+.ml-row.un .ml-mid b, .ml-row.un .ml-mid i { font-weight: 800; }
+.ml-row.un .ml-when { color: #1a73e8; font-weight: 700; }
+.ml-when { flex: none; font-size: 12px; color: var(--muted); text-align: right; }
+.ml-subj { font-size: 22px; margin: 6px 0 10px; word-break: break-word; }
+.ml-head { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; }
+.ml-head > div { min-width: 0; display: flex; flex-direction: column; } .ml-head b { font-size: 15px; }
+.ml-head small { color: var(--muted); font-size: 12.5px; word-break: break-all; }
+.ml-acts { margin: 10px 0; display: grid; grid-template-columns: repeat(5, auto); gap: 6px; }
+.ml-acts .btn { padding: 8px 10px; font-size: 13.5px; min-height: 0; }
+@media (max-width: 520px) { .ml-acts { grid-template-columns: 1fr 1fr 1fr; } }
+.ml-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.ml-file { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: inherit; font: inherit; font-size: 13.5px; max-width: 100%; }
+.ml-file small { color: var(--muted); } .ml-file button { border: 0; background: none; font-size: 18px; color: #c8102e; padding: 0 2px; }
+.ml-body { width: 100%; height: 62vh; border: 1px solid var(--line, #ddd); border-radius: 14px; background: #fff; display: block; }
+.ml-text { white-space: normal; word-break: break-word; line-height: 1.5; }
+.ml-from { font-size: 13px; color: var(--muted); }
+#ml-form textarea { width: 100%; min-height: 200px; }
