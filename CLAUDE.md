@@ -866,6 +866,13 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   "✏️ Total space" asks Total shelves CBM + Loading area total CBM (+ SQM); saved `whcap/main.wh[<whId>]` {shelf, load, cbm = shelf + load, sqm}; the card shows
   "Shelves X + Loading area Y = Z CBM" and the CBM box uses Z (older saves with only `cbm` still work; `totC()`). Shuaiba 5,935.100 + 1,039.650 = 6,974.750.
   Old `whcap/loc_*` docs (if any were saved) are ignored; `EZSheet.book` stays in schedule.js. No rules change.
+- 8.7.5 (owner: "I want this format, highly animated" – his Excel "SHUAIBA WAREHOUSE – LOCATION CAPACITY & OCCUPANCY DASHBOARD"): chips All warehouses /
+  each warehouse (`K.sel`). A warehouse = `dash()`: navy animated hero (flowing gradient, light sweep, rack drawing, % full ring), SHELF LOCATIONS / LOADING AREAS /
+  TOTAL REGISTERED, section table (levels, locations, available, occupied, unavailable + stacked bar; loading areas row), SHELF CBM / LOADING AREA CBM / TOTAL
+  WAREHOUSE CBM (glowing) / AVAILABLE / OCCUPIED (= customers' CBM now) / UNAVAILABLE, shelf occupancy rate (striped bar) + NOTE, loading area table (code, type,
+  capacity, allocated, remaining, status pill), customers. "⚙ Set up" sheet saves `wh[<id>]` {shelf, load, cbm, sqm, unC, note, secs [{name, levels, locs, occ, un}],
+  areas [{code, type, cap, alloc}]}; section occupied empty = counted from goods-note location codes containing the section name (`secOcc`). Loading CBM = Σ areas.
+  Entrance animations only on first show (`.cd-play`, `K.played`), count-up from the last shown value (`K.shown`), reduced-motion off. CSS `.cd-*`. No rules change.
 
 ## Own domain (live 2026-12-02)
 

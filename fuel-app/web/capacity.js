@@ -13,7 +13,7 @@
 (function () {
   "use strict";
   var A = null;
-  var K = { doc: null, err: "", stock: null, loading: false, at: 0, open: {}, unsub: null, uid: "" };
+  var K = { doc: null, err: "", stock: null, loading: false, at: 0, open: {}, unsub: null, uid: "", sel: "all", shown: {}, played: false };
 
   function e(s) { return A.esc(s); }
   function num(x) { return Number(x) || 0; }
@@ -85,8 +85,108 @@
       (total > 0 ? '<div class="sub">' + fm(used) + " used of " + fm(total) + " · " + pct(used, total) + "</div>" + bar(used, total) : '<div class="sub">Total not set – tap ✏️</div>') + "</div>";
   }
 
-  /** total CBM of a warehouse = shelves + loading area (8.7.4); older saves only had cbm */
-  function totC(cap) { return cap.shelf != null || cap.load != null ? num(cap.shelf) + num(cap.load) : num(cap.cbm); }
+  // ------------------------------------------------------------------ 8.7.5 dashboard per warehouse (owner's Excel layout, animated)
+  /** wh[<id>] = {shelf, load, cbm, sqm, unC, note, secs [{name, levels, locs, un, occ}], areas [{code, type, cap, alloc}]} */
+  function shelfC(cap) { return cap.shelf != null ? num(cap.shelf) : cap.load != null ? 0 : num(cap.cbm); }
+  function loadC(cap) { return (cap.areas || []).length ? cap.areas.reduce(function (t, a) { return t + num(a.cap); }, 0) : num(cap.load); }
+  function totC(cap) { return shelfC(cap) + loadC(cap); }
+  function codesAt(wh) {
+    var s = {};
+    (K.stock || []).forEach(function (b) { if ((b.wh || "") === wh && b.loc && num(b.qty) > 0) s[String(b.loc).toUpperCase()] = 1; });
+    return Object.keys(s);
+  }
+  /** occupied locations of a section: typed, else location codes in the goods notes that carry the section name (SH-GR-…) */
+  function secOcc(sc, codes) {
+    if (sc.occ !== "" && sc.occ != null) return num(sc.occ);
+    var n = String(sc.name || "").toUpperCase().trim();
+    if (!n) return 0;
+    return codes.filter(function (c) { return c.split(/[^A-Z0-9]+/).indexOf(n) >= 0; }).length;
+  }
+  function stats(w, rows) {
+    var cap = (D().wh || {})[w.id] || {}, list = rows[w.id] || [], used = 0, usedS = 0, codes = codesAt(w.id);
+    list.forEach(function (r) { used += r.now; usedS += r.sqm; });
+    var secs = (cap.secs || []).map(function (s) {
+      var o = { name: s.name || "", levels: s.levels || "", locs: num(s.locs), un: num(s.un), occ: secOcc(s, codes), auto: s.occ === "" || s.occ == null };
+      o.av = Math.max(0, o.locs - o.occ - o.un); return o;
+    });
+    var areas = (cap.areas || []).map(function (a) { return { code: a.code || "", type: a.type || "", cap: num(a.cap), alloc: num(a.alloc) }; });
+    var o = { cap: cap, list: list, used: used, usedS: usedS, secs: secs, areas: areas, shelf: shelfC(cap), load: loadC(cap), unC: num(cap.unC), sqm: num(cap.sqm) };
+    o.total = o.shelf + o.load; o.avail = o.total - used - o.unC;
+    o.locs = secs.reduce(function (t, s) { return t + s.locs; }, 0);
+    o.occL = secs.reduce(function (t, s) { return t + s.occ; }, 0);
+    o.avL = secs.reduce(function (t, s) { return t + s.av; }, 0);
+    o.unL = secs.reduce(function (t, s) { return t + s.un; }, 0);
+    o.rate = o.locs ? o.occL / o.locs * 100 : 0;
+    o.pct = o.total > 0 ? Math.max(0, (used + o.unC) / o.total * 100) : 0;
+    o.setup = o.total > 0 || secs.length || areas.length;
+    return o;
+  }
+  /** count-up number: starts from what was shown last time (so a refresh doesn't replay from 0) */
+  function cn(key, v, dec) { return '<b class="cd-num" data-k="' + e(key) + '" data-v="' + num(v) + '" data-dec="' + (dec || 0) + '">' + (dec ? f3(v) : f0(v)) + "</b>"; }
+  function ring(p, key) {
+    var c = 2 * Math.PI * 42, q = Math.max(0, Math.min(100, p)), cls = q >= 95 ? "bad" : q >= 80 ? "warn" : "ok";
+    return '<div class="cd-ring ' + cls + '"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" cx="50" cy="50" r="42" style="stroke-dasharray:' + c.toFixed(1) +
+      ";stroke-dashoffset:" + (c * (1 - q / 100)).toFixed(1) + ";--c:" + c.toFixed(1) + '"/></svg><span>' + cn(key, q, 0) + "<i>%</i><small>full</small></span></div>";
+  }
+  var RACK = '<svg class="cd-rack" viewBox="0 0 120 80" aria-hidden="true"><g class="fr"><path d="M8 6v70M112 6v70M8 28h104M8 52h104M8 76h104"/></g>' +
+    [[14, 12], [34, 14], [56, 12], [84, 16], [18, 36], [44, 38], [70, 36], [92, 38], [14, 60], [38, 62], [64, 60], [88, 62]].map(function (b, i) {
+      return '<rect class="bx" style="--i:' + i + '" x="' + b[0] + '" y="' + b[1] + '" width="' + (i % 3 ? 16 : 18) + '" height="' + (28 - (b[1] % 24) - 2) + '" rx="1.5"/>';
+    }).join("") + "</svg>";
+
+  function dash(w, o) {
+    var k = w.id + ":", h = '<div class="cd">';
+    h += '<div class="cd-hero"><div class="cd-sweep"></div><div class="cd-ht"><div><h2>' + e(String(w.name).toUpperCase()) + " WAREHOUSE</h2><small>LOCATION CAPACITY & OCCUPANCY DASHBOARD</small>" +
+      '<div class="cd-hb"><button class="btn small" data-cap="wh" data-v="' + e(w.id) + '">⚙ Set up</button></div></div>' + RACK + ring(o.pct, k + "pct") + "</div></div>";
+    if (!o.setup) return h + '<div class="card empty">Tap <b>⚙ Set up</b> and type the shelf CBM, sections and loading areas of ' + e(w.name) + ".</div>" + custCard(w, o) + "</div>";
+    h += '<div class="cd-k3">' + [["SHELF LOCATIONS", o.locs, "sh"], ["LOADING AREAS", o.areas.length, "la"], ["TOTAL REGISTERED", o.locs + o.areas.length, "tr"]].map(function (x, i) {
+      return '<div class="cd-k" style="--d:' + i * 90 + 'ms"><small>' + x[0] + "</small>" + cn(k + x[2], x[1], 0) + "</div>";
+    }).join("") + "</div>";
+    if (o.secs.length || o.areas.length) {
+      h += '<div class="table-wrap cd-tw"><table class="cd-t"><thead><tr><th>Section</th><th>Levels</th><th>Locations</th><th>Available</th><th>Occupied</th><th>Unavailable</th></tr></thead><tbody>' +
+        o.secs.map(function (s, i) {
+          var t = s.locs || 1;
+          return '<tr style="--d:' + (i * 70 + 150) + 'ms"><td><b>' + e(s.name) + "</b></td><td>" + e(s.levels) + "</td><td>" + f0(s.locs) + '</td><td class="g">' + f0(s.av) + '</td><td class="r">' + f0(s.occ) +
+            (s.auto && s.occ ? ' <i title="counted from the goods notes">📦</i>' : "") + "</td><td>" + f0(s.un) + "</td></tr>" +
+            '<tr class="cd-sb"><td colspan="6"><div class="cd-stack"><i class="g" style="width:' + (s.av / t * 100).toFixed(1) + '%"></i><i class="r" style="width:' + (s.occ / t * 100).toFixed(1) + '%"></i><i class="u" style="width:' + (s.un / t * 100).toFixed(1) + '%"></i></div></td></tr>';
+        }).join("") +
+        (o.areas.length ? '<tr class="cd-la"><td colspan="2"><b>LOADING AREAS</b><small>' + o.areas.length + " locations · shared customer allocations</small></td><td>" + o.areas.length + '</td><td class="g">' +
+          o.areas.filter(function (a) { return a.alloc < a.cap; }).length + '</td><td class="r">' + o.areas.filter(function (a) { return a.alloc >= a.cap && a.cap > 0; }).length + "</td><td>0</td></tr>" : "") +
+        "</tbody></table></div>";
+    }
+    h += '<div class="cd-cbm">' + [["SHELF CBM CAPACITY", o.shelf, "s", ""], ["LOADING AREA CBM", o.load, "l", ""], ["TOTAL WAREHOUSE CBM", o.total, "t", "tot"],
+      ["AVAILABLE CBM", o.avail, "a", o.avail < 0 ? "neg" : "av"], ["OCCUPIED CBM", o.used, "o", "oc"], ["UNAVAILABLE CBM", o.unC, "u", "un"]].map(function (x, i) {
+      return '<div class="cd-c ' + x[3] + '" style="--d:' + (i * 80 + 200) + 'ms"><small>' + x[0] + "</small>" + cn(k + x[2], x[1], 3) + "</div>";
+    }).join("") + "</div>";
+    if (o.sqm) h += '<div class="cd-sqm">Open area <b>' + f0(o.sqm - o.usedS) + "</b> SQM left of " + f0(o.sqm) + " · " + f0(o.usedS) + " SQM used" + bar(o.usedS, o.sqm) + "</div>";
+    h += '<div class="cd-occ"><div class="cd-or"><small>SHELF OCCUPANCY RATE</small><div class="cd-rate">' + cn(k + "rate", o.rate, 1).replace("cd-num", "cd-num cd-p1") + "<i>%</i></div>" +
+      '<div class="cd-pb"><i style="width:' + Math.min(100, o.rate).toFixed(1) + '%"></i></div><span>' + f0(o.occL) + " of " + f0(o.locs) + " shelf locations occupied</span></div>" +
+      '<div class="cd-note"><small>NOTE</small><div>' + (o.cap.note ? e(o.cap.note) : '<span class="sub">–</span>') + "</div></div></div>";
+    if (o.areas.length) {
+      var tc = 0, ta = 0;
+      h += '<div class="cd-lah">LOADING AREA CAPACITY & CUSTOMER ALLOCATION (BY LOCATION)</div><div class="table-wrap cd-tw"><table class="cd-t cd-lt"><thead><tr><th>Location code</th><th>Type</th><th>Capacity CBM</th><th>Allocated CBM</th><th>Remaining CBM</th><th>Status</th></tr></thead><tbody>' +
+        o.areas.map(function (a, i) {
+          var rem = a.cap - a.alloc, st = a.cap > 0 && rem <= 0 ? ["Full", "bad"] : a.alloc > 0 ? ["Partly used", "warn"] : ["Available", "ok"];
+          tc += a.cap; ta += a.alloc;
+          return '<tr style="--d:' + (i * 70 + 300) + 'ms"><td><b>' + e(a.code) + "</b></td><td>" + e(a.type) + "</td><td>" + f3(a.cap) + "</td><td>" + f3(a.alloc) + '</td><td class="' + (rem < 0 ? "r" : "") + '">' + f3(rem) +
+            '<div class="cd-mini"><i style="width:' + (a.cap > 0 ? Math.min(100, a.alloc / a.cap * 100) : 0).toFixed(1) + '%"></i></div></td><td><span class="cd-st ' + st[1] + '"><i></i>' + st[0] + "</span></td></tr>";
+        }).join("") + '<tr class="cd-tot"><td colspan="2">TOTAL LOADING CAPACITY</td><td>' + f3(tc) + "</td><td>" + f3(ta) + "</td><td>" + f3(tc - ta) + '</td><td><span class="cd-st ' + (tc - ta <= 0 && tc > 0 ? "bad" : ta > 0 ? "warn" : "ok") + '"><i></i>' + (tc - ta <= 0 && tc > 0 ? "Full" : ta > 0 ? "Partly used" : "Available") + "</span></td></tr></tbody></table></div>";
+    }
+    return h + custCard(w, o) + "</div>";
+  }
+  function custCard(w, o) {
+    var list = o.list, open = K.open[w.id] !== false;
+    var c = '<div class="card stack"><button class="link" data-cap="tog" data-v="' + e(w.id) + '">' + (open ? "▾" : "▸") + " Customers here (" + list.length + ") · occupied " + f3(o.used) + " CBM</button>";
+    if (open) {
+      c += list.length ? '<div class="cap-list">' + list.map(function (r) {
+        return '<button class="cap-row" data-cap="cust" data-v="' + e(r.key) + '"><span><b>' + e(r.name || "Customer") + "</b><small>" +
+          (r.typed ? "Start " + f3(r.s.cbm) + " CBM on " + e(A.fmtDate(r.s.date)) + (r.inC || r.outC ? " · +" + f3(r.inC) + " IN · −" + f3(r.outC) + " OUT since" : " · no notes since") : "From the app's goods notes (no start CBM)") +
+          "</small></span><span class=\"cap-n\"><b>" + f3(r.now) + "</b> CBM" + (r.sqm ? "<small>" + f0(r.sqm) + " SQM</small>" : "") + "</span></button>";
+      }).join("") + "</div>" : '<div class="sub">No customer goods here yet.</div>';
+      c += '<button class="btn small" data-cap="add" data-v="' + e(w.id) + '">+ Add customer start CBM</button>';
+    }
+    return c + "</div>";
+  }
+
   function watch() {
     var uid = (A.st.user || {}).uid || "";
     if (K.uid !== uid) { if (K.unsub) K.unsub(); K.unsub = null; K.doc = null; K.stock = null; K.err = ""; K.uid = uid; }
@@ -101,35 +201,29 @@
     watch();
     if (K.doc === null && !K.err) return '<a class="link back-link" href="#/more">← More</a><div class="card empty">Loading…</div>';
     loadStock(false);
-    var d = D(), whs = whList(), rows = compute(), T = { c: 0, cu: 0, s: 0, su: 0 };
+    var whs = whList(), rows = compute(), sel = K.sel;
+    if (sel !== "all" && !whs.some(function (w) { return w.id === sel; })) sel = K.sel = "all";
     var h = '<a class="link back-link" href="#/more">← More</a><div class="cap-top"><h1>📐 Warehouse capacity</h1><span class="chip">🔒 Only you</span></div>';
     if (K.err) h += '<div class="banner bad">' + e(K.err) + "</div>";
     if (!K.stock) h += '<div class="banner">Reading the goods notes…</div>';
-    var cards = whs.map(function (w) {
-      var cap = (d.wh || {})[w.id] || {}, list = rows[w.id] || [], used = 0, usedS = 0;
-      list.forEach(function (r) { used += r.now; usedS += r.sqm; });
-      var tc = totC(cap);
-      T.c += tc; T.cu += used;
-      T.s += num(cap.sqm); T.su += usedS;
-      var open = K.open[w.id] !== false;
-      var c = '<div class="card stack cap-wh"><div class="cap-head"><b>🏭 ' + e(w.name) + '</b><button class="btn small" data-cap="wh" data-v="' + e(w.id) + '">✏️ Total space</button></div>' +
-        (cap.shelf != null || cap.load != null ? '<div class="sub" style="font-size:12.5px">Shelves <b>' + f3(num(cap.shelf)) + "</b> + Loading area <b>" + f3(num(cap.load)) + "</b> = <b>" + f3(tc) + "</b> CBM</div>" : "") +
-        '<div class="cap-grid">' + (box("CBM", tc, used, "CBM", true) + box("SQM", num(cap.sqm), usedS, "SQM", false) ||
-          '<div class="sub">Set this warehouse\'s total CBM and / or SQM (✏️ Total space).</div>') + "</div>";
-      c += '<button class="link" data-cap="tog" data-v="' + e(w.id) + '">' + (open ? "▾" : "▸") + " Customers here (" + list.length + ")</button>";
-      if (open) {
-        c += list.length ? '<div class="cap-list">' + list.map(function (r) {
-          return '<button class="cap-row" data-cap="cust" data-v="' + e(r.key) + '"><span><b>' + e(r.name || "Customer") + "</b><small>" +
-            (r.typed ? "Start " + f3(r.s.cbm) + " CBM on " + e(A.fmtDate(r.s.date)) + (r.inC || r.outC ? " · +" + f3(r.inC) + " IN · −" + f3(r.outC) + " OUT since" : " · no notes since") : "From the app's goods notes (no start CBM)") +
-            "</small></span><span class=\"cap-n\"><b>" + f3(r.now) + "</b> CBM" + (r.sqm ? "<small>" + f0(r.sqm) + " SQM</small>" : "") + "</span></button>";
-        }).join("") + "</div>" : '<div class="sub">No customer goods here yet.</div>';
-        c += '<button class="btn small" data-cap="add" data-v="' + e(w.id) + '">+ Add customer start CBM</button>';
-      }
-      return c + "</div>";
-    }).join("");
-    h += '<div class="card stack cap-all"><b>All warehouses</b><div class="cap-grid">' + (box("CBM", T.c, T.cu, "CBM", true) + box("SQM", T.s, T.su, "SQM", false) || '<div class="sub">Set each warehouse\'s total space below.</div>') + "</div>" +
-      '<div class="sub" style="font-size:12px">Total CBM = shelves + loading area. Customer now = start CBM + goods IN − goods OUT after the start date. SQM is typed (Open Yard).</div></div>';
-    return h + cards + '<button class="btn block" data-cap="reload">↻ Recalculate now</button>';
+    h += '<div class="cd-chips">' + [{ id: "all", name: "All warehouses" }].concat(whs).map(function (w) {
+      return '<button class="cd-chip' + (w.id === sel ? " on" : "") + '" data-cap="sel" data-v="' + e(w.id) + '">' + (w.id === "all" ? "🏢 " : "🏭 ") + e(w.name) + "</button>";
+    }).join("") + "</div>";
+    var S = whs.map(function (w) { return { w: w, o: stats(w, rows) }; });
+    if (sel !== "all") { var x = S.filter(function (y) { return y.w.id === sel; })[0]; return '<div class="' + (K.played ? "" : "cd-play") + '">' + h + dash(x.w, x.o) + '<button class="btn block" data-cap="reload">↻ Recalculate now</button></div>'; }
+    var T = { c: 0, cu: 0, s: 0, su: 0 };
+    S.forEach(function (y) { T.c += y.o.total; T.cu += y.o.used + y.o.unC; T.s += y.o.sqm; T.su += y.o.usedS; });
+    h += '<div class="cd"><div class="cd-hero"><div class="cd-sweep"></div><div class="cd-ht"><div><h2>ALL WAREHOUSES</h2><small>CAPACITY & OCCUPANCY</small></div>' + RACK + ring(T.c > 0 ? T.cu / T.c * 100 : 0, "all:pct") + "</div></div>" +
+      '<div class="cd-cbm">' + [["TOTAL CBM", T.c, "t", "tot"], ["AVAILABLE CBM", T.c - T.cu, "a", T.c - T.cu < 0 ? "neg" : "av"], ["OCCUPIED CBM", T.cu, "o", "oc"]].map(function (x, i) {
+        return '<div class="cd-c ' + x[3] + '" style="--d:' + i * 80 + 'ms"><small>' + x[0] + "</small>" + cn("all:" + x[2], x[1], 3) + "</div>";
+      }).join("") + "</div>" + (T.s ? '<div class="cd-sqm">Open area <b>' + f0(T.s - T.su) + "</b> SQM left of " + f0(T.s) + bar(T.su, T.s) + "</div>" : "") +
+      '<div class="cd-whs">' + S.map(function (y, i) {
+        var o = y.o;
+        return '<button class="cd-wh" style="--d:' + (i * 90 + 200) + 'ms" data-cap="sel" data-v="' + e(y.w.id) + '">' + ring(o.pct, y.w.id + ":mini") + '<span><b>' + e(y.w.name) + "</b><small>" +
+          (o.total > 0 ? f3(o.avail) + " CBM free of " + f3(o.total) : o.sqm ? f0(o.sqm - o.usedS) + " SQM free of " + f0(o.sqm) : "Not set up yet – tap") + "</small><small>" +
+          (o.locs ? f0(o.locs) + " shelf locations · " + o.rate.toFixed(1) + "% occupied" : f3(o.used) + " CBM of goods") + "</small></span><i>›</i></button>";
+      }).join("") + "</div></div>";
+    return '<div class="' + (K.played ? "" : "cd-play") + '">' + h + '<button class="btn block" data-cap="reload">↻ Recalculate now</button></div>';
   }
 
   function save(fields) {
@@ -137,23 +231,79 @@
     return ref().set(fields, { merge: true });
   }
 
+  function secRow(s) {
+    s = s || {};
+    return '<div class="cd-er" data-r="sec"><input data-f="name" placeholder="Section (GR)" value="' + e(s.name || "") + '"><input data-f="levels" placeholder="Levels (Level 1 only)" value="' + e(s.levels || "") + '">' +
+      '<input data-f="locs" type="number" inputmode="numeric" min="0" placeholder="Locations" value="' + e(s.locs != null ? s.locs : "") + '"><input data-f="occ" type="number" inputmode="numeric" min="0" placeholder="Occupied (auto)" value="' + e(s.occ != null ? s.occ : "") + '">' +
+      '<input data-f="un" type="number" inputmode="numeric" min="0" placeholder="Unavailable" value="' + e(s.un || "") + '"><button class="btn small" data-del>✕</button></div>';
+  }
+  function areaRow(a) {
+    a = a || {};
+    return '<div class="cd-er" data-r="area"><input data-f="code" placeholder="Code (SH-GR-MLB)" value="' + e(a.code || "") + '"><input data-f="type" placeholder="Type (Main Loading Area)" value="' + e(a.type || "") + '">' +
+      '<input data-f="cap" type="number" inputmode="decimal" step="0.001" min="0" placeholder="Capacity CBM" value="' + e(a.cap != null ? a.cap : "") + '"><input data-f="alloc" type="number" inputmode="decimal" step="0.001" min="0" placeholder="Allocated CBM" value="' + e(a.alloc || "") + '">' +
+      '<button class="btn small" data-del>✕</button></div>';
+  }
   function whSheet(id) {
     var w = whList().filter(function (x) { return x.id === id; })[0] || { name: id }, cap = (D().wh || {})[id] || {};
-    A.sheet('<h2 style="margin:0 0 8px">🏭 ' + e(w.name) + ' – total space</h2><div class="stack">' +
-      A.field("cap-sh", "Total shelves CBM", "number", cap.shelf != null ? cap.shelf : (cap.cbm || ""), 'inputmode="decimal" step="0.001" min="0"') +
-      A.field("cap-ld", "Loading area total CBM", "number", cap.load != null ? cap.load : "", 'inputmode="decimal" step="0.001" min="0"') +
+    A.sheet('<h2 style="margin:0 0 8px">⚙ ' + e(w.name) + ' – dashboard set up</h2><div class="stack cd-edit">' +
+      A.field("cap-sh", "Shelf CBM capacity", "number", cap.shelf != null ? cap.shelf : (cap.load == null && cap.cbm ? cap.cbm : ""), 'inputmode="decimal" step="0.000001" min="0"') +
+      '<b>Sections</b><small class="sub">Section, levels, number of shelf locations, occupied (leave empty = counted from the goods notes\' location codes), unavailable.</small><div class="cd-er cd-eh"><span>Section</span><span>Levels</span><span>Locations</span><span>Occupied</span><span>Unavail.</span><span></span></div><div id="cd-secs">' +
+      ((cap.secs || []).length ? cap.secs.map(secRow).join("") : secRow()) + '</div><button class="btn small" data-add="sec">+ Add section</button>' +
+      '<b>Loading areas</b><small class="sub">Each loading area: code, type, capacity CBM and CBM allocated to customers. Their total is the loading area CBM.</small><div class="cd-er cd-eh" data-h="area"><span>Code</span><span>Type</span><span>Capacity CBM</span><span>Allocated</span><span></span></div><div id="cd-areas">' +
+      ((cap.areas || []).map(areaRow).join("")) + '</div><button class="btn small" data-add="area">+ Add loading area</button>' +
+      A.field("cap-ld", "Loading area CBM (only when no loading areas are listed)", "number", cap.load != null && !(cap.areas || []).length ? cap.load : "", 'inputmode="decimal" step="0.001" min="0"') +
+      A.field("cap-un", "Unavailable CBM", "number", cap.unC || "", 'inputmode="decimal" step="0.001" min="0"') +
+      A.field("cap-s", "Total SQM (floor / yard area, optional)", "number", cap.sqm || "", 'inputmode="decimal" step="0.01" min="0"') +
+      A.field("cap-nt", "Note", "text", cap.note || "", 'maxlength="300"') +
       '<div class="sub" id="cap-sum" style="font-size:13px"></div>' +
-      A.field("cap-s", "Total SQM (floor / yard area)", "number", cap.sqm || "", 'inputmode="decimal" step="0.01" min="0"') +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cap-go">Save</button></div></div>');
-    var sh = document.getElementById("f-cap-sh"), ld = document.getElementById("f-cap-ld");
-    var sum = function () { document.getElementById("cap-sum").innerHTML = "Total warehouse CBM: <b>" + f3(num(sh.value) + num(ld.value)) + "</b>"; };
-    sh.oninput = ld.oninput = sum; sum();
+    var root = document.querySelector(".cd-edit");
+    function rowsOf(kind) {
+      return Array.prototype.map.call(root.querySelectorAll('[data-r="' + kind + '"]'), function (r) {
+        var o = {}; Array.prototype.forEach.call(r.querySelectorAll("[data-f]"), function (i) { o[i.getAttribute("data-f")] = i.value.trim(); }); return o;
+      });
+    }
+    function collect() {
+      var secs = rowsOf("sec").filter(function (s) { return s.name || num(s.locs); }).map(function (s) { return { name: s.name, levels: s.levels, locs: num(s.locs), un: num(s.un), occ: s.occ === "" ? "" : num(s.occ) }; });
+      var areas = rowsOf("area").filter(function (a) { return a.code || num(a.cap); }).map(function (a) { return { code: a.code.toUpperCase(), type: a.type, cap: num(a.cap), alloc: num(a.alloc) }; });
+      var sh = num(document.getElementById("f-cap-sh").value), ld = areas.length ? areas.reduce(function (t, a) { return t + a.cap; }, 0) : num(document.getElementById("f-cap-ld").value);
+      return { shelf: sh, load: Math.round(ld * 1e6) / 1e6, cbm: Math.round((sh + ld) * 1e6) / 1e6, sqm: num(document.getElementById("f-cap-s").value), unC: num(document.getElementById("f-cap-un").value),
+        note: document.getElementById("f-cap-nt").value.trim(), secs: secs, areas: areas };
+    }
+    function sum() {
+      var c = collect();
+      document.getElementById("cap-sum").innerHTML = "Shelves " + f3(c.shelf) + " + loading area " + f3(c.load) + " = <b>Total warehouse CBM " + f3(c.cbm) + "</b> · " + f0(c.secs.reduce(function (t, s) { return t + s.locs; }, 0)) + " shelf locations · " + c.areas.length + " loading areas";
+    }
+    root.addEventListener("input", sum);
+    root.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (t.hasAttribute("data-del")) { t.parentNode.remove(); sum(); }
+      else if (t.getAttribute("data-add") === "sec") { document.getElementById("cd-secs").insertAdjacentHTML("beforeend", secRow()); }
+      else if (t.getAttribute("data-add") === "area") { document.getElementById("cd-areas").insertAdjacentHTML("beforeend", areaRow()); }
+    });
+    sum();
     document.getElementById("cap-go").onclick = function () {
-      var a = num(sh.value), b = num(ld.value), s = num(document.getElementById("f-cap-s").value), o = { wh: {} };
-      o.wh[id] = { shelf: a, load: b, cbm: Math.round((a + b) * 1e6) / 1e6, sqm: s };
+      var o = { wh: {} }; o.wh[id] = collect();
       save(o).then(function () { var b = document.querySelector(".scrim [data-close]"); if (b) b.click(); A.toast("Saved"); })
         .catch(function (x) { A.toast(x.code === "permission-denied" ? "The new Firebase rules are not published yet" : x.message); });
     };
+  }
+
+  function countUp() {
+    var els = document.querySelectorAll(".cd-num[data-k]");
+    var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    Array.prototype.forEach.call(els, function (el) {
+      var key = el.getAttribute("data-k"), to = Number(el.getAttribute("data-v")) || 0, dec = Number(el.getAttribute("data-dec")) || 0;
+      var from = K.shown[key] != null ? K.shown[key] : 0;
+      K.shown[key] = to;
+      if (still || from === to) return;
+      var fmt = dec === 3 ? f3 : dec === 1 ? function (v) { return (Math.round(v * 10) / 10).toFixed(1); } : f0, t0 = performance.now(), dur = 1100;
+      (function step(t) {
+        var p = Math.min(1, (t - t0) / dur), q = 1 - Math.pow(1 - p, 3);
+        el.textContent = fmt(from + (to - from) * q);
+        if (p < 1 && el.isConnected) requestAnimationFrame(step);
+      })(t0);
+    });
   }
 
   function custSheet(key, wh) {
@@ -190,7 +340,8 @@
     var el = ev.target.closest && ev.target.closest("[data-cap]");
     if (!el || !A || !can()) return;
     var a = el.getAttribute("data-cap"), v = el.getAttribute("data-v");
-    if (a === "wh") whSheet(v);
+    if (a === "sel") { K.sel = v; K.played = false; A.refresh(); window.scrollTo(0, 0); }
+    else if (a === "wh") whSheet(v);
     else if (a === "add") custSheet("", v);
     else if (a === "cust") custSheet(v);
     else if (a === "tog") { K.open[v] = K.open[v] === false; A.refresh(); }
@@ -203,6 +354,11 @@
     menu: function () {
       A = window.EZApp;
       return can() ? [{ href: "#/cap", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "🔒 Only you · total CBM / SQM, customers, space left" }] : [];
+    },
+    afterRender: function () {
+      if (!/^#\/cap\b/.test(location.hash)) { K.played = false; return; }
+      countUp();
+      if (!K.played && document.querySelector(".cd-play .cd")) setTimeout(function () { K.played = true; }, 0);
     },
     holdRefresh: function () { return false; }
   });
