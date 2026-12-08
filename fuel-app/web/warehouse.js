@@ -1375,6 +1375,11 @@
       .sort(function (a, b) { return String(a.code).localeCompare(String(b.code), undefined, { numeric: true }); });
   }
   function itemByCode(cid, code) { var c = String(code || "").trim().toUpperCase(); return (W.items || []).filter(function (x) { return x.customerId === cid && String(x.code).toUpperCase() === c; })[0] || null; }
+  function itemByScan(cid, txt) {
+    var t = String(txt || "").trim().toUpperCase();
+    if (!t) return null;
+    return custItems(cid).filter(function (x) { return String(x.barcode || "").toUpperCase() === t; })[0] || itemByCode(cid, t);
+  }
   function itemCbm(x) { var v = (Number(x.l) || 0) * (Number(x.w) || 0) * (Number(x.h) || 0) / 1e6; return v; }
   function skuOptions(cid, cur) {
     var list = custItems(cid);
@@ -1384,7 +1389,8 @@
   }
   function skuPick(it) {
     if (!itemsOn() || it.stk) return it.sku ? '<input type="hidden" data-k="sku" value="' + e(it.sku) + '">' : "";
-    return '<label class="wh-sku">📋 Item<select data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select></label>";
+    return '<label class="wh-sku">📋 Item<span class="wh-locrow"><select data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select>" +
+      (window.EZScan ? '<button type="button" class="btn small" data-wa="sku-scan" aria-label="Scan the item barcode or QR">' + A.ICON.qr + "</button>" : "") + "</span></label>";
   }
   function skuRefresh() {
     document.querySelectorAll('#wh-items select[data-k="sku"]').forEach(function (sel) { var v = sel.value; sel.innerHTML = skuOptions(W.formCust, v); if (sel.value !== v) skuFill(sel.closest(".wh-item"), sel.value); });
@@ -1415,7 +1421,7 @@
       (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
           var cb = itemCbm(x);
-          return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b></td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
+          return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b>" + (x.barcode ? '<div class="wh-skuc">▮▮ ' + e(x.barcode) + "</div>" : "") + "</td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
             "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") +
             '</td><td><button class="btn small" data-wa="item-edit" data-id="' + e(x.id) + '">Edit</button></td></tr>';
         }).join("") + "</tbody></table></div>"
@@ -1429,12 +1435,22 @@
       '<div class="grid2"><div class="field"><label for="f-ipkg">Package</label><select id="f-ipkg" name="pkg">' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + ((x.pkg || "cm") === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></div>" +
       A.field("per", "Units inside each (optional)", "number", x.per || "", 'inputmode="numeric" min="1" step="1"') + "</div>" +
       '<div class="grid3">' + A.field("l", "L cm", "number", x.l || "", 'inputmode="decimal" step="any"') + A.field("w", "W cm", "number", x.w || "", 'inputmode="decimal" step="any"') + A.field("h", "H cm", "number", x.h || "", 'inputmode="decimal" step="any"') + "</div>" +
-      A.field("note", "Note (optional – barcode, colour, brand)", "text", x.note || "", "") +
+      '<div class="field"><label for="f-barcode">Barcode / QR on the goods (optional)</label><span class="wh-locrow"><input id="f-barcode" name="barcode" autocomplete="off" placeholder="Scan or type" value="' + e(x.barcode || "") + '">' +
+        (window.EZScan ? '<button type="button" class="btn small" data-iscan aria-label="Scan the barcode">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
+      A.field("note", "Note (optional – colour, brand)", "text", x.note || "", "") +
       (!isNew ? '<label class="check"><input type="checkbox" name="active"' + (x.active === false ? "" : " checked") + "><span>In use (untick to hide it from Goods IN / OUT)</span></label>" : "") +
       '<div id="item-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row">' + (!isNew && A.isAdmin && A.isAdmin() ? '<button type="button" class="btn bad" data-idel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
       var f = box.querySelector("#item-form"), msg = f.querySelector("#item-msg");
-      var del = f.querySelector("[data-idel]");
+      var del = f.querySelector("[data-idel]"), isc = f.querySelector("[data-iscan]");
+      if (isc) isc.addEventListener("click", function () {
+        window.EZScan.open({ title: "Scan the item's barcode or QR", raw: true, onCode: function (c) {
+          var t = String(c.text || "").trim();
+          if (!t) throw new Error("Nothing read – try again.");
+          f.querySelector('[name="barcode"]').value = t;
+          return "✓ " + t;
+        } });
+      });
       if (del) del.addEventListener("click", function () {
         if (!confirm("Delete item " + x.code + "? Notes already saved keep it.")) return;
         A.S.db().collection("whitems").doc(x.id).delete().then(function () { A.toast("Item deleted"); close(); }).catch(function (er) { msg.hidden = false; msg.textContent = er.message; });
@@ -1443,11 +1459,13 @@
         ev.preventDefault(); ev.stopPropagation();
         var g = function (k) { var i = f.querySelector('[name="' + k + '"]'); return i ? i.value.trim() : ""; };
         var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
-          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, note: g("note"), active: isNew ? true : !!f.querySelector('[name="active"]').checked,
+          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), active: isNew ? true : !!f.querySelector('[name="active"]').checked,
           at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
         if (!v.code || !v.name) { msg.hidden = false; msg.textContent = "Please type the item code and the name."; return; }
         var dup = custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.code).toUpperCase() === v.code; })[0];
         if (dup) { msg.hidden = false; msg.textContent = "Code " + v.code + " is already used for " + dup.name + " – one code for one item."; return; }
+        var bdup = v.barcode && custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.barcode || "").toUpperCase() === v.barcode.toUpperCase(); })[0];
+        if (bdup) { msg.hidden = false; msg.textContent = "This barcode is already on " + bdup.code + " · " + bdup.name + " – one barcode for one item."; return; }
         f.querySelector("button[type=submit]").disabled = true;
         var ref = isNew ? A.S.db().collection("whitems").doc() : A.S.db().collection("whitems").doc(x.id);
         ref.set(v, { merge: true }).then(function () { A.toast("Item " + v.code + " saved"); close(); })
@@ -1720,6 +1738,16 @@
           sel.value = id;
         } else if (a === "cust-new") location.hash = "#/wh/customer/" + id;
       });
+    } else if (a === "sku-scan") {
+      var srow = el.closest(".wh-item"), ssel = srow.querySelector('select[data-k="sku"]');
+      if (!W.formCust) { A.toast("Choose the customer first"); return; }
+      window.EZScan.open({ title: "Scan the item's barcode or QR", raw: true, onCode: function (c) {
+        var t = c.code && c.code.kind === "pid" ? c.code.pid : c.text, x = itemByScan(W.formCust, t);
+        if (!x) throw new Error("“" + String(t || "").slice(0, 40) + "” is not in " + ((findCust(W.formCust) || {}).name || "this customer") + "'s item list – add it on the customer's 📋 Item list.");
+        ssel.value = x.code; skuFill(srow, x.code); saveSoon();
+        var q = srow.querySelector('[data-k="qty"]'); if (q) setTimeout(function () { q.focus(); }, 300);
+        return "📋 " + x.code + " · " + x.name;
+      } });
     } else if (a === "item-new") {
       itemSheet(null, el.getAttribute("data-cid"));
     } else if (a === "item-edit") {

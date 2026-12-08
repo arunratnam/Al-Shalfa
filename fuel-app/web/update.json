@@ -1,5 +1,5 @@
 {
- "version": "8.7.9-6d49b4f8",
+ "version": "8.7.9-75a85e94",
  "files": {
   "app.css": "b17520a87ab12f1bb17d0b51a85750752573425a62025737ec9c03d5dcab460d",
   "app.js": "5aa8e9c3b6d0331662cce65182fd9edb628f1b2e2fb5eb0567c7f9a3da494eb2",
@@ -52,7 +52,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "1750e549b5ab08ac48df517f79a16fb2f8433cf29fda7fca0302b6133b6e9390",
+  "warehouse.js": "94f7258939f8e4c97917e993eb8d2d968d2585f8c9b66388c6cb144a09df468b",
   "whmap.js": "2191b9d2ac7dd29de97e8667e8f9aae11f5912f0709f989b3bf9c0234a88b546"
  }
 }

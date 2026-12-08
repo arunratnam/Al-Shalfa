@@ -935,7 +935,7 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
 - 8.7.19 **item list (SKU) per customer – DEMO** (owner: "try this as a demo before going final"): App settings → "📋 Item list (SKU)" Off / 🧪 Only me (demo) /
   Everyone (`settings/appcfg.items` "off" | "owner" | "all"; `itemsOn()` in warehouse.js: "owner" = main owner only). `whitems/{id}` {customerId, code (upper-case,
   unique per customer), name, pkg, per, l, w, h, note, active, at, by, byUid}; customer page "📋 Item list (N)" → `#/wh/items/<cid>` (table, + Add item, Edit sheet,
-  untick "In use", Delete for admins). Goods IN / OUT lines get a "📋 Item" select (`skuPick`, options follow the chosen customer, `skuRefresh`); picking fills name
+  untick "In use", Delete for admins; 8.7.20 optional `barcode` per item, scanned or typed, unique per customer). Goods IN / OUT lines get a "📋 Item" select (`skuPick`, options follow the chosen customer, `skuRefresh`; QR button `sku-scan` = scan the item barcode / QR or the item code → `itemByScan`); picking fills name
   (read-only), package, units each, sizes (`skuFill`) and saves `items[].sku`. Stock key `EZInv.keyOf(it)` = stk, else "sku:<code>", else desc + package – so the same
   item can't be typed two ways and each item keeps its own "each". Note page / PDF show the code under the description. Rules (publish!): whitems read / write `whStaff()`, delete `isAdmin()`.
 
