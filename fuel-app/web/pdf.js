@@ -649,7 +649,8 @@
       doc.setFont("helvetica", "normal");
       var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", (PKG[it.pkg] || it.pkg || "-") + (per ? " (" + per + " each)" : ""));
       var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[1][1] - 3).slice(0, 2) : [];
-      var nLines = Math.max(dl.length + dmgT.length, ll.length + pl.length, kl.length, 1);
+      var skuT = it.sku ? ["Item code: " + it.sku] : []; // 8.7.19 item list (SKU)
+      var nLines = Math.max(dl.length + dmgT.length + skuT.length, ll.length + pl.length, kl.length, 1);
       var rh = Math.max(anyPh && imgs.length ? 34 : 8.5, nLines * 3.8 + 4);
       if (y + rh > 282) { doc.addPage(); y = 16; head(); }
       if (i % 2) { doc.setFillColor(248, 248, 250); doc.rect(M, y, W, rh, "F"); }
@@ -658,7 +659,8 @@
       doc.setFontSize(8.5);
       txt("no", String(i + 1), true);
       txt("desc", dl, true);
-      if (dmgT.length) { doc.setFontSize(7); doc.setTextColor(185, 28, 28); doc.text(dmgT, xs[1] + 1.8, y + 5.3 + dl.length * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
+      if (skuT.length) { doc.setFontSize(7); doc.setTextColor(90, 90, 100); doc.text(skuT, xs[1] + 1.8, y + 5.3 + dl.length * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
+      if (dmgT.length) { doc.setFontSize(7); doc.setTextColor(185, 28, 28); doc.text(dmgT, xs[1] + 1.8, y + 5.3 + (dl.length + skuT.length) * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
       var code = function (k, list, bold) {
         var ci = col(k); if (ci < 0) return;
         var mw = cols[ci][1] - 2.4;

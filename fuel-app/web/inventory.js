@@ -61,6 +61,8 @@
     return rest ? rest.loc : ps.length ? ps[0].loc : locOf(it.loc);
   }
   function itemKey(desc, pkg) { return norm(desc) + "|" + (pkg || ""); }
+  /** 8.7.19 (demo): a line picked from the customer's item list is counted by its item code, so one item never mixes with another. */
+  function keyOf(it) { return it.stk || (it.sku ? "sku:" + norm(it.sku) : itemKey(it.desc, it.pkg)); }
   function locOf(x) { return String(x || "").trim().toUpperCase().replace(/\s+/g, " "); }
   function user() { return A.st.user || {}; }
   function canInv() {
@@ -93,7 +95,7 @@
     function bucket(m, it, wh, ik, loc) {
       var k = m.customerId + "|" + wh + "|" + ik + "|" + loc;
       if (!B[k]) B[k] = { key: k, cust: m.customerId, custName: m.customerName || "", wh: wh, ik: ik, desc: it.desc || "", pkg: it.pkg || "", loc: loc,
-        qty: 0, cbm: 0, inQ: 0, inC: 0, outQ: 0, outC: 0, first: "", last: "", l: 0, w: 0, h: 0, per: Number(it.per) > 1 ? Number(it.per) : 0, ev: [] };
+        qty: 0, cbm: 0, inQ: 0, inC: 0, outQ: 0, outC: 0, first: "", last: "", l: 0, w: 0, h: 0, per: Number(it.per) > 1 ? Number(it.per) : 0, sku: it.sku || "", ev: [] };
       return B[k];
     }
     sortMoves(moves).forEach(function (m) {
@@ -103,7 +105,7 @@
       (m.items || []).forEach(function (it) {
         var q = units(it);
         if (!(q > 0)) return;
-        var c = Number(it.cbm) || 0, ik = it.stk || itemKey(it.desc, it.pkg), loc = locOf(it.loc);
+        var c = Number(it.cbm) || 0, ik = keyOf(it), loc = locOf(it.loc);
         if (m.type !== "out") {
           // 8.5: a line may be spread over several shelves
           parts(it, q).forEach(function (p) {
@@ -441,7 +443,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   // 8.5 (owner): back as "Stock" in More – remaining stock for all customers, one customer or one warehouse, PDF / Excel

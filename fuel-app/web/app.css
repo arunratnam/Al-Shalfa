@@ -2125,3 +2125,11 @@ table.wh-goods .wh-pidv { margin: 0; white-space: nowrap; word-break: keep-all; 
 table.wh-goods td.wh-gdesc { white-space: normal; min-width: 170px; }
 table.wh-goods td.wh-gcode .inv-loc { display: inline-block; margin-bottom: 3px; }
 .wh-totq { color: var(--in-fg); }
+/* 8.7.19 item list (SKU) demo */
+.wh-sku { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.wh-sku select { font-weight: 600; border-color: var(--brand); }
+.wh-skuc { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; margin-top: 2px; }
+table.wh-items-tbl td { white-space: nowrap; vertical-align: top; }
+table.wh-items-tbl tr.off td { opacity: .55; }
+.wh-code { font-family: ui-monospace, Menlo, monospace; }
+.wh-isearch { width: 100%; margin-bottom: 10px; }

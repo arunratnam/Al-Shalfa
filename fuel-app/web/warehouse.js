@@ -300,11 +300,11 @@
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
     if (!W.lph[key]) W.lph[key] = { keep: (it.photoIds || []).slice(), add: [] };
-    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' +
-      '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
+    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' + skuPick(it) +
+      '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk || it.sku ? " readonly" : "") + ">" +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
       '<div class="wh-item-grid">' +
-      '<label>Package<select data-k="pkg"' + (it.stk ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
+      '<label>Package<select data-k="pkg"' + (it.stk || it.sku ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
       '<label><span data-qlab>' + (it.pkg === "pq" ? "Pcs" : "Qty") + '</span><input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
@@ -387,6 +387,7 @@
     W.lph = {}; // 8.7.8: each line's own photos
     type = m ? m.type : type === "out" ? "out" : "in";
     W.formType = type;
+    W.formCust = (m && m.customerId) || custId || "";
     m = m || { type: type, date: A.today(), time: nowHM(), warehouse: (whList()[0] || {}).id, customerId: custId || "", items: [{ pkg: "pallet" }] };
     // 7.8: opened from a schedule order – fill the note from the booking (expected goods, containers, truck)
     var pf = !id && W.prefill && W.prefill.type === type ? W.prefill : null;
@@ -415,6 +416,7 @@
       W.keepSig = dr.sig || "";
       W.dirty = true;
     }
+    W.formCust = m.customerId || W.formCust;
     var isIn = type === "in", u = A.st.user;
     var h = back(id ? "#/wh/m/" + e(id) : "#/wh", id ? m.no : "Warehouse") +
       "<h1>" + (id ? "Edit " + e(m.no) : isIn ? "Goods IN" : "Goods OUT") + '</h1><p class="sub">' +
@@ -553,7 +555,7 @@
       var linked = items.map(function (it) {
         var x = Object.assign({}, it);
         if (!x.stk) {
-          var ik = EZInv.itemKey(x.desc, x.pkg), loc = EZInv.locOf(x.loc);
+          var ik = EZInv.keyOf ? EZInv.keyOf(x) : EZInv.itemKey(x.desc, x.pkg), loc = EZInv.locOf(x.loc);
           var c = stock.filter(function (b) { return b.ik === ik && b.qty > 0 && (!loc || b.loc === loc); });
           if (c.length === 1) {
             x.stk = ik; x.loc = c[0].loc;
@@ -622,7 +624,7 @@
           el.querySelectorAll("label").forEach(function (l) {
             if (!l.querySelector('[data-pk="on"]').checked) return;
             var b = list[Number(l.getAttribute("data-i"))], q = Number(l.querySelector('[data-pk="qty"]').value) || 0, lo = l.querySelector('[data-pk="loose"]'), ls = lo ? Number(lo.value) || 0 : 0;
-            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
+            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, sku: b.sku || "", qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
           });
           if (!add.length) return;
           var items = document.getElementById("wh-items");
@@ -740,7 +742,7 @@
     var items = document.getElementById("wh-items");
     items.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
     W.formType = "out";
-    items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+    items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, sku: b.sku || "", qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
       cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) }));
   }
   /** EZ Scan (7.14.1): a pallet label / pallet ID / location scanned on the Goods OUT form. Customer, warehouse and the goods line fill
@@ -756,7 +758,7 @@
       target = noteById(code.note).then(function (m) {
         var it = (m.items || [])[code.line];
         if (!it) throw new Error("This label's line is not on the note any more.");
-        return { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.palletLoc(it, code.pid || pidFor(m, code.line, code.n)), item: it };
+        return { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: EZInv.keyOf ? EZInv.keyOf(it) : it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.palletLoc(it, code.pid || pidFor(m, code.line, code.n)), item: it };
       });
     } else if (code.kind === "b") target = Promise.resolve({ cust: code.cust, wh: code.wh, ik: code.ik, loc: code.loc });
     else if (code.kind === "loc") {
@@ -902,6 +904,7 @@
         var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg,
           loc: shelf || (window.EZInv ? EZInv.locOf(it.loc) : String(it.loc || "").trim().toUpperCase()) };
         if (it.stk) o.stk = it.stk;
+        if (it.sku) o.sku = it.sku;
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
         if (Number(it.per) > 1) o.per = Number(it.per);
@@ -1010,7 +1013,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b></td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +
@@ -1277,6 +1280,7 @@
       (c.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(c.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a>' +
       '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a>' +
+      (itemsOn() ? '<a class="btn" href="#/wh/items/' + e(c.id) + '">📋 Item list (' + custItems(c.id, true).length + ")</a>" : "") +
       (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") + "</div>" +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
       (Array.isArray(hist) ? custReportCard(c, hist) : "") +
@@ -1352,6 +1356,106 @@
   }
 
   /** Add / edit customer in a sheet. onSaved(id) after saving. */
+  // ------------------------------------------------------------------ 8.7.19 item list (SKU) per customer – demo
+  // Owner: "try this as a demo before going final". App settings → Item list: off | owner (main owner only) | all.
+  // whitems/{id} {customerId, code, name, pkg, per, l, w, h, note, active, at, by, byUid}. A goods line picked from the list
+  // carries sku = code; stock is then kept per customer + item code (EZInv.keyOf), whatever the description says.
+  function itemsOn() { return W.itemsMode === "all" || (W.itemsMode === "owner" && !!(A.isMainOwner && A.isMainOwner())); }
+  function watchItems() {
+    if (itemsOn()) {
+      if (W.itemsUnsub) return;
+      W.itemsUnsub = A.S.db().collection("whitems").onSnapshot(function (q) {
+        W.items = q.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        W.itemsErr = ""; A.refresh(); skuRefresh();
+      }, function (x) { W.items = []; W.itemsErr = x.message; A.refresh(); });
+    } else if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; W.items = []; }
+  }
+  function custItems(cid, all) {
+    return (W.items || []).filter(function (x) { return x.customerId === cid && (all || x.active !== false); })
+      .sort(function (a, b) { return String(a.code).localeCompare(String(b.code), undefined, { numeric: true }); });
+  }
+  function itemByCode(cid, code) { var c = String(code || "").trim().toUpperCase(); return (W.items || []).filter(function (x) { return x.customerId === cid && String(x.code).toUpperCase() === c; })[0] || null; }
+  function itemCbm(x) { var v = (Number(x.l) || 0) * (Number(x.w) || 0) * (Number(x.h) || 0) / 1e6; return v; }
+  function skuOptions(cid, cur) {
+    var list = custItems(cid);
+    if (cur && !list.some(function (x) { return String(x.code).toUpperCase() === String(cur).toUpperCase(); })) list = list.concat([{ code: cur, name: "(not in the list now)" }]);
+    return '<option value="">' + (list.length ? "— Type it (no item code) —" : cid ? "No items for this customer yet" : "Choose the customer first") + "</option>" +
+      list.map(function (x) { return '<option value="' + e(x.code) + '"' + (String(cur || "").toUpperCase() === String(x.code).toUpperCase() ? " selected" : "") + ">" + e(x.code + " · " + (x.name || "")) + "</option>"; }).join("");
+  }
+  function skuPick(it) {
+    if (!itemsOn() || it.stk) return it.sku ? '<input type="hidden" data-k="sku" value="' + e(it.sku) + '">' : "";
+    return '<label class="wh-sku">📋 Item<select data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select></label>";
+  }
+  function skuRefresh() {
+    document.querySelectorAll('#wh-items select[data-k="sku"]').forEach(function (sel) { var v = sel.value; sel.innerHTML = skuOptions(W.formCust, v); if (sel.value !== v) skuFill(sel.closest(".wh-item"), sel.value); });
+  }
+  function skuFill(row, code) {
+    var x = code ? itemByCode(W.formCust, code) : null, q = function (k) { return row.querySelector('[data-k="' + k + '"]'); };
+    var d = q("desc"), pk = q("pkg");
+    if (x) {
+      d.value = x.name || ""; d.readOnly = true;
+      if (pk) { pk.value = x.pkg || "pallet"; pk.disabled = true; pk.dispatchEvent(new Event("change", { bubbles: true })); }
+      ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
+      var per = q("per"), pb = row.querySelector(".wh-per");
+      if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
+    } else { d.readOnly = false; if (pk) pk.disabled = false; }
+    updateTotals();
+  }
+  function viewItems(cid) {
+    var c = findCust(cid);
+    if (!itemsOn()) return back("#/wh/customer/" + e(cid), (c || {}).name || "Customer") + '<div class="card empty"><b>Item list is switched off</b>The owner switches it on in More → App settings.</div>';
+    if (!c) return back("#/wh/customers", "Customers") + '<div class="card empty"><b>' + (W.loaded ? "Customer not found" : "Loading…") + "</b></div>";
+    var list = custItems(cid, true), q = (W.iq || "").toLowerCase();
+    var shown = q ? list.filter(function (x) { return (x.code + " " + x.name).toLowerCase().indexOf(q) >= 0; }) : list;
+    return back("#/wh/customer/" + e(cid), c.name) + '<div class="spread"><h1>📋 Item list</h1><button class="btn primary small" data-wa="item-new" data-cid="' + e(cid) + '">+ Add item</button></div>' +
+      '<p class="sub">' + e(c.name) + " · " + A.plural(list.filter(function (x) { return x.active !== false; }).length, "item") +
+      ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
+      (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
+      (list.length > 8 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
+      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th></th></tr></thead><tbody>' +
+        shown.map(function (x) {
+          var cb = itemCbm(x);
+          return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b></td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
+            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") +
+            '</td><td><button class="btn small" data-wa="item-edit" data-id="' + e(x.id) + '">Edit</button></td></tr>';
+        }).join("") + "</tbody></table></div>"
+        : '<div class="card empty"><b>' + (list.length ? "Nothing matches" : "No items yet") + "</b>" + (list.length ? "" : "Add this customer's items once – code, name, package, units in each and the size.") + "</div>");
+  }
+  function itemSheet(x, cid) {
+    x = x || {};
+    var isNew = !x.id;
+    A.sheet('<h2 style="margin:0 0 12px">' + (isNew ? "New item" : "Edit item") + '</h2><form id="item-form" class="stack" novalidate>' +
+      '<div class="grid2">' + A.field("code", "Item code (SKU)", "text", x.code || "", 'autocapitalize="characters" required') + A.field("name", "Item name", "text", x.name || "", "required") + "</div>" +
+      '<div class="grid2"><div class="field"><label for="f-ipkg">Package</label><select id="f-ipkg" name="pkg">' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + ((x.pkg || "cm") === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></div>" +
+      A.field("per", "Units inside each (optional)", "number", x.per || "", 'inputmode="numeric" min="1" step="1"') + "</div>" +
+      '<div class="grid3">' + A.field("l", "L cm", "number", x.l || "", 'inputmode="decimal" step="any"') + A.field("w", "W cm", "number", x.w || "", 'inputmode="decimal" step="any"') + A.field("h", "H cm", "number", x.h || "", 'inputmode="decimal" step="any"') + "</div>" +
+      A.field("note", "Note (optional – barcode, colour, brand)", "text", x.note || "", "") +
+      (!isNew ? '<label class="check"><input type="checkbox" name="active"' + (x.active === false ? "" : " checked") + "><span>In use (untick to hide it from Goods IN / OUT)</span></label>" : "") +
+      '<div id="item-msg" class="banner bad" hidden></div>' +
+      '<div class="btn-row">' + (!isNew && A.isAdmin && A.isAdmin() ? '<button type="button" class="btn bad" data-idel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
+      var f = box.querySelector("#item-form"), msg = f.querySelector("#item-msg");
+      var del = f.querySelector("[data-idel]");
+      if (del) del.addEventListener("click", function () {
+        if (!confirm("Delete item " + x.code + "? Notes already saved keep it.")) return;
+        A.S.db().collection("whitems").doc(x.id).delete().then(function () { A.toast("Item deleted"); close(); }).catch(function (er) { msg.hidden = false; msg.textContent = er.message; });
+      });
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var g = function (k) { var i = f.querySelector('[name="' + k + '"]'); return i ? i.value.trim() : ""; };
+        var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
+          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, note: g("note"), active: isNew ? true : !!f.querySelector('[name="active"]').checked,
+          at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
+        if (!v.code || !v.name) { msg.hidden = false; msg.textContent = "Please type the item code and the name."; return; }
+        var dup = custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.code).toUpperCase() === v.code; })[0];
+        if (dup) { msg.hidden = false; msg.textContent = "Code " + v.code + " is already used for " + dup.name + " – one code for one item."; return; }
+        f.querySelector("button[type=submit]").disabled = true;
+        var ref = isNew ? A.S.db().collection("whitems").doc() : A.S.db().collection("whitems").doc(x.id);
+        ref.set(v, { merge: true }).then(function () { A.toast("Item " + v.code + " saved"); close(); })
+          .catch(function (er) { f.querySelector("button[type=submit]").disabled = false; msg.hidden = false; msg.textContent = /permission/i.test(er.message) ? "The new Firebase rules are not published yet – tell the owner." : er.message; });
+      });
+    });
+  }
+
   function customerSheet(c, onSaved) {
     c = c || {};
     A.sheet('<h2 style="margin:0 0 12px">' + (c.id ? "Edit customer" : "New customer") + '</h2><form id="cust-form" class="stack" novalidate>' +
@@ -1616,6 +1720,11 @@
           sel.value = id;
         } else if (a === "cust-new") location.hash = "#/wh/customer/" + id;
       });
+    } else if (a === "item-new") {
+      itemSheet(null, el.getAttribute("data-cid"));
+    } else if (a === "item-edit") {
+      var ix = (W.items || []).filter(function (y) { return y.id === el.getAttribute("data-id"); })[0];
+      if (ix) itemSheet(ix, ix.customerId);
     } else if (a === "cust-edit") {
       customerSheet(findCust(el.getAttribute("data-id")), function () { A.refresh(); });
     } else if (a === "pdf" || a === "pdf-share") {
@@ -1655,6 +1764,10 @@
       W.f.q = t.value;
       clearTimeout(W.qt);
       W.qt = setTimeout(function () { A.route(); var i = document.querySelector('[data-wf="q"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350);
+    } else if (t.getAttribute && t.getAttribute("data-wa-input") === "iq") {
+      W.iq = t.value;
+      clearTimeout(W.qt);
+      W.qt = setTimeout(function () { A.route(); var i = document.querySelector('[data-wa-input="iq"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350);
     } else if (t.getAttribute && t.getAttribute("data-wa-input") === "cq") {
       W.cq = t.value;
       clearTimeout(W.qt);
@@ -1663,8 +1776,9 @@
   });
 
   document.addEventListener("change", function (ev) {
-    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); }
+    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); W.formCust = ev.target.value; skuRefresh(); }
     var t = ev.target;
+    if (t.getAttribute && t.getAttribute("data-k") === "sku" && t.closest(".wh-item")) { skuFill(t.closest(".wh-item"), t.value); return; }
     if (t.getAttribute && t.getAttribute("data-wa-file") === "line" && t.files && t.files.length) {
       var lkey = t.closest(".wh-item").getAttribute("data-key"), lp = W.lph[lkey], lfiles = Array.prototype.slice.call(t.files);
       var lroom = MAX_LINE_PHOTOS - lp.keep.length - lp.add.length;
@@ -1789,6 +1903,7 @@
         if (sub === "m") return viewMove(parts[2]);
         if (sub === "customers") return viewCustomers();
         if (sub === "customer") return viewCustomer(parts[2]);
+        if (sub === "items") return viewItems(parts[2]);
         if (sub === "reports") return viewReports(parts[2], parts[3]);
         return viewList();
       }
@@ -1831,7 +1946,11 @@
       var now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       var fromIso = from.getFullYear() + "-" + ("0" + (from.getMonth() + 1)).slice(-2) + "-01";
       add(A.S.watchCustomers(function (list) { W.customers = list; A.refresh(); }));
-      add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) { var f = s.exists ? s.data().whFormat || "" : ""; if (f !== W.fmt) { W.fmt = f; A.refresh(); } }, function () {}));
+      add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) {
+        var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
+        if (f !== W.fmt || im !== W.itemsMode) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
+      }, function () {}));
+      add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; });
       add(A.S.db().collection("jobs").onSnapshot(function (s) { W.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); }, function () {}));
       add(A.S.watchMoves(fromIso, function (list, err) { W.moves = list; W.err = err ? err.message : null; W.loaded = true; W.history = {}; W.months = {}; A.refresh(); }));
     }

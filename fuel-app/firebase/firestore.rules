@@ -208,6 +208,13 @@ service cloud.firestore {
       allow create, update: if (whStaff() || salesStaff()) && request.resource.data.name is string;
       allow delete: if isAdmin();
     }
+    // 8.7.19 item list (SKU) per customer (demo, switched on in App settings)
+    match /whitems/{id} {
+      allow read: if whStaff();
+      allow create, update: if whStaff() && request.resource.data.customerId is string && request.resource.data.code is string
+        && request.resource.data.name is string && request.resource.data.code.size() > 0 && request.resource.data.code.size() <= 40;
+      allow delete: if isAdmin();
+    }
     match /whmoves/{id} {
       allow read: if whStaff() || salesStaff();
       allow create: if whStaff() && request.resource.data.createdByUid == request.auth.uid

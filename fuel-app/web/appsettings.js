@@ -35,12 +35,36 @@
           '<span class="as-pick">' + (cur === f.id ? "✓ In use" : "Use this format") + "</span></button>";
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
-      '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>';
+      '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
+      itemsCard();
+  }
+  // 8.7.19 demo: item list (SKU) per customer – Off / Only me / Everyone (settings/appcfg.items)
+  var ITEMS = [
+    { id: "off", title: "Off", text: "Goods lines are typed as before." },
+    { id: "owner", title: "🧪 Only me (demo)", text: "Only you see the Item list on customers and pick items on Goods IN / OUT. Try it first." },
+    { id: "all", title: "Everyone", text: "Warehouse staff pick items from each customer's list. Stock is counted by item code." }
+  ];
+  function itemsCard() {
+    var cur = K.cfg.items === "owner" || K.cfg.items === "all" ? K.cfg.items : "off";
+    return '<div class="section-title"><h2>📋 Item list (SKU) per customer <span class="chip">Demo</span></h2></div>' +
+      '<p class="sub" style="font-size:12.5px">Each customer gets a list of their items (code, name, package, units each, size). On Goods IN / OUT you pick the item – ' +
+      "name, package, units each and size fill by themselves, and stock is kept per item code, so the same item can't be typed two ways.</p>" +
+      '<div class="as-fmts">' + ITEMS.map(function (f) {
+        return '<button type="button" class="card as-fmt' + (cur === f.id ? " on" : "") + '" data-as="items" data-v="' + f.id + '">' +
+          '<b class="as-tt">' + e(f.title) + '</b><span class="as-tx">' + e(f.text) + '</span><span class="as-pick">' + (cur === f.id ? "✓ In use" : "Use this") + "</span></button>";
+      }).join("") + "</div>";
   }
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest && ev.target.closest("[data-as]");
     if (!el || !A || !can()) return;
     var v = el.getAttribute("data-v");
+    if (el.getAttribute("data-as") === "items") {
+      if (((K.cfg || {}).items || "off") === v) return;
+      A.S.db().collection("settings").doc("appcfg").set({ items: v, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+        .then(function () { A.toast(v === "off" ? "Item list switched off" : v === "owner" ? "Item list on – only for you (demo)" : "Item list on for everyone"); })
+        .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); });
+      return;
+    }
     if ((K.cfg || {}).whFormat === v || (!(K.cfg || {}).whFormat && v === "photos")) return;
     A.S.db().collection("settings").doc("appcfg").set({ whFormat: v, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
       .then(function () { A.toast("Format " + (v === "standard" ? "1 · Standard" : "2 · Photo for each item") + " is now used by everyone"); })
@@ -51,7 +75,7 @@
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · goods note format" }] : [];
+      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · goods note format · item list" }] : [];
     },
     holdRefresh: function () { return false; }
   });

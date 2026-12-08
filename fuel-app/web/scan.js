@@ -348,7 +348,7 @@
     EZWh.noteById(code.note).then(function (m) {
       var it = (m.items || [])[code.line];
       if (!it) throw new Error("This line is no longer on note " + (m.no || "") + ".");
-      var ik = it.stk || EZInv.itemKey(it.desc, it.pkg), loc = EZInv.palletLoc(it, code.pid || pidK(m, code.line, code.n));
+      var ik = EZInv.keyOf ? EZInv.keyOf(it) : it.stk || EZInv.itemKey(it.desc, it.pkg), loc = EZInv.palletLoc(it, code.pid || pidK(m, code.line, code.n));
       return EZInv.stockFor(m.customerId, m.warehouse).then(function (stock) {
         var b = stock.filter(function (x) { return x.ik === ik && x.loc === loc; })[0];
         if (!document.getElementById("pallet-card")) return;
