@@ -2077,3 +2077,20 @@ h1 .ml-h-ic { margin-right: 4px; }
 .wh-lthumb { width: 84px; min-width: 84px; padding-top: 6px !important; padding-bottom: 6px !important; }
 .wh-lthumb .wh-photos { grid-template-columns: 76px; gap: 4px; }
 .wh-lmore { margin-top: 4px; width: 76px; border: 0; border-radius: 8px; background: var(--surface-2); color: inherit; font: inherit; font-size: 12px; font-weight: 600; padding: 4px 0; cursor: pointer; }
+
+/* 8.7.9 App settings – note format cards */
+.as-fmts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+@media (max-width: 560px) { .as-fmts { grid-template-columns: 1fr; } }
+.as-fmt { position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 2px solid var(--line); padding: 14px; }
+.as-fmt.on { border-color: #c8102e; box-shadow: 0 0 0 4px rgba(200,16,46,.12); }
+.as-num { position: absolute; top: 10px; right: 12px; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-weight: 800; }
+.as-fmt.on .as-num { background: #c8102e; color: #fff; }
+.as-tt { font-size: 16px; }
+.as-tx { font-size: 13px; opacity: .8; }
+.as-pick { margin-top: 4px; align-self: flex-start; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--surface-2); }
+.as-fmt.on .as-pick { background: #c8102e; color: #fff; }
+.as-art { display: flex; flex-wrap: wrap; gap: 4px; width: 132px; padding: 8px; border-radius: 8px; background: var(--surface-2); }
+.as-art i.t { display: block; height: 6px; width: 100%; border-radius: 3px; background: var(--line); }
+.as-art b.p { display: block; width: 54px; height: 34px; border-radius: 4px; background: linear-gradient(135deg, #8fb3d9, #5a86b8); }
+.as-art.two span { display: flex; align-items: center; gap: 6px; width: 100%; }
+.as-art b.p.s { width: 26px; height: 18px; flex: none; }

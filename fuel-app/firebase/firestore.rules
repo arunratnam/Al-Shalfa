@@ -126,7 +126,8 @@ service cloud.firestore {
     // ---- company settings: warehouses, shifts, overtime rules, holidays ----
     match /settings/{doc} {
       allow read: if active();
-      allow write: if isAdmin();
+      // 8.7.9: App settings (settings/appcfg) – only the owners (main + second owners)
+      allow write: if (doc != 'appcfg' && isAdmin()) || (doc == 'appcfg' && isOwner());
     }
 
     // ---- salaries: only the owner, the CEO and HR see them; HR and the owner set them (before an owner is set: every admin) ----

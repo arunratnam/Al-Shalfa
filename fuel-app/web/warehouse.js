@@ -315,9 +315,9 @@
         : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label>' : "")) +
       (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
       // 8.7.8 (owner): every line can carry its own photo(s) – shown beside the line on the note and its PDF
-      '<div class="wh-lph"><div class="wh-photos wh-lph-grid" data-lph="' + key + '"></div><div class="row">' +
+      (linePhotosOn() || W.lph[key].keep.length ? '<div class="wh-lph"><div class="wh-photos wh-lph-grid" data-lph="' + key + '"></div>' + (linePhotosOn() ? '<div class="row">' +
       '<label class="btn small">' + A.ICON.camera + 'Photo of this item<input type="file" accept="image/*" capture="environment" data-wa-file="line" hidden></label>' +
-      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="line" hidden></label></div></div>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="line" hidden></label></div>' : "") + "</div>" : "") +
       '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
       '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
       '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
@@ -328,6 +328,8 @@
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="dmg" hidden></label></div></div></div>';
   }
   /** 8.7.8: the photos of one line (not damage – the goods themselves). */
+  /** 8.7.9: the owners pick the note format in App settings (settings/appcfg.whFormat): "photos" (default) or "standard". */
+  function linePhotosOn() { return W.fmt !== "standard"; }
   function drawLinePhotos(key) {
     var box = document.querySelector('[data-lph="' + key + '"]'), d = W.lph[key];
     if (!box || !d) return;
@@ -1147,13 +1149,14 @@
     });
     (m.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "" }); });
     // 8.7.8: each line's own photos go beside that line (section "Goods with photos")
-    (m.items || []).forEach(function (it, i) { (it.photoIds || []).forEach(function (id) { list.push({ id: id, line: i }); }); });
+    // Standard format (App settings): item photos go to the photo pages with their line as the caption
+    (m.items || []).forEach(function (it, i) { (it.photoIds || []).forEach(function (id) { list.push(linePhotosOn() ? { id: id, line: i } : { id: id, caption: "Line " + (i + 1) + ": " + (it.desc || ""), item: true }); }); });
     return Promise.all(list.map(function (x) { return photo(x.id); })).then(function (data) {
       var photos = [], lines = {};
       data.forEach(function (d, i) {
         if (!d) return;
         if (list[i].line !== undefined) (lines[list[i].line] = lines[list[i].line] || []).push(d);
-        else photos.push({ img: d, caption: list[i].caption });
+        else photos.push({ img: d, caption: list[i].caption, item: !!list[i].item });
       });
       return A.P.buildWhNote(m, A.C, photos, lines);
     });
@@ -1747,6 +1750,7 @@
       var now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       var fromIso = from.getFullYear() + "-" + ("0" + (from.getMonth() + 1)).slice(-2) + "-01";
       add(A.S.watchCustomers(function (list) { W.customers = list; A.refresh(); }));
+      add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) { var f = s.exists ? s.data().whFormat || "" : ""; if (f !== W.fmt) { W.fmt = f; A.refresh(); } }, function () {}));
       add(A.S.db().collection("jobs").onSnapshot(function (s) { W.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); }, function () {}));
       add(A.S.watchMoves(fromIso, function (list, err) { W.moves = list; W.err = err ? err.message : null; W.loaded = true; W.history = {}; W.months = {}; A.refresh(); }));
     }

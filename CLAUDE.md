@@ -894,6 +894,15 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   section "C. GOODS WITH PHOTOS" after the goods table – one card per line with photos: main photo 66 × 63 mm on the left (fit, not cropped), line no.,
   description, package, qty, CBM, location, pallet ID, damaged on the right, extra photos 28 mm under the details; later sections shift a letter. No rules change.
 
+## App settings – goods note format (8.7.9, owner: "keep two formats selectable, only me and Harichandra, separate settings option")
+
+- `web/appsettings.js` (More → "⚙️ App settings", `#/appset`; only the owners – `canPeople()` = main + second owners): card "📦 Goods IN / OUT note format"
+  with two choices: **1 · Standard** (common photos only, as before) and **2 · Photo for each item** (8.7.8, default). Saved in `settings/appcfg`
+  {whFormat "standard" | "photos", at, by, byUid}, read by everyone (warehouse.js watches it → `W.fmt`, `linePhotosOn()`).
+- Standard: the form has no per-item photo buttons (a line that already has photos still shows them); the PDF puts item photos on the photo pages captioned
+  "Line N: description" (dark, not red like damage). The note page still shows an item photo column when a note has them.
+- Rules (publish!): `settings/{doc}` write = `(doc != 'appcfg' && isAdmin()) || (doc == 'appcfg' && isOwner())`. sw.js cache v31.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

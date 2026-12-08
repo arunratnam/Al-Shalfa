@@ -767,7 +767,8 @@
       }
       var top = slot === 0 ? 22 : 152;
       doc.setFontSize(8.5);
-      if (cap) { doc.setTextColor(185, 28, 28); doc.setFont("helvetica", "bold"); } else doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      if (cap && ph.item) { doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "bold"); }
+      else if (cap) { doc.setTextColor(185, 28, 28); doc.setFont("helvetica", "bold"); } else doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
       fit(doc, "Photo " + (i + 1) + " of " + photos.length + (cap ? "  ·  " + cap : ""), M, top + 3, W, 8.5);
       doc.setFont("helvetica", "normal");
       doc.setTextColor(INK[0], INK[1], INK[2]);
