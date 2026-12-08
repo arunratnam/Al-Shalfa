@@ -917,6 +917,10 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
 - 8.7.14 (owner: "keep Box as before, this option only in its own package choice"): new package **"Pcs / Qty"** (`pq`, PKGS + pdf `PKG`). Only with it
   the Qty box is called "Pcs" and "Qty inside each pcs" (`per`) shows, with "10 × 5 = **50** total qty"; other packages hide it again (older lines that
   already have `per` still show it). Totals "Total qty inside", note page / PDF "= 50 total".
+- 8.7.15 (owner: "one Pallet ID can't be on two items – it is unique"): Goods IN refuses a Pallet ID already on another line of the note or on any other
+  saved note (`pidOnLine`, `pidInNotes` = whmoves `pids` array-contains, the note itself excluded when editing): scanning says why and doesn't add it;
+  typing shows a red warning under the box (`pidWarn`, `.wh-pid-warn`); Save checks every ID against saved notes ("Checking Pallet IDs…", `data-pidok`) and stops
+  with "Pallet ID X (line 2) is already used on IN-2026-0005 (OTIS)". No rules change.
 
 ## Own domain (live 2026-12-02)
 

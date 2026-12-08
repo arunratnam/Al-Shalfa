@@ -220,3 +220,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.12: goods note PDF with item photos = one table with a Photo column per line (`photoTable()` in pdf.js), like the customer's Items List; the separate photo cards section is gone.
 - 8.7.13: Goods IN line "Pieces inside each box" under the sizes with live "10 × 5 = 50 pcs total" (also OUT from stock, note page, PDF, form totals). Same `per` field as before.
 - 8.7.14: that box only with the new package "Pcs / Qty" (`pq`): Qty box becomes "Pcs", "Qty inside each pcs", "10 × 5 = 50 total qty". Box and the rest as before.
+- 8.7.15: a Pallet ID can be on one item only – Goods IN refuses one already on another line or another saved note (scan, typing warning, Save check).

@@ -481,6 +481,31 @@
       (window.EZScan ? '<button type="button" class="btn small" data-wa="shelf-scan" aria-label="Scan the location code">' + A.ICON.qr + "</button>" : "") + "</div>" +
       '<p class="sub" style="margin:0;font-size:12.5px">Put the goods on the shelf, then scan the location code. You can also add it later on the note.</p></div>';
   }
+  /** 8.7.15 (owner): a Pallet ID belongs to one item only. Where is it already? → "line 2" on this form, or "IN-2026-0012" (another saved note); "" = free. */
+  function pidOnLine(x, row) {
+    var hit = "";
+    document.querySelectorAll("#wh-items .wh-item").forEach(function (r, i) { if (!hit && r !== row && cleanPids((r.querySelector('[data-k="pid"]') || {}).value).indexOf(x) >= 0) hit = "line " + (i + 1) + " of this note"; });
+    return hit;
+  }
+  function pidInNotes(x, selfId) {
+    if (!x || !A.S.db) return Promise.resolve("");
+    return A.S.db().collection("whmoves").where("pids", "array-contains", x).limit(3).get().then(function (q) {
+      var d = q.docs.filter(function (d) { return d.id !== selfId; })[0];
+      return d ? (d.data().no || "another goods note") + (d.data().customerName ? " (" + d.data().customerName + ")" : "") : "";
+    }, function () { return ""; });
+  }
+  function pidWarn(inp) {
+    var row = inp.closest(".wh-item"), lab = inp.closest(".wh-pid"), box = lab && lab.querySelector(".wh-pid-warn"), self = (document.getElementById("wh-form") || {}).getAttribute ? document.getElementById("wh-form").getAttribute("data-id") : "";
+    if (!lab) return;
+    if (!box) { box = document.createElement("div"); box.className = "wh-pid-warn"; lab.appendChild(box); }
+    var ids = cleanPids(inp.value), msgs = [];
+    ids.forEach(function (x) { var h = pidOnLine(x, row); if (h) msgs.push(x + " is already on " + h); });
+    box.textContent = msgs.join(" · "); box.hidden = !msgs.length; inp.classList.toggle("bad", !!msgs.length);
+    Promise.all(ids.map(function (x) { return pidInNotes(x, self).then(function (n) { return n ? x + " is already used on " + n : ""; }); })).then(function (r) {
+      r = r.filter(Boolean); if (!r.length) return;
+      box.textContent = msgs.concat(r).join(" · "); box.hidden = false; inp.classList.add("bad");
+    });
+  }
   function cleanPids(v) {
     var out = [];
     String(v || "").split(/[,;\n]+/).forEach(function (x) { x = x.trim().toUpperCase().replace(/\s+/g, " "); if (x && out.indexOf(x) < 0) out.push(x); });
@@ -841,9 +866,22 @@
     });
     if (f.getAttribute("data-type") === "in") {
       var seen = {};
-      items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { if (seen[x]) bad.push("a different Pallet ID on line " + (i + 1) + " (" + x + " is on line " + seen[x] + ")"); else seen[x] = i + 1; }); });
+      items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { if (seen[x]) bad.push("a different Pallet ID on line " + (i + 1) + " (" + x + " is already on line " + seen[x] + " – one Pallet ID for one item only)"); else seen[x] = i + 1; }); });
     }
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
+    if (f.getAttribute("data-type") === "in" && !f.getAttribute("data-pidok")) {
+      var allP = []; items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { allP.push([x, i + 1]); }); });
+      if (allP.length) {
+        btn.disabled = true; btn.textContent = "Checking Pallet IDs…";
+        Promise.all(allP.map(function (p) { return pidInNotes(p[0], f.getAttribute("data-id")).then(function (n) { return n ? "Pallet ID " + p[0] + " (line " + p[1] + ") is already used on " + n : ""; }); })).then(function (r) {
+          btn.disabled = false; btn.textContent = f.getAttribute("data-id") ? "Save changes" : "Save note";
+          r = r.filter(Boolean);
+          if (r.length) { msg.hidden = false; msg.textContent = r.join(". ") + ". One Pallet ID is for one item only – change it before saving."; msg.scrollIntoView({ block: "center" }); return; }
+          f.setAttribute("data-pidok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-pidok"); }
+        });
+        return;
+      }
+    }
     msg.hidden = true;
     if (f.getAttribute("data-type") === "out" && window.EZInv && !f.getAttribute("data-stkok")) {
       btn.disabled = true; btn.textContent = "Checking stock…";
@@ -1481,9 +1519,14 @@
         if (c.code && (c.code.kind === "l" || c.code.kind === "n" || c.code.kind === "w") || /^https?:/i.test(t)) throw new Error("That is the app's QR code – scan the Pallet ID barcode, or type it.");
         var have = cleanPids(pin.value), x = cleanPids(t)[0];
         if (!x) throw new Error("Nothing read – try again.");
-        if (have.indexOf(x) < 0) have.push(x);
-        pin.value = have.join(", ");
-        return "🏷️ " + x;
+        var onLn = pidOnLine(x, pin.closest(".wh-item"));
+        if (onLn) throw new Error("Pallet ID " + x + " is already on " + onLn + " – one Pallet ID is for one item only.");
+        if (have.indexOf(x) >= 0) throw new Error("Pallet ID " + x + " is already on this line.");
+        return pidInNotes(x, document.getElementById("wh-form").getAttribute("data-id")).then(function (n) {
+          if (n) throw new Error("Pallet ID " + x + " is already used on " + n + " – one Pallet ID is for one item only.");
+          have.push(x); pin.value = have.join(", "); pidWarn(pin); saveSoon();
+          return "🏷️ " + x;
+        });
       } });
     }
     else if (a === "shelf-scan") {
@@ -1654,6 +1697,7 @@
       t.value = "";
       return;
     }
+    if (t.getAttribute && t.getAttribute("data-k") === "pid" && t.closest("#wh-items")) { pidWarn(t); return; }
     if (t.getAttribute && t.getAttribute("data-k") === "pkg" && t.closest("#wh-items")) {
       // fill the usual size for this package when the boxes are empty
       var p = PKGS.filter(function (x) { return x[0] === t.value; })[0], row = t.closest(".wh-item");
