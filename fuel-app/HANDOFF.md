@@ -97,6 +97,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.7.1 Gmail inside the app with a Google app password (IMAP via the `mailbox` function) – owner doesn't want the browser. Needs functions deployed.
 - 8.7 Email (`web/mail.js`, `functions/mail.js`): Gmail, Outlook / Microsoft 365, other email by IMAP / SMTP. 8.6.21 generator month summary PDF.
 
 - 8.6.17 generator = diesel pumps only (date, hour meter, litres, 0.140 KD / L editable); litres / hour, hours a day, cost, next pump, animated page.

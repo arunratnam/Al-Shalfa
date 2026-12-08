@@ -24,6 +24,7 @@
     acct: null, msal: null, msAcct: null, busy: false, setup: "" };
   var LS = "ezstaff-mail";
   var PRESETS = [
+    ["Gmail (app password)", "imap.gmail.com", 993, "smtp.gmail.com", 465],
     ["Namecheap Private Email", "mail.privateemail.com", 993, "mail.privateemail.com", 465],
     ["Yahoo Mail", "imap.mail.yahoo.com", 993, "smtp.mail.yahoo.com", 465],
     ["Zoho Mail", "imap.zoho.com", 993, "smtp.zoho.com", 465],
@@ -302,7 +303,7 @@
   // ------------------------------------------------------------------ pages
 
   function provCard(key, logo, title, sub) {
-    var off = (key === "gmail" && !gId()) || (key === "outlook" && !mId());
+    var off = (key === "gmail" && !gId() && !isAndroid()) || (key === "outlook" && !mId());
     return '<button class="ml-prov ml-' + key + (off ? " off" : "") + '" data-ml="pick" data-v="' + key + '"><span class="ml-plogo">' + logo + "</span><span><b>" + title + "</b><small>" +
       (off ? "Not set up yet" + (A.isAdmin() ? " – tap to set up" : " – ask the owner / admin") : sub) + "</small></span><i>›</i></button>";
   }
@@ -316,7 +317,7 @@
     if (M.err) h += '<div class="banner bad">' + e(M.err) + "</div>";
     if (s.prov && s.email) h += '<button class="ml-again" data-ml="pick" data-v="' + e(s.prov) + '">' + LOGO[s.prov] + "<span>Continue as <b>" + e(s.email) + "</b><small>Signed out after a while – tap to sign in again</small></span><i>›</i></button>";
     h += '<p class="sub">Sign in to <b>your own</b> mailbox. Only you can open it – the app keeps none of your emails and no one else in the company can see them.</p>' +
-      '<div class="ml-provs">' + provCard("gmail", LOGO.gmail, "Gmail / Google Workspace", "Sign in with Google") +
+      '<div class="ml-provs">' + provCard("gmail", LOGO.gmail, "Gmail / Google Workspace", isAndroid() ? "Inside the app, with an app password" : "Sign in with Google") +
       provCard("outlook", LOGO.outlook, "Outlook / Hotmail / Microsoft 365", "Sign in with Microsoft") +
       provCard("imap", LOGO.imap, "Other email", "Namecheap, Yahoo, Zoho, GoDaddy, company mail…") + "</div>";
     return h;
@@ -341,11 +342,19 @@
       '<button class="btn primary" data-ml="cid" data-v="outlook">Save</button></div>';
     return h;
   }
-  function viewImapForm() {
-    var s = saved(), a = M.acct || s.acct || {}, pre = PRESETS.filter(function (p) { return p[1] && p[1] === a.imapHost; })[0] || (a.imapHost ? PRESETS[PRESETS.length - 1] : PRESETS[0]);
-    return back("#/mail", "Email") + '<h1>' + LOGO.imap.replace("<svg", '<svg class="ml-h-ic"') + " Other email</h1>" +
+  function gmailHelp(show) {
+    return '<div class="banner" id="mi-ghelp"' + (show ? "" : " hidden") + ' style="font-size:13px;line-height:1.5"><b>Gmail inside the app – make an app password once:</b><br>' +
+      '1. Open <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">Google Account → 2-Step Verification</a> and turn it ON (if it is off).<br>' +
+      '2. Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a>, type the name <b>EZ-STORAGES</b>, tap <b>Create</b>.<br>' +
+      '3. Google shows 16 letters (like <b>abcd efgh ijkl mnop</b>). Type them below as the password.<br>' +
+      'Your normal Gmail password will not work here.</div>';
+  }
+  function viewImapForm(want) {
+    var s = saved(), a = M.acct || s.acct || {}, pre = (want === "gmail" && !a.imapHost ? PRESETS[0] : null) || PRESETS.filter(function (p) { return p[1] && p[1] === a.imapHost; })[0] || (a.imapHost ? PRESETS[PRESETS.length - 1] : PRESETS[1]);
+    return back("#/mail", "Email") + '<h1>' + (pre === PRESETS[0] ? LOGO.gmail.replace("<svg", '<svg class="ml-h-ic"') + " Gmail</h1>" : LOGO.imap.replace("<svg", '<svg class="ml-h-ic"') + " Other email</h1>") +
       '<form id="ml-imap" class="card stack">' +
       '<div class="field"><label for="f-mi-pre">Email provider</label><select id="f-mi-pre">' + PRESETS.map(function (p, i) { return '<option value="' + i + '"' + (p === pre ? " selected" : "") + ">" + e(p[0]) + "</option>"; }).join("") + "</select></div>" +
+      gmailHelp(pre === PRESETS[0]) +
       A.field("mi-user", "Your email address", "email", a.user || "", 'data-notr autocomplete="username" required') +
       A.field("mi-pass", "Password (or app password)", "password", "", 'data-notr autocomplete="current-password" required') +
       A.field("mi-name", "Your name on emails you send", "text", a.name || (A.st.user || {}).name || "", "") +
@@ -469,9 +478,16 @@
     save({ prov: prov, email: M.email, acct: prov === "imap" && s.acct ? M.acct : undefined });
     A.route();
   }
-  function pick(k) {
+  function pick(k, opts) {
     M.err = "";
     if (k === "imap") { location.hash = "#/mail/imap"; return; }
+    if (k === "gmail" && isAndroid()) { location.hash = "#/mail/imap/gmail"; return; }
+    if (k === "gmail" && !opts) {
+      A.sheet('<h2 style="margin:0 0 8px">Gmail</h2><p class="sub">How do you want to open your Gmail?</p><div class="stack">' +
+        '<a class="btn primary block" href="#/mail/imap/gmail" data-close>📧 Inside the app (app password)</a>' +
+        '<button class="btn block" data-ml="gsign" data-close>Sign in with Google (Google window)</button></div>');
+      return;
+    }
     if (!(k === "gmail" ? gId() : mId())) { location.hash = "#/mail/setup/" + k; return; }
     if (isAndroid()) { A.sheet('<h2 style="margin:0 0 8px">Open in the browser</h2><p class="sub">' + (k === "gmail" ? "Google" : "Microsoft") + " allows its sign-in only in a real browser. The email page opens in Chrome – same EZ-STORAGES account.</p>" +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><a class="btn primary" href="' + e(appUrl()) + '" target="_blank" rel="noopener">Open ↗</a></div>'); return; }
@@ -488,6 +504,7 @@
     if (!el || !A) return;
     var a = el.getAttribute("data-ml"), v = el.getAttribute("data-v");
     if (a === "pick") pick(v);
+    else if (a === "gsign") pick("gmail", true);
     else if (a === "signout") {
       if (!confirm("Sign out of " + M.email + " on this phone?")) return;
       wipe(true); save(null); A.route();
@@ -536,6 +553,7 @@
     if (t.id === "f-mi-pre") {
       var p = PRESETS[Number(t.value)], f = t.form, set = function (n, v) { var x = f.querySelector("#f-mi-" + n); if (x) x.value = v; };
       set("ih", p[1]); set("ip", p[2]); set("sh", p[3]); set("sp", p[4]);
+      var gh = f.querySelector("#mi-ghelp"); if (gh) gh.hidden = p !== PRESETS[0];
       var adv = f.querySelector(".ml-adv"); if (adv) adv.open = !p[1];
       return;
     }
@@ -557,7 +575,7 @@
         if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Email is for supervisors, managers and admins</b></div>';
         if (parts[1] === "m" && parts[2]) return viewMsg(decodeURIComponent(parts.slice(2).join("/")));
         if (parts[1] === "new") return viewNew();
-        if (parts[1] === "imap") return viewImapForm();
+        if (parts[1] === "imap") return viewImapForm(parts[2]);
         if (parts[1] === "setup") return viewSetup(parts[2] === "outlook" ? "outlook" : "gmail");
         return viewInbox();
       }

@@ -848,6 +848,10 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   everything when the app user on the phone changes; localStorage `ezstaff-mail-<uid>` keeps only {prov, email} and, only with "Remember on this phone",
   the IMAP login. Sign out = revoke + forget. Android app: Google and Microsoft block sign-in inside a WebView → those open `#/mail` in the phone's browser;
   Other email works inside the app. Tested with simulated Google / Microsoft / server replies (real IMAP not tested here – local test mail servers were blocked).
+  8.7.1 (owner: "use my mail in this app only, not in the browser"): **Gmail inside the app** = IMAP / SMTP preset "Gmail (app password)"
+  (imap.gmail.com 993 / smtp.gmail.com 465, `#/mail/imap/gmail`, help box: 2-Step Verification on → myaccount.google.com/apppasswords → 16 letters).
+  Android: the Gmail card goes straight there (no browser); PC / iPhone: a sheet "Inside the app (app password)" or "Sign in with Google".
+  Needs the `mailbox` function deployed.
   Needs the owner: Gmail / Outlook client IDs pasted on the Email page, and `firebase deploy --only functions` for Other email (new deps in package.json).
 
 ## Own domain (live 2026-12-02)
