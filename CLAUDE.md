@@ -941,7 +941,7 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
 
 - 8.7.22 (owner: "yes" to item labels): Item list page "🏷️ Print labels" → `EZScan.itemLabels(cust, items)` (scan.js): tick items + copies, A4 PDF 4 per page
   (`itemPdf`: red "ITEM · CUSTOMER" band, big code, name, package / each / size, QR = the item code as plain text, barcode line) and the Zebra box (kind "item",
-  ZPL / CSV ItemCode…QR). The 📋 Item scan finds the item by that code (item match wins over a location of the same text).
+  ZPL / CSV ItemCode…QR); 8.7.24 the item sheet's code box has its own scan button (`data-iscan="code"`, refuses Pallet IDs and links). The 📋 Item scan finds the item by that code (item match wins over a location of the same text).
 
 - 8.7.23 (owner's ZT411 photos, item labels 65 × 36 mm): Zebra size "65x36" (`ZSIZES`; default for kind "item"); `zpl()` has a small-label layout for
   landscape labels under 45 mm high: QR on the left (≤ 40 % of the width), black band with the head (font shrinks to fit), big code, name on 2 lines, info lines

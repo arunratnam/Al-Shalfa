@@ -1461,7 +1461,9 @@
     x = x || {};
     var isNew = !x.id;
     A.sheet('<h2 style="margin:0 0 12px">' + (isNew ? "New item" : "Edit item") + '</h2><form id="item-form" class="stack" novalidate>' +
-      '<div class="grid2">' + A.field("code", "Item code (SKU)", "text", x.code || "", 'autocapitalize="characters" required') + A.field("name", "Item name", "text", x.name || "", "required") + "</div>" +
+      '<div class="grid2"><div class="field"><label for="f-code">Item code (SKU)</label><span class="wh-locrow"><input id="f-code" name="code" autocapitalize="characters" autocomplete="off" required placeholder="Scan or type" value="' + e(x.code || "") + '">' +
+        (window.EZScan ? '<button type="button" class="btn small" data-iscan="code" aria-label="Scan the item code">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
+        A.field("name", "Item name", "text", x.name || "", "required") + "</div>" +
       '<div class="grid2"><div class="field"><label for="f-ipkg">Package</label><select id="f-ipkg" name="pkg">' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + ((x.pkg || "cm") === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></div>" +
       A.field("per", "Units inside each (optional)", "number", x.per || "", 'inputmode="numeric" min="1" step="1"') + "</div>" +
       '<div class="grid3">' + A.field("l", "L cm", "number", x.l || "", 'inputmode="decimal" step="any"') + A.field("w", "W cm", "number", x.w || "", 'inputmode="decimal" step="any"') + A.field("h", "H cm", "number", x.h || "", 'inputmode="decimal" step="any"') + "</div>" +
@@ -1472,14 +1474,19 @@
       '<div id="item-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row">' + (!isNew && A.isAdmin && A.isAdmin() ? '<button type="button" class="btn bad" data-idel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
       var f = box.querySelector("#item-form"), msg = f.querySelector("#item-msg");
-      var del = f.querySelector("[data-idel]"), isc = f.querySelector("[data-iscan]");
-      if (isc) isc.addEventListener("click", function () {
-        window.EZScan.open({ title: "Scan the item's barcode or QR", raw: true, onCode: function (c) {
-          var t = String(c.text || "").trim();
-          if (!t) throw new Error("Nothing read – try again.");
-          f.querySelector('[name="barcode"]').value = t;
-          return "✓ " + t;
-        } });
+      var del = f.querySelector("[data-idel]");
+      f.querySelectorAll("[data-iscan]").forEach(function (isc) {
+        isc.addEventListener("click", function () {
+          var k = isc.getAttribute("data-iscan") === "code" ? "code" : "barcode";
+          window.EZScan.open({ title: k === "code" ? "Scan the item code" : "Scan the item's barcode or QR", raw: true, onCode: function (c) {
+            var t = String(c.text || "").trim();
+            if (!t) throw new Error("Nothing read – try again.");
+            if (/^https?:/i.test(t)) throw new Error("That is a link / app QR, not an item code.");
+            if (k === "code" && c.code && c.code.kind === "pid") throw new Error("That is a Pallet ID – it belongs to one pallet. Scan the product's own code.");
+            f.querySelector('[name="' + k + '"]').value = k === "code" ? t.toUpperCase() : t;
+            return "✓ " + t;
+          } });
+        });
       });
       if (del) del.addEventListener("click", function () {
         if (!confirm("Delete item " + x.code + "? Notes already saved keep it.")) return;

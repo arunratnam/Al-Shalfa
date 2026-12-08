@@ -229,3 +229,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.21: the line's scan button takes both the item barcode and the location code, in any order; the camera reopens for whichever is still missing.
 - 8.7.22: Item list → "🏷️ Print labels": QR label per item code (A4, 4 per page, copies per item) or Zebra ZPL / CSV; scanning it on Goods IN / OUT picks the item.
 - 8.7.23: Zebra 65 × 36 mm item labels (owner's ZT411 roll): small-label ZPL layout, QR left, text right; default size for item labels.
+- 8.7.24: item code (SKU) box on the item sheet can be scanned too; a Pallet ID is refused there (it belongs to one pallet, not a product).
