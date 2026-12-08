@@ -921,6 +921,11 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
   saved note (`pidOnLine`, `pidInNotes` = whmoves `pids` array-contains, the note itself excluded when editing): scanning says why and doesn't add it;
   typing shows a red warning under the box (`pidWarn`, `.wh-pid-warn`); Save checks every ID against saved notes ("Checking Pallet IDs…", `data-pidok`) and stops
   with "Pallet ID X (line 2) is already used on IN-2026-0005 (OTIS)". No rules change.
+- 8.7.16 (owner: "pallet ID and location not inside the description, separate; pcs / qty accurate in and out"): goods note PDF B. GOODS = `goodsTable()`
+  (pdf.js, replaces `photoTable` and the plain table): own columns No. / Description / Location / Pallet ID (only when a line has one; codes never cut – one per
+  line, font shrinks) / Package / Pcs / Qty / Qty each + **Total qty** (green, only when a line has `per`) / CBM / Dmg / Photo (only with item photos); total row
+  with packages, total qty (non-`per` lines count their qty) and CBM. Note page table `goodsTableHtml()` has the same columns; summary "210 pcs = 2,260 total qty".
+  Goods OUT: stock picker "100 × 12 = 1200 qty", quantity sheet "Going out: 3 × 12 + 5 = 41 qty" live.
 
 ## Own domain (live 2026-12-02)
 

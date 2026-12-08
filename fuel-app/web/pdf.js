@@ -587,20 +587,35 @@
   /** 8.7.12 (owner): goods table with each line's photo in the last column (like the customer's items list), photos fitted, never cropped. */
   /** 8.7.13: total pieces of a line = packages × pieces inside each (+ loose pieces). */
   function pcsN(it) { var per = Number(it.per) || 0; return per > 1 ? Math.round((Number(it.qty) || 0) * per + (Number(it.loose) || 0)) : 0; }
-  function photoTable(doc, y, items, linePhotos, t) {
-    var cols = [["No.", 9, "c"], ["Description", 62, "l"], ["Package", 24, "c"], ["Qty", 15, "r"], ["CBM", 17, "r"], ["Damaged", 15, "r"], ["Photo", 40, "c"]];
-    var PH = 40, RH = 34; // photo column width, row height with a photo (mm)
+  /** 8.7.16 (owner): goods table with its own columns – Location, Pallet ID, Pcs, Qty each, Total qty – and each line's photo (when there are photos). */
+  function goodsTable(doc, y, items, linePhotos, t) {
+    linePhotos = linePhotos || {};
+    var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
+    var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
+    var anyPer = items.some(function (it) { return Number(it.per) > 1; }), anyDmg = items.some(function (it) { return it.dmg; });
+    var cols = [["No.", 7, "c", "no"], ["Description", 0, "l", "desc"]];
+    if (anyLoc) cols.push(["Location", anyPh ? 19 : 22, "c", "loc"]);
+    if (anyPid) cols.push(["Pallet ID", anyPh ? 22 : 26, "c", "pid"]);
+    cols.push(["Package", anyPh ? 16 : 20, "c", "pkg"]);
+    cols.push([anyPer ? "Pcs / Qty" : "Qty", anyPh ? 13 : 15, "r", "qty"]);
+    if (anyPer) { cols.push(["Qty each", anyPh ? 11 : 13, "r", "per"]); cols.push(["Total qty", anyPh ? 14 : 16, "r", "tot"]); }
+    cols.push(["CBM", anyPh ? 15 : 17, "r", "cbm"]);
+    cols.push(["Dmg", anyPh ? 10 : (anyDmg ? 14 : 12), "r", "dmg"]);
+    if (anyPh) cols.push(["Photo", 30, "c", "ph"]);
+    var used = cols.reduce(function (a, c) { return a + c[1]; }, 0);
+    cols[1][1] = W - used;
+    var xs = [], acc = M; cols.forEach(function (c) { xs.push(acc); acc += c[1]; });
+    function col(k) { for (var i = 0; i < cols.length; i++) if (cols[i][3] === k) return i; return -1; }
     function head() {
-      var x = M;
       doc.setFillColor(RED[0], RED[1], RED[2]);
-      doc.rect(M, y, W, 8, "F");
-      doc.setTextColor(255, 255, 255);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8.5);
-      cols.forEach(function (c) { doc.text(c[0], x + c[1] / 2, y + 5.3, { align: "center" }); x += c[1]; });
-      doc.setTextColor(INK[0], INK[1], INK[2]);
-      doc.setFont("helvetica", "normal");
-      y += 8;
+      doc.rect(M, y, W, 10, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(7.8);
+      cols.forEach(function (c, i) {
+        var ln = doc.splitTextToSize(c[0], c[1] - 2);
+        doc.text(ln, xs[i] + c[1] / 2, y + (ln.length > 1 ? 4.2 : 6.2), { align: "center" });
+      });
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+      y += 10;
     }
     function place(img, x, yy, bw, bh) {
       try {
@@ -610,69 +625,81 @@
         doc.rect(x + (bw - iw) / 2, yy + (bh - ih) / 2, iw, ih);
       } catch (er) { doc.setFontSize(7); doc.text("(photo missing)", x + bw / 2, yy + bh / 2, { align: "center" }); }
     }
+    function txt(k, lines, bold, color) {
+      var i = col(k); if (i < 0) return;
+      var c = cols[i], x = c[2] === "l" ? xs[i] + 1.8 : c[2] === "r" ? xs[i] + c[1] - 1.8 : xs[i] + c[1] / 2;
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      if (color) doc.setTextColor(color[0], color[1], color[2]);
+      doc.text(lines, x, y + 5.3, { align: c[2] === "l" ? "left" : c[2] === "r" ? "right" : "center" });
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+    }
     head();
+    var sumTot = 0;
     items.forEach(function (it, i) {
-      var imgs = linePhotos[i] || [], dw = cols[1][1] - 4;
-      doc.setFontSize(9);
-      var dl = doc.splitTextToSize(String(it.desc || "-"), dw).slice(0, 4);
-      var sub = [];
-      if (it.loc) sub.push("Location: " + it.loc);
-      if (it.pid) sub.push("Pallet: " + it.pid);
-      if (it.dmg && it.dmgType) sub.push("Damage: " + it.dmgType);
-      var textH = 6 + dl.length * 4 + sub.length * 3.6;
-      var rh = Math.max(imgs.length ? RH : 10, textH + 2);
+      var imgs = linePhotos[i] || [], per = Number(it.per) > 1 ? Number(it.per) : 0;
+      var tot = per ? pcsN(it) : (Number(it.qty) || 0); sumTot += tot;
+      doc.setFontSize(8.5);
+      var wrap = function (k, v) { var ci = col(k); return ci < 0 ? [] : doc.splitTextToSize(String(v || "-"), cols[ci][1] - 3).slice(0, 5); };
+      // codes are never cut or broken: one code per line, the font shrinks until it fits
+      var codes = function (v) { return String(v || "").split(/\s*,\s*/).filter(Boolean).slice(0, 6); };
+      doc.setFont("helvetica", "bold");
+      var dl = wrap("desc", it.desc);
+      doc.setFont("helvetica", "normal");
+      var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", PKG[it.pkg] || it.pkg || "-");
+      var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[1][1] - 3).slice(0, 2) : [];
+      var nLines = Math.max(dl.length + dmgT.length, ll.length, pl.length, kl.length, 1);
+      var rh = Math.max(anyPh && imgs.length ? 34 : 8.5, nLines * 3.8 + 4);
       if (y + rh > 282) { doc.addPage(); y = 16; head(); }
       if (i % 2) { doc.setFillColor(248, 248, 250); doc.rect(M, y, W, rh, "F"); }
-      var x = M;
-      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
-      doc.setLineWidth(0.25);
-      cols.forEach(function (c) { doc.rect(x, y, c[1], rh); x += c[1]; });
-      var ty = y + 5.5, xs = [M], acc = M;
-      cols.forEach(function (c) { acc += c[1]; xs.push(acc); });
-      doc.setFont("helvetica", "bold"); doc.setFontSize(9);
-      doc.text(String(i + 1), xs[0] + cols[0][1] / 2, ty, { align: "center" });
-      doc.text(dl, xs[1] + 2, ty);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-      sub.forEach(function (sx, k) { fit(doc, sx, xs[1] + 2, ty + dl.length * 4 + k * 3.6, dw, 7.5); });
-      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(9);
-      fit(doc, (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), xs[2] + cols[2][1] / 2, ty, cols[2][1] - 3, 9, { align: "center" });
-      doc.setFont("helvetica", "bold");
-      fit(doc, num(it.qty, 0) + (it.loose ? " + " + it.loose : ""), xs[4] - 2, ty, cols[3][1] - 3, 9, { align: "right" });
-      doc.setFont("helvetica", "normal");
-      if (pcsN(it)) { doc.setFontSize(7); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("= " + pcsN(it) + " total", xs[4] - 2, ty + 4, { align: "right" }); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(9); }
-      doc.text(num(it.cbm, 3), xs[5] - 2, ty, { align: "right" });
-      if (it.dmg) { doc.setTextColor(185, 28, 28); doc.setFont("helvetica", "bold"); }
-      doc.text(it.dmg ? num(it.dmgQty, 0) : "-", xs[6] - 2, ty, { align: "right" });
-      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
-      // photos: one fills the cell; 2–3 share it (big one + small ones under)
-      var px = xs[6] + 1.5, py = y + 1.5, pw = PH - 3, ph = rh - 3;
-      if (!imgs.length) {
-        doc.setFontSize(7.5); doc.setTextColor(150, 150, 150);
-        doc.text("No photo", xs[6] + PH / 2, y + rh / 2 + 1, { align: "center" });
-        doc.setTextColor(INK[0], INK[1], INK[2]);
-      } else if (imgs.length === 1) place(imgs[0], px, py, pw, ph);
-      else {
-        var small = imgs.slice(1, 3), sh = ph * 0.34;
-        place(imgs[0], px, py, pw, ph - sh - 1);
-        var sw = (pw - (small.length - 1)) / small.length;
-        small.forEach(function (img, k) { place(img, px + k * (sw + 1), py + ph - sh, sw, sh); });
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.setLineWidth(0.25);
+      cols.forEach(function (c, k) { doc.rect(xs[k], y, c[1], rh); });
+      doc.setFontSize(8.5);
+      txt("no", String(i + 1), true);
+      txt("desc", dl, true);
+      if (dmgT.length) { doc.setFontSize(7); doc.setTextColor(185, 28, 28); doc.text(dmgT, xs[1] + 1.8, y + 5.3 + dl.length * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
+      var code = function (k, list, bold) {
+        var ci = col(k); if (ci < 0) return;
+        var mw = cols[ci][1] - 2.4;
+        doc.setFont("helvetica", bold ? "bold" : "normal");
+        if (!list.length) { doc.setFontSize(8.5); doc.text("-", xs[ci] + cols[ci][1] / 2, y + 5.3, { align: "center" }); }
+        list.forEach(function (c, n) {
+          var sz = 8.5; doc.setFontSize(sz);
+          while (doc.getTextWidth(c) > mw && sz > 5) { sz -= 0.25; doc.setFontSize(sz); }
+          doc.text(c, xs[ci] + cols[ci][1] / 2, y + 5.3 + n * 3.8, { align: "center" });
+        });
+        doc.setFontSize(8.5); doc.setFont("helvetica", "normal");
+      };
+      code("loc", ll, true); code("pid", pl); txt("pkg", kl);
+      txt("qty", num(it.qty, 0) + (it.loose ? " + " + it.loose : ""), true);
+      txt("per", per ? String(per) : "-");
+      txt("tot", per ? String(tot) : String(num(it.qty, 0)), true, per ? [22, 128, 61] : null);
+      txt("cbm", num(it.cbm, 3));
+      txt("dmg", it.dmg ? num(it.dmgQty, 0) : "-", !!it.dmg, it.dmg ? [185, 28, 28] : null);
+      var pi = col("ph");
+      if (pi >= 0) {
+        var px = xs[pi] + 1.5, py = y + 1.5, pw = cols[pi][1] - 3, ph = rh - 3;
+        if (!imgs.length) { doc.setFontSize(7); doc.setTextColor(150, 150, 150); doc.text("No photo", xs[pi] + cols[pi][1] / 2, y + rh / 2 + 1, { align: "center" }); doc.setTextColor(INK[0], INK[1], INK[2]); }
+        else if (imgs.length === 1) place(imgs[0], px, py, pw, ph);
+        else {
+          var small = imgs.slice(1, 3), sh = ph * 0.34;
+          place(imgs[0], px, py, pw, ph - sh - 1);
+          var sw = (pw - (small.length - 1)) / small.length;
+          small.forEach(function (img, k) { place(img, px + k * (sw + 1), py + ph - sh, sw, sh); });
+        }
       }
       y += rh;
     });
-    // total row
     if (y + 8 > 282) { doc.addPage(); y = 16; head(); }
-    doc.setFillColor(FILL[0], FILL[1], FILL[2]);
-    doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+    doc.setFillColor(FILL[0], FILL[1], FILL[2]); doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
     doc.rect(M, y, W, 8, "FD");
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9);
-    var x0 = M + cols[0][1] + cols[1][1] + cols[2][1] + cols[3][1];
-    var tpc = items.reduce(function (a, it) { return a + pcsN(it); }, 0);
-    doc.text("Total · " + items.length + " line" + (items.length === 1 ? "" : "s") + (tpc ? " · " + tpc + " total qty" : ""), M + cols[0][1] + 2, y + 5.3);
-    doc.text(num(t.qty, 0), x0 - 2, y + 5.3, { align: "right" });
-    doc.text(num(t.cbm, 3), x0 + cols[4][1] - 2, y + 5.3, { align: "right" });
-    doc.text(t.dmgQty ? num(t.dmgQty, 0) : "-", x0 + cols[4][1] + cols[5][1] - 2, y + 5.3, { align: "right" });
-    doc.setFont("helvetica", "normal");
-    return y + 10;
+    doc.setFontSize(8.5);
+    var yy = y; y = y - 0.5;
+    txt("desc", "Total · " + items.length + " line" + (items.length === 1 ? "" : "s"), true);
+    txt("qty", num(t.qty, 0) + (t.loose ? " + " + t.loose : ""), true);
+    txt("tot", String(sumTot), true, [22, 128, 61]);
+    txt("cbm", num(t.cbm, 3), true);
+    txt("dmg", t.dmgQty ? num(t.dmgQty, 0) : "-", true);
+    return yy + 10;
   }
 
   function buildWhNote(m, cfg, photos, linePhotos) {
@@ -720,22 +747,8 @@
     section(doc, "B. GOODS", y);
     y += 2;
     var items = m.items || [], t = m.totals || {};
-    var rows = items.map(function (it, i) {
-      // sizes (L × W × H) are only used to work out the volume; the note shows the volume
-      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : "") + (it.pid ? "  [Pallet " + it.pid + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose : "") + (pcsN(it) ? " = " + pcsN(it) : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
-    });
     var letter = 67; // "C"
-    linePhotos = linePhotos || {};
-    var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
-    if (!anyPh) {
-      var tpc = items.reduce(function (a, it) { return a + pcsN(it); }, 0);
-      rows.push(["", "Total" + (tpc ? "  ·  " + tpc + " total qty" : ""), items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
-      y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],
-        rows, { boldLast: true });
-      y += 2;
-    } else {
-      y = photoTable(doc, y, items, linePhotos, t);
-    }
+    y = goodsTable(doc, y, items, linePhotos, t);
     var dmgs = items.filter(function (it) { return it.dmg; });
     if (dmgs.length) {
       if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }

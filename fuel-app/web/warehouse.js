@@ -600,7 +600,7 @@
         if (!list.length) { el.innerHTML = '<div class="card empty"><b>No stock for this customer here</b>Check the warehouse, or make the Goods IN note first.</div>'; return; }
         el.innerHTML = list.map(function (b, i) {
           return '<label data-i="' + i + '"><input type="checkbox" data-pk="on"><span><b>' + e(b.desc) + '</b><span class="sub" style="display:block">' + e(pkgName(b.pkg)) + " · " +
-            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " (" + b.per + " pcs each)" : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
+            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " × " + b.per + " = " + Math.round(left(b) * b.per) + " qty" : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
             '<input type="number" data-pk="qty" min="0" max="' + Math.floor(left(b) + 1e-6) + '" step="1" inputmode="numeric" value="' + Math.floor(left(b) + 1e-6) + '" aria-label="' + e(pkgName(b.pkg)) + ' going out"></span>' +
             (b.per > 1 ? '<span><small>+ Pcs</small><input type="number" data-pk="loose" min="0" max="' + (b.per - 1) + '" step="1" inputmode="numeric" placeholder="0" aria-label="Loose pieces going out"></span>' : "") + "</span></label>";
         }).join("");
@@ -664,12 +664,14 @@
     return new Promise(function (ok) {
       var per = b.per > 1 ? b.per : 0, unit = pkgName(b.pkg) || "Qty"; unit = unit.charAt(0).toUpperCase() + unit.slice(1);
       A.sheet('<div class="ask-q"><div class="eyebrow">📤 Goods OUT · ' + e(b.custName || "") + "</div><h2>" + e(b.desc || "") + '</h2><p class="sub" style="margin:0">' +
-        (b.loc ? "📍 " + e(b.loc) + " · " : "") + (left > 1e-9 ? "<b>" + e(EZInv.fq(left, per)) + "</b> in stock" : "Not in the app's stock – it can still go out") + (have ? " (+ " + have + " already on this note)" : "") + (per ? " · " + per + " pcs in each" : "") + "</p>" +
+        (b.loc ? "📍 " + e(b.loc) + " · " : "") + (left > 1e-9 ? "<b>" + e(EZInv.fq(left, per)) + "</b> in stock" : "Not in the app's stock – it can still go out") + (have ? " (+ " + have + " already on this note)" : "") + (per ? " · " + per + " in each = <b>" + Math.round(left * per) + " qty</b>" : "") + "</p>" + (per ? '<p class="sub" id="aq-tot" style="margin:6px 0 0;font-weight:700"></p>' : "") +
         '<div class="ask-row"><label><small>' + e(unit) + ' going out</small><input id="aq-q" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>' +
         (per ? '<label><small>+ loose pcs</small><input id="aq-l" type="number" inputmode="numeric" min="0" max="' + (per - 1) + '" step="1" placeholder="0"></label>' : "") + "</div>" +
         (left >= 1 ? '<button type="button" class="btn block" id="aq-all">All ' + e(EZInv.fq(Math.floor(left + 1e-6), per)) + "</button>" : "") +
         '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button><button class="btn" id="aq-next">Add & scan next</button><button class="btn primary" id="aq-go">Add</button></div></div>', function (box, close) {
-        var qi = box.querySelector("#aq-q"), li = box.querySelector("#aq-l");
+        var qi = box.querySelector("#aq-q"), li = box.querySelector("#aq-l"), at = box.querySelector("#aq-tot");
+        var upd = function () { if (!at) return; var q = Math.floor(Number(qi.value) || 0), l = li ? Math.floor(Number(li.value) || 0) : 0; at.textContent = q || l ? "Going out: " + q + " × " + per + (l ? " + " + l : "") + " = " + (q * per + l) + " qty" : ""; };
+        qi.addEventListener("input", upd); if (li) li.addEventListener("input", upd);
         setTimeout(function () { try { qi.focus(); } catch (er) {} }, 150);
         var done = function (next) {
           var q = Math.floor(Number(qi.value) || 0), l = li ? Math.floor(Number(li.value) || 0) : 0;
@@ -999,6 +1001,29 @@
 
   // ------------------------------------------------------------------ one note
 
+  /** 8.7.16 (owner): the note's goods with their own columns – Location, Pallet ID, Pcs, Qty each, Total qty – nothing mixed into the description. */
+  function goodsTableHtml(m, isIn) {
+    var items = m.items || [], t = m.totals || {}, ph = linePh(m);
+    var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; }), anyPer = items.some(function (it) { return Number(it.per) > 1; });
+    var tot = 0;
+    var rows = items.map(function (it, i) {
+      var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
+      return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b></td>" +
+        (anyLoc ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "—") + "</td>" : "") +
+        (anyPid ? '<td class="wh-gcode">' + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">' + e(x) + "</div>"; }).join("") : "—") + "</td>" : "") +
+        "<td>" + e(pkgName(it.pkg)) + "</td>" +
+        '<td class="r"><b>' + (it.qty || 0) + "</b>" + (it.loose ? " + " + it.loose : "") + "</td>" +
+        (anyPer ? '<td class="r">' + (per || "—") + '</td><td class="r"><b class="' + (per ? "wh-totq" : "") + '">' + tq + "</b></td>" : "") +
+        "<td>" + (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
+    }).join("");
+    var span = 1 + (ph ? 1 : 0);
+    return '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table class="wh-goods"><thead><tr><th>#</th>' + (ph ? "<th>Photo</th>" : "") + "<th>Description</th>" +
+      (anyLoc ? "<th>Location</th>" : "") + (anyPid ? "<th>Pallet ID</th>" : "") + '<th>Package</th><th class="r">' + (anyPer ? "Pcs / Qty" : "Qty") + "</th>" +
+      (anyPer ? '<th class="r">Qty each</th><th class="r">Total qty</th>' : "") + '<th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' + rows +
+      '<tr class="tot"><td colspan="' + span + '"></td><td><b>Total · ' + items.length + " line" + (items.length === 1 ? "" : "s") + "</b></td>" + (anyLoc ? "<td></td>" : "") + (anyPid ? "<td></td>" : "") + '<td></td><td class="r"><b>' + (t.qty || 0) + (t.loose ? " + " + t.loose : "") + "</b></td>" +
+      (anyPer ? '<td></td><td class="r"><b class="wh-totq">' + tot + "</b></td>" : "") + '<td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>";
+  }
   function viewMove(id) {
     var m = findMove(id);
     if (!m) return back("#/wh", "Warehouse") + '<div class="card empty"><b>' + (W.loaded ? "Note not found" : "Loading…") + "</b>" +
@@ -1015,13 +1040,9 @@
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
       (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
-      kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM") + "</div></div>" +
+      kv("Total", (t.qty || 0) + " pcs" + ((m.items || []).some(function (it) { return Number(it.per) > 1; }) ? " = " + A.sum(m.items, function (it) { return Number(it.per) > 1 ? pcsOf(it) : Number(it.qty) || 0; }) + " total qty" : "") + " · " + n3(t.cbm) + " CBM") + "</div></div>" +
       (isIn ? noteShelf(m) : "") +
-      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th>' + (linePh(m) ? "<th>Photo</th>" : "") + '<th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
-      (m.items || []).map(function (it, i) {
-        return "<tr><td>" + (i + 1) + "</td>" + (linePh(m) ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") + "<td>" + e(it.desc) + (it.loc && !(isIn && m.loc) ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? '<div class="wh-pidv">🏷️ ' + e(it.pid) + "</div>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + (pcsOf(it) ? '<small class="wh-pcs-sm">= ' + pcsOf(it) + " total</small>" : "") + "</td><td>" +
-          (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
-      }).join("") + '<tr class="tot"><td></td>' + (linePh(m) ? "<td></td>" : "") + '<td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + (t.loose ? " + " + t.loose + " pcs" : "") + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
+      goodsTableHtml(m, isIn) +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
         var ln = (m.items || []).indexOf(it) + 1;
         return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged</span></div>" +
