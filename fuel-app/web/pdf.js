@@ -579,7 +579,7 @@
 
   // ------------------------------------------------------------------ warehouse IN / OUT note
 
-  var PKG = { pallet: "Pallet", box: "Box", pcs: "Pieces", crate: "Crate", c20: "Container 20ft", c40: "Container 40ft", cs: "Carton (small)",
+  var PKG = { pallet: "Pallet", box: "Box", pcs: "Pieces", pq: "Pcs / Qty", crate: "Crate", c20: "Container 20ft", c40: "Container 40ft", cs: "Carton (small)",
     cm: "Carton (medium)", cl: "Carton (large)", other: "Other" };
 
   /** m: a whmoves note { type, no, date, time, warehouseName, customerName, customerPhone, vehicleNo, containerNo, customerRef,
@@ -639,7 +639,7 @@
       doc.setFont("helvetica", "bold");
       fit(doc, num(it.qty, 0) + (it.loose ? " + " + it.loose : ""), xs[4] - 2, ty, cols[3][1] - 3, 9, { align: "right" });
       doc.setFont("helvetica", "normal");
-      if (pcsN(it)) { doc.setFontSize(7); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("= " + pcsN(it) + " pcs", xs[4] - 2, ty + 4, { align: "right" }); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(9); }
+      if (pcsN(it)) { doc.setFontSize(7); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("= " + pcsN(it) + " total", xs[4] - 2, ty + 4, { align: "right" }); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(9); }
       doc.text(num(it.cbm, 3), xs[5] - 2, ty, { align: "right" });
       if (it.dmg) { doc.setTextColor(185, 28, 28); doc.setFont("helvetica", "bold"); }
       doc.text(it.dmg ? num(it.dmgQty, 0) : "-", xs[6] - 2, ty, { align: "right" });
@@ -667,7 +667,7 @@
     doc.setFont("helvetica", "bold"); doc.setFontSize(9);
     var x0 = M + cols[0][1] + cols[1][1] + cols[2][1] + cols[3][1];
     var tpc = items.reduce(function (a, it) { return a + pcsN(it); }, 0);
-    doc.text("Total · " + items.length + " line" + (items.length === 1 ? "" : "s") + (tpc ? " · " + tpc + " pieces inside" : ""), M + cols[0][1] + 2, y + 5.3);
+    doc.text("Total · " + items.length + " line" + (items.length === 1 ? "" : "s") + (tpc ? " · " + tpc + " total qty" : ""), M + cols[0][1] + 2, y + 5.3);
     doc.text(num(t.qty, 0), x0 - 2, y + 5.3, { align: "right" });
     doc.text(num(t.cbm, 3), x0 + cols[4][1] - 2, y + 5.3, { align: "right" });
     doc.text(t.dmgQty ? num(t.dmgQty, 0) : "-", x0 + cols[4][1] + cols[5][1] - 2, y + 5.3, { align: "right" });
@@ -722,14 +722,14 @@
     var items = m.items || [], t = m.totals || {};
     var rows = items.map(function (it, i) {
       // sizes (L × W × H) are only used to work out the volume; the note shows the volume
-      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : "") + (it.pid ? "  [Pallet " + it.pid + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose : "") + (pcsN(it) ? " = " + pcsN(it) + " pcs" : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
+      return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : "") + (it.pid ? "  [Pallet " + it.pid + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose : "") + (pcsN(it) ? " = " + pcsN(it) : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
     var letter = 67; // "C"
     linePhotos = linePhotos || {};
     var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
     if (!anyPh) {
       var tpc = items.reduce(function (a, it) { return a + pcsN(it); }, 0);
-      rows.push(["", "Total" + (tpc ? "  ·  " + tpc + " pieces inside" : ""), items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
+      rows.push(["", "Total" + (tpc ? "  ·  " + tpc + " total qty" : ""), items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
       y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],
         rows, { boldLast: true });
       y += 2;

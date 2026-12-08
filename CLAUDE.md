@@ -914,6 +914,9 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
   "Pieces inside each <package>" right under the sizes (`.wh-per`, label follows the package) with a live "10 × 5 = **50 pcs** total" (`pcsOf` / `pcsLine`
   in warehouse.js; OUT lines from stock show "2 × 5 + 3 = 13 pcs"), "Total pieces" in the form totals, "= 50 pcs" under Qty on the note page, PDF Qty
   "10 = 50 pcs" / photo table "= 50 pcs" and the total row "· N pieces inside" (`pcsN` in pdf.js). CBM stays sizes × boxes. No data / rules change.
+- 8.7.14 (owner: "keep Box as before, this option only in its own package choice"): new package **"Pcs / Qty"** (`pq`, PKGS + pdf `PKG`). Only with it
+  the Qty box is called "Pcs" and "Qty inside each pcs" (`per`) shows, with "10 × 5 = **50** total qty"; other packages hide it again (older lines that
+  already have `per` still show it). Totals "Total qty inside", note page / PDF "= 50 total".
 
 ## Own domain (live 2026-12-02)
 
