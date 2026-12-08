@@ -939,6 +939,10 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
   (read-only), package, units each, sizes (`skuFill`) and saves `items[].sku`. Stock key `EZInv.keyOf(it)` = stk, else "sku:<code>", else desc + package – so the same
   item can't be typed two ways and each item keeps its own "each". Note page / PDF show the code under the description. Rules (publish!): whitems read / write `whStaff()`, delete `isAdmin()`.
 
+- 8.7.22 (owner: "yes" to item labels): Item list page "🏷️ Print labels" → `EZScan.itemLabels(cust, items)` (scan.js): tick items + copies, A4 PDF 4 per page
+  (`itemPdf`: red "ITEM · CUSTOMER" band, big code, name, package / each / size, QR = the item code as plain text, barcode line) and the Zebra box (kind "item",
+  ZPL / CSV ItemCode…QR). The 📋 Item scan finds the item by that code (item match wins over a location of the same text).
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

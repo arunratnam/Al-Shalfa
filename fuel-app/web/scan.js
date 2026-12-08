@@ -792,7 +792,89 @@
     });
   }
 
-  window.EZScan = { zpl: zpl, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
+  // ------------------------------------------------------------------ 8.7.22 item labels (item list / SKU)
+  // Owner: "yes" – a QR label for each item code, for goods that come without a barcode. The QR holds the item code as
+  // plain text, so the Goods IN / OUT "📋 Item" scan button finds the item (per customer).
+  function itemInfo(x) {
+    var sz = Number(x.l) * Number(x.w) * Number(x.h) > 0 ? x.l + " × " + x.w + " × " + x.h + " cm" : "";
+    return [pkgName(x.pkg) + (Number(x.per) > 1 ? " · " + x.per + " in each" : ""), sz].filter(Boolean).join(" · ");
+  }
+  function itemLabels(cust, list) {
+    A = window.EZApp;
+    list = (list || []).filter(function (x) { return x.active !== false; });
+    if (!list.length) { A.toast("Add items to the list first"); return; }
+    A.sheet('<h2 style="margin:0 0 4px">🏷️ Item labels</h2><p class="sub" style="margin:0 0 10px">' + e(cust.name || "") + ". One QR label for each item code, 4 on each A4 page – " +
+      "stick them on the goods or the shelf, then scan them with the 📋 Item scan button on Goods IN / OUT.</p>" +
+      '<div class="il-list">' + list.map(function (x, i) {
+        return '<label class="il-row"><input type="checkbox" data-il="' + i + '" checked><span><b>' + e(x.code) + "</b> " + e(x.name || "") + '</span><input type="number" min="1" max="200" step="1" value="1" data-ilq="' + i + '" aria-label="Copies"></label>';
+      }).join("") + "</div>" +
+      '<div class="row" style="justify-content:space-between;margin:6px 0"><button type="button" class="link" data-il-all>Tick all / none</button><span class="sub il-sum" style="font-size:12.5px"></span></div>' +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" id="il-share">Share</button>' : "") + '<button class="btn primary" id="il-pdf">⬇ PDF (A4)</button></div>' + zebraBox("item"), function (box, closeSheet) {
+      var pick = function () {
+        var out = [];
+        box.querySelectorAll("[data-il]").forEach(function (c) {
+          if (!c.checked) return;
+          var i = Number(c.getAttribute("data-il")), q = Math.max(1, Math.min(200, Math.round(Number(box.querySelector('[data-ilq="' + i + '"]').value) || 1)));
+          for (var k = 0; k < q; k++) out.push(list[i]);
+        });
+        return out;
+      };
+      var sum = function () { var n = pick().length; box.querySelector(".il-sum").textContent = n + " label" + (n === 1 ? "" : "s") + " · " + Math.ceil(n / 4) + " page" + (Math.ceil(n / 4) === 1 ? "" : "s"); };
+      box.addEventListener("input", sum); box.addEventListener("change", sum);
+      box.querySelector("[data-il-all]").onclick = function () { var cs = box.querySelectorAll("[data-il]"), on = Array.prototype.some.call(cs, function (c) { return !c.checked; }); cs.forEach(function (c) { c.checked = on; }); sum(); };
+      var go = function (share) {
+        var its = pick();
+        if (!its.length) { A.toast("Tick at least one item."); return; }
+        var blob = itemPdf(cust, its), name = "Item-labels-" + (cust.name || "").replace(/[^\w-]+/g, "-") + ".pdf";
+        if (share) A.shareFile(blob, name, "Item labels " + (cust.name || "")); else A.saveFile(blob, name);
+        closeSheet();
+      };
+      zebraWire(box, "item", function () {
+        var its = pick();
+        if (!its.length) { A.toast("Tick at least one item."); return null; }
+        var zi = its.map(function (x) {
+          return { head: "ITEM · " + String(cust.name || "").toUpperCase(), big: x.code, mid: x.name || "", lines: [itemInfo(x), x.barcode ? "Barcode " + x.barcode : ""].filter(Boolean), qr: x.code, bar: x.code,
+            row: [x.code, x.name || "", cust.name || "", pkgName(x.pkg), Number(x.per) > 1 ? x.per : "", x.l || "", x.w || "", x.h || "", x.barcode || "", x.code] };
+        });
+        return { items: zi, csv: [["ItemCode", "Item", "Customer", "Package", "UnitsEach", "L", "W", "H", "Barcode", "QR"]].concat(zi.map(function (x) { return x.row; })), name: "Item-labels-" + (cust.name || "").replace(/[^\w-]+/g, "-") };
+      }, closeSheet);
+      box.querySelector("#il-pdf").onclick = function () { go(false); };
+      var sh = box.querySelector("#il-share"); if (sh) sh.onclick = function () { go(true); };
+      sum();
+    });
+  }
+  function itemPdf(cust, its) {
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5;
+    doc.setProperties({ title: "Item labels " + (cust.name || ""), author: CO });
+    its.forEach(function (x, i) {
+      if (i && i % 4 === 0) doc.addPage();
+      var ox = (i % 2) * W, oy = (Math.floor(i / 2) % 2) * H, pad = 6, wd = W - pad * 2;
+      doc.setDrawColor(170, 170, 170); doc.setLineDashPattern([1.5, 1.5], 0); doc.setLineWidth(0.2);
+      if (i % 2 === 0) doc.line(W, oy, W, oy + H);
+      if (Math.floor(i / 2) % 2 === 0) doc.line(ox, H, ox + W, H);
+      doc.setLineDashPattern([], 0);
+      doc.setFillColor(200, 16, 46); doc.rect(ox + pad, oy + pad, wd, 10, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold");
+      fit(doc, "ITEM  ·  " + String(cust.name || "").toUpperCase(), wd - 30, 9.5, 6);
+      doc.text("ITEM  ·  " + String(cust.name || "").toUpperCase(), ox + pad + 3, oy + pad + 6.8);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(CO, ox + pad + wd - 3, oy + pad + 6.8, { align: "right" });
+      doc.setTextColor(17, 17, 17); doc.setFont("helvetica", "bold");
+      fit(doc, String(x.code), wd, 34, 12); doc.text(String(x.code), ox + W / 2, oy + pad + 27, { align: "center" });
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10.5);
+      var nm = doc.splitTextToSize(String(x.name || ""), wd - 4).slice(0, 2);
+      doc.text(nm, ox + W / 2, oy + pad + 35, { align: "center" });
+      doc.setFontSize(8.5); doc.setTextColor(90, 90, 90);
+      doc.text(itemInfo(x), ox + W / 2, oy + pad + 36 + nm.length * 4.6, { align: "center" });
+      var qy = oy + pad + 41 + nm.length * 4.6, qs = Math.min(74, oy + H - pad - 11 - qy);
+      qrPdf(doc, String(x.code), ox + (W - qs) / 2, qy, qs);
+      doc.setFontSize(8); doc.setTextColor(90, 90, 90);
+      if (x.barcode) { doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(17, 17, 17); doc.text("Barcode " + x.barcode, ox + W / 2, oy + H - pad - 6.5, { align: "center" }); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(90, 90, 90); }
+      doc.text("Scan with " + (A.C.appName || "the app") + " – Item scan on Goods IN / OUT", ox + W / 2, oy + H - pad - 2, { align: "center" });
+    });
+    return doc.output("blob");
+  }
+
+  window.EZScan = { zpl: zpl, itemLabels: itemLabels, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
 
   (window.EZModules = window.EZModules || []).push({
     pages: {

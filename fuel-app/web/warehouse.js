@@ -1441,7 +1441,9 @@
     if (!c) return back("#/wh/customers", "Customers") + '<div class="card empty"><b>' + (W.loaded ? "Customer not found" : "Loading…") + "</b></div>";
     var list = custItems(cid, true), q = (W.iq || "").toLowerCase();
     var shown = q ? list.filter(function (x) { return (x.code + " " + x.name).toLowerCase().indexOf(q) >= 0; }) : list;
-    return back("#/wh/customer/" + e(cid), c.name) + '<div class="spread"><h1>📋 Item list</h1><button class="btn primary small" data-wa="item-new" data-cid="' + e(cid) + '">+ Add item</button></div>' +
+    return back("#/wh/customer/" + e(cid), c.name) + '<div class="spread"><h1>📋 Item list</h1><div class="row">' +
+      (list.length && window.EZScan && EZScan.itemLabels ? '<button class="btn small" data-wa="item-labels" data-cid="' + e(cid) + '">🏷️ Print labels</button>' : "") +
+      '<button class="btn primary small" data-wa="item-new" data-cid="' + e(cid) + '">+ Add item</button></div></div>' +
       '<p class="sub">' + e(c.name) + " · " + A.plural(list.filter(function (x) { return x.active !== false; }).length, "item") +
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
@@ -1769,6 +1771,9 @@
     } else if (a === "sku-scan") {
       if (!W.formCust) { A.toast("Choose the customer first"); return; }
       skuScan(el.closest(".wh-item"));
+    } else if (a === "item-labels") {
+      var lc = el.getAttribute("data-cid");
+      window.EZScan.itemLabels(findCust(lc) || {}, custItems(lc));
     } else if (a === "item-new") {
       itemSheet(null, el.getAttribute("data-cid"));
     } else if (a === "item-edit") {
