@@ -101,3 +101,21 @@ async function deleteAccount(callerUid, data) {
 }
 exports.deleteUserAccount = functions.https.onCall((data, ctx) => deleteAccount(ctx.auth && ctx.auth.uid, data));
 exports._deleteAccount = deleteAccount;
+
+/**
+ * 8.7 Email for other mailboxes (IMAP / SMTP – Namecheap Private Email, Yahoo, Zoho, company mail …).
+ * The person's own mail login comes with each call and is used only for that call: nothing is stored or logged.
+ * Only active supervisors, managers and admins (the people who have the Email page).
+ */
+const mailbox = require("./mail");
+async function mailCall(callerUid, data, test) {
+  if (!callerUid) throw new functions.https.HttpsError("unauthenticated", "Please sign in again.");
+  const c = await admin.firestore().collection("users").doc(callerUid).get();
+  const u = c.exists ? c.data() : null;
+  if (!u || u.active === false || u.pending === true || ["supervisor", "manager", "admin"].indexOf(u.role) < 0)
+    throw new functions.https.HttpsError("permission-denied", "Email is for supervisors, managers and admins.");
+  try { return await mailbox.run(data, test); }
+  catch (e) { throw new functions.https.HttpsError(e && e.userMsg ? "failed-precondition" : "internal", e && e.userMsg ? e.message : "The mail server didn't answer. Try again."); }
+}
+exports.mailbox = functions.runWith({ memory: "512MB", timeoutSeconds: 120 }).https.onCall((data, ctx) => mailCall(ctx.auth && ctx.auth.uid, data));
+exports._mailCall = mailCall;

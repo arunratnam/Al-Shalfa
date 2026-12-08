@@ -89,6 +89,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.6.19 generator service every 300 running hours (hour meter): next service, hours left, about date, + Service done, history.
 - 8.6.20 photos (up to 6) on each diesel pump and each generator service.
 - 8.6.21 generator month summary PDF (download / share).
+- 8.7 Email (More → Email, supervisors and above): own Gmail / Outlook / other email (IMAP via the new `mailbox` server function). Owner to do: Gmail client ID, Outlook client ID, deploy functions.
 
 - 8.6.16 vehicle service only in the Home expiry slider (the office banner "N vehicles need a service" is gone; "Service not recorded yet" slide).
 - 8.6.15 company vehicle service reminders on everyone's Home slider; pop-up to the assigned driver + `_managers` once per service and level (from a manager's / admin's app).

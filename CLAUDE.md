@@ -830,6 +830,26 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   offloading, other; `storage` {mode "daily", rate, open, close, storageKD, offKD, otherKD, days[…]}); invoice page + PDF "SHIPMENT MOVEMENT SUMMARY" per day;
   Excel (sheets Storage Data + Invoice). A made invoice is changed by cancelling it and making it again. No rules change.
 
+## Email (8.7, owner: "login for my email, read and send – not only Gmail, other mail as well; supervisor and above; only that person can read and write")
+
+- `web/mail.js` (More → "Email", `#/mail`, `#/mail/m/<id>`, `#/mail/new`, `#/mail/imap`, `#/mail/setup/gmail|outlook`; `A.isOffice()` only). Three mailbox kinds,
+  one page: **Gmail / Google Workspace** (Google Identity Services token client, scopes gmail.modify + gmail.send → Gmail API; setup
+  `settings/company.gmailClientId` = Google Cloud OAuth client ID, Web, origin https://app.ez-storages.com, Gmail API on, consent screen Internal or
+  External + test users), **Outlook / Hotmail / Microsoft 365** (MSAL browser 3.27 `vendor/msal-browser.min.js`, loaded only when used, sessionStorage
+  cache → Microsoft Graph Mail.ReadWrite / Mail.Send / User.Read; setup `settings/company.msClientId` = Azure app registration, any org + personal
+  accounts, SPA redirect https://app.ez-storages.com/), **Other email** over IMAP / SMTP through the callable function **`mailbox`**
+  (`functions/mail.js`: imapflow + nodemailer + mailparser; ops test / list / get / att / star / trash / send (copy appended to Sent); only active
+  supervisor / manager / admin callers; the person's own login comes with each call and is never stored or logged; blocks private-network hosts;
+  presets Namecheap Private Email, Yahoo, Zoho, GoDaddy, Hostinger, iCloud, AOL, custom). Client `S.callFn(name, data)` (store.js, callable protocol, `noServer` on 404).
+- Inbox / Unread / Starred (Outlook: Flagged) / Sent / All, search, show more; read (HTML in a sandboxed iframe, attachments download), Reply / Reply all /
+  Forward (Gmail + IMAP: quote / original attachments added by the app; Outlook: Graph reply / forward adds them), star / flag, Bin; compose with attachments
+  (Gmail 24 MB, IMAP 7 MB, Outlook 3 MB). `window.EZMail.compose({to, subject, body, files})` for later "Send by email" buttons.
+- Privacy (owner's rule): nothing from any mailbox is written to Firestore; Google / Microsoft tokens only in memory / sessionStorage; `guard()` wipes
+  everything when the app user on the phone changes; localStorage `ezstaff-mail-<uid>` keeps only {prov, email} and, only with "Remember on this phone",
+  the IMAP login. Sign out = revoke + forget. Android app: Google and Microsoft block sign-in inside a WebView → those open `#/mail` in the phone's browser;
+  Other email works inside the app. Tested with simulated Google / Microsoft / server replies (real IMAP not tested here – local test mail servers were blocked).
+  Needs the owner: Gmail / Outlook client IDs pasted on the Email page, and `firebase deploy --only functions` for Other email (new deps in package.json).
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

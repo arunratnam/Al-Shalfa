@@ -572,6 +572,22 @@
           });
         }, function () { throw noServer(); });
       },
+      /** 8.7 call a server function (callable protocol) with the person's ID token; err.noServer when it isn't deployed */
+      callFn: function (name, data) {
+        var u = auth.currentUser;
+        if (!u) return Promise.reject(new Error("Please sign in again."));
+        var url = cfg.useEmulators || (window.EZ_CONFIG || {}).useEmulators ? "http://127.0.0.1:5001/" + cfg.projectId + "/us-central1/" + name
+          : "https://us-central1-" + cfg.projectId + ".cloudfunctions.net/" + name;
+        return u.getIdToken().then(function (tok) {
+          return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ data: data || {} }) });
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.ok && j.result) return j.result;
+            if (r.status === 404) throw Object.assign(new Error("The email server is not set up yet – the owner deploys the server functions once."), { noServer: true });
+            throw new Error((j.error && j.error.message) || ("Server error " + r.status));
+          });
+        }, function () { throw new Error("No connection to the server – check the internet and try again."); });
+      },
       /** Admins: a new password for someone, without email (server function setUserPassword; needs the server deployed). */
       setUserPassword: function (uid, pw) {
         var u = auth.currentUser;
