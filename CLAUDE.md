@@ -961,6 +961,12 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
 - 8.7.27 (owner: "Zebra label sharable – send to my PC on WhatsApp and print"): the Zebra box's first button is "↗ Share (WhatsApp / PC)" (always shown;
   falls back to a download where the phone can't share), then "⬇ ZPL file"; help line Phone → PC via WhatsApp; the box remembers being open (`zcfg().open`).
 
+- 8.7.28 (owner: Windows shows .zpl as a media playlist, "yes do it"): **🖨 Print on Zebra (this PC)** in the Zebra box (not in the Android app) =
+  Zebra Browser Print (free Zebra helper on the PC): `bpDevice()` asks https://127.0.0.1:9101 then http://127.0.0.1:9100 for `default?type=printer`
+  (else the first of `available`), `bpReq(base, "write", JSON {device, data: zpl})` (Content-Type text/plain). Help text in `.zb-bp`: install / start Browser
+  Print, open https://127.0.0.1:9101/ssl_support once, allow local network access. Tested with a simulated service only. Hosting: `**/*.zpl` download as attachment;
+  test stickers at /zebra/test-pallet-65x36-203dpi.zpl and -300dpi.zpl.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

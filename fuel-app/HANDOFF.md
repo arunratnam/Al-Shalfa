@@ -233,3 +233,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.25: Zebra pallet stickers show only customer, Pallet ID, job number, Goods IN date (item, qty, CBM, location, warehouse inside the QR); Zebra item stickers only customer + item code.
 - 8.7.26: Zebra stickers in the A4 label style: black band (EZ STORAGE · LABEL 1 / 2), QR left, CUSTOMER / PALLET ID box / JOB NO / GOODS IN right.
 - 8.7.27: Zebra box: "↗ Share (WhatsApp / PC)" first and always shown; remembers being open.
+- 8.7.28: "🖨 Print on Zebra (this PC)" through Zebra Browser Print (local service 127.0.0.1:9101 / 9100) – not yet tried with the real ZT411.

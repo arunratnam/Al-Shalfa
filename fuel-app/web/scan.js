@@ -689,7 +689,8 @@
       '<div class="zb-grid"><div class="field"><label>Label size</label><select data-zb="size">' + opt(ZSIZES, c.size) + "</select></div>" +
       '<div class="field"><label>Printer dpi</label><select data-zb="dpi">' + opt([["203", "203 dpi (8 dots/mm)"], ["300", "300 dpi (12 dots/mm)"], ["600", "600 dpi (24 dots/mm)"]], c.dpi) + "</select></div>" +
       '<div class="field"><label>Code on the label</label><select data-zb="code">' + opt([["both", "QR + barcode"], ["qr", "QR only"], ["bar", "Barcode only (Code 128)"]], c.code) + "</select></div></div>" +
-      '<div class="btn-row"><button type="button" class="btn primary" data-zb-go="share">↗ Share (WhatsApp / PC)</button><button type="button" class="btn" data-zb-go="zpl">⬇ ZPL file</button>' +
+      (!window.EZAndroid ? '<div class="btn-row"><button type="button" class="btn primary" data-zb-go="bp">🖨 Print on Zebra (this PC)</button></div><p class="sub zb-bp" style="font-size:12px;margin:4px 0 8px">Needs the free <b>Zebra Browser Print</b> running on this PC.</p>' : "") +
+      '<div class="btn-row"><button type="button" class="btn' + (window.EZAndroid ? " primary" : "") + '" data-zb-go="share">↗ Share (WhatsApp / PC)</button><button type="button" class="btn" data-zb-go="zpl">⬇ ZPL file</button>' +
       '<button type="button" class="btn" data-zb-go="csv">⬇ CSV for ZebraDesigner</button></div>' +
       '<p class="sub" style="font-size:12px;margin:8px 0 0"><b>Phone → PC:</b> Share → WhatsApp → send it to yourself, open WhatsApp on the PC, save the .zpl file, then print it as below.<br>ZT411: copy the .zpl file to a USB stick → front USB port → Print from USB. From a PC: Zebra Setup Utilities → Open printer tools → Send file. ' +
       "On Android: share the file to the Zebra Printer Setup app. Check the dpi on the printer's settings label.</p></details>";
@@ -708,6 +709,7 @@
         var d = get();
         if (!d) return;
         var c = read(), how = b.getAttribute("data-zb-go"), blob, name;
+        if (how === "bp") { bpPrint(zpl(d.items, c), d.items.length, box.querySelector(".zb-bp"), b); return; }
         if (how === "csv") {
           blob = new Blob(["﻿" + d.csv.map(function (r) { return r.map(function (v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(","); }).join("\r\n")], { type: "text/csv" });
           name = d.name + ".csv";
@@ -720,6 +722,45 @@
         if (closeSheet) closeSheet();
       });
     });
+  }
+  // 8.7.28 Zebra Browser Print (free Zebra app for Windows / Mac): the page sends the ZPL straight to the printer through
+  // its local service (https://127.0.0.1:9101, http :9100). Nothing goes online. Owner: "yes do it" – not tested on a real printer here.
+  var BP = ["https://127.0.0.1:9101", "http://127.0.0.1:9100"];
+  function bpReq(base, path, body) {
+    var o = body == null ? { method: "GET" } : { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: body };
+    return fetch(base + "/" + path, o).then(function (r) { if (!r.ok) throw new Error("Browser Print said " + r.status); return r.text(); });
+  }
+  function bpDevice() {
+    var tryBase = function (i) {
+      if (i >= BP.length) return Promise.reject(new Error("nobp"));
+      return bpReq(BP[i], "default?type=printer").then(function (t) {
+        var dv = null; try { dv = t ? JSON.parse(t) : null; } catch (er) { dv = null; }
+        if (dv && dv.uid) return { base: BP[i], dev: dv };
+        return bpReq(BP[i], "available").then(function (t2) {
+          var a = {}; try { a = JSON.parse(t2 || "{}"); } catch (er) { a = {}; }
+          var list = a.printer || [];
+          if (!list.length) throw new Error("noprinter");
+          return { base: BP[i], dev: list[0] };
+        });
+      }, function () { return tryBase(i + 1); });
+    };
+    return tryBase(0);
+  }
+  function bpPrint(data, n, note, btn) {
+    var say = function (h, bad) { if (note) { note.innerHTML = h; note.style.color = bad ? "var(--bad, #b91c1c)" : ""; } };
+    var old = btn.textContent;
+    btn.disabled = true; btn.textContent = "Sending to the printer…";
+    bpDevice().then(function (x) {
+      return bpReq(x.base, "write", JSON.stringify({ device: x.dev, data: data })).then(function () {
+        A.toast("🖨 " + n + " label" + (n === 1 ? "" : "s") + " sent to " + (x.dev.name || "the Zebra printer"));
+        say("✓ Sent to <b>" + e(x.dev.name || "Zebra") + "</b>. Nothing printed? Check the printer is ready (not paused) and the dpi / label size above.");
+      });
+    }).catch(function (er) {
+      if (er.message === "noprinter") say("Zebra Browser Print is running but sees no printer. Open Browser Print (icon near the clock) → Settings → <b>Add / Find printers</b>, pick the ZT411 and make it the default, then try again.", true);
+      else say("Can't reach <b>Zebra Browser Print</b> on this PC. 1) Install it (zebra.com → Support → Browser Print) and start it – a Zebra icon shows near the clock. " +
+        "2) Open <a href=\"https://127.0.0.1:9101/ssl_support\" target=\"_blank\" rel=\"noopener\">this link</a> once and allow it (if the browser warns, choose Advanced → Continue). " +
+        "3) If the browser asks to <b>allow access to devices on your local network</b>, choose Allow. Then press Print again.", true);
+    }).then(function () { btn.disabled = false; btn.textContent = old; });
   }
   function zs(t) { return String(t == null ? "" : t).replace(/[\^~\\]/g, " ").replace(/\s+/g, " ").trim(); }
   /** ZPL for a list of labels {head, big, lines[], qr, bar, mid}. */
