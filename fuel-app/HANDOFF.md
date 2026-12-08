@@ -60,6 +60,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-08)
 
+- Publish the rules (509 lines, 8.7.2 added `whcap` for Warehouse capacity), then fill each warehouse's total CBM / SQM and customers' start CBM.
+
 - **IN PROGRESS – Gmail sign-in setup (8.7 Email, `#/mail`), step by step with photos:** Google Cloud project done: Gmail API enabled,
   OAuth consent screen (External, testing) with the owner's own Gmail as test user, Web client "EZ-STORAGES web" (origin
   https://app.ez-storages.com, Client ID starts `996581712381-`). The Client ID is saved in the app (`settings/company.gmailClientId`).
@@ -97,6 +99,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 8. Latest changes (newest first)
 
+- 8.7.2 Warehouse capacity (`#/cap`, main owner only): total CBM / SQM per warehouse, customers' start CBM + IN − OUT since, space left. **Rules changed (whcap) – owner must publish.**
 - 8.7.1 Gmail inside the app with a Google app password (IMAP via the `mailbox` function) – owner doesn't want the browser. Needs functions deployed.
 - 8.7 Email (`web/mail.js`, `functions/mail.js`): Gmail, Outlook / Microsoft 365, other email by IMAP / SMTP. 8.6.21 generator month summary PDF.
 

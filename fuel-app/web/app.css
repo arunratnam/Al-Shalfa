@@ -1929,3 +1929,21 @@ button.cq-fit:active { transform: scale(.96); }
 .ml-adv summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .ml-h-ic { width: 30px; height: 30px; vertical-align: -6px; }
 h1 .ml-h-ic { margin-right: 4px; }
+
+/* 8.7.2 warehouse capacity (owner only) */
+.cap-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cap-top h1 { margin: 0; }
+.cap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.cap-box { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.cap-l { font-size: 12px; font-weight: 700; letter-spacing: .05em; color: var(--muted, #6b7280); }
+.cap-left { font-size: 14px; } .cap-left b { font-size: 22px; } .cap-left.neg b { color: #c8102e; }
+.cap-bar { height: 8px; border-radius: 6px; background: rgba(127,127,127,.18); overflow: hidden; margin-top: 4px; }
+.cap-bar i { display: block; height: 100%; border-radius: 6px; background: #16a34a; transition: width .6s; }
+.cap-bar.warn i { background: #f59e0b; } .cap-bar.bad i { background: #c8102e; }
+.cap-all { border: 2px solid rgba(200,16,46,.35); }
+.cap-list { display: flex; flex-direction: column; gap: 6px; }
+.cap-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; width: 100%; padding: 9px 11px;
+  border: 1px solid var(--line, #e5e7eb); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.cap-row small { display: block; font-size: 12px; color: var(--muted, #6b7280); margin-top: 2px; }
+.cap-n { text-align: right; white-space: nowrap; } .cap-n b { font-size: 16px; }

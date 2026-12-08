@@ -854,6 +854,14 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   Needs the `mailbox` function deployed.
   Needs the owner: Gmail / Outlook client IDs pasted on the Email page, and `firebase deploy --only functions` for Other email (new deps in package.json).
 
+## Warehouse capacity (8.7.2, owner: "only my access – remaining warehouse CBM, total CBM and SQM, customers' start CBM, including Open Yard")
+
+- `web/capacity.js` (More → "Warehouse capacity", `#/cap`; only the **main owner** – `A.isMainOwner()` (now on `EZApp`), rules `whcap/{id}`: `isMainOwner()` – publish!).
+  One doc `whcap/main` {wh {<whId>: {cbm, sqm}}, start {"<customerId>|<whId>": {cbm, sqm, date, name}}, at, by}; read with onSnapshot only while the page is used.
+- Customer now = start CBM + IN − OUT CBM from goods notes dated after the start date (`EZInv.stockAt("")` buckets' `ev`); no start typed = the app's own stock.
+  SQM is typed per customer (Open Yard). Per warehouse: CBM / SQM left, used of total, % full, bar (green / amber ≥ 80 % / red ≥ 95 %); "All warehouses" total;
+  customer rows (tap = edit start / Remove start), "+ Add customer start CBM", "✏️ Total space", "↻ Recalculate now".
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

@@ -4727,6 +4727,7 @@
 
   // helpers the section files (warehouse.js ...) use
   window.EZApp = {
+    isMainOwner: isMainOwner,
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,

@@ -372,6 +372,10 @@ service cloud.firestore {
     match /storagerates/{id} {
       allow read, write: if isOwner();
     }
+    // ---- 8.7.2 warehouse capacity: total CBM / SQM per warehouse + customers' start CBM – the MAIN owner only ----
+    match /whcap/{id} {
+      allow read, write: if isMainOwner();
+    }
     // ---- 7.10 customer movement ledger: the owner's private record of every customer's IN / OUT by job order ----
     match /ledger/{id} {
       // the owner only – nobody else can read or change it (owner's choice)
