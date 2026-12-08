@@ -1,5 +1,5 @@
 {
- "version": "8.7.24-f8ecc3b4",
+ "version": "8.7.24-0474ae89",
  "files": {
   "app.css": "e1f6bfd6d1a819ac436d09de96ffe2b3e03efa78dee1444f9316e6baf3e2094b",
   "app.js": "5aa8e9c3b6d0331662cce65182fd9edb628f1b2e2fb5eb0567c7f9a3da494eb2",
@@ -30,7 +30,7 @@
   "pdf.js": "ca4ae8e50b4210f36c6580964a42f801ec5802f57c1b4c853cdb046396a99e85",
   "privacy.html": "cb9c41d40c628346c57153c85392ca842004e5f64ba477d4140c93da95169191",
   "sales.js": "44abaf26f16b6f2529ca060c81d5f104fd18dfde2770724d96d1bebeb82a3a15",
-  "scan.js": "0bb43ee9bca9905744a77af641f914a1cdc8cedb43bf254c8c6dc2ad4036df49",
+  "scan.js": "9c041bb312fa24d375cd03b03d04cfd730797a9d6ed436d69d08a596fbead8d5",
   "schedule.js": "94af2ec23b5e4f21a400ebfc13049a3e2a264ec892706046e1e8dec4a394b5d2",
   "store.js": "cc232309f32e6dfdf8cccaa269c87ae57a555e5d507ef342017dd7f234b2093e",
   "sw.js": "2c044acf0ad33598bec7a621427e59bf58b925e6ab117e00e81697a81c725755",

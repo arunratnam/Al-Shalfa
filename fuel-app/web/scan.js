@@ -678,7 +678,7 @@
   function zcfg(kind) {
     var c = {};
     try { c = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}")[kind] || {}; } catch (er) { c = {}; }
-    return { size: c.size || (kind === "item" ? "65x36" : kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both" };
+    return { size: c.size || (kind === "item" ? "65x36" : kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both", open: !!c.open };
   }
   function zsave(kind, c) {
     try { var all = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}"); all[kind] = c; localStorage.setItem("ezstaff-zebra", JSON.stringify(all)); } catch (er) {}
@@ -689,9 +689,9 @@
       '<div class="zb-grid"><div class="field"><label>Label size</label><select data-zb="size">' + opt(ZSIZES, c.size) + "</select></div>" +
       '<div class="field"><label>Printer dpi</label><select data-zb="dpi">' + opt([["203", "203 dpi (8 dots/mm)"], ["300", "300 dpi (12 dots/mm)"], ["600", "600 dpi (24 dots/mm)"]], c.dpi) + "</select></div>" +
       '<div class="field"><label>Code on the label</label><select data-zb="code">' + opt([["both", "QR + barcode"], ["qr", "QR only"], ["bar", "Barcode only (Code 128)"]], c.code) + "</select></div></div>" +
-      '<div class="btn-row"><button type="button" class="btn primary" data-zb-go="zpl">⬇ ZPL file</button>' + (A.canShare() ? '<button type="button" class="btn" data-zb-go="share">Share ZPL</button>' : "") +
+      '<div class="btn-row"><button type="button" class="btn primary" data-zb-go="share">↗ Share (WhatsApp / PC)</button><button type="button" class="btn" data-zb-go="zpl">⬇ ZPL file</button>' +
       '<button type="button" class="btn" data-zb-go="csv">⬇ CSV for ZebraDesigner</button></div>' +
-      '<p class="sub" style="font-size:12px;margin:8px 0 0">ZT411: copy the .zpl file to a USB stick → front USB port → Print from USB. From a PC: Zebra Setup Utilities → Open printer tools → Send file. ' +
+      '<p class="sub" style="font-size:12px;margin:8px 0 0"><b>Phone → PC:</b> Share → WhatsApp → send it to yourself, open WhatsApp on the PC, save the .zpl file, then print it as below.<br>ZT411: copy the .zpl file to a USB stick → front USB port → Print from USB. From a PC: Zebra Setup Utilities → Open printer tools → Send file. ' +
       "On Android: share the file to the Zebra Printer Setup app. Check the dpi on the printer's settings label.</p></details>";
   }
   /** Wire the Zebra box: get() returns {items: [label], csv: [[...]], name}. */
