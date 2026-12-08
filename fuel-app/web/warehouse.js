@@ -1012,18 +1012,24 @@
       return Math.max(0, Math.round((q - put) * 10000) / 10000);
     });
   }
+  /** One clean row per item: big quantity, then the description. */
+  function shelfItems(lines) {
+    return '<ul class="wh-shelf-items">' + lines.map(function (l) {
+      return '<li><b>' + e(EZInv.fq(l.q, l.per)) + '</b><span>' + e(l.desc || "–") + "</span></li>";
+    }).join("") + "</ul>";
+  }
   function noteShelf(m) {
     var sh = shelvesOf(m), can = canEdit(m) && window.EZScan, none = sh.filter(function (x) { return !x.loc; })[0], on = sh.filter(function (x) { return x.loc; });
     var tot = sh.reduce(function (a, x) { return a + x.cbm; }, 0);
     return '<div class="card stack wh-shelf-card' + (none ? " wait" : "") + '"><div class="spread"><div class="eyebrow">📍 Shelves</div>' +
       (on.length ? '<span class="sub" style="margin:0;font-size:12.5px">' + on.length + (on.length === 1 ? " shelf" : " shelves") + "</span>" : "") + "</div>" +
       (on.length ? '<div class="wh-shelves">' + on.map(function (x) {
-        return '<div class="wh-shelf-row"><a class="wh-shelf-code" href="#/scan/loc/' + encodeURIComponent(m.warehouse || "_") + "/" + encodeURIComponent(x.loc) + '">' + e(x.loc) + "</a>" +
-          '<span class="wh-shelf-what">' + e(x.lines.map(function (l) { return EZInv.fq(l.q, l.per) + " × " + l.desc; }).join(" · ")) + (x.pids.length ? '<small>🏷️ ' + e(x.pids.join(", ")) + "</small>" : "") + "</span>" +
-          '<b class="wh-shelf-cbm">' + n3(x.cbm) + " CBM</b>" +
-          (can ? '<button type="button" class="wh-x" data-wa="shelf-del" data-id="' + e(m.id) + '" data-loc="' + e(x.loc) + '" aria-label="Take off this shelf">×</button>' : "") + "</div>";
+        return '<div class="wh-shelf-row"><div class="wh-shelf-head"><a class="wh-shelf-code" href="#/scan/loc/' + encodeURIComponent(m.warehouse || "_") + "/" + encodeURIComponent(x.loc) + '">📍 ' + e(x.loc) + "</a>" +
+          '<span class="wh-shelf-cbm">' + n3(x.cbm) + " CBM</span>" +
+          (can ? '<button type="button" class="wh-x" data-wa="shelf-del" data-id="' + e(m.id) + '" data-loc="' + e(x.loc) + '" aria-label="Take off this shelf">×</button>' : "") + "</div>" +
+          shelfItems(x.lines) + (x.pids.length ? '<div class="wh-shelf-pids">🏷️ ' + e(x.pids.join(", ")) + "</div>" : "") + "</div>";
       }).join("") + "</div>" : "") +
-      (none ? '<div class="banner warn" style="margin:0"><b>' + n3(none.cbm) + " of " + n3(tot) + " CBM not on a shelf yet</b> · " + e(none.lines.map(function (l) { return EZInv.fq(l.q, l.per) + " × " + l.desc; }).join(" · ")) + "</div>" : "") +
+      (none ? '<div class="banner warn" style="margin:0"><b>' + n3(none.cbm) + " of " + n3(tot) + " CBM not on a shelf yet</b>" + shelfItems(none.lines) + "</div>" : "") +
       (can && none ? '<button class="btn primary block" data-wa="put-away" data-id="' + e(m.id) + '"><i class="qi">' + A.ICON.qr + "</i>📍 Put on shelves – scan the shelf</button>" +
         '<p class="sub" style="margin:0;font-size:12.5px">Scan a shelf, then scan the pallets you put there (or type how many). Repeat for the next shelf.</p>'
 : on.length && can ? '<p class="sub" style="margin:0;font-size:12.5px">✓ All on shelves. To move goods, tap × on the shelf, then put them on the new shelf.</p>' : "") + "</div>";

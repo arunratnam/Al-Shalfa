@@ -216,3 +216,4 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   "Line N: description" (dark, not red like damage). The note page still shows an item photo column when a note has them.
 - Rules (publish!): `settings/{doc}` write = `(doc != 'appcfg' && isAdmin()) || (doc == 'appcfg' && isMainOwner())`. sw.js cache v31.
 - 8.7.10 (owner: "don't give the setting to the 2nd owner, only me"): App settings = **main owner only** (`A.isMainOwner()`; rules `isMainOwner()`).
+- 8.7.11 (owner: "data is so messy, make it clear"): note page 📍 Shelves card redone – per shelf: code + green CBM pill + × on top, one line per item ("150  Table", `shelfItems()`), pallet IDs small below; the "not on a shelf yet" box lists items the same way.

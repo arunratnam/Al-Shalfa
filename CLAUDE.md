@@ -904,6 +904,9 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
 - Rules (publish!): `settings/{doc}` write = `(doc != 'appcfg' && isAdmin()) || (doc == 'appcfg' && isMainOwner())`. sw.js cache v31.
 - 8.7.10 (owner: "don't give the setting to the 2nd owner, only me"): App settings = **main owner only** (`A.isMainOwner()`; rules `isMainOwner()`).
 
+- 8.7.11 (owner: "data is so messy, make it clear"): the note page's 📍 Shelves card – each shelf is a small card: shelf code (wraps) + green CBM pill + ×
+  on top, then one line per item ("150  Table", `shelfItems()`), pallet IDs small underneath; the "not on a shelf yet" box lists items the same way. CSS `.wh-shelf-*`.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

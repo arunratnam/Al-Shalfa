@@ -1133,10 +1133,19 @@ body.scan-on { overflow: hidden; }
 .wh-shelf-card.wait { border-color: var(--warn, #d97706); }
 .wh-shelf-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 17px; font-weight: 800; letter-spacing: .5px; color: inherit; text-decoration: none; }
 .wh-shelves { display: flex; flex-direction: column; gap: 8px; }
-.wh-shelf-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.wh-shelf-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card, transparent); }
+.wh-shelf-head { display: flex; align-items: center; gap: 8px; }
+.wh-shelf-head .wh-shelf-code { flex: 1; min-width: 0; word-break: break-all; font-size: 16px; }
+.wh-shelf-head .wh-x { flex: none; }
+.wh-shelf-cbm { flex: none; font-size: 12.5px; font-weight: 700; white-space: nowrap; padding: 3px 9px; border-radius: 999px; background: var(--in-chip); color: var(--in-fg); }
+.wh-shelf-items { list-style: none; margin: 0; padding: 6px 0 0; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 4px; }
+.wh-shelf-items li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; line-height: 1.35; }
+.wh-shelf-items li b { flex: none; min-width: 44px; font-variant-numeric: tabular-nums; }
+.wh-shelf-items li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.banner .wh-shelf-items { border-top-color: currentColor; margin-top: 6px; opacity: .95; }
+.wh-shelf-pids { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
 .wh-shelf-what { font-size: 13px; min-width: 0; }
 .wh-shelf-what small, .wh-put-line small, .wh-pm-line small, .loc-item2 small { display: block; font-size: 11.5px; color: var(--muted); font-family: inherit; }
-.wh-shelf-cbm { font-size: 13px; white-space: nowrap; }
 .wh-put-loc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 30px; margin: 2px 0; }
 .wh-put-line, .wh-pm-line, .loc-item2 { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .wh-put-line > div, .wh-pm-line > label, .loc-item2 > div { min-width: 0; flex: 1; }

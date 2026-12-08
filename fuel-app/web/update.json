@@ -1,7 +1,7 @@
 {
- "version": "8.7.9-f5cbff1b",
+ "version": "8.7.9-5f26ab9a",
  "files": {
-  "app.css": "49f803f43267eee9beda0c96825c65156c86de1bebdb5d4cd6b0b394840cdf44",
+  "app.css": "613aef48f897df419e72f4dd9d7da59dcd56b61cbc29cd71facfaa4e68da9e4e",
   "app.js": "5aa8e9c3b6d0331662cce65182fd9edb628f1b2e2fb5eb0567c7f9a3da494eb2",
   "appsettings.js": "4638e340994849dc41f3f079c8046b7119d32b4747e0b281a43a8499436a0377",
   "backup.js": "7f6402c448f0682f797b8e9f7d883fa04c4a2d798811b124a8399a052a3e4ed6",
@@ -52,7 +52,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "51371303a31de8de585b3dacb085ced7b457507091f7158b86b7f6a1e9ec3c3a",
+  "warehouse.js": "d95ca0fbb7d38c2d29b50f2e6a4d3a9548d0d56fce3be5e28fb3eccb9a148272",
   "whmap.js": "2191b9d2ac7dd29de97e8667e8f9aae11f5912f0709f989b3bf9c0234a88b546"
  }
 }
