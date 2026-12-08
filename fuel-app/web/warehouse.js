@@ -9,8 +9,8 @@
   var A; // window.EZApp (helpers from app.js), set on first use
   var W = { customers: [], moves: [], jobs: [], loaded: false, err: null, extra: {}, history: {},
     f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "",
-    ph: { keep: [], add: [] }, dph: {}, photoCache: {}, day: "", months: {}, rwh: "all" };
-  var MAX_PHOTOS = 12, MAX_DMG_PHOTOS = 6;
+    ph: { keep: [], add: [] }, dph: {}, lph: {}, photoCache: {}, day: "", months: {}, rwh: "all" };
+  var MAX_PHOTOS = 12, MAX_DMG_PHOTOS = 6, MAX_LINE_PHOTOS = 3;
   var DAMAGES = ["Crushed / dented", "Wet / water damage", "Torn / open packing", "Broken", "Missing / short", "Scratched", "Leaking", "Other"];
 
   // package types, with usual sizes in cm used to fill empty boxes (all can be changed)
@@ -83,9 +83,10 @@
   }
   function allPhotoIds(m) {
     var ids = (m.photoIds || []).slice();
-    (m.items || []).forEach(function (it) { (it.dmgPhotoIds || []).forEach(function (x) { ids.push(x); }); });
+    (m.items || []).forEach(function (it) { (it.dmgPhotoIds || []).concat(it.photoIds || []).forEach(function (x) { ids.push(x); }); });
     return ids;
   }
+  function linePh(m) { return (m.items || []).some(function (it) { return (it.photoIds || []).length; }); }
   function damaged(m) { return (m.items || []).filter(function (it) { return it.dmg; }); }
   function custList() {
     return W.customers.filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
@@ -291,6 +292,7 @@
     calc(it);
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
+    if (!W.lph[key]) W.lph[key] = { keep: (it.photoIds || []).slice(), add: [] };
     return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' +
       '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
@@ -312,6 +314,10 @@
       (W.formType !== "out" ? '<label class="wh-per"' + (it.pkg === "pcs" ? " hidden" : "") + '>Pieces in each (optional)<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 12" value="' + e(it.per || "") + '"></label>'
         : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label>' : "")) +
       (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
+      // 8.7.8 (owner): every line can carry its own photo(s) – shown beside the line on the note and its PDF
+      '<div class="wh-lph"><div class="wh-photos wh-lph-grid" data-lph="' + key + '"></div><div class="row">' +
+      '<label class="btn small">' + A.ICON.camera + 'Photo of this item<input type="file" accept="image/*" capture="environment" data-wa-file="line" hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="line" hidden></label></div></div>' +
       '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
       '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
       '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
@@ -320,6 +326,20 @@
       '<div class="wh-photos" data-dph="' + key + '"></div>' +
       '<div class="row"><label class="btn small bad">' + A.ICON.camera + 'Damage photo<input type="file" accept="image/*" capture="environment" data-wa-file="dmg" hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="dmg" hidden></label></div></div></div>';
+  }
+  /** 8.7.8: the photos of one line (not damage – the goods themselves). */
+  function drawLinePhotos(key) {
+    var box = document.querySelector('[data-lph="' + key + '"]'), d = W.lph[key];
+    if (!box || !d) return;
+    box.innerHTML = d.keep.map(function (id) {
+      return '<div class="wh-ph"><img alt="Item photo" data-whph="' + e(id) + '"' + (W.photoCache[id] ? ' src="' + W.photoCache[id] + '"' : "") + '><button type="button" class="wh-ph-x" data-wa="lph-del" data-id="' + e(id) + '" aria-label="Remove photo">×</button></div>';
+    }).join("") + d.add.map(function (src, i) {
+      return '<div class="wh-ph"><img alt="New item photo" src="' + src + '"><button type="button" class="wh-ph-x" data-wa="lph-del-new" data-i="' + i + '" aria-label="Remove photo">×</button></div>';
+    }).join("");
+    var row = box.closest(".wh-lph");
+    if (row) row.classList.toggle("has", d.keep.length + d.add.length > 0);
+    loadPhotos(box);
+    if (W.live) saveSoon();
   }
   /** Damage photos of one line (saved ones and new ones). */
   function drawDmgPhotos(key) {
@@ -355,6 +375,7 @@
     if (id && !m) return '<div class="card empty"><b>Note not found</b></div>';
     if (m && !canEdit(m)) return '<div class="card empty"><b>Only the person who made this note, or the office, can change it.</b></div>';
     W.dph = {}; // damage photos of this form's lines, filled by itemRow
+    W.lph = {}; // 8.7.8: each line's own photos
     type = m ? m.type : type === "out" ? "out" : "in";
     W.formType = type;
     m = m || { type: type, date: A.today(), time: nowHM(), warehouse: (whList()[0] || {}).id, customerId: custId || "", items: [{ pkg: "pallet" }] };
@@ -875,6 +896,9 @@
       var dp = W.dph[it.key] || { keep: [], add: [] };
       it.dmgPhotoIds = it.dmg ? dp.keep.slice() : [];
       if (it.dmg) dp.add.forEach(function (d) { jobs.push({ d: d, to: it.dmgPhotoIds }); });
+      var lp = W.lph[it.key] || { keep: [], add: [] };
+      it.photoIds = lp.keep.slice();
+      lp.add.forEach(function (d) { jobs.push({ d: d, to: it.photoIds }); });
     });
     var up = jobs.reduce(function (chain, j, i) {
       return chain.then(function () {
@@ -895,6 +919,7 @@
       }
       W.ph = { keep: [], add: [] };
       W.dph = {};
+      W.lph = {};
       clearTimeout(draftTimer);
       W.dirty = false;
       dropDraft(f.getAttribute("data-dk"));
@@ -943,11 +968,11 @@
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM") + "</div></div>" +
       (isIn ? noteShelf(m) : "") +
-      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
+      '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table><thead><tr><th>#</th>' + (linePh(m) ? "<th>Photo</th>" : "") + '<th>Description</th><th>Package</th><th class="r">Qty</th><th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' +
       (m.items || []).map(function (it, i) {
-        return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc) + (it.loc && !(isIn && m.loc) ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? '<div class="wh-pidv">🏷️ ' + e(it.pid) + "</div>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + "</td><td>" +
+        return "<tr><td>" + (i + 1) + "</td>" + (linePh(m) ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") + "<td>" + e(it.desc) + (it.loc && !(isIn && m.loc) ? ' <span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? '<div class="wh-pidv">🏷️ ' + e(it.pid) + "</div>" : "") + "</td><td>" + e(pkgName(it.pkg)) + (it.per > 1 ? ' <span class="sub" style="display:inline;margin:0">(' + it.per + " pcs each)</span>" : "") + '</td><td class="r">' + (it.qty || 0) + (it.loose ? " + " + it.loose + " pcs" : "") + "</td><td>" +
           (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
-      }).join("") + '<tr class="tot"><td></td><td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + (t.loose ? " + " + t.loose + " pcs" : "") + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
+      }).join("") + '<tr class="tot"><td></td>' + (linePh(m) ? "<td></td>" : "") + '<td><b>Total</b></td><td></td><td class="r"><b>' + (t.qty || 0) + (t.loose ? " + " + t.loose + " pcs" : "") + '</b></td><td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>" +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
         var ln = (m.items || []).indexOf(it) + 1;
         return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged</span></div>" +
@@ -1121,10 +1146,16 @@
       if (it.dmg) (it.dmgPhotoIds || []).forEach(function (id) { list.push({ id: id, caption: "DAMAGE – line " + (i + 1) + ": " + (it.desc || "") + " (" + (it.dmgQty || 0) + " " + (it.dmgType || "") + ")" }); });
     });
     (m.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "" }); });
+    // 8.7.8: each line's own photos go beside that line (section "Goods with photos")
+    (m.items || []).forEach(function (it, i) { (it.photoIds || []).forEach(function (id) { list.push({ id: id, line: i }); }); });
     return Promise.all(list.map(function (x) { return photo(x.id); })).then(function (data) {
-      var photos = [];
-      data.forEach(function (d, i) { if (d) photos.push({ img: d, caption: list[i].caption }); });
-      return A.P.buildWhNote(m, A.C, photos);
+      var photos = [], lines = {};
+      data.forEach(function (d, i) {
+        if (!d) return;
+        if (list[i].line !== undefined) (lines[list[i].line] = lines[list[i].line] || []).push(d);
+        else photos.push({ img: d, caption: list[i].caption });
+      });
+      return A.P.buildWhNote(m, A.C, photos, lines);
     });
   }
 
@@ -1342,18 +1373,21 @@
     });
     var dph = {};
     items.forEach(function (it) { var dp = W.dph[it.key]; if (dp && (dp.add.length || dp.keep.length)) dph[it.key] = dp; });
+    var lph = {};
+    items.forEach(function (it) { var lp = W.lph[it.key]; if (lp && (lp.add.length || lp.keep.length)) lph[it.key] = lp; });
     var sig = W.pad && !W.pad.isEmpty() ? W.pad.toDataURL() : W.keepSig || "";
     var mv = f.getAttribute("data-id") ? findMove(f.getAttribute("data-id")) : null;
     var d = { v: 1, k: k, at: Date.now(), type: f.getAttribute("data-type"), id: f.getAttribute("data-id") || "", no: mv ? mv.no : "",
       sched: f.getAttribute("data-sched") || "", schedNo: (W.prefill || {}).schedNo || W.draftSchedNo || "",
-      f: v, items: items, keep: W.ph.keep.slice(), ph: W.ph.add.slice(), dph: dph, sig: sig };
+      f: v, items: items, keep: W.ph.keep.slice(), ph: W.ph.add.slice(), dph: dph, lph: lph, sig: sig };
     if (!d.id && !items.some(lineHas) && !d.ph.length && !v.notes && !sig) { dropDraft(k); return; } // nothing typed yet
     var put = function (o) { localStorage.setItem(dStore(k), JSON.stringify(o)); };
     try { put(d); }
     catch (x) {
       // phone storage full (photos are big): keep the lines and the signature, the photos are taken again
       try {
-        var lean = Object.assign({}, d, { ph: [], dph: {}, photosLost: d.ph.length + Object.keys(dph).reduce(function (a, kk) { return a + dph[kk].add.length; }, 0) });
+        var cnt = function (o) { return Object.keys(o).reduce(function (a, kk) { return a + o[kk].add.length; }, 0); };
+        var lean = Object.assign({}, d, { ph: [], dph: {}, lph: {}, photosLost: d.ph.length + cnt(dph) + cnt(lph) });
         put(lean);
       } catch (y) {}
     }
@@ -1471,6 +1505,14 @@
     } else if (a === "ph-del-new") {
       W.ph.add.splice(Number(el.getAttribute("data-i")), 1);
       drawFormPhotos();
+    } else if (a === "lph-all") {
+      var lm = findMove(el.getAttribute("data-id")), lit = lm && (lm.items || [])[Number(el.getAttribute("data-i"))];
+      if (lit) { A.sheet("<h2>" + e(lit.desc || "Item") + '</h2><div class="wh-photos view">' + photoGrid(lit.photoIds || [], false) + '</div><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>'); loadPhotos(document.body); }
+    } else if (a === "lph-del" || a === "lph-del-new") {
+      var lkey = el.closest(".wh-item").getAttribute("data-key"), lp = W.lph[lkey];
+      if (a === "lph-del") { var lid = el.getAttribute("data-id"); lp.keep = lp.keep.filter(function (x) { return x !== lid; }); }
+      else lp.add.splice(Number(el.getAttribute("data-i")), 1);
+      drawLinePhotos(lkey);
     } else if (a === "dph-del" || a === "dph-del-new") {
       var key = el.closest(".wh-item").getAttribute("data-key"), dp = W.dph[key];
       if (a === "dph-del") { var did = el.getAttribute("data-id"); dp.keep = dp.keep.filter(function (x) { return x !== did; }); }
@@ -1516,6 +1558,7 @@
   document.addEventListener("click", function (ev) {
     var img = ev.target.closest && ev.target.closest(".wh-photos.view img[src]");
     if (!img || !A) return;
+    if (A.photoViewer) { A.photoViewer(img.src, img.alt || "Photo"); return; }
     A.sheet('<img class="wh-ph-big" alt="Photo" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
   });
 
@@ -1540,6 +1583,16 @@
   document.addEventListener("change", function (ev) {
     if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); }
     var t = ev.target;
+    if (t.getAttribute && t.getAttribute("data-wa-file") === "line" && t.files && t.files.length) {
+      var lkey = t.closest(".wh-item").getAttribute("data-key"), lp = W.lph[lkey], lfiles = Array.prototype.slice.call(t.files);
+      var lroom = MAX_LINE_PHOTOS - lp.keep.length - lp.add.length;
+      if (lfiles.length > lroom) A.toast("Up to " + MAX_LINE_PHOTOS + " photos for each item");
+      lfiles.slice(0, Math.max(0, lroom)).reduce(function (ch, f) {
+        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { lp.add.push(d); drawLinePhotos(lkey); }); });
+      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      t.value = "";
+      return;
+    }
     if (t.getAttribute && t.getAttribute("data-wa-file") === "dmg" && t.files && t.files.length) {
       var dkey = t.closest(".wh-item").getAttribute("data-key"), dp = W.dph[dkey], dfiles = Array.prototype.slice.call(t.files);
       var droom = MAX_DMG_PHOTOS - dp.keep.length - dp.add.length;
@@ -1668,10 +1721,12 @@
           if (rs.keep) W.ph.keep = rs.keep.slice();
           W.ph.add = (rs.ph || []).slice();
           Object.keys(rs.dph || {}).forEach(function (k) { if (W.dph[k]) W.dph[k] = { keep: (rs.dph[k].keep || []).slice(), add: (rs.dph[k].add || []).slice() }; });
+          Object.keys(rs.lph || {}).forEach(function (k) { if (W.lph[k]) W.lph[k] = { keep: (rs.lph[k].keep || []).slice(), add: (rs.lph[k].add || []).slice() }; });
           W.restore = null;
         }
         drawFormPhotos();
         Object.keys(W.dph).forEach(drawDmgPhotos);
+        Object.keys(W.lph).forEach(drawLinePhotos);
       }
       loadPhotos(document.getElementById("main"));
       var host = document.getElementById("wh-sig");

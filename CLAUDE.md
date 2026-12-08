@@ -885,6 +885,15 @@ EZ-STORAGES 8.6.15 (APK versionCode 105, versionName 8.6.15 – online versions 
   show "📝 Not saved yet – kept on this phone · Continue →" (`#/wh/draft/<key>` for schedule-order notes). Cancel asks "Keep working / Leave – keep it for later /
   Throw it away". Saving the note clears the copy. Nothing goes to Firestore; no rules change. Form-scoped input/change listeners only (no touch listeners).
 
+## Photo for each goods line (8.7.8, owner: "every item has an individual photo, the report shows it beside the line, keep the common photos")
+
+- warehouse.js: each Goods IN / OUT line has "📷 Photo of this item" / "Choose" (up to `MAX_LINE_PHOTOS` = 3, 1280 px / 300 KB, `W.lph[key]` {keep, add},
+  `drawLinePhotos`); saved in `whphotos` like the other photos, ids on the line `items[].photoIds` (`allPhotoIds` includes them, so removed ones are deleted).
+  The common "Photos of the goods" box stays. Unsaved-note copies keep them too (`lph`).
+- Note page: "Photo" column beside each line (first photo, "+N more" sheet, tap = `A.photoViewer` zoom). PDF `buildWhNote(m, cfg, photos, linePhotos)`:
+  section "C. GOODS WITH PHOTOS" after the goods table – one card per line with photos: main photo 66 × 63 mm on the left (fit, not cropped), line no.,
+  description, package, qty, CBM, location, pallet ID, damaged on the right, extra photos 28 mm under the details; later sections shift a letter. No rules change.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

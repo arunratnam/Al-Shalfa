@@ -2069,3 +2069,11 @@ h1 .ml-h-ic { margin-right: 4px; }
 .wh-autosave { margin: -4px 0 10px; font-size: 12.5px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wh-draft .eyebrow { color: #f5c451; } }
 :root[data-theme="dark"] .wh-draft .eyebrow { color: #f5c451; }
+
+/* 8.7.8 each goods line has its own photo(s) */
+.wh-lph { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 2px; padding: 10px; border: 1px dashed var(--line); border-radius: 12px; }
+.wh-lph.has { border-style: solid; background: var(--surface-2); }
+.wh-lph-grid { grid-template-columns: repeat(3, 84px); }
+.wh-lthumb { width: 84px; min-width: 84px; padding-top: 6px !important; padding-bottom: 6px !important; }
+.wh-lthumb .wh-photos { grid-template-columns: 76px; gap: 4px; }
+.wh-lmore { margin-top: 4px; width: 76px; border: 0; border-radius: 8px; background: var(--surface-2); color: inherit; font: inherit; font-size: 12px; font-weight: 600; padding: 4px 0; cursor: pointer; }
