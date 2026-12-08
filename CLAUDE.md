@@ -907,6 +907,10 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
 - 8.7.11 (owner: "data is so messy, make it clear"): the note page's 📍 Shelves card – each shelf is a small card: shelf code (wraps) + green CBM pill + ×
   on top, then one line per item ("150  Table", `shelfItems()`), pallet IDs small underneath; the "not on a shelf yet" box lists items the same way. CSS `.wh-shelf-*`.
 
+- 8.7.12 (owner sent a customer's "Items List" PDF: "arrange the pictures this way"): with "Photo for each item" the goods note PDF's B. GOODS is one table
+  `photoTable()` (pdf.js): red header No. / Description (bold, location · pallet · damage type small under it) / Package / Qty / CBM / Damaged / Photo (40 mm column,
+  34 mm rows, photo fitted not cropped; 2–3 photos = big one + small ones under; "No photo"), zebra rows, total row. The old "C. GOODS WITH PHOTOS" cards are gone.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

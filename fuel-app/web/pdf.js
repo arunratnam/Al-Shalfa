@@ -584,6 +584,93 @@
 
   /** m: a whmoves note { type, no, date, time, warehouseName, customerName, customerPhone, vehicleNo, containerNo, customerRef,
    *  driverName, items: [{desc, pkg, qty, l, w, h, cbm, sqm}], totals, notes, createdBy, staffSig, otherName, otherSig } */
+  /** 8.7.12 (owner): goods table with each line's photo in the last column (like the customer's items list), photos fitted, never cropped. */
+  function photoTable(doc, y, items, linePhotos, t) {
+    var cols = [["No.", 9, "c"], ["Description", 62, "l"], ["Package", 24, "c"], ["Qty", 15, "r"], ["CBM", 17, "r"], ["Damaged", 15, "r"], ["Photo", 40, "c"]];
+    var PH = 40, RH = 34; // photo column width, row height with a photo (mm)
+    function head() {
+      var x = M;
+      doc.setFillColor(RED[0], RED[1], RED[2]);
+      doc.rect(M, y, W, 8, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      cols.forEach(function (c) { doc.text(c[0], x + c[1] / 2, y + 5.3, { align: "center" }); x += c[1]; });
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+      doc.setFont("helvetica", "normal");
+      y += 8;
+    }
+    function place(img, x, yy, bw, bh) {
+      try {
+        var pr = doc.getImageProperties(img), sc = Math.min(bw / pr.width, bh / pr.height), iw = pr.width * sc, ih = pr.height * sc;
+        doc.addImage(img, "JPEG", x + (bw - iw) / 2, yy + (bh - ih) / 2, iw, ih);
+        doc.setDrawColor(200, 200, 200);
+        doc.rect(x + (bw - iw) / 2, yy + (bh - ih) / 2, iw, ih);
+      } catch (er) { doc.setFontSize(7); doc.text("(photo missing)", x + bw / 2, yy + bh / 2, { align: "center" }); }
+    }
+    head();
+    items.forEach(function (it, i) {
+      var imgs = linePhotos[i] || [], dw = cols[1][1] - 4;
+      doc.setFontSize(9);
+      var dl = doc.splitTextToSize(String(it.desc || "-"), dw).slice(0, 4);
+      var sub = [];
+      if (it.loc) sub.push("Location: " + it.loc);
+      if (it.pid) sub.push("Pallet: " + it.pid);
+      if (it.dmg && it.dmgType) sub.push("Damage: " + it.dmgType);
+      var textH = 6 + dl.length * 4 + sub.length * 3.6;
+      var rh = Math.max(imgs.length ? RH : 10, textH + 2);
+      if (y + rh > 282) { doc.addPage(); y = 16; head(); }
+      if (i % 2) { doc.setFillColor(248, 248, 250); doc.rect(M, y, W, rh, "F"); }
+      var x = M;
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      doc.setLineWidth(0.25);
+      cols.forEach(function (c) { doc.rect(x, y, c[1], rh); x += c[1]; });
+      var ty = y + 5.5, xs = [M], acc = M;
+      cols.forEach(function (c) { acc += c[1]; xs.push(acc); });
+      doc.setFont("helvetica", "bold"); doc.setFontSize(9);
+      doc.text(String(i + 1), xs[0] + cols[0][1] / 2, ty, { align: "center" });
+      doc.text(dl, xs[1] + 2, ty);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      sub.forEach(function (sx, k) { fit(doc, sx, xs[1] + 2, ty + dl.length * 4 + k * 3.6, dw, 7.5); });
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(9);
+      fit(doc, (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), xs[2] + cols[2][1] / 2, ty, cols[2][1] - 3, 9, { align: "center" });
+      doc.setFont("helvetica", "bold");
+      fit(doc, num(it.qty, 0) + (it.loose ? " + " + it.loose : ""), xs[4] - 2, ty, cols[3][1] - 3, 9, { align: "right" });
+      doc.setFont("helvetica", "normal");
+      doc.text(num(it.cbm, 3), xs[5] - 2, ty, { align: "right" });
+      if (it.dmg) { doc.setTextColor(185, 28, 28); doc.setFont("helvetica", "bold"); }
+      doc.text(it.dmg ? num(it.dmgQty, 0) : "-", xs[6] - 2, ty, { align: "right" });
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+      // photos: one fills the cell; 2–3 share it (big one + small ones under)
+      var px = xs[6] + 1.5, py = y + 1.5, pw = PH - 3, ph = rh - 3;
+      if (!imgs.length) {
+        doc.setFontSize(7.5); doc.setTextColor(150, 150, 150);
+        doc.text("No photo", xs[6] + PH / 2, y + rh / 2 + 1, { align: "center" });
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+      } else if (imgs.length === 1) place(imgs[0], px, py, pw, ph);
+      else {
+        var small = imgs.slice(1, 3), sh = ph * 0.34;
+        place(imgs[0], px, py, pw, ph - sh - 1);
+        var sw = (pw - (small.length - 1)) / small.length;
+        small.forEach(function (img, k) { place(img, px + k * (sw + 1), py + ph - sh, sw, sh); });
+      }
+      y += rh;
+    });
+    // total row
+    if (y + 8 > 282) { doc.addPage(); y = 16; head(); }
+    doc.setFillColor(FILL[0], FILL[1], FILL[2]);
+    doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+    doc.rect(M, y, W, 8, "FD");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9);
+    var x0 = M + cols[0][1] + cols[1][1] + cols[2][1] + cols[3][1];
+    doc.text("Total · " + items.length + " line" + (items.length === 1 ? "" : "s"), M + cols[0][1] + 2, y + 5.3);
+    doc.text(num(t.qty, 0), x0 - 2, y + 5.3, { align: "right" });
+    doc.text(num(t.cbm, 3), x0 + cols[4][1] - 2, y + 5.3, { align: "right" });
+    doc.text(t.dmgQty ? num(t.dmgQty, 0) : "-", x0 + cols[4][1] + cols[5][1] - 2, y + 5.3, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    return y + 10;
+  }
+
   function buildWhNote(m, cfg, photos, linePhotos) {
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -633,70 +720,16 @@
       // sizes (L × W × H) are only used to work out the volume; the note shows the volume
       return [i + 1, (it.desc || "") + (it.loc ? "  [Loc " + it.loc + "]" : "") + (it.pid ? "  [Pallet " + it.pid + "]" : ""), (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : ""), num(it.qty, 0) + (it.loose ? " + " + it.loose + " pcs" : ""), num(it.cbm, 3), it.dmg ? num(it.dmgQty, 0) : "-"];
     });
-    rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
-    y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],
-      rows, { boldLast: true });
-    y += 2;
-
     var letter = 67; // "C"
-    // 8.7.8 (owner): each line with its own photo beside it – big main photo on the left, details on the right, extra photos under the details
     linePhotos = linePhotos || {};
-    var withPh = items.map(function (it, i) { return i; }).filter(function (i) { return (linePhotos[i] || []).length; });
-    if (withPh.length) {
-      var CH = 70, PH = 66; // card height, main photo box (mm)
-      if (y + 10 + CH > 284) { doc.addPage(); y = 16; } else { y += 8; }
-      section(doc, String.fromCharCode(letter++) + ". GOODS WITH PHOTOS (each line with its own photo)", y);
-      y += 3;
-      var place = function (img, x, yy, bw, bh) {
-        try {
-          var pr = doc.getImageProperties(img), sc = Math.min(bw / pr.width, bh / pr.height), iw = pr.width * sc, ih = pr.height * sc;
-          doc.setFillColor(246, 247, 249);
-          doc.rect(x, yy, bw, bh, "F");
-          doc.addImage(img, "JPEG", x + (bw - iw) / 2, yy + (bh - ih) / 2, iw, ih);
-          doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
-          doc.rect(x, yy, bw, bh);
-        } catch (er) { doc.setFontSize(8); doc.text("(photo could not be added)", x + 2, yy + 8); }
-      };
-      withPh.forEach(function (i) {
-        var it = items[i], imgs = linePhotos[i];
-        if (y + CH > 284) { doc.addPage(); y = 16; }
-        doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
-        doc.setLineWidth(0.3);
-        doc.roundedRect(M, y, W, CH - 2, 2, 2);
-        doc.setLineWidth(0.25);
-        place(imgs[0], M + 1.5, y + 1.5, PH, PH - 3);
-        var x = M + PH + 6, cw = W - PH - 8, ty = y + 6;
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(8);
-        doc.setTextColor(RED[0], RED[1], RED[2]);
-        doc.text("LINE " + (i + 1) + " OF " + items.length + (imgs.length > 1 ? "   ·   " + imgs.length + " PHOTOS" : ""), x, ty);
-        doc.setTextColor(INK[0], INK[1], INK[2]);
-        doc.setFontSize(11.5);
-        var dl = doc.splitTextToSize(String(it.desc || "-"), cw).slice(0, 2);
-        doc.text(dl, x, ty + 6);
-        ty += 6 + dl.length * 5;
-        var kv = [["Package", (PKG[it.pkg] || it.pkg || "") + (it.per > 1 ? " of " + it.per : "")], ["Quantity", num(it.qty, 0) + (it.loose ? " + " + it.loose + " pcs" : "")], ["CBM", num(it.cbm, 3)]];
-        if (it.loc) kv.push(["Location", it.loc]);
-        if (it.pid) kv.push(["Pallet ID", it.pid]);
-        if (it.dmg) kv.push(["Damaged", num(it.dmgQty, 0) + (it.dmgType ? " · " + it.dmgType : "")]);
-        var extra = imgs.slice(1, 3), rowsMax = extra.length ? 4 : 6;
-        kv.slice(0, rowsMax).forEach(function (r) {
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(8.5);
-          doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-          doc.text(r[0], x, ty);
-          doc.setTextColor(r[0] === "Damaged" ? 185 : INK[0], r[0] === "Damaged" ? 28 : INK[1], r[0] === "Damaged" ? 28 : INK[2]);
-          doc.setFont("helvetica", "bold");
-          fit(doc, String(r[1] || "-"), x + 22, ty, cw - 22, 9.5);
-          ty += 5.2;
-        });
-        doc.setFont("helvetica", "normal");
-        doc.setTextColor(INK[0], INK[1], INK[2]);
-        // extra photos of the same line, side by side under the details
-        var es = Math.min(28, (cw - 3) / 2);
-        extra.forEach(function (img, k) { place(img, x + k * (es + 3), y + CH - 3.5 - es, es, es); });
-        y += CH;
-      });
+    var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
+    if (!anyPh) {
+      rows.push(["", "Total", items.length + " line" + (items.length === 1 ? "" : "s"), num(t.qty, 0), num(t.cbm, 3), t.dmgQty ? num(t.dmgQty, 0) : "-"]);
+      y = table(doc, y, [["No.", 9], ["Description", 86, "left"], ["Package", 30], ["Qty", 17, "right"], ["CBM", 22, "right"], ["Damaged", 18, "right"]],
+        rows, { boldLast: true });
+      y += 2;
+    } else {
+      y = photoTable(doc, y, items, linePhotos, t);
     }
     var dmgs = items.filter(function (it) { return it.dmg; });
     if (dmgs.length) {
