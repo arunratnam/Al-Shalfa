@@ -58,7 +58,19 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Playwright + Chromium are preinstalled (`require('playwright')`); test at phone size 412 × 860.
 - After changing calculations run `fuel-app/tests/accuracy.js`.
 
-## 6. Waiting on the owner (2026-12-07)
+## 6. Waiting on the owner (2026-12-08)
+
+- **IN PROGRESS – Gmail sign-in setup (8.7 Email, `#/mail`), step by step with photos:** Google Cloud project done: Gmail API enabled,
+  OAuth consent screen (External, testing) with the owner's own Gmail as test user, Web client "EZ-STORAGES web" (origin
+  https://app.ez-storages.com, Client ID starts `996581712381-`). The Client ID is saved in the app (`settings/company.gmailClientId`).
+  Last screen: Google's "hasn't verified this app" → told him: Continue → tick all boxes → Continue → Inbox should open. Next: confirm the inbox
+  loads, reading / sending works. He must NOT share the Client secret (the app doesn't use it).
+- Later: company mail arun@ezstorages.com is NOT a Google account (can't be a test user) → use "Other email" (IMAP/SMTP via the `mailbox`
+  function: deploy functions from `fuel-app/firebase/ez-storages-server.zip` with `npm install` + `firebase deploy --only functions`) or
+  Outlook (Azure app registration → `msClientId`). Asked how he opens company mail (Outlook/M365, webmail like privateemail/GoDaddy/Zoho, or
+  phone settings photo) – not answered yet. Other staff Gmail addresses must be added as test users on the consent screen.
+- Real IMAP never tested against a live server – test with the owner after the functions deploy.
+- Generators: set tank sizes and record each generator's last service. Google Cloud billing: click Upgrade before 27 Feb 2027.
 
 - Publish the rules file (505 lines, last changed in 8.6.3: `otPerson()` – managers / admins never get overtime; also `mainOwner`). Nothing
   changed in the rules after 8.6.3. If unsure whether he published it, send `fuel-app/firebase/firestore.rules` again.
@@ -77,12 +89,15 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Owner-only control of people's access (People ticks, protected in the rules). Management = monitors only. No payroll in the app
   (Hours & OT report for HR). Schedule: everyone sees it, only supervisors and above or ticked staff update it.
 - Announcement slider version 7.16-fb40d519 is settled; never add global touch / hashchange listeners without asking.
-- The "email sign-in" feature was stopped by the owner – don't do it.
+- Email (8.7): supervisors and above only; each person reads / writes only their own mailbox – nothing from a mailbox is stored in Firestore.
+- Teach setup steps one small step at a time, simple words, ask for a photo after each step.
 - No pull requests unless asked. No secrets in the repository. Don't share the owner's email anywhere.
 - Each time he asks "new APK and rules?": build a new APK (bump versionCode / versionName), send it plus the rules file, and say clearly whether the rules changed.
 - Show reminders in the Home expiry slider (same place as the Civil ID reminder), not as separate banners.
 
 ## 8. Latest changes (newest first)
+
+- 8.7 Email (`web/mail.js`, `functions/mail.js`): Gmail, Outlook / Microsoft 365, other email by IMAP / SMTP. 8.6.21 generator month summary PDF.
 
 - 8.6.17 generator = diesel pumps only (date, hour meter, litres, 0.140 KD / L editable); litres / hour, hours a day, cost, next pump, animated page.
 - 8.6.18 animated Generator tile at the top of the Fuel tab (spinning fan icon, tank rings, next-pump chips); litres / hour, litres / day, KD / hour, KD / day worked out automatically.
