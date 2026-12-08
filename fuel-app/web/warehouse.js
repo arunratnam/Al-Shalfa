@@ -292,7 +292,7 @@
   function pcsLine(it) {
     var n = pcsOf(it), per = Number(it.per) || 0;
     if (!(per > 1)) return "";
-    return '<span>' + (Number(it.qty) || 0) + " × " + per + (Number(it.loose) > 0 ? " + " + it.loose : "") + " =</span> <b>" + n + "</b> <span>total qty</span>";
+    return '<span>' + (Number(it.qty) || 0) + " × " + per + (Number(it.loose) > 0 ? " + " + it.loose : "") + " =</span> <b>" + n + "</b> <span>units</span>";
   }
   function itemRow(it) {
     it = it || {};
@@ -600,7 +600,7 @@
         if (!list.length) { el.innerHTML = '<div class="card empty"><b>No stock for this customer here</b>Check the warehouse, or make the Goods IN note first.</div>'; return; }
         el.innerHTML = list.map(function (b, i) {
           return '<label data-i="' + i + '"><input type="checkbox" data-pk="on"><span><b>' + e(b.desc) + '</b><span class="sub" style="display:block">' + e(pkgName(b.pkg)) + " · " +
-            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " × " + b.per + " = " + Math.round(left(b) * b.per) + " qty" : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
+            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " × " + b.per + " = " + Math.round(left(b) * b.per) + " units" : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
             '<input type="number" data-pk="qty" min="0" max="' + Math.floor(left(b) + 1e-6) + '" step="1" inputmode="numeric" value="' + Math.floor(left(b) + 1e-6) + '" aria-label="' + e(pkgName(b.pkg)) + ' going out"></span>' +
             (b.per > 1 ? '<span><small>+ Pcs</small><input type="number" data-pk="loose" min="0" max="' + (b.per - 1) + '" step="1" inputmode="numeric" placeholder="0" aria-label="Loose pieces going out"></span>' : "") + "</span></label>";
         }).join("");
@@ -664,13 +664,13 @@
     return new Promise(function (ok) {
       var per = b.per > 1 ? b.per : 0, unit = pkgName(b.pkg) || "Qty"; unit = unit.charAt(0).toUpperCase() + unit.slice(1);
       A.sheet('<div class="ask-q"><div class="eyebrow">📤 Goods OUT · ' + e(b.custName || "") + "</div><h2>" + e(b.desc || "") + '</h2><p class="sub" style="margin:0">' +
-        (b.loc ? "📍 " + e(b.loc) + " · " : "") + (left > 1e-9 ? "<b>" + e(EZInv.fq(left, per)) + "</b> in stock" : "Not in the app's stock – it can still go out") + (have ? " (+ " + have + " already on this note)" : "") + (per ? " · " + per + " in each = <b>" + Math.round(left * per) + " qty</b>" : "") + "</p>" + (per ? '<p class="sub" id="aq-tot" style="margin:6px 0 0;font-weight:700"></p>' : "") +
+        (b.loc ? "📍 " + e(b.loc) + " · " : "") + (left > 1e-9 ? "<b>" + e(EZInv.fq(left, per)) + "</b> in stock" : "Not in the app's stock – it can still go out") + (have ? " (+ " + have + " already on this note)" : "") + (per ? " · " + per + " in each = <b>" + Math.round(left * per) + " units</b>" : "") + "</p>" + (per ? '<p class="sub" id="aq-tot" style="margin:6px 0 0;font-weight:700"></p>' : "") +
         '<div class="ask-row"><label><small>' + e(unit) + ' going out</small><input id="aq-q" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>' +
         (per ? '<label><small>+ loose pcs</small><input id="aq-l" type="number" inputmode="numeric" min="0" max="' + (per - 1) + '" step="1" placeholder="0"></label>' : "") + "</div>" +
         (left >= 1 ? '<button type="button" class="btn block" id="aq-all">All ' + e(EZInv.fq(Math.floor(left + 1e-6), per)) + "</button>" : "") +
         '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button><button class="btn" id="aq-next">Add & scan next</button><button class="btn primary" id="aq-go">Add</button></div></div>', function (box, close) {
         var qi = box.querySelector("#aq-q"), li = box.querySelector("#aq-l"), at = box.querySelector("#aq-tot");
-        var upd = function () { if (!at) return; var q = Math.floor(Number(qi.value) || 0), l = li ? Math.floor(Number(li.value) || 0) : 0; at.textContent = q || l ? "Going out: " + q + " × " + per + (l ? " + " + l : "") + " = " + (q * per + l) + " qty" : ""; };
+        var upd = function () { if (!at) return; var q = Math.floor(Number(qi.value) || 0), l = li ? Math.floor(Number(li.value) || 0) : 0; at.textContent = q || l ? "Going out: " + q + " × " + per + (l ? " + " + l : "") + " = " + (q * per + l) + " units" : ""; };
         qi.addEventListener("input", upd); if (li) li.addEventListener("input", upd);
         setTimeout(function () { try { qi.focus(); } catch (er) {} }, 150);
         var done = function (next) {
@@ -846,7 +846,7 @@
     var tp = A.sum(items, pcsOf);
     var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
     if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty + (t.loose ? " + " + t.loose + " loose pcs" : "") +
-      "</b></div>" + (tp ? "<div><span>Total qty inside</span><b>" + tp + "</b></div>" : "") + "<div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div>" +
+      "</b></div>" + (tp ? "<div><span>Total units</span><b>" + tp + "</b></div>" : "") + "<div><span>Total CBM</span><b>" + n3(t.cbm) + "</b></div>" +
       (dq ? '<div><span>Damaged</span><b class="warnline">' + dq + "</b></div>" : "") + "</div>";
   }
 
@@ -1020,7 +1020,7 @@
     }).join("");
     return '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table class="wh-goods"><thead><tr><th>#</th>' + (ph ? "<th>Photo</th>" : "") + "<th>Description</th>" +
       (anyLP ? "<th>" + (anyLoc && anyPid ? "Location / Pallet ID" : anyLoc ? "Location" : "Pallet ID") + "</th>" : "") + '<th>Package</th><th class="r">Qty</th>' +
-      (anyLoose ? '<th class="r">Loose pcs</th>' : "") + (anyPer ? '<th class="r">Total qty</th>' : "") + '<th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' + rows +
+      (anyLoose ? '<th class="r">Loose pcs</th>' : "") + (anyPer ? '<th class="r">Units</th>' : "") + '<th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' + rows +
       '<tr class="tot"><td colspan="' + (ph ? 2 : 1) + '"></td><td><b>Total · ' + items.length + " line" + (items.length === 1 ? "" : "s") + "</b></td>" + (anyLP ? "<td></td>" : "") + '<td></td><td class="r"><b>' + (t.qty || 0) + "</b></td>" +
       (anyLoose ? '<td class="r"><b>' + (t.loose || 0) + "</b></td>" : "") + (anyPer ? '<td class="r"><b class="wh-totq">' + tot + "</b></td>" : "") + '<td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>";
   }
@@ -1040,7 +1040,7 @@
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
       (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
-      kv("Total", (t.qty || 0) + " pcs" + ((m.items || []).some(function (it) { return Number(it.per) > 1; }) ? " = " + A.sum(m.items, function (it) { return Number(it.per) > 1 ? pcsOf(it) : Number(it.qty) || 0; }) + " total qty" : "") + " · " + n3(t.cbm) + " CBM") + "</div></div>" +
+      kv("Total", (t.qty || 0) + " pcs" + ((m.items || []).some(function (it) { return Number(it.per) > 1; }) ? " = " + A.sum(m.items, function (it) { return Number(it.per) > 1 ? pcsOf(it) : Number(it.qty) || 0; }) + " units" : "") + " · " + n3(t.cbm) + " CBM") + "</div></div>" +
       (isIn ? noteShelf(m) : "") +
       goodsTableHtml(m, isIn) +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {

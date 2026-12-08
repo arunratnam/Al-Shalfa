@@ -600,7 +600,7 @@
     cols.push(["Package", anyPh ? 17 : 22, "c", "pkg"]);
     cols.push(["Qty", anyPh ? 11 : 13, "r", "qty"]);
     if (anyLoose) cols.push(["Loose pcs", anyPh ? 11 : 13, "r", "loose"]);
-    if (anyPer) cols.push(["Total qty", anyPh ? 13 : 15, "r", "tot"]);
+    if (anyPer) cols.push(["Units", anyPh ? 13 : 15, "r", "tot"]);
     cols.push(["CBM", anyPh ? 14 : 16, "r", "cbm"]);
     cols.push(["Dmg", anyPh ? 9 : 11, "r", "dmg"]);
     if (anyPh) cols.push(["Photo", 30, "c", "ph"]);

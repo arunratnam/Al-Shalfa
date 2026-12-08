@@ -929,6 +929,8 @@ EZ-STORAGES 8.7.9 (APK versionCode 106, versionName 8.7.9 – online versions "8
 - 8.7.17 (owner): Location and Pallet ID share one column "Location / Pallet ID" (location bold, pallet ID(s) grey under it); loose pieces have their own
   "Loose pcs" column (only when a line has `loose`); the "Qty each" column is gone – the package says "Pcs / Qty (12 each)"; "Total qty" only when a line has
   `per` (= qty × each + loose; other lines their qty); Description gets the freed width. PDF `goodsTable()` and note page `goodsTableHtml()` alike.
+- 8.7.18 (owner): the "Total qty" column is now **"Units"** (PDF and note page); form "Total units", line "10 × 5 = 50 units", note summary
+  "210 pcs = 2,260 units", stock picker / quantity sheet "= 1200 units".
 
 ## Own domain (live 2026-12-02)
 
