@@ -214,4 +214,5 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   {whFormat "standard" | "photos", at, by, byUid}, read by everyone (warehouse.js watches it → `W.fmt`, `linePhotosOn()`).
 - Standard: the form has no per-item photo buttons (a line that already has photos still shows them); the PDF puts item photos on the photo pages captioned
   "Line N: description" (dark, not red like damage). The note page still shows an item photo column when a note has them.
-- Rules (publish!): `settings/{doc}` write = `(doc != 'appcfg' && isAdmin()) || (doc == 'appcfg' && isOwner())`. sw.js cache v31.
+- Rules (publish!): `settings/{doc}` write = `(doc != 'appcfg' && isAdmin()) || (doc == 'appcfg' && isMainOwner())`. sw.js cache v31.
+- 8.7.10 (owner: "don't give the setting to the 2nd owner, only me"): App settings = **main owner only** (`A.isMainOwner()`; rules `isMainOwner()`).

@@ -1,9 +1,9 @@
 {
- "version": "8.7.9-a7a61d67",
+ "version": "8.7.9-f5cbff1b",
  "files": {
   "app.css": "49f803f43267eee9beda0c96825c65156c86de1bebdb5d4cd6b0b394840cdf44",
   "app.js": "5aa8e9c3b6d0331662cce65182fd9edb628f1b2e2fb5eb0567c7f9a3da494eb2",
-  "appsettings.js": "b04732aec80483358e43f69936e2eb8439944ba96445071e8b6dad01ee8d635a",
+  "appsettings.js": "4638e340994849dc41f3f079c8046b7119d32b4747e0b281a43a8499436a0377",
   "backup.js": "7f6402c448f0682f797b8e9f7d883fa04c4a2d798811b124a8399a052a3e4ed6",
   "capacity.js": "123bf7a84b13848d8f743fbb1d09f5dcb6566f65d9befcb888ac51f0a480d770",
   "cbm.js": "a67daade31ecf5a6d84e0fb1043489d11d98a9edc7ca07d1723f58413896f8e9",

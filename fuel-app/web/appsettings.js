@@ -1,5 +1,5 @@
 /* EZ-STORAGES – App settings (8.7.9, owner: "two formats selectable, only me and Harichandra, a separate settings option").
-   Only the owners (main owner and second owners, canPeople()) open it; rules: settings/appcfg write isOwner().
+   Only the main owner opens it (8.7.10: not the second owners); rules: settings/appcfg write isMainOwner().
    settings/appcfg {whFormat: "photos" | "standard", at, by, byUid} – read by every active person (warehouse.js watches it). */
 (function () {
   "use strict";
@@ -12,7 +12,7 @@
       art: '<div class="as-art two"><span><b class="p s"></b><i class="t"></i></span><span><b class="p s"></b><i class="t"></i></span><span><b class="p s"></b><i class="t"></i></span></div>' }
   ];
   function e(s) { return A.esc(s); }
-  function can() { return A && A.canPeople && A.canPeople(); }
+  function can() { return !!(A && A.isMainOwner && A.isMainOwner()); } // owner: "only me" (not the second owners)
   function watch() {
     var uid = (A.st.user || {}).uid || "";
     if (K.unsub && K.uid === uid) return;
@@ -22,11 +22,11 @@
       function (x) { K.err = x.message; K.cfg = {}; A.refresh(); });
   }
   function view() {
-    if (!can()) return '<div class="card empty"><b>Only the owners can open App settings</b></div>';
+    if (!can()) return '<div class="card empty"><b>Only the owner can open App settings</b></div>';
     watch();
     if (!K.cfg) return '<h1>⚙️ App settings</h1><div class="card empty">Loading…</div>';
     var cur = K.cfg.whFormat === "standard" ? "standard" : "photos";
-    return '<h1>⚙️ App settings</h1><p class="sub">🔒 Only the owners see this page. Changes reach every phone at once.</p>' +
+    return '<h1>⚙️ App settings</h1><p class="sub">🔒 Only you (the owner) see this page. Changes reach every phone at once.</p>' +
       (K.err ? '<div class="banner bad">' + e(K.err) + "</div>" : "") +
       '<div class="section-title"><h2>📦 Goods IN / OUT note format</h2></div>' +
       '<div class="as-fmts">' + FMT.map(function (f) {
@@ -51,7 +51,7 @@
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Owners only · goods note format" }] : [];
+      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · goods note format" }] : [];
     },
     holdRefresh: function () { return false; }
   });
