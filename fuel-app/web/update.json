@@ -1,5 +1,5 @@
 {
- "version": "8.7.24-143ad689",
+ "version": "8.7.24-10ae45c8",
  "files": {
   "app.css": "e3f29431543351158273b4a7e32406657324a61891194ecf17e9ed1aa7218f8b",
   "app.js": "000c99b5242ea9ccaaebf791934b81ae013ec530855264b43d17e2c918188304",
@@ -22,7 +22,7 @@
   "img/proposal/qr.jpg": "8e09ce1c9668e3b95c51a1e6ef2ddd8a339547c10383d396f28840842c4e0735",
   "img/proposal/watermark.jpg": "354ded8ab485d3e63a9ac496a1a4f69a5830b804321c1297ef0e4c17e5a12b47",
   "index.html": "38d0f892a64962f5e75ef0a4c3f06a39a19b4894ba40041a4d54cd1dcee66fb0",
-  "inventory.js": "63a32522c014bb3a1cfa91d63d10746ad329a13d5f8676fc9140f86b765832af",
+  "inventory.js": "24821eb0110f34b193e63e32873faa209d4e77d6bff1440403bf4a8ff57f6f69",
   "leave.js": "2efff44f5976e5ab478aa093478c528407543ac76122555ff533cf570ecaa716",
   "mail.js": "0faf4b4a15e63f6e473fa9377695082e0c307dac64e038bd0950a23251f228d0",
   "manifest.webmanifest": "30dcf36e94f32af2025ec3c0279b282913ddca16dcd237aff555f7b5e4b563c5",
@@ -52,7 +52,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "7a65e65c3b05f6a62e76c8a310145119cc70c1286b280e9f7936fd99ba2b059c",
+  "warehouse.js": "f2ad25bfea5e1bf7cedddc6e1d404aa6247488b7c2656c983318fe3bc45445f1",
   "whmap.js": "2191b9d2ac7dd29de97e8667e8f9aae11f5912f0709f989b3bf9c0234a88b546",
   "zebra/test-pallet-65x36-203dpi.zpl": "ff44eb3cae6592d8deb85270c71eb4dd73474426d0427eda90c6b3bf513c97fe",
   "zebra/test-pallet-65x36-300dpi.zpl": "7e059b2421ca80d163eff418ad5cb8cb21f8cdec35cfb0c2399e2146b5f13ac0"

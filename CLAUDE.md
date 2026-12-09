@@ -995,6 +995,12 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   column; note page / PDF show "Received dd/mm/yyyy" only when it differs from the note date (`goodsTable(…, noteDate)`). No rules change.
   8.7.35 (owner: "that option on the item add section also"): the Item list sheet has "📥 Received date" + "📅 Expiry date" (optional, `whitems.rcv` /
   `exp`); picking the item on a Goods IN line fills the line's empty Received / Expiry boxes (`skuFill`, IN only – still editable); Item list table shows both.
+- 8.7.36 (owner: "release items from the item list; the item list has to become the stock list"): the Item list stays the catalogue (adding an item adds no
+  stock – stock only comes from Goods IN), but each row now shows **In stock** (all warehouses, batches, earliest expiry; `EZInv.stockCust(cid)` + `skuBase(code)`,
+  cached in `W.istk` 60 s, cleared on note save) and buttons **📥 Receive** (new Goods IN with the item's line filled: sku, name, package, each, sizes, received /
+  expiry) and **📤 Release** (sheet: warehouse chips, "How many to release" split FEFO over the batches – earliest expiry, then received date – each editable →
+  new Goods OUT with those stock lines). `W.prefill` {type, once, customerId, warehouse, lines}: ready itemRow lines, used once, skips the phone draft (refused
+  with a toast when an unsaved note of that type is on the phone). No rules change.
 
 ## Own domain (live 2026-12-02)
 

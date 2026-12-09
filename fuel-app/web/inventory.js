@@ -165,6 +165,15 @@
     });
   }
 
+  /** 8.7.36: one customer's stock at every warehouse (item list page: stock per item, release) */
+  function stockCust(cid) {
+    A = A || window.EZApp;
+    return A.S.db().collection("whmoves").where("customerId", "==", cid).get().then(function (s) {
+      return build(s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }));
+    });
+  }
+  function skuBase(code) { return "sku:" + norm(code); }
+
   /** for EZ Scan: everything stored at one warehouse (or all warehouses) – fresh from the server */
   function stockAt(wh) {
     A = A || window.EZApp;
@@ -491,7 +500,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { stockFor: stockFor, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   // 8.5 (owner): back as "Stock" in More – remaining stock for all customers, one customer or one warehouse, PDF / Excel
