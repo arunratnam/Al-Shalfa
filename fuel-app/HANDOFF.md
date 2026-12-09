@@ -85,6 +85,14 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.31 (owner: "give the customers' goods stock to every staff member"): More → **Stock** (`inventory.js`, `canInv()`) is now for every active
   person (was owner / CEO / People tick "📦 Stock reports" – that tick is hidden, `users.inv` unused). Rules: `whmoves` and `customers` read = `active()`
   (were whStaff / salesStaff) – publish! Writing goods notes is unchanged (whStaff).
+- 8.7.32 (owner: "need expiry, tracking alert, FEFO"): **expiry date per goods line** – Goods IN lines have "📅 Expiry date" (`it.exp`, YYYY-MM-DD, next to the Pallet ID);
+  the stock item key gets the suffix `~exp:<date>` (`EZInv.keyOf`), so each expiry batch is its own bucket (`b.exp`, `b.base` = key without it; `EZInv.baseOf`,
+  `expOk`, `daysTo`, `expChip`, `expiring(days)`). **FEFO**: OUT lines without `stk` come off the earliest expiry first, then the first IN date (`build`);
+  `checkStock` links a typed line to the earliest expiry when the goods sit in one location; "Pick from stock" sorts by expiry and marks "FEFO · take first",
+  warns once when a later expiry is ticked while an earlier one stays; a scanned pallet with an older expiry elsewhere shows a FEFO toast. OUT lines carry `exp`.
+  Item list: tick "📅 Has an expiry date (FEFO)" (`whitems.fefo`) → Goods IN refuses those lines without the date. Stock page tab **📅 Expiry** (Expired /
+  ≤ 30 / ≤ 60 days / later), Expiry column in the items table and Excel (Expiry date, Days left); Home / dashboard alert card (`banners()` in inventory.js,
+  office and warehouse people, expired or ≤ 30 days). Note page shows the expiry chip, PDF "Expiry: dd/mm/yyyy" under the description. CSS `.exp-*`. No rules change.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.7.24 (versionCode 107) sent 2026-12-09. Online version to release: **8.7.24-90e6003d**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

@@ -317,10 +317,14 @@
         // 8.5 (owner): IN lines carry the Pallet ID barcode stuck on the goods; the shelf location is one for the whole shipment (below)
         ? '<div class="wh-item-loc"><label class="wh-pid">Pallet ID (barcode on the goods)<span class="wh-locrow"><input data-k="pid" autocomplete="off" autocapitalize="characters" placeholder="Scan or type" value="' + e(it.pid || "") + '">' +
           (window.EZScan ? '<button type="button" class="btn small" data-wa="pid-scan" aria-label="Scan the pallet ID barcode">' + A.ICON.qr + '</button>' : "") + "</span></label>" +
+          // 8.7.32 (owner): expiry date per line – stock keeps each date apart, Goods OUT takes the earliest first (FEFO)
+          '<label class="wh-exp">📅 Expiry date' + (skuFefo(it) ? " *" : " (if any)") + '<input data-k="exp" type="date" value="' + e(it.exp || "") + '"></label>' +
           '<input type="hidden" data-k="loc" value="' + e(it.loc || "") + '">' + ((it.put || []).length ? '<input type="hidden" data-k="put" value="' + e(JSON.stringify(it.put)) + '">' : "")
         : '<div class="wh-item-loc"><label>Location (rack / row / bay)<span class="wh-locrow"><input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
         (!it.stk && window.EZScan ? '<button type="button" class="btn small" data-wa="loc-scan" aria-label="Scan the location code">' + A.ICON.qr + '</button>' : "") + "</span></label>") +
-      (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") + "</div>" +
+      (W.formType === "out" && it.exp ? '<input type="hidden" data-k="exp" value="' + e(it.exp) + '">' : "") +
+      (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") +
+      (W.formType === "out" && it.exp && window.EZInv ? " " + EZInv.expChip(it.exp) : "") + "</div>" +
       // 8.7.8 (owner): every line can carry its own photo(s) – shown beside the line on the note and its PDF
       (linePhotosOn() || W.lph[key].keep.length ? '<div class="wh-lph"><div class="wh-photos wh-lph-grid" data-lph="' + key + '"></div>' + (linePhotosOn() ? '<div class="row">' +
       '<label class="btn small">' + A.ICON.camera + 'Photo of this item<input type="file" accept="image/*" capture="environment" data-wa-file="line" hidden></label>' +
@@ -556,9 +560,13 @@
         var x = Object.assign({}, it);
         if (!x.stk) {
           var ik = EZInv.keyOf ? EZInv.keyOf(x) : EZInv.itemKey(x.desc, x.pkg), loc = EZInv.locOf(x.loc);
-          var c = stock.filter(function (b) { return b.ik === ik && b.qty > 0 && (!loc || b.loc === loc); });
-          if (c.length === 1) {
-            x.stk = ik; x.loc = c[0].loc;
+          // 8.7.32: the same item with several expiry dates → the earliest expiry first (FEFO)
+          var bs = EZInv.baseOf ? EZInv.baseOf(ik) : ik;
+          var c = stock.filter(function (b) { return (b.ik === ik || (ik === bs && (b.base || b.ik) === bs)) && b.qty > 0 && (!loc || b.loc === loc); })
+            .sort(function (a, b2) { return (a.exp || "9999").localeCompare(b2.exp || "9999") || (a.first || "").localeCompare(b2.first || ""); });
+          var locs1 = c.length && c.every(function (b) { return b.loc === c[0].loc; });
+          if (c.length && locs1) {
+            x.stk = c[0].ik; x.loc = c[0].loc; if (c[0].exp) x.exp = c[0].exp;
             if (c[0].per > 1 && !x.per) x.per = c[0].per;
             if (!(x.cbm > 0) && c[0].l) { x.l = c[0].l; x.w = c[0].w; x.h = c[0].h; calc(x); } // sizes from the goods in stock, so the CBM is right
             else if (!(x.cbm > 0) && c[0].qty > 0 && c[0].cbm > 0) { x.cbmEa = c[0].cbm / c[0].qty; calc(x); }
@@ -597,12 +605,16 @@
       EZInv.stockFor(cid, wh, editId).then(function (stock) {
         var left = function (b) { return Math.round((b.qty - (already[b.ik + "|" + b.loc] || 0)) * 10000) / 10000; };
         var list = stock.filter(function (b) { return left(b) > 0; })
-          .sort(function (a, b) { return (a.desc || "").localeCompare(b.desc || "") || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
+          .sort(function (a, b) { return (a.desc || "").localeCompare(b.desc || "") || (a.exp || "9999").localeCompare(b.exp || "9999") || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
+        // 8.7.32 FEFO: the earliest expiry of each item is marked "take first"
+        var firstExp = {};
+        list.forEach(function (b) { var k = b.base || b.ik; if (b.exp && (!firstExp[k] || b.exp < firstExp[k])) firstExp[k] = b.exp; });
         var el = box.querySelector("#stk-list");
         if (!list.length) { el.innerHTML = '<div class="card empty"><b>No stock for this customer here</b>Check the warehouse, or make the Goods IN note first.</div>'; return; }
         el.innerHTML = list.map(function (b, i) {
           return '<label data-i="' + i + '"><input type="checkbox" data-pk="on"><span><b>' + e(b.desc) + '</b><span class="sub" style="display:block">' + e(pkgName(b.pkg)) + " · " +
-            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " × " + b.per + " = " + Math.round(left(b) * b.per) + " units" : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
+            (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " × " + b.per + " = " + Math.round(left(b) * b.per) + " units" : "") +
+            (b.exp ? '</span><span style="display:block;margin-top:3px">' + EZInv.expChip(b.exp) + (firstExp[b.base || b.ik] === b.exp ? '<span class="wh-fefo">FEFO · take first</span>' : "") : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
             '<input type="number" data-pk="qty" min="0" max="' + Math.floor(left(b) + 1e-6) + '" step="1" inputmode="numeric" value="' + Math.floor(left(b) + 1e-6) + '" aria-label="' + e(pkgName(b.pkg)) + ' going out"></span>' +
             (b.per > 1 ? '<span><small>+ Pcs</small><input type="number" data-pk="loose" min="0" max="' + (b.per - 1) + '" step="1" inputmode="numeric" placeholder="0" aria-label="Loose pieces going out"></span>' : "") + "</span></label>";
         }).join("");
@@ -624,9 +636,13 @@
           el.querySelectorAll("label").forEach(function (l) {
             if (!l.querySelector('[data-pk="on"]').checked) return;
             var b = list[Number(l.getAttribute("data-i"))], q = Number(l.querySelector('[data-pk="qty"]').value) || 0, lo = l.querySelector('[data-pk="loose"]'), ls = lo ? Number(lo.value) || 0 : 0;
-            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, sku: b.sku || "", qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
+            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, sku: b.sku || "", exp: b.exp || "", qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
           });
           if (!add.length) return;
+          // 8.7.32 FEFO: a later expiry picked while an earlier one of the same item stays in stock → warn once
+          var late = add.filter(function (x) { var b0 = list.filter(function (b) { return b.ik === x.stk; })[0], k = b0 && (b0.base || b0.ik);
+            return x.exp && k && firstExp[k] && firstExp[k] < x.exp && !add.some(function (y) { return y.exp === firstExp[k] && list.some(function (b) { return b.ik === y.stk && (b.base || b.ik) === k; }); }); });
+          if (late.length && !go.__fefoOk) { go.__fefoOk = true; A.toast("⚠ FEFO: " + late[0].desc + " has an earlier expiry (" + A.fmtDate(firstExp[list.filter(function (b) { return b.ik === late[0].stk; })[0].base]) + ") still in stock – tap Add again to take this one anyway.", 6000); return; }
           var items = document.getElementById("wh-items");
           // drop the empty starting line
           items.querySelectorAll(".wh-item").forEach(function (r) { if (!r.querySelector('[data-k="desc"]').value.trim() && !r.querySelector('[data-k="qty"]').value) r.remove(); });
@@ -742,7 +758,7 @@
     var items = document.getElementById("wh-items");
     items.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
     W.formType = "out";
-    items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, sku: b.sku || "", qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+    items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", stk: b.ik, sku: b.sku || "", qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
       cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) }));
   }
   /** EZ Scan (7.14.1): a pallet label / pallet ID / location scanned on the Goods OUT form. Customer, warehouse and the goods line fill
@@ -810,14 +826,18 @@
             var items = document.getElementById("wh-items");
             items.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
             W.formType = "out";
-            items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: inStock ? b.ik : "", qty: r.q, loose: r.loose || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+            items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", stk: inStock ? b.ik : "", qty: r.q, loose: r.loose || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
               cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: inStock ? EZInv.fq(b.qty, b.per) : undefined }));
           }
           updateTotals();
           var lastRow = row || document.getElementById("wh-items").lastElementChild;
           if (lastRow) { lastRow.classList.add("just-added"); setTimeout(function () { lastRow.classList.remove("just-added"); }, 1600); try { lastRow.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (er) {} }
           if (r.next) setTimeout(function () { window.EZScan.open({ title: "Scan the next pallet or location", onCode: scanAdd }); }, 250);
-          return "✓ " + EZInv.fq(r.q + (r.loose && b.per > 1 ? r.loose / b.per : 0), b.per) + " × " + (b.desc || "") + (t.loc ? " · " + t.loc : "");
+          // 8.7.32 FEFO: an earlier expiry of the same item is still in stock somewhere → say where
+          var older = b.exp ? stock.filter(function (x) { return (x.base || x.ik) === (b.base || b.ik) && x.exp && x.exp < b.exp && x.qty > 0; })
+            .sort(function (x, y) { return x.exp.localeCompare(y.exp); })[0] : null;
+          if (older) A.toast("⚠ FEFO: older expiry " + A.fmtDate(older.exp) + " of " + (b.desc || "this item") + " is still at " + (older.loc || "no location") + " – send that first.", 7000);
+          return "✓ " + EZInv.fq(r.q + (r.loose && b.per > 1 ? r.loose / b.per : 0), b.per) + " × " + (b.desc || "") + (t.loc ? " · " + t.loc : "") + (b.exp ? " · exp " + A.fmtDate(b.exp) : "");
         });
       });
     });
@@ -886,6 +906,11 @@
         return;
       }
     }
+    // 8.7.32: items ticked "Has an expiry date (FEFO)" need the date on Goods IN
+    if (f.getAttribute("data-type") === "in") {
+      var noExp = items.map(function (it, i) { return skuFefo(it) && !(window.EZInv && EZInv.expOk(it.exp)) ? "line " + (i + 1) + " (" + (it.desc || it.sku) + ")" : ""; }).filter(Boolean);
+      if (noExp.length) { msg.hidden = false; msg.textContent = "Please type the 📅 expiry date for " + noExp.join(", ") + " – this item is kept by expiry date (FEFO)."; return; }
+    }
     msg.hidden = true;
     if (f.getAttribute("data-type") === "out" && window.EZInv && !f.getAttribute("data-stkok")) {
       btn.disabled = true; btn.textContent = "Checking stock…";
@@ -905,6 +930,7 @@
           loc: shelf || (window.EZInv ? EZInv.locOf(it.loc) : String(it.loc || "").trim().toUpperCase()) };
         if (it.stk) o.stk = it.stk;
         if (it.sku) o.sku = it.sku;
+        if (window.EZInv && EZInv.expOk(it.exp)) o.exp = it.exp; // 8.7.32 expiry date (FEFO)
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
         if (Number(it.per) > 1) o.per = Number(it.per);
@@ -1013,7 +1039,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + "</td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +
@@ -1415,6 +1441,8 @@
     return '<option value="">' + (list.length ? "— Type it (no item code) —" : cid ? "No items for this customer yet" : "Choose the customer first") + "</option>" +
       list.map(function (x) { return '<option value="' + e(x.code) + '"' + (String(cur || "").toUpperCase() === String(x.code).toUpperCase() ? " selected" : "") + ">" + e(x.code + " · " + (x.name || "")) + "</option>"; }).join("");
   }
+  /** 8.7.32: an item ticked "Has an expiry date (FEFO)" must have the expiry date typed on Goods IN */
+  function skuFefo(it) { var x = it && it.sku && itemsOn() ? itemByCode(W.formCust, it.sku) : null; return !!(x && x.fefo); }
   function skuPick(it) {
     if (!itemsOn() || it.stk) return it.sku ? '<input type="hidden" data-k="sku" value="' + e(it.sku) + '">' : "";
     return '<label class="wh-sku">📋 Item<span class="wh-locrow"><select data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select>" +
@@ -1432,6 +1460,7 @@
       ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
       var per = q("per"), pb = row.querySelector(".wh-per");
       if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
+      var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry date" + (x.fefo ? " *" : " (if any)");
     } else { d.readOnly = false; if (pk) pk.disabled = false; }
     updateTotals();
   }
@@ -1448,11 +1477,11 @@
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 8 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
-      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th></th></tr></thead><tbody>' +
+      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Expiry</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
           var cb = itemCbm(x);
           return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b>" + (x.barcode ? '<div class="wh-skuc">▮▮ ' + e(x.barcode) + "</div>" : "") + "</td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
-            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") +
+            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") + "</td><td>" + (x.fefo ? "📅 FEFO" : "—") +
             '</td><td><button class="btn small" data-wa="item-edit" data-id="' + e(x.id) + '">Edit</button></td></tr>';
         }).join("") + "</tbody></table></div>"
         : '<div class="card empty"><b>' + (list.length ? "Nothing matches" : "No items yet") + "</b>" + (list.length ? "" : "Add this customer's items once – code, name, package, units in each and the size.") + "</div>");
@@ -1470,6 +1499,7 @@
       '<div class="field"><label for="f-barcode">Barcode / QR on the goods (optional)</label><span class="wh-locrow"><input id="f-barcode" name="barcode" autocomplete="off" placeholder="Scan or type" value="' + e(x.barcode || "") + '">' +
         (window.EZScan ? '<button type="button" class="btn small" data-iscan aria-label="Scan the barcode">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
       A.field("note", "Note (optional – colour, brand)", "text", x.note || "", "") +
+      '<label class="check"><input type="checkbox" name="fefo"' + (x.fefo ? " checked" : "") + "><span>📅 Has an expiry date (FEFO) – Goods IN must type it, Goods OUT takes the earliest first</span></label>" +
       (!isNew ? '<label class="check"><input type="checkbox" name="active"' + (x.active === false ? "" : " checked") + "><span>In use (untick to hide it from Goods IN / OUT)</span></label>" : "") +
       '<div id="item-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row">' + (!isNew && A.isAdmin && A.isAdmin() ? '<button type="button" class="btn bad" data-idel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
@@ -1496,7 +1526,7 @@
         ev.preventDefault(); ev.stopPropagation();
         var g = function (k) { var i = f.querySelector('[name="' + k + '"]'); return i ? i.value.trim() : ""; };
         var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
-          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), active: isNew ? true : !!f.querySelector('[name="active"]').checked,
+          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
           at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
         if (!v.code || !v.name) { msg.hidden = false; msg.textContent = "Please type the item code and the name."; return; }
         var dup = custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.code).toUpperCase() === v.code; })[0];
