@@ -1,5 +1,5 @@
 {
- "version": "8.7.24-74b67d5a",
+ "version": "8.7.24-143ad689",
  "files": {
   "app.css": "e3f29431543351158273b4a7e32406657324a61891194ecf17e9ed1aa7218f8b",
   "app.js": "000c99b5242ea9ccaaebf791934b81ae013ec530855264b43d17e2c918188304",
@@ -52,7 +52,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "df8735bb433bc2cb7a2e6ba52ce5d0170f243aa50d49ee4023d39757d63ca1cb",
+  "warehouse.js": "7a65e65c3b05f6a62e76c8a310145119cc70c1286b280e9f7936fd99ba2b059c",
   "whmap.js": "2191b9d2ac7dd29de97e8667e8f9aae11f5912f0709f989b3bf9c0234a88b546",
   "zebra/test-pallet-65x36-203dpi.zpl": "ff44eb3cae6592d8deb85270c71eb4dd73474426d0427eda90c6b3bf513c97fe",
   "zebra/test-pallet-65x36-300dpi.zpl": "7e059b2421ca80d163eff418ad5cb8cb21f8cdec35cfb0c2399e2146b5f13ac0"

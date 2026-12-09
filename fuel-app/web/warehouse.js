@@ -1463,6 +1463,7 @@
       ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
       var per = q("per"), pb = row.querySelector(".wh-per");
       if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
+      if (W.formType !== "out") ["rcv", "exp"].forEach(function (k) { var i = q(k); if (i && !i.readOnly && x[k] && !i.value) i.value = x[k]; });
       var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry" + (x.fefo ? " *" : "");
     } else { d.readOnly = false; if (pk) pk.disabled = false; }
     updateTotals();
@@ -1480,11 +1481,11 @@
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 8 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
-      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Expiry</th><th></th></tr></thead><tbody>' +
+      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>Expiry</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
           var cb = itemCbm(x);
           return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b>" + (x.barcode ? '<div class="wh-skuc">▮▮ ' + e(x.barcode) + "</div>" : "") + "</td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
-            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") + "</td><td>" + (x.fefo ? "📅 FEFO" : "—") +
+            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") + "</td><td>" + (x.rcv ? e(A.fmtDate(x.rcv)) : "—") + "</td><td>" + (x.exp && window.EZInv ? EZInv.expChip(x.exp) : "") + (x.fefo ? ' <span class="chip">FEFO</span>' : "") + (!x.exp && !x.fefo ? "—" : "") +
             '</td><td><button class="btn small" data-wa="item-edit" data-id="' + e(x.id) + '">Edit</button></td></tr>';
         }).join("") + "</tbody></table></div>"
         : '<div class="card empty"><b>' + (list.length ? "Nothing matches" : "No items yet") + "</b>" + (list.length ? "" : "Add this customer's items once – code, name, package, units in each and the size.") + "</div>");
@@ -1502,6 +1503,8 @@
       '<div class="field"><label for="f-barcode">Barcode / QR on the goods (optional)</label><span class="wh-locrow"><input id="f-barcode" name="barcode" autocomplete="off" placeholder="Scan or type" value="' + e(x.barcode || "") + '">' +
         (window.EZScan ? '<button type="button" class="btn small" data-iscan aria-label="Scan the barcode">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
       A.field("note", "Note (optional – colour, brand)", "text", x.note || "", "") +
+      // 8.7.35 (owner): received + expiry date on the item too – they fill the Goods IN line when this item is picked (can still be changed there)
+      '<div class="grid2">' + A.field("rcv", "📥 Received date (optional)", "date", x.rcv || "", "") + A.field("exp", "📅 Expiry date (optional)", "date", x.exp || "", "") + "</div>" +
       '<label class="check"><input type="checkbox" name="fefo"' + (x.fefo ? " checked" : "") + "><span>📅 Has an expiry date (FEFO) – Goods IN must type it, Goods OUT takes the earliest first</span></label>" +
       (!isNew ? '<label class="check"><input type="checkbox" name="active"' + (x.active === false ? "" : " checked") + "><span>In use (untick to hide it from Goods IN / OUT)</span></label>" : "") +
       '<div id="item-msg" class="banner bad" hidden></div>' +
@@ -1529,7 +1532,7 @@
         ev.preventDefault(); ev.stopPropagation();
         var g = function (k) { var i = f.querySelector('[name="' + k + '"]'); return i ? i.value.trim() : ""; };
         var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
-          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
+          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: g("rcv"), exp: g("exp"), fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
           at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
         if (!v.code || !v.name) { msg.hidden = false; msg.textContent = "Please type the item code and the name."; return; }
         var dup = custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.code).toUpperCase() === v.code; })[0];

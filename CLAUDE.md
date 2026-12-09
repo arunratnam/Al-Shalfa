@@ -993,6 +993,8 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   8.7.34 (owner: "entering receive date and expiry date"): Goods IN lines also have "📥 Received" (`it.rcv`, empty = the note date; saved on every IN
   line), beside Expiry (two half-width boxes on phones). Stock `first` = the earliest line received date (age, FIFO, map age); Expiry tab has a Received
   column; note page / PDF show "Received dd/mm/yyyy" only when it differs from the note date (`goodsTable(…, noteDate)`). No rules change.
+  8.7.35 (owner: "that option on the item add section also"): the Item list sheet has "📥 Received date" + "📅 Expiry date" (optional, `whitems.rcv` /
+  `exp`); picking the item on a Goods IN line fills the line's empty Received / Expiry boxes (`skuFill`, IN only – still editable); Item list table shows both.
 
 ## Own domain (live 2026-12-02)
 
