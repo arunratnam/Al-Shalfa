@@ -78,6 +78,10 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.29 (owner: "item list only me, don't show others"): while App settings → Item list is "Only me", item codes are hidden from everyone else everywhere –
   note page Description, goods note PDF ("Item code"), Zebra pallet QR text (`EZWh.itemsOn()` exported for pdf.js / scan.js); the Item list page, picker and
   labels were already owner-only. Stock keys still use `sku`, so stock stays correct. No rules change.
+- 8.7.30 (owner: "responsible person already set, but everyone can work on it – only the responsible person, all others monitor"): `canWork(o)` in
+  schedule.js = **only the responsible person ⭐** (`leadUid`); an order without one = the person who booked it. Booker, owners and `schedop` people only watch
+  ("👁 View only (monitoring) – only ⭐ name starts and finishes this job"); office still edits / cancels / reopens bookings. People's "🗓️ Updates the schedule"
+  tick is hidden (`users.schedop` unused). Rules `schedWorker()` the same (publish!).
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.7.24 (versionCode 107) sent 2026-12-09. Online version to release: **8.7.24-90e6003d**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

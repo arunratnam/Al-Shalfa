@@ -1626,7 +1626,8 @@
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
       var empId = '<input class="emp-id" aria-label="Employee ID for ' + esc(u.name) + '" placeholder="Employee ID" data-empid="' + esc(u.uid) + '" value="' + esc(u.employeeId || "") + '" maxlength="20">';
       var pwBtn = canSetPw(u) ? '<button class="btn small" data-act="pw-help" data-uid="' + esc(u.uid) + '">🔑 Password</button>' : "";
-      var schTog = u.ceo !== true ? '<label class="fuel-tog" title="Starts and finishes any schedule operation (otherwise only the responsible person and the person who booked it can)"><input type="checkbox" data-flag="schedop" data-uid="' + esc(u.uid) + '"' + (u.schedop === true ? " checked" : "") + "> 🗓️ Updates the schedule</label>" : "";
+      var schTog = false && u.ceo !== true ? // 8.7.30: only the responsible person works on an order – the tick is gone
+        '<label class="fuel-tog" title="Starts and finishes any schedule operation (otherwise only the responsible person and the person who booked it can)"><input type="checkbox" data-flag="schedop" data-uid="' + esc(u.uid) + '"' + (u.schedop === true ? " checked" : "") + "> 🗓️ Updates the schedule</label>" : "";
       btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + schTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");

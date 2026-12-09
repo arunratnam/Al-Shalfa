@@ -72,10 +72,12 @@
   // 7.16.25 (owner): everyone watches the schedule; only supervisors and above, or people with the People tick "🗓️ Updates the schedule"
   // (users.schedop), mark truck arrived / start / finish
   // 7.16.27 (owner): only the responsible person ⭐, the person who booked it, the owner, or people ticked "🗓️ Updates the schedule"
-  function canWork(o) { var u = user(); return !!u.uid && (o.leadUid === u.uid || o.createdByUid === u.uid || u.schedop === true || isOwnerNow()); }
+  // 8.7.30 (owner: "only the responsible person opens and works on it, all others only monitor"): ONLY the responsible person ⭐ (leadUid);
+  // an order without a responsible person: the person who booked it. Booker, owner and schedop people now only watch (office may still edit / cancel).
+  function canWork(o) { var u = user(); return !!u.uid && (o.leadUid ? o.leadUid === u.uid : o.createdByUid === u.uid); }
   function viewOnly(o) {
-    return '<div class="banner">👁 View only – ' + (o && o.leadName ? "⭐ " + e(o.leadName) + " (responsible) or " : "the responsible person or ") +
-      e((o && o.createdBy) || "the person who booked it") + " starts and finishes this job.</div>";
+    return '<div class="banner">👁 View only (monitoring) – only ' + (o && o.leadUid ? "⭐ " + e(o.leadName || "the responsible person") + " (responsible)" :
+      e((o && o.createdBy) || "the person who booked it")) + " starts and finishes this job.</div>";
   }
   function whList() { return A.tcfg().warehouses; }
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : ""; }
@@ -422,7 +424,7 @@
   function viewVisitReport(id) {
     var o = find(id);
     if (!o) return back("#/sched", "Schedule") + '<div class="card empty"><b>' + (O.loaded ? "Visit not found" : "Loading…") + "</b></div>";
-    if (!canWork(o)) return back("#/sched/o/" + e(id), "Visit") + '<div class="card empty"><b>Only the responsible person or the person who booked this visit fills the report.</b></div>';
+    if (!canWork(o)) return back("#/sched/o/" + e(id), "Visit") + '<div class="card empty"><b>Only the responsible person ⭐ fills the report. You can watch it here.</b></div>';
     if (O.vphFor !== id) { O.vph = []; O.vphFor = id; }
     var ck = o.check || {};
     return back("#/sched/o/" + e(id), "Visit") + "<h1>Visit report</h1>" + '<p class="sub">' + e((o.customerName || "") + " · " + purposeName(o.purpose)) + "</p>" +

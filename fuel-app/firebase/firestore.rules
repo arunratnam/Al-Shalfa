@@ -304,8 +304,9 @@ service cloud.firestore {
 
     // ---- 7.8 schedule orders (dock appointments) and 7.9 site visits: supervisors, managers, admins and warehouse staff book and edit; the warehouse team and the people on it move the status ----
     function schedWorker() {
-      return isOwner() || (active() && (resource.data.get('leadUid', '') == request.auth.uid || resource.data.get('createdByUid', '') == request.auth.uid
-        || me().get('schedop', false) == true));
+      // 8.7.30 (owner): only the responsible person; no responsible person = the person who booked it
+      return active() && (resource.data.get('leadUid', '') != '' ? resource.data.get('leadUid', '') == request.auth.uid
+        : resource.data.get('createdByUid', '') == request.auth.uid);
     }
     match /schedorders/{id} {
       // 7.16.5: every active staff member sees the operations schedule; only supervisors, managers and admins add / change them
