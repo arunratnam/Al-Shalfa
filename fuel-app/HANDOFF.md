@@ -137,7 +137,6 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Fill each vehicle: Kuwait registration card (Edit), Driver / user, and Service (every 5000 km + last service, or first service at 1000 km
   for a new vehicle). A vehicle with a service plan but no service recorded shows "Service not recorded yet" in the Home slider.
 - Offered, not answered: a one-tap "✅ Approve all steps" OT button for owners.
-- Open question from earlier: in the LIVE clock-in request the owner wrote "2. I'll tell" – a second request never came.
 
 ## 7. Owner's preferences (keep them)
 
