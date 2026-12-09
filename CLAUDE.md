@@ -988,6 +988,8 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   Item list: tick "📅 Has an expiry date (FEFO)" (`whitems.fefo`) → Goods IN refuses those lines without the date. Stock page tab **📅 Expiry** (Expired /
   ≤ 30 / ≤ 60 days / later), Expiry column in the items table and Excel (Expiry date, Days left); Home / dashboard alert card (`banners()` in inventory.js,
   office and warehouse people, expired or ≤ 30 days). Note page shows the expiry chip, PDF "Expiry: dd/mm/yyyy" under the description. CSS `.exp-*`. No rules change.
+  8.7.33 (owner: "need add expiry date" – he didn't see it): the "📅 Expiry" date box moved into the line grid right after Qty (full width on phones),
+  on Goods IN and typed Goods OUT lines (read-only on OUT lines picked from stock).
 
 ## Own domain (live 2026-12-02)
 

@@ -1,7 +1,7 @@
 {
- "version": "8.7.24-72e31515",
+ "version": "8.7.24-6dac716a",
  "files": {
-  "app.css": "c514f8ff3c4f4660329843ec316a41e0c60361bf9fcbfddbc59680b3617edb83",
+  "app.css": "6469be251bcbcc66befdceeea9c4087f2725eda803d09aa32ee96aa8ca126ef7",
   "app.js": "000c99b5242ea9ccaaebf791934b81ae013ec530855264b43d17e2c918188304",
   "appsettings.js": "4911e19c40d5e94e7134592051c1755fc55f19ca3a39d48c705861e413e33026",
   "backup.js": "7f6402c448f0682f797b8e9f7d883fa04c4a2d798811b124a8399a052a3e4ed6",
@@ -52,7 +52,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "f7bedcecd37d7e5212cbdf676bba4149102963195debd8d095197710aea57cee",
+  "warehouse.js": "11e91bcfb931369b7962d9bbd8ad0d0921d885c97a642eed64142417f5aee010",
   "whmap.js": "2191b9d2ac7dd29de97e8667e8f9aae11f5912f0709f989b3bf9c0234a88b546",
   "zebra/test-pallet-65x36-203dpi.zpl": "ff44eb3cae6592d8deb85270c71eb4dd73474426d0427eda90c6b3bf513c97fe",
   "zebra/test-pallet-65x36-300dpi.zpl": "7e059b2421ca80d163eff418ad5cb8cb21f8cdec35cfb0c2399e2146b5f13ac0"

@@ -2154,4 +2154,6 @@ table.wh-items-tbl tr.off td { opacity: .55; }
   :root:not([data-theme="light"]) .exp-soon { background: #47260f; color: #ffb27a; } :root:not([data-theme="light"]) .exp-bad { background: #4a1418; color: #ff9aa5; } }
 :root[data-theme="dark"] .exp-ok { background: #173d22; color: #9be3ae; } :root[data-theme="dark"] .exp-warn { background: #3d3212; color: #ffd76a; }
 :root[data-theme="dark"] .exp-soon { background: #47260f; color: #ffb27a; } :root[data-theme="dark"] .exp-bad { background: #4a1418; color: #ff9aa5; }
-.wh-item-loc label.wh-exp { flex: 0 1 170px; }
+.wh-item-grid { grid-template-columns: 1.4fr .7fr 1.25fr .7fr .7fr .7fr 1fr; }
+.wh-item-grid .wh-exp input { min-width: 0; }
+@media (max-width: 620px) { .wh-item-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid label.wh-exp { grid-column: span 4; } }

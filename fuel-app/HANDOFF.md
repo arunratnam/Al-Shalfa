@@ -93,6 +93,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   Item list: tick "📅 Has an expiry date (FEFO)" (`whitems.fefo`) → Goods IN refuses those lines without the date. Stock page tab **📅 Expiry** (Expired /
   ≤ 30 / ≤ 60 days / later), Expiry column in the items table and Excel (Expiry date, Days left); Home / dashboard alert card (`banners()` in inventory.js,
   office and warehouse people, expired or ≤ 30 days). Note page shows the expiry chip, PDF "Expiry: dd/mm/yyyy" under the description. CSS `.exp-*`. No rules change.
+  8.7.33 (owner: "need add expiry date" – he didn't see it): the "📅 Expiry" date box moved into the line grid right after Qty (full width on phones),
+  on Goods IN and typed Goods OUT lines (read-only on OUT lines picked from stock).
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.7.24 (versionCode 107) sent 2026-12-09. Online version to release: **8.7.24-90e6003d**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

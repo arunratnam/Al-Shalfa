@@ -306,6 +306,8 @@
       '<div class="wh-item-grid">' +
       '<label>Package<select data-k="pkg"' + (it.stk || it.sku ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
       '<label><span data-qlab>' + (it.pkg === "pq" ? "Pcs" : "Qty") + '</span><input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
+      // 8.7.32 (owner): expiry date per line, right beside the quantity – stock keeps each date apart, Goods OUT takes the earliest first (FEFO)
+      '<label class="wh-exp">📅 Expiry' + (skuFefo(it) ? " *" : "") + '<input data-k="exp" type="date" title="Expiry date (if the goods have one)" value="' + e(it.exp || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
@@ -318,11 +320,9 @@
         ? '<div class="wh-item-loc"><label class="wh-pid">Pallet ID (barcode on the goods)<span class="wh-locrow"><input data-k="pid" autocomplete="off" autocapitalize="characters" placeholder="Scan or type" value="' + e(it.pid || "") + '">' +
           (window.EZScan ? '<button type="button" class="btn small" data-wa="pid-scan" aria-label="Scan the pallet ID barcode">' + A.ICON.qr + '</button>' : "") + "</span></label>" +
           // 8.7.32 (owner): expiry date per line – stock keeps each date apart, Goods OUT takes the earliest first (FEFO)
-          '<label class="wh-exp">📅 Expiry date' + (skuFefo(it) ? " *" : " (if any)") + '<input data-k="exp" type="date" value="' + e(it.exp || "") + '"></label>' +
           '<input type="hidden" data-k="loc" value="' + e(it.loc || "") + '">' + ((it.put || []).length ? '<input type="hidden" data-k="put" value="' + e(JSON.stringify(it.put)) + '">' : "")
         : '<div class="wh-item-loc"><label>Location (rack / row / bay)<span class="wh-locrow"><input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
         (!it.stk && window.EZScan ? '<button type="button" class="btn small" data-wa="loc-scan" aria-label="Scan the location code">' + A.ICON.qr + '</button>' : "") + "</span></label>") +
-      (W.formType === "out" && it.exp ? '<input type="hidden" data-k="exp" value="' + e(it.exp) + '">' : "") +
       (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") +
       (W.formType === "out" && it.exp && window.EZInv ? " " + EZInv.expChip(it.exp) : "") + "</div>" +
       // 8.7.8 (owner): every line can carry its own photo(s) – shown beside the line on the note and its PDF
@@ -1460,7 +1460,7 @@
       ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
       var per = q("per"), pb = row.querySelector(".wh-per");
       if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
-      var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry date" + (x.fefo ? " *" : " (if any)");
+      var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry" + (x.fefo ? " *" : "");
     } else { d.readOnly = false; if (pk) pk.disabled = false; }
     updateTotals();
   }
