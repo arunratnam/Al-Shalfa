@@ -68,7 +68,7 @@
   function canInv() {
     A = A || window.EZApp;
     var u = user();
-    return !!A.st.user && !u.pending && u.active !== false && (A.canPeople() || (u.ceo === true && A.isAdmin()) || u.inv === true);
+    return !!A.st.user && !u.pending && u.active !== false; // 8.7.31 (owner): every staff member sees the customers' stock
   }
   function whList() { return A.tcfg().warehouses || []; }
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }

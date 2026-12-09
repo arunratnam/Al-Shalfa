@@ -204,7 +204,7 @@ service cloud.firestore {
 
     // ---- warehouse: customers, goods IN / OUT notes and their numbers ----
     match /customers/{id} {
-      allow read: if whStaff() || salesStaff();
+      allow read: if active();
       allow create, update: if (whStaff() || salesStaff()) && request.resource.data.name is string;
       allow delete: if isAdmin();
     }
@@ -216,7 +216,8 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /whmoves/{id} {
-      allow read: if whStaff() || salesStaff();
+      // 8.7.31 (owner): every active staff member sees the customers' stock (More → Stock), worked out from the goods notes
+      allow read: if active();
       allow create: if whStaff() && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.type in ['in', 'out'] && request.resource.data.no is string && request.resource.data.items is list;
       // the person who made it, or the office, can correct it; its number and IN/OUT never change

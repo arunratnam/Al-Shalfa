@@ -976,6 +976,10 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   ("👁 View only (monitoring) – only ⭐ name starts and finishes this job"); office still edits / cancels / reopens bookings. People's "🗓️ Updates the schedule"
   tick is hidden (`users.schedop` unused). Rules `schedWorker()` the same (publish!).
 
+- 8.7.31 (owner: "give the customers' goods stock to every staff member"): More → **Stock** (`inventory.js`, `canInv()`) is now for every active
+  person (was owner / CEO / People tick "📦 Stock reports" – that tick is hidden, `users.inv` unused). Rules: `whmoves` and `customers` read = `active()`
+  (were whStaff / salesStaff) – publish! Writing goods notes is unchanged (whStaff).
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
