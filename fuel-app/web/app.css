@@ -2157,3 +2157,6 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .wh-item-grid { grid-template-columns: 1.4fr .7fr 1.25fr .7fr .7fr .7fr 1fr; }
 .wh-item-grid .wh-exp input { min-width: 0; }
 @media (max-width: 620px) { .wh-item-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid label.wh-exp { grid-column: span 4; } }
+.wh-item-grid .wh-rcv input { min-width: 0; }
+.wh-item-grid:has(.wh-rcv) { grid-template-columns: 1.3fr .6fr 1.2fr 1.2fr .6fr .6fr .6fr .9fr; }
+@media (max-width: 620px) { .wh-item-grid:has(.wh-rcv) { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid:has(.wh-rcv) label.wh-exp, .wh-item-grid label.wh-rcv { grid-column: span 2; } }

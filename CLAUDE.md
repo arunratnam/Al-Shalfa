@@ -990,6 +990,9 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   office and warehouse people, expired or ≤ 30 days). Note page shows the expiry chip, PDF "Expiry: dd/mm/yyyy" under the description. CSS `.exp-*`. No rules change.
   8.7.33 (owner: "need add expiry date" – he didn't see it): the "📅 Expiry" date box moved into the line grid right after Qty (full width on phones),
   on Goods IN and typed Goods OUT lines (read-only on OUT lines picked from stock).
+  8.7.34 (owner: "entering receive date and expiry date"): Goods IN lines also have "📥 Received" (`it.rcv`, empty = the note date; saved on every IN
+  line), beside Expiry (two half-width boxes on phones). Stock `first` = the earliest line received date (age, FIFO, map age); Expiry tab has a Received
+  column; note page / PDF show "Received dd/mm/yyyy" only when it differs from the note date (`goodsTable(…, noteDate)`). No rules change.
 
 ## Own domain (live 2026-12-02)
 

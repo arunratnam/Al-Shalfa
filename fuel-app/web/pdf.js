@@ -588,7 +588,7 @@
   /** 8.7.13: total pieces of a line = packages × pieces inside each (+ loose pieces). */
   function pcsN(it) { var per = Number(it.per) || 0; return per > 1 ? Math.round((Number(it.qty) || 0) * per + (Number(it.loose) || 0)) : 0; }
   /** 8.7.16 (owner): goods table with its own columns – Location, Pallet ID, Pcs, Qty each, Total qty – and each line's photo (when there are photos). */
-  function goodsTable(doc, y, items, linePhotos, t) {
+  function goodsTable(doc, y, items, linePhotos, t, noteDate) {
     linePhotos = linePhotos || {};
     var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
     var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
@@ -649,7 +649,7 @@
       doc.setFont("helvetica", "normal");
       var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", (PKG[it.pkg] || it.pkg || "-") + (per ? " (" + per + " each)" : ""));
       var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[1][1] - 3).slice(0, 2) : [];
-      var skuT = (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? ["Item code: " + it.sku] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.exp || "") ? ["Expiry: " + it.exp.split("-").reverse().join("/")] : []); // 8.7.29: only while the item list is on for this person // 8.7.19 item list (SKU)
+      var skuT = (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? ["Item code: " + it.sku] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.rcv || "") && it.rcv !== noteDate ? ["Received: " + it.rcv.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.exp || "") ? ["Expiry: " + it.exp.split("-").reverse().join("/")] : []); // 8.7.29: only while the item list is on for this person // 8.7.19 item list (SKU)
       var nLines = Math.max(dl.length + dmgT.length + skuT.length, ll.length + pl.length, kl.length, 1);
       var rh = Math.max(anyPh && imgs.length ? 34 : 8.5, nLines * 3.8 + 4);
       if (y + rh > 282) { doc.addPage(); y = 16; head(); }
@@ -768,7 +768,7 @@
     y += 2;
     var items = m.items || [], t = m.totals || {};
     var letter = 67; // "C"
-    y = goodsTable(doc, y, items, linePhotos, t);
+    y = goodsTable(doc, y, items, linePhotos, t, m.date);
     var dmgs = items.filter(function (it) { return it.dmg; });
     if (dmgs.length) {
       if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }

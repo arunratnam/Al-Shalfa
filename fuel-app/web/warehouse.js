@@ -307,6 +307,8 @@
       '<label>Package<select data-k="pkg"' + (it.stk || it.sku ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
       '<label><span data-qlab>' + (it.pkg === "pq" ? "Pcs" : "Qty") + '</span><input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
       // 8.7.32 (owner): expiry date per line, right beside the quantity – stock keeps each date apart, Goods OUT takes the earliest first (FEFO)
+      // 8.7.34 (owner): received date per line (empty = the note's date) – Goods IN only
+      (W.formType !== "out" ? '<label class="wh-rcv">📥 Received<input data-k="rcv" type="date" title="Date the goods were received (empty = the note date)" value="' + e(it.rcv || "") + '"></label>' : "") +
       '<label class="wh-exp">📅 Expiry' + (skuFefo(it) ? " *" : "") + '<input data-k="exp" type="date" title="Expiry date (if the goods have one)" value="' + e(it.exp || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
@@ -931,6 +933,7 @@
         if (it.stk) o.stk = it.stk;
         if (it.sku) o.sku = it.sku;
         if (window.EZInv && EZInv.expOk(it.exp)) o.exp = it.exp; // 8.7.32 expiry date (FEFO)
+        if (isInF) o.rcv = window.EZInv && EZInv.expOk(it.rcv) ? it.rcv : v.date; // 8.7.34 received date per line
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
         if (Number(it.per) > 1) o.per = Number(it.per);
@@ -1039,7 +1042,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +

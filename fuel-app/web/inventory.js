@@ -119,7 +119,8 @@
           parts(it, q).forEach(function (p) {
             var b = bucket(m, it, wh, ik, p.loc), pc = c * p.q / q;
             b.qty += p.q; b.cbm += pc; b.inQ += p.q; b.inC += pc;
-            if (!b.first) b.first = m.date;
+            var d0 = expOk(it.rcv) ? it.rcv : m.date; // 8.7.34 the line's received date
+            if (!b.first || d0 < b.first) b.first = d0;
             b.last = m.date;
             if (!b.l && it.l) { b.l = it.l; b.w = it.w; b.h = it.h; }
             if (!b.per && Number(it.per) > 1) b.per = Number(it.per);
@@ -344,10 +345,10 @@
     if (!all.length) return h + '<div class="card empty"><b>No goods with an expiry date in stock</b>Type the expiry date on the Goods IN lines (📅 Expiry date).</div>';
     var sec = function (title, list) {
       if (!list.length) return "";
-      return '<div class="section-title"><h2>' + title + '</h2><span class="sub" style="margin:0">' + list.length + '</span></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Expiry</th><th>Customer</th><th>Item</th><th>Location</th>' +
+      return '<div class="section-title"><h2>' + title + '</h2><span class="sub" style="margin:0">' + list.length + '</span></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Expiry</th><th>Customer</th><th>Item</th><th>Location</th><th>Received</th>' +
         (I.wh === "all" ? "<th>Warehouse</th>" : "") + '<th class="r">Qty</th><th class="r">CBM</th></tr></thead><tbody>' + list.map(function (b) {
           return '<tr data-href="#/inv/i/' + encodeURIComponent(b.key) + '" style="cursor:pointer"><td>' + expChip(b.exp) + "</td><td>" + e(b.custName) + "</td><td><b>" + e(b.desc) + '</b> <span class="sub" style="display:inline;margin:0">' + e(pkgName(b.pkg)) + "</span></td><td>" +
-            (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : "—") + "</td>" + (I.wh === "all" ? "<td>" + e(whName(b.wh)) + "</td>" : "") + '<td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td></tr>";
+            (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : "—") + "</td><td>" + e(A.fmtDate(b.first)) + "</td>" + (I.wh === "all" ? "<td>" + e(whName(b.wh)) + "</td>" : "") + '<td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     };
     return h + sec("⛔ Expired – still in stock", grp.bad) + sec("🟠 Expires within 30 days", grp.soon) + sec("🟡 Expires within 60 days", grp.warn) + sec("🟢 Later", grp.ok);
