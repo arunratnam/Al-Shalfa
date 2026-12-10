@@ -2165,12 +2165,23 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wh-expret { background: #4a1717; color: #ffb4b4; } }
 :root[data-theme="dark"] .wh-expret { background: #4a1717; color: #ffb4b4; }
 
-/* 8.9.3 search in long drop-down lists */
-.ss-wrap { display: flex; gap: 6px; align-items: stretch; width: 100%; }
+/* 8.9.3 / 8.9.4 search in long drop-down lists (modern icon button) */
+.ss-wrap { display: flex; gap: 8px; align-items: stretch; width: 100%; }
 .ss-wrap select { flex: 1; min-width: 0; }
-.ss-btn { flex: 0 0 auto; padding: 0 12px; min-width: 44px; }
-.ss-q { width: 100%; margin-bottom: 8px; }
-.ss-list { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-.ss-row { text-align: left; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line, #ddd); background: var(--surface, transparent); color: inherit; font: inherit; cursor: pointer; }
-.ss-row.on { border-color: #c8102e; font-weight: 600; }
+.ss-btn { flex: 0 0 auto; width: 46px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: 12px; cursor: pointer; color: #fff; background: linear-gradient(145deg, #e8344f, #b30d27);
+  box-shadow: 0 4px 12px rgba(200, 16, 46, .28), inset 0 1px 0 rgba(255,255,255,.25); transition: transform .12s, box-shadow .12s; }
+.ss-btn:hover { box-shadow: 0 6px 16px rgba(200, 16, 46, .36), inset 0 1px 0 rgba(255,255,255,.25); }
+.ss-btn:active { transform: scale(.93); }
+.ss-btn svg { display: block; }
+.ss-qw { position: relative; margin-bottom: 10px; }
+.ss-qw svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted, #888); pointer-events: none; }
+.ss-q { width: 100%; padding: 12px 12px 12px 40px !important; border-radius: 12px !important; border: 1px solid var(--line) !important;
+  background: var(--surface-2, #f6f7f9) !important; font-size: 16px; outline: none; }
+.ss-q:focus { border-color: #c8102e !important; box-shadow: 0 0 0 3px rgba(200, 16, 46, .15); }
+.ss-list { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.ss-row { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line, #ddd); background: var(--surface, transparent);
+  color: inherit; font: inherit; cursor: pointer; transition: background .12s; }
+.ss-row:active { background: var(--surface-2, #f6f7f9); }
+.ss-row.on { border-color: #c8102e; font-weight: 600; background: rgba(200, 16, 46, .06); }
 .ss-row small { opacity: .6; margin-left: 6px; }

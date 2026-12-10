@@ -1030,6 +1030,8 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
 - 8.9.3 (owner: "customer searching option in and out and anywhere we need"): every long drop-down list (9+ choices, or any customer list with 4+) gets a
   🔍 button beside it (`searchSelects(root)` in app.js, run after each render and inside every sheet; `data-nosearch` skips one): a sheet with a search box
   (all typed words must match, up to 200 shown), tap = chooses it and fires `change`, so Goods IN / OUT jobs, item lists etc. follow as before. CSS `.ss-*`.
+  8.9.4 (owner: "looks like Windows 95, make it modern"): the button is a red gradient rounded tile with a white line-drawn magnifier (SVG, no emoji);
+  the search sheet has a rounded search box with the icon inside and a red focus ring.
 
 ## Own domain (live 2026-12-02)
 

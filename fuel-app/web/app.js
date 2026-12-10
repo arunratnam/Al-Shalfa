@@ -1772,7 +1772,8 @@
       if (n < 4) return;
       sel.__ss = true;
       var b = document.createElement("button");
-      b.type = "button"; b.className = "btn ss-btn"; b.title = "Search the list"; b.textContent = "🔍";
+      b.type = "button"; b.className = "ss-btn"; b.title = "Search the list"; b.setAttribute("aria-label", "Search the list");
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>';
       var par = sel.parentNode, flex = par && getComputedStyle(par).display.indexOf("flex") >= 0 && par.children.length > 1;
       if (flex) par.insertBefore(b, sel.nextSibling);
       else { var w = document.createElement("span"); w.className = "ss-wrap"; par.insertBefore(w, sel); w.appendChild(sel); w.appendChild(b); }
@@ -1783,7 +1784,7 @@
     var lab = sel.id && document.querySelector('label[for="' + sel.id + '"]'), title = lab ? lab.textContent.trim() : "Choose";
     var opts = [];
     for (var i = 0; i < sel.options.length; i++) { var o = sel.options[i]; if (o.value !== "" && !o.disabled) opts.push({ v: o.value, t: o.textContent, g: o.parentNode.tagName === "OPTGROUP" ? o.parentNode.label : "" }); }
-    sheet('<h3 style="margin:0 0 8px">🔍 ' + esc(title) + '</h3><input type="search" class="ss-q" placeholder="Type to search…" autocomplete="off"><div class="ss-list"></div><button class="btn block" data-close style="margin-top:10px">Close</button>',
+    sheet('<h3 style="margin:0 0 8px">' + esc(title) + '</h3><div class="ss-qw"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg><input type="search" class="ss-q" placeholder="Search…" autocomplete="off"></div><div class="ss-list"></div><button class="btn block" data-close style="margin-top:10px">Close</button>',
       function (el, close) {
         var q = el.querySelector(".ss-q"), list = el.querySelector(".ss-list");
         function draw() {
