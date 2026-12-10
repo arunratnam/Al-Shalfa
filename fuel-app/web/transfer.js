@@ -224,7 +224,7 @@
       }).join("") + "</tbody></table></div>" +
       '<div class="btn-row" style="margin-top:14px"><button class="btn" data-mvx="share" data-id="' + e(t.id) + '">↗ Share on WhatsApp</button>' +
       (!cx ? '<a class="btn" href="#/mv/new/' + (wh ? "wh" : "loc") + '">⇄ Another move</a>' : "") +
-      (!cx && A.isAdmin() ? '<button class="btn mvx-cx" data-mvx="cancel" data-id="' + e(t.id) + '">Cancel this move</button>' : "") + "</div>";
+      (!cx && A.isAdmin() && can() ? '<button class="btn mvx-cx" data-mvx="cancel" data-id="' + e(t.id) + '">Cancel this move</button>' : "") + "</div>";
   }
   function shareText(t) {
     var wh = t.kind === "wh";
@@ -429,7 +429,7 @@
     pages: {
       mv: function (parts) {
         A = window.EZApp;
-        if (!can()) return '<div class="card empty"><b>Move goods is for supervisors and above</b>The owner can allow you on the People page (⇄ Move goods &amp; warehouse reports).</div>';
+        if (!can()) return '<div class="card empty"><b>Move goods is only for people the owner allows</b>The owner can allow you on the People page (⇄ Move goods &amp; warehouse reports).</div>';
         if (parts[1] === "t") return viewOne(parts[2]);
         if (parts[1] === "new") {
           var kind = parts[2] === "wh" ? "wh" : "loc", key = parts.slice(2).join("/");

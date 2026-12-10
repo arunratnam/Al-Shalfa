@@ -1076,6 +1076,9 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
   owner ticks on People "⇄ Move goods & warehouse reports" (`users.mvgo`, non-office rows, owner-only field in rules). Rules (publish!): whtransfers create
   `isOffice() || mvgo`; `mvgo` protected like role. Stock on hand / Expiry / Report / Locations stay for everyone (8.7.31). Tested on the emulator: staff without
   the tick 403, with it 200, ticking yourself 403.
+- 8.9.13 (owner: "no – including supervisor and above, only if I allow them"): `A.canMove()` = the owners (`canPeople()`) or `users.mvgo == true` – any role, supervisors,
+  managers and admins included. People tick "⇄ Move goods & warehouse reports" on every row except the owners'. Rules (publish!): whtransfers create
+  `isOwner() || mvgo`, cancel `isOwner() || (isAdmin() && mvgo)`. Tested: supervisor without the tick 403, with it 200, self-tick 403.
 
 ## Own domain (live 2026-12-02)
 

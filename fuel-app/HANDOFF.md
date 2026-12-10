@@ -185,6 +185,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   owner ticks on People "⇄ Move goods & warehouse reports" (`users.mvgo`, non-office rows, owner-only field in rules). Rules (publish!): whtransfers create
   `isOffice() || mvgo`; `mvgo` protected like role. Stock on hand / Expiry / Report / Locations stay for everyone (8.7.31). Tested on the emulator: staff without
   the tick 403, with it 200, ticking yourself 403.
+- 8.9.13 (owner: "no – including supervisor and above, only if I allow them"): `A.canMove()` = the owners (`canPeople()`) or `users.mvgo == true` – any role, supervisors,
+  managers and admins included. People tick "⇄ Move goods & warehouse reports" on every row except the owners'. Rules (publish!): whtransfers create
+  `isOwner() || mvgo`, cancel `isOwner() || (isAdmin() && mvgo)`. Tested: supervisor without the tick 403, with it 200, self-tick 403.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

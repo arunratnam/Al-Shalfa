@@ -1633,7 +1633,8 @@
         '<label class="fuel-tog" title="Starts and finishes any schedule operation (otherwise only the responsible person and the person who booked it can)"><input type="checkbox" data-flag="schedop" data-uid="' + esc(u.uid) + '"' + (u.schedop === true ? " checked" : "") + "> 🗓️ Updates the schedule</label>" : "";
       var clkTog = u.ceo === true && !isMainOwnerU(u) ? '<label class="fuel-tog" title="The CEO normally only monitors; tick to let them clock in / out like everyone"><input type="checkbox" data-flag="clockOn" data-uid="' + esc(u.uid) + '"' + (u.clockOn === true ? " checked" : "") + "> ⏱ Clocks in / out (CEO)</label>" : "";
       // 8.9.12 (owner): Move goods + warehouse reports = supervisors and above, and staff the owner ticks here
-      var mvTog = !office ? '<label class="fuel-tog" title="Move goods between shelves / warehouses, customer stock and warehouse reports (supervisors and above always can)"><input type="checkbox" data-flag="mvgo" data-uid="' + esc(u.uid) + '"' + (u.mvgo === true ? " checked" : "") + "> ⇄ Move goods &amp; warehouse reports</label>" : "";
+      // 8.9.13 (owner): only the people the owner ticks – any role, supervisors and above too; the owners always can
+      var mvTog = !isOwnerUid(u.uid) ? '<label class="fuel-tog" title="Move goods between shelves / warehouses, customer stock and warehouse reports – only people you tick"><input type="checkbox" data-flag="mvgo" data-uid="' + esc(u.uid) + '"' + (u.mvgo === true ? " checked" : "") + "> ⇄ Move goods &amp; warehouse reports</label>" : "";
       btn = empId + pick + shiftPick + clkTog + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + mvTog + schTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
@@ -4791,7 +4792,7 @@
 
   // helpers the section files (warehouse.js ...) use
   /** 8.9.12 (owner): Move goods, customer stock view and warehouse reports – supervisors and above, or people the owner ticks (users.mvgo) */
-  function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (isOffice() || u.mvgo === true); }
+  function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (canPeople() || u.mvgo === true); }
   window.EZApp = {
     canMove: canMove,
     isMainOwner: isMainOwner,
