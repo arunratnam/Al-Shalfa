@@ -208,6 +208,43 @@
     return stock.filter(function (b) { return live(b) && (b.via || []).indexOf(wh + "|" + loc) >= 0; })[0] || at || null;
   }
 
+  /**
+   * 8.9.10 (owner: "everything interconnected – stock, IN, OUT, moves never mismatch"): checks a change before it is saved.
+   * Builds the customer's stock as it is and as it would be after the change (o.moves / o.trs edit the lists); returns the batches that
+   * would drop below zero only because of the change: [{desc, loc, wh, date, no, tr, short, per}]. o.trOnly = only where a move would no
+   * longer be covered (goods moved that would no longer be there). A customer with no moves and no o.trs → [] at once.
+   */
+  function verify(cid, o) {
+    A = A || window.EZApp; o = o || {};
+    if (!cid) return Promise.resolve([]);
+    return Promise.all([A.S.db().collection("whmoves").where("customerId", "==", cid).get(), fetchTrs(cid)]).then(function (r) {
+      var moves = r[0].docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }), trs = r[1];
+      if (!o.trs && !trList(trs).length) return [];
+      var neg = function (list) {
+        var out = {};
+        list.forEach(function (b) {
+          var bal = 0;
+          for (var i = 0; i < b.ev.length; i++) {
+            bal += sgn(b.ev[i]) * b.ev[i].qty;
+            if (bal < -1e-6) { out[b.key] = { b: b, v: b.ev[i], bal: bal }; break; }
+          }
+        });
+        return out;
+      };
+      var nb = neg(build(moves, null, trs)), na = neg(build(o.moves ? o.moves(moves) : moves, null, o.trs ? o.trs(trs) : trs));
+      return Object.keys(na).filter(function (k) { return !nb[k] && (!o.trOnly || na[k].v.tr); }).map(function (k) {
+        var x = na[k];
+        return { desc: x.b.desc, loc: x.b.loc, wh: x.b.wh, date: x.v.date, no: x.v.no, tr: !!x.v.tr, short: -x.bal, per: x.b.per };
+      });
+    });
+  }
+  function problemText(p) {
+    A = A || window.EZApp;
+    return (p.desc || "Goods") + " on " + (p.loc || "no shelf") + " (" + whName(p.wh) + "): " + fq(p.short, p.per) + " short on " + A.fmtDate(p.date) + (p.no ? " (" + p.no + ")" : "");
+  }
+  /** moves of one customer (live list) */
+  function trsFor(cid) { return trList().filter(function (t) { return t.customerId === cid; }); }
+
   /** for warehouse.js: one customer's stock at one warehouse (fresh from the server), without the note being edited */
   function stockFor(cid, wh, exclude) {
     A = A || window.EZApp;
@@ -556,7 +593,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { verify: verify, problemText: problemText, trsFor: trsFor, follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   /** 8.9.2 (owner): phone pop-ups to the managers when customer goods are 30 / 7 days from expiry and when they expire.

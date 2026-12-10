@@ -2308,3 +2308,7 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mvx-opt { min-height: 150px; }
 .btn.mvx-cx { color: #c4122f; border-color: rgba(196,18,47,.45); }
 .mvx-locrow input::placeholder { text-transform: none; font-weight: 400; letter-spacing: 0; }
+/* 8.9.10 goods note: moves made later from its shelves */
+.wh-moved-box { border-top: 1px dashed var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.wh-moved { display: block; padding: 8px 10px; border-radius: 12px; background: rgba(43, 61, 107, .09); color: inherit; text-decoration: none; font-size: 13.5px; }
+.wh-moved small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }

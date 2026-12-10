@@ -248,10 +248,15 @@
         var b = fresh.filter(function (x) { return x.ik === l.ik && x.loc === l.fromLoc; })[0], q = l.qty + (l.per > 1 ? l.loose / l.per : 0);
         if (!b || b.qty < q - 1e-6) throw new Error(l.desc + " on " + (l.fromLoc || "no shelf") + ": only " + fq(b ? b.qty : 0, l.per) + " there now. Check and try again.");
       });
+      // 8.9.10: also on the move's date and every day after it (a back-dated move must not leave a later Goods OUT / move short)
+      return EZInv.verify(f.cust, { trs: function (l) { return l.concat([Object.assign({ id: "__new", no: "this move" }, data)]); } });
+    }).then(function (ps) {
+      if (ps && ps.length) throw new Error("Not possible on " + A.fmtDate(data.date) + ": " + ps.slice(0, 3).map(EZInv.problemText).join("; ") + ". Use today's date or check the notes.");
       var ref = A.S.db().collection("whtransfers").doc(), y = data.date.slice(0, 4);
       return A.S.nextNo("whcounters", "mv-" + y, "MV", y, ref, data).then(function () { return ref.id; });
     }).then(function (id) {
       M.saving = false; M.f = null; M.stock = null;
+      if (window.EZWh && EZWh.clearStock) EZWh.clearStock();
       A.toast("✓ Moved " + data.totals.lines + (data.totals.lines === 1 ? " item" : " items") + " → " + (data.kind === "wh" ? data.toWhName + (toLoc ? " · " + toLoc : "") : toLoc), 5000);
       location.hash = "#/mv/t/" + id;
     }, function (x) {
@@ -352,8 +357,12 @@
         '<div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn primary" id="mvx-cx">Cancel the move</button></div>', function (box, close) {
         box.querySelector("#mvx-cx").onclick = function () {
           var u = A.st.user || {};
-          A.S.db().collection("whtransfers").doc(id).update({ status: "cancelled", cancelledBy: u.name || "", cancelledByUid: u.uid, cancelledAt: Date.now() })
-            .then(function () { close(); A.toast("Move cancelled"); }, function (x) { A.toast(x.message, 6000); });
+          var tr = byId(id);
+          // 8.9.10: the goods must still be where the move put them (not gone out / moved on from there)
+          EZInv.verify(tr.customerId, { trs: function (l) { return l.filter(function (x) { return x.id !== id; }); } }).then(function (ps) {
+            if (ps.length) throw new Error("Can't cancel – the goods were already used from where this move put them: " + ps.slice(0, 3).map(EZInv.problemText).join("; ") + ".");
+            return A.S.db().collection("whtransfers").doc(id).update({ status: "cancelled", cancelledBy: u.name || "", cancelledByUid: u.uid, cancelledAt: Date.now() });
+          }).then(function () { close(); A.toast("Move cancelled – the goods count where they were before"); }, function (x) { A.toast(x.message, 9000); });
         };
       });
       return;

@@ -1055,6 +1055,14 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
   (Goods OUT scan, pallet card "now at …"). Capacity counts mvin / mvout. Excel backup has "Goods moved". Rules (publish!): whtransfers read active, create whStaff
   (own uid, kind loc | wh, status done), update admin only to cancel, delete admin. Tested on the emulator: 4 of 10 tables A-01-01 → B-02-01 with one pallet ID,
   chairs Shuaiba → Mina Abdulla; stock 6 + 4, Mina 5, totals unchanged (18 pcs, 8.240 CBM); typed Pallet ID found on its new shelf.
+- 8.9.10 (owner: "all interconnected – stock, IN and OUT can't mismatch, perfect sync"): `EZInv.verify(cid, {moves, trs, trOnly})` builds the customer's stock
+  before and after a change and returns batches that would go below zero only because of it (`problemText`). Used: **Move goods** save (also on the move's date and
+  every day after – a back-dated move can't leave a later OUT / move short), **Cancel this move** (refused when the goods were already taken out / moved on from where it
+  put them), **goods note save / edit, shelf × / put-away, Delete note** (`guardMoves` in warehouse.js, `trOnly`: refused when goods already moved would no longer be
+  there – "Fix the note … or cancel that move first"). Goods IN note page "📍 Shelves" card lists **⇄ Moved later** (moves of its goods from its warehouse after its date,
+  tap = the move) and points to ⇄ Move goods instead of × for moving. Item list stock cache cleared after a move (`EZWh.clearStock`). Everything that shows stock
+  (Stock page, expiry alerts, Pick from stock, scans, pallet card, location page, warehouse map, capacity, item list) reads notes + moves through the one engine.
+  Tested on the emulator: note edited down / deleted after a move → refused; edited up → fine; back-dated move → refused; cancel after the goods went out → refused.
 
 ## Own domain (live 2026-12-02)
 

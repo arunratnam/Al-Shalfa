@@ -1033,7 +1033,7 @@
         btn.textContent = "Uploading photo " + (i + 1) + " of " + jobs.length + "…";
         return A.S.saveWhPhoto(j.d).then(function (pid) { W.photoCache[pid] = j.d; j.to.push(pid); });
       });
-    }, Promise.resolve());
+    }, guardMoves(id, data, f.getAttribute("data-type")));
     var p = up.then(function () {
       btn.textContent = "Saving…";
       data.photoIds = W.ph.keep.concat(newIds);
@@ -1177,18 +1177,49 @@
       (none ? '<div class="banner warn" style="margin:0"><b>' + n3(none.cbm) + " of " + n3(tot) + " CBM not on a shelf yet</b>" + shelfItems(none.lines) + "</div>" : "") +
       (can && none ? '<button class="btn primary block" data-wa="put-away" data-id="' + e(m.id) + '"><i class="qi">' + A.ICON.qr + "</i>📍 Put on shelves – scan the shelf</button>" +
         '<p class="sub" style="margin:0;font-size:12.5px">Scan a shelf, then scan the pallets you put there (or type how many). Repeat for the next shelf.</p>'
-: on.length && can ? '<p class="sub" style="margin:0;font-size:12.5px">✓ All on shelves. To move goods, tap × on the shelf, then put them on the new shelf.</p>' : "") + "</div>";
+: on.length && can ? '<p class="sub" style="margin:0;font-size:12.5px">✓ All on shelves. To move them later to another shelf or warehouse, use <a href="#/mv">⇄ Move goods</a> – the stock follows.</p>' : "") + movedLater(m) + "</div>";
+  }
+  /** 8.9.10: moves made after this note that took its goods elsewhere – so the note and the stock tell the same story */
+  function movedLater(m) {
+    if (m.type === "out" || !window.EZInv || !EZInv.trsFor) return "";
+    var iks = (m.items || []).map(function (it) { return EZInv.keyOf(it); }), rows = [];
+    EZInv.trsFor(m.customerId).forEach(function (t) {
+      if (t.fromWh !== m.warehouse || (t.date || "") < (m.date || "")) return;
+      (t.lines || []).forEach(function (l) {
+        if (iks.indexOf(l.ik) < 0) return;
+        var q = (Number(l.qty) || 0) + (Number(l.per) > 1 ? (Number(l.loose) || 0) / l.per : 0);
+        rows.push('<a class="wh-moved" href="#/mv/t/' + e(t.id) + '"><b>⇄ ' + e(EZInv.fq(q, l.per)) + "</b> " + e(l.desc || "") + " · " + e(l.fromLoc || "no shelf") + " → <b>" +
+          e((t.toWh !== t.fromWh ? (t.toWhName || t.toWh) + " · " : "") + (l.toLoc || "no shelf")) + "</b><small>" + e(t.no || "") + " · " + e(A.fmtDate(t.date)) + "</small></a>");
+      });
+    });
+    return rows.length ? '<div class="wh-moved-box"><div class="eyebrow">⇄ Moved later</div>' + rows.join("") + "</div>" : "";
   }
   /** The Pallet ID of label n of a line: the barcode scanned on the goods, or the app's own P… code. */
   function pidFor(m, line, n) {
     var it = (m.items || [])[line] || {}, own = EZInv.pidList(it.pid);
     return (own.length === 1 ? own[0] : own[n - 1]) || (n ? "P" + String(m.no || "").replace(/^IN-/i, "") + "-" + (line + 1) + "-" + n : "");
   }
+  /** 8.9.10: refuse a note change that would leave goods already moved (⇄ Move goods) without stock behind them. */
+  function guardMoves(id, data, type) {
+    if (!window.EZInv || !EZInv.verify) return Promise.resolve();
+    var old = id ? findMove(id) : null, cids = [old && old.customerId, data && data.customerId].filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    var edit = function (list) {
+      var l = list.filter(function (m) { return m.id !== id; });
+      if (data) l.push(Object.assign({}, old || {}, data, { id: id || "__new", type: (old && old.type) || type, no: (old && old.no) || "this note" }));
+      return l;
+    };
+    return Promise.all(cids.map(function (c) { return EZInv.verify(c, { moves: edit, trOnly: true }); })).then(function (r) {
+      var ps = [].concat.apply([], r);
+      if (!ps.length) return;
+      throw new Error("This doesn't match goods already moved: " + ps.slice(0, 3).map(EZInv.problemText).join("; ") +
+        ". Fix the note so the goods are there, or cancel that move first (More → Move goods).");
+    });
+  }
   /** Save the note's lines with their shelves; m.loc only when the whole shipment is on one shelf. */
   function saveShelves(m, items) {
     var tmp = Object.assign({}, m, { items: items, loc: "" }), sh = shelvesOf(tmp), one = sh.length === 1 && sh[0].loc ? sh[0].loc : "";
     if (one) items = items.map(function (it) { var x = Object.assign({}, it, { loc: one }); delete x.put; return x; });
-    return A.S.updateMove(m.id, { loc: one, items: items }).then(function () { m.loc = one; m.items = items; A.route(); });
+    return guardMoves(m.id, { loc: one, items: items }).then(function () { return A.S.updateMove(m.id, { loc: one, items: items }); }).then(function () { m.loc = one; m.items = items; A.route(); });
   }
   /** Put goods of a Goods IN note on one shelf: scan the pallets there, or type how many of each line. */
   function putSheet(m, loc) {
@@ -2031,7 +2062,7 @@
       A.sheet('<h2 style="margin:0 0 8px">Delete ' + e(mv ? mv.no : "") + '?</h2><p class="sub">The note is removed for everyone. Its number is not used again.</p>' +
         '<div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="wh-del-go">Delete</button></div>', function (box, close) {
         box.querySelector("#wh-del-go").addEventListener("click", function () {
-          A.S.deleteMove(mid).then(function () { close(); A.toast("Note deleted"); location.hash = "#/wh"; }).catch(function (x) { A.toast(x.message); });
+          guardMoves(mid, null).then(function () { return A.S.deleteMove(mid); }).then(function () { close(); A.toast("Note deleted"); location.hash = "#/wh"; }).catch(function (x) { A.toast(x.message, 9000); });
         });
       });
     }
@@ -2151,7 +2182,7 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZWh = { customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
+  window.EZWh = { clearStock: function () { W.istk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {
