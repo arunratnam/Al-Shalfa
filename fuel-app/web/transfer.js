@@ -37,9 +37,18 @@
 
   function newForm(kind, wh, loc, cust) {
     var whs = whList();
+    if (loc === "_") loc = "";
     M.f = { kind: kind === "wh" ? "wh" : "loc", wh: wh && wh !== "_" ? wh : whs.length === 1 ? whs[0].id : "", cust: cust || "", toWh: "", toLoc: "",
       date: A.today(), notes: "", only: loc ? locOf(loc) : "", q: "", sel: {}, pid: {} };
     M.stock = null;
+    if (!M.f.wh && M.f.cust && window.EZInv) {
+      var f0 = M.f;
+      EZInv.stockCust(f0.cust).then(function (l) {
+        var w = {}; l.forEach(function (b) { if (b.qty > 1e-9) w[b.wh] = (w[b.wh] || 0) + 1; });
+        var ks = Object.keys(w).sort(function (a, b) { return w[b] - w[a]; });
+        if (M.f === f0 && !f0.wh && ks.length) { f0.wh = ks[0]; loadStock(); }
+      }, function () {});
+    }
     if (M.f.wh && M.f.cust) loadStock();
     else if (M.f.wh && loc) guessCust(loc);
   }

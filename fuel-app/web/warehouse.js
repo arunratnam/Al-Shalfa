@@ -1387,11 +1387,73 @@
       '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a>' +
       (itemsOn() ? '<a class="btn" href="#/wh/items/' + e(c.id) + '">📋 Item codes list · ' + custItems(c.id, true).length + " codes</a>" : "") +
       (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") + "</div>" +
+      custStock(c) +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
       (Array.isArray(hist) ? custReportCard(c, hist) : "") +
       '<div class="section-title"><h2>All notes</h2></div>' +
       (hist === "loading" || !hist ? '<div class="card empty"><b>Loading…</b></div>' : hist.err ? '<div class="banner bad">' + e(hist.err) + "</div>" :
         list.length ? '<div class="card flush list">' + list.map(moveRow).join("") + "</div>" : '<div class="card empty"><b>No notes yet</b></div>');
+  }
+
+  // ------------------------------------------------------------------ 8.9.11 the customer's goods now: warehouse → shelf → item, since when, moves
+  function custStock(c) {
+    if (!window.EZInv || !EZInv.stockCust) return "";
+    var k = W.cstk;
+    if (!k || k.cid !== c.id || (Date.now() - k.at > 30000 && !k.loading)) {
+      W.cstk = k = { cid: c.id, at: Date.now(), loading: true, list: k && k.cid === c.id ? k.list : null };
+      EZInv.stockCust(c.id).then(function (l) { if (W.cstk === k) { k.list = l; k.loading = false; A.refresh(); } }, function (x) { if (W.cstk === k) { k.loading = false; k.err = x.message; A.refresh(); } });
+    }
+    var h = '<div class="section-title"><h2>📦 Goods in store now</h2>' + (k.list ? '<span class="sub" style="margin:0">as of ' + e(A.fmtDate(A.today())) + "</span>" : "") + "</div>";
+    if (!k.list) return h + '<div class="card empty"><b>' + (k.err ? e(k.err) : "Working out the stock…") + "</b></div>";
+    var list = k.list.filter(function (b) { return Math.abs(b.qty) > 1e-9; }), d = EZInv.whRepData(list, c.id);
+    var mv = (EZInv.trsFor ? EZInv.trsFor(c.id) : []).slice().sort(function (a, b) { return (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")); });
+    if (!list.length) h += '<div class="card empty"><b>No goods in store now</b>Everything received has gone out.</div>';
+    else {
+      var shelves = 0; d.whs.forEach(function (w) { shelves += w.shelves; });
+      h += '<div class="cs-hero"><div><small>In store</small><b>' + n3(d.tot.cbm) + '<i> CBM</i></b></div><div><small>Quantity</small><b>' + EZInv.fq(d.tot.qty) + "</b></div>" +
+        "<div><small>Warehouses</small><b>" + d.whs.length + "</b></div><div><small>Shelves</small><b>" + shelves + "</b></div></div>";
+      h += d.whs.map(function (w) {
+        var byShelf = [];
+        w.custs.forEach(function (cc) { cc.list.forEach(function (b) { var g = byShelf.filter(function (x) { return x.loc === b.loc; })[0]; if (!g) byShelf.push(g = { loc: b.loc, list: [], cbm: 0 }); g.list.push(b); g.cbm += b.cbm; }); });
+        return '<div class="card cs-wh"><div class="cs-wh-h"><b>🏢 ' + e(w.name) + "</b><span>" + EZInv.fq(w.qty) + " · <b>" + n3(w.cbm) + " CBM</b></span></div>" +
+          byShelf.map(function (g) {
+            return '<div class="cs-shelf"><a class="cs-loc" href="#/scan/loc/' + encodeURIComponent(w.id) + "/" + encodeURIComponent(g.loc || "") + '">📍 ' + e(g.loc || "Not on a shelf") + '</a><span class="cs-sc">' + n3(g.cbm) + " CBM</span>" +
+              g.list.map(function (b) {
+                var lm = EZInv.lastMove(b);
+                return '<a class="cs-item" href="#/inv/i/' + encodeURIComponent(b.key) + '"><span class="cs-q' + (b.qty < 0 ? " neg" : "") + '">' + e(EZInv.fq(b.qty, b.per)) + '</span><span class="cs-d"><b>' + e(b.desc || "") + "</b> <small>" + e(pkgName(b.pkg)) + " · " + n3(b.cbm) + " CBM</small>" +
+                  "<small>In since " + e(A.fmtDate(b.first)) + " (" + EZInv.ageDays(b.first) + " days)" + ((b.pids || []).length ? " · 🏷️ " + e(b.pids.join(", ")) : "") + "</small>" +
+                  (lm ? '<small class="cs-mv">⇄ Moved here ' + e(A.fmtDate(lm.date)) + " from " + e(lm.from || "") + " (" + e(lm.no || "") + ")</small>" : "") + "</span>" + (b.exp ? EZInv.expChip(b.exp) : "") + "</a>";
+              }).join("") + "</div>";
+          }).join("") + "</div>";
+      }).join("");
+    }
+    h += '<div class="btn-row" style="margin:4px 0 12px">' + (list.length && window.EZMove ? '<a class="btn mvx-btn" href="#/mv/new/loc/_/_/' + e(c.id) + '">⇄ Move goods</a>' : "") +
+      (list.length ? '<button class="btn" data-wa="cs-pdf" data-id="' + e(c.id) + '">📄 Stock PDF</button>' + (A.canShare() ? '<button class="btn wa" data-wa="cs-pdf" data-share="1" data-id="' + e(c.id) + '">Share PDF</button>' : "") +
+        '<button class="btn" data-wa="cs-xls" data-id="' + e(c.id) + '">⬇ Excel</button>' : "") + "</div>";
+    if (mv.length) h += '<div class="card stack"><b>⇄ Moves of ' + e(c.name) + "’s goods</b>" + mv.slice(0, 10).map(function (t) {
+      return '<a class="wh-moved" href="#/mv/t/' + e(t.id) + '">' + e(EZInv.mvText(t)) + (t.status === "cancelled" ? " · cancelled" : "") + "<small>" + e(t.no || "") + " · " + e(A.fmtDate(t.date)) + " " + e(t.time || "") + " · " + e(t.createdByName || "") + "</small></a>";
+    }).join("") + (mv.length > 10 ? '<a class="link" href="#/mv">All moves →</a>' : "") + "</div>";
+    return h;
+  }
+  function custStockFile(cid, kind, share) {
+    var c = findCust(cid), k = W.cstk;
+    if (!c || !k || !k.list) return;
+    var list = k.list.filter(function (b) { return Math.abs(b.qty) > 1e-9; }), d = EZInv.whRepData(list, cid), base = c.name + " – stock " + A.today();
+    if (kind === "pdf") {
+      try {
+        var o = { title: "CUSTOMER STOCK", filter: "Customer: " + c.name, today: A.today(), by: (A.st.user || {}).name || "", pkgName: pkgName, whName: function (id) { return (A.tcfg().warehouses || []).filter(function (w) { return w.id === id; }).map(function (w) { return w.name; })[0] || id; },
+          fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText };
+        var blob = A.P.buildWhStock(d, A.C, o).output("blob");
+        if (share) A.shareFile(blob, base + ".pdf", base); else A.saveFile(blob, base + ".pdf");
+      } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
+      return;
+    }
+    var rows = [["Warehouse", "Shelf", "Item", "Package", "Pallet IDs", "Qty", "CBM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
+    d.whs.forEach(function (w) { w.custs.forEach(function (cc) { cc.list.forEach(function (b) { var lm = EZInv.lastMove(b); rows.push([w.name, b.loc || "", b.desc, pkgName(b.pkg), (b.pids || []).join(", "), EZInv.fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, b.first, EZInv.ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
+    var mvs = [["Date", "Time", "No", "From warehouse", "To warehouse", "Item", "From shelf", "To shelf", "Qty", "CBM", "By", "Status"]];
+    (EZInv.trsFor ? EZInv.trsFor(cid) : []).forEach(function (t) { (t.lines || []).forEach(function (l) { mvs.push([t.date, t.time || "", t.no || "", t.fromWhName || "", t.toWhName || "", l.desc || "", l.fromLoc || "", l.toLoc || "", EZInv.fq(EZInv.units(l), l.per), l.cbm, t.createdByName || "", t.status || ""]); }); });
+    var xb = window.EZBackup.xlsx([{ name: "Goods now", rows: rows }, { name: "Moves", rows: mvs }]);
+    if (share) A.shareFile(xb, base + ".xlsx", base); else A.saveFile(xb, base + ".xlsx");
   }
 
   // ------------------------------------------------------------------ 7.12 customer movement report (any period, PDF / share / Excel)
@@ -1931,6 +1993,7 @@
     else if (a === "f-month") { W.f.month = el.getAttribute("data-v"); A.route(); }
     else if (a === "csv") csv();
     else if (a === "cr-p") { W.crep.period = el.getAttribute("data-v"); A.route(); }
+    else if (a === "cs-pdf" || a === "cs-xls") custStockFile(el.getAttribute("data-id"), a === "cs-pdf" ? "pdf" : "xls", !!el.getAttribute("data-share"));
     else if (a === "cr-pdf" || a === "cr-share" || a === "cr-xlsx") custReport(el.getAttribute("data-id"), a === "cr-pdf" ? "pdf" : a === "cr-share" ? "share" : "xlsx");
     else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
     else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
@@ -2182,7 +2245,7 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZWh = { clearStock: function () { W.istk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
+  window.EZWh = { clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {

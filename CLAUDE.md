@@ -1063,6 +1063,14 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
   tap = the move) and points to ⇄ Move goods instead of × for moving. Item list stock cache cleared after a move (`EZWh.clearStock`). Everything that shows stock
   (Stock page, expiry alerts, Pick from stock, scans, pallet card, location page, warehouse map, capacity, item list) reads notes + moves through the one engine.
   Tested on the emulator: note edited down / deleted after a move → refused; edited up → fine; back-dated move → refused; cancel after the goods went out → refused.
+- 8.9.11 (owner: "open a customer – all stock shown easy to understand: where the goods are and when moved; each warehouse report and overall report with
+  remaining stock and details"): customer page **📦 Goods in store now** (`custStock` in warehouse.js, `W.cstk` 30 s cache from `EZInv.stockCust`): red hero (CBM, qty,
+  warehouses, shelves), one card per warehouse → shelf (tap = location page) → item (qty pill, package, CBM, in since + days, pallet IDs, expiry chip, "⇄ Moved here
+  10 Dec from A-01-01 (MV-…)"; tap = stock item page), buttons ⇄ Move goods (`#/mv/new/loc/_/_/<cid>` picks the warehouse holding the goods), 📄 Stock PDF / Share,
+  Excel (Goods now + Moves), and "⇄ Moves of <customer>’s goods". Stock page tab **🏢 Warehouse report** (`viewWhRep`, `whRepData(list, cid)`): warehouse cards (CBM,
+  customers, shelves, pcs, share bar, oldest goods days, moves in 30 days; tap = that warehouse's report, again = all), overall customer × warehouse CBM table, then per
+  warehouse per customer: shelf, item, qty, CBM, since / days, last move; moves of the last 30 days. PDF `EZPdf.buildWhStock` (A. summary by warehouse, B. customers in
+  each warehouse, then one page per warehouse with customer tables and moves; also the customer's Stock PDF), Excel (Summary, Customers x warehouse, Details, Moves 30 days).
 
 ## Own domain (live 2026-12-02)
 

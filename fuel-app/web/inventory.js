@@ -374,7 +374,7 @@
       '<input type="search" data-inv="q" placeholder="Search item, location, customer…" value="' + e(I.q) + '"></div>';
   }
   function tabs() {
-    return '<div class="chips" style="margin-bottom:12px">' + [["stock", "📦 Stock on hand"], ["exp", "📅 Expiry" + (expiring(EXP_SOON).length ? " (" + expiring(EXP_SOON).length + ")" : "")], ["report", "📊 Report"], ["loc", "📍 Locations"]].map(function (t) {
+    return '<div class="chips" style="margin-bottom:12px">' + [["stock", "📦 Stock on hand"], ["wh", "🏢 Warehouse report"], ["exp", "📅 Expiry" + (expiring(EXP_SOON).length ? " (" + expiring(EXP_SOON).length + ")" : "")], ["report", "📊 Report"], ["loc", "📍 Locations"]].map(function (t) {
       return '<button class="chip' + (I.tab === t[0] ? " on" : "") + '" data-inva="tab" data-v="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>";
   }
   function bar(kind) {
@@ -393,6 +393,7 @@
     if (I.tab === "report") return h + viewReport();
     if (I.tab === "loc") return h + viewLocations();
     if (I.tab === "exp") return h + viewExpiry();
+    if (I.tab === "wh") return h + viewWhRep();
     return h + viewStock();
   }
 
@@ -434,6 +435,77 @@
             '<td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td>" + (c.list.some(function (x) { return x.exp; }) ? "<td>" + (b.exp ? expChip(b.exp) : "—") + "</td>" : "") + "<td>" + e(A.fmtDate(b.first)) + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     }).join("");
+  }
+
+  // ------------------------------------------------------------------ 8.9.11 warehouse report (each warehouse and overall)
+  /** the last move that brought a batch to where it is now: "moved 10 Dec from A-01-01" */
+  function lastMove(b) {
+    for (var i = b.ev.length - 1; i >= 0; i--) if (b.ev[i].type === "mvin") return b.ev[i];
+    return null;
+  }
+  function ageDays(ds) { if (!ds) return 0; var t = new Date(); t.setHours(12, 0, 0, 0); return Math.max(0, Math.round((t - dms(ds)) / 864e5)); }
+  /** list of stock rows → {whs: [{id, name, qty, cbm, items, shelves, oldest, custs: [{cust, name, list, qty, cbm, shelves, first}], moves}], tot, custs} */
+  function whRepData(list, cid) {
+    var W2 = {}, since = addDays(A.today(), -30), trs = trList();
+    list.forEach(function (b) {
+      var w = W2[b.wh] || (W2[b.wh] = { id: b.wh, name: whName(b.wh), qty: 0, cbm: 0, items: 0, sh: {}, oldest: "", cs: {} });
+      w.qty += b.qty; w.cbm += b.cbm; w.items++; if (b.loc) w.sh[b.loc] = 1;
+      if (b.first && (!w.oldest || b.first < w.oldest)) w.oldest = b.first;
+      var c = w.cs[b.cust] || (w.cs[b.cust] = { cust: b.cust, name: b.custName || custName(b.cust), list: [], qty: 0, cbm: 0, sh: {}, first: "" });
+      c.list.push(b); c.qty += b.qty; c.cbm += b.cbm; if (b.loc) c.sh[b.loc] = 1;
+      if (b.first && (!c.first || b.first < c.first)) c.first = b.first;
+    });
+    var whs = Object.keys(W2).map(function (k) {
+      var w = W2[k];
+      w.shelves = Object.keys(w.sh).length;
+      w.custs = Object.keys(w.cs).map(function (x) { var c = w.cs[x]; c.shelves = Object.keys(c.sh).length; c.list = c.list.slice().sort(function (a, b) { return (a.loc || "~").localeCompare(b.loc || "~", undefined, { numeric: true }) || (a.desc || "").localeCompare(b.desc || ""); }); return c; })
+        .sort(function (a, b) { return b.cbm - a.cbm; });
+      w.moves = trs.filter(function (t) { return t.date >= since && (t.fromWh === w.id || t.toWh === w.id) && (cid ? t.customerId === cid : I.cust === "all" || t.customerId === I.cust); })
+        .sort(function (a, b) { return (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")); });
+      return w;
+    }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var tot = { qty: 0, cbm: 0, items: list.length, custs: {} };
+    list.forEach(function (b) { tot.qty += b.qty; tot.cbm += b.cbm; tot.custs[b.cust] = 1; });
+    // customer × warehouse CBM
+    var cx = {};
+    list.forEach(function (b) { var r = cx[b.cust] || (cx[b.cust] = { name: b.custName || custName(b.cust), by: {}, cbm: 0, qty: 0 }); r.by[b.wh] = (r.by[b.wh] || 0) + b.cbm; r.cbm += b.cbm; r.qty += b.qty; });
+    return { whs: whs, tot: tot, matrix: Object.keys(cx).map(function (k) { return cx[k]; }).sort(function (a, b) { return b.cbm - a.cbm; }) };
+  }
+  function mvText(t) {
+    var l = t.lines || [], q = 0;
+    l.forEach(function (x) { q += units(x); });
+    return (t.kind === "wh" ? (t.fromWhName || whName(t.fromWh)) + " → " + (t.toWhName || whName(t.toWh)) + (t.toLoc ? " · " + t.toLoc : "") : (t.fromWhName || whName(t.fromWh)) + ": " + l.map(function (x) { return x.fromLoc || "no shelf"; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(", ") + " → " + (t.toLoc || "")) +
+      " · " + q0(q) + " · " + (t.customerName || "");
+  }
+  function viewWhRep() {
+    var list = stockRows(), d = whRepData(list);
+    var h = '<p class="sub" style="margin:0 0 10px">Remaining stock in each warehouse – who has goods, on which shelf, how much, since when, and moves in the last 30 days. Pick a warehouse above for its own report, or keep “All warehouses” for the overall report.</p>' + bar("wh");
+    if (!d.whs.length) return h + '<div class="card empty"><b>No stock</b></div>';
+    h += '<div class="whr-grid">' + d.whs.map(function (w) {
+      return '<button class="whr-card' + (I.wh === w.id ? " on" : "") + '" data-inv-wh="' + e(w.id) + '"><span class="whr-name">🏢 ' + e(w.name) + '</span><span class="whr-big">' + n3(w.cbm) + "<small> CBM</small></span>" +
+        '<span class="whr-sub">' + w.custs.length + (w.custs.length === 1 ? " customer" : " customers") + " · " + w.shelves + " shelves · " + q0(w.qty) + " pcs</span>" +
+        '<span class="whr-bar"><i style="width:' + Math.max(3, Math.round(w.cbm / Math.max(d.tot.cbm, 1e-9) * 100)) + '%"></i></span><span class="whr-sub">Oldest goods ' + ageDays(w.oldest) + " days · " + w.moves.length + " moves (30 days)</span></button>";
+    }).join("") + "</div>";
+    if (d.whs.length > 1) {
+      h += '<div class="section-title"><h2>Overall – customers in each warehouse (CBM)</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Customer</th>' + d.whs.map(function (w) { return '<th class="r">' + e(w.name) + "</th>"; }).join("") + '<th class="r">Total</th></tr></thead><tbody>' +
+        d.matrix.map(function (r) { return "<tr><td><b>" + e(r.name) + "</b></td>" + d.whs.map(function (w) { return '<td class="r">' + (r.by[w.id] ? n3(r.by[w.id]) : "—") + "</td>"; }).join("") + '<td class="r"><b>' + n3(r.cbm) + "</b></td></tr>"; }).join("") +
+        '<tr class="tot"><td><b>Total</b></td>' + d.whs.map(function (w) { return '<td class="r"><b>' + n3(w.cbm) + "</b></td>"; }).join("") + '<td class="r"><b>' + n3(d.tot.cbm) + "</b></td></tr></tbody></table></div>";
+    }
+    h += d.whs.map(function (w) {
+      return '<div class="section-title"><h2>🏢 ' + e(w.name) + '</h2><span class="sub" style="margin:0">' + q0(w.qty) + " pcs · " + n3(w.cbm) + " CBM</span></div>" +
+        w.custs.map(function (c) {
+          return '<div class="card flush whr-cust"><div class="whr-ch"><b>' + e(c.name) + "</b><span>" + c.shelves + " shelves · " + q0(c.qty) + " pcs · <b>" + n3(c.cbm) + " CBM</b></span></div>" +
+            '<div class="table-wrap"><table class="inv-t"><thead><tr><th>Shelf</th><th>Item</th><th class="r">Qty</th><th class="r">CBM</th><th>Since</th><th>Last move</th></tr></thead><tbody>' +
+            c.list.map(function (b) {
+              var lm = lastMove(b);
+              return '<tr data-href="#/inv/i/' + encodeURIComponent(b.key) + '" style="cursor:pointer"' + (b.qty < 0 ? ' class="neg"' : "") + "><td>" + (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : "—") + "</td><td><b>" + e(b.desc) + "</b><br><small>" + e(pkgName(b.pkg)) +
+                ((b.pids || []).length ? " · 🏷️ " + e(b.pids.join(", ")) : "") + "</small>" + (b.exp ? " " + expChip(b.exp) : "") + '</td><td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td><td>" + e(A.fmtDate(b.first)) +
+                "<br><small>" + ageDays(b.first) + " days</small></td><td>" + (lm ? "⇄ " + e(A.fmtDate(lm.date)) + "<br><small>from " + e(lm.from || "") + "</small>" : "—") + "</td></tr>";
+            }).join("") + "</tbody></table></div></div>";
+        }).join("") +
+        (w.moves.length ? '<div class="card stack"><b>⇄ Moves in the last 30 days</b>' + w.moves.slice(0, 12).map(function (t) { return '<a class="wh-moved" href="#/mv/t/' + e(t.id) + '">' + e(mvText(t)) + "<small>" + e(t.no || "") + " · " + e(A.fmtDate(t.date)) + " " + e(t.time || "") + "</small></a>"; }).join("") + "</div>" : "");
+    }).join("");
+    return h;
   }
 
   /** 8.7.32: goods with an expiry date – expired, within 30 days, within 60 days, later (FEFO: the earliest goes out first) */
@@ -527,12 +599,14 @@
 
   function fileBase(kind) {
     var r = range();
+    if (kind === "wh") return (I.wh === "all" ? "Warehouse report – all warehouses " : "Warehouse report – " + whName(I.wh) + " ") + A.today();
     return kind === "report" ? "Stock report " + r.from + " to " + r.to : kind === "loc" ? "Stock by location " + A.today() : "Stock on hand " + A.today();
   }
   function pdf(kind, share) {
     try {
       var o = { by: user().name || "", filter: filterLabel(), today: A.today(), pkgName: pkgName, whName: whName, fq: fq }, doc;
       if (kind === "report") doc = A.P.buildStockReport(reportData(), A.C, o);
+      else if (kind === "wh") { o.title = I.wh === "all" ? "WAREHOUSE REPORT – ALL" : "WAREHOUSE REPORT"; o.mvText = mvText; o.lastMove = lastMove; o.ageDays = ageDays; doc = A.P.buildWhStock(whRepData(stockRows()), A.C, o); }
       else {
         var list = stockRows();
         if (kind === "loc") list = list.slice().sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || (a.loc || "~").localeCompare(b.loc || "~", undefined, { numeric: true }); });
@@ -551,7 +625,17 @@
     }));
     var byC = [["Customer", "Items", "Qty", "CBM", "Warehouses"]].concat(sm.custs.map(function (x) { return [x.name, x.items, r3(x.qty), r3(x.cbm), Object.keys(x.whs).map(whName).join(", ")]; }));
     var byW = [["Warehouse", "Customers", "Items", "Qty", "CBM"]].concat(sm.whs.map(function (x) { return [x.name, Object.keys(x.custs).length, x.items, r3(x.qty), r3(x.cbm)]; }));
-    if (kind === "report") {
+    if (kind === "wh") {
+      var wd = whRepData(rowsNow);
+      var sumW = [["Warehouse", "Customers", "Shelves used", "Items", "Qty", "CBM", "Oldest goods (date)", "Oldest (days)", "Moves (30 days)"]].concat(wd.whs.map(function (w) { return [w.name, w.custs.length, w.shelves, w.items, r3(w.qty), r3(w.cbm), w.oldest, ageDays(w.oldest), w.moves.length]; }))
+        .concat([["Total", Object.keys(wd.tot.custs).length, "", wd.tot.items, r3(wd.tot.qty), r3(wd.tot.cbm), "", "", ""]]);
+      var mx = [["Customer"].concat(wd.whs.map(function (w) { return w.name + " CBM"; })).concat(["Total CBM", "Total qty"])].concat(wd.matrix.map(function (r) { return [r.name].concat(wd.whs.map(function (w) { return r3(r.by[w.id] || 0); })).concat([r3(r.cbm), r3(r.qty)]); }));
+      var det = [["Warehouse", "Customer", "Shelf", "Item", "Package", "Pallet IDs", "Qty", "CBM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
+      wd.whs.forEach(function (w) { w.custs.forEach(function (c) { c.list.forEach(function (b) { var lm = lastMove(b); det.push([w.name, c.name, b.loc || "", b.desc, pkgName(b.pkg), (b.pids || []).join(", "), fq(b.qty, b.per), r3(b.cbm), b.first, ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
+      var mvs = [["Date", "Time", "No", "Customer", "From warehouse", "To warehouse", "Item", "From shelf", "To shelf", "Qty", "CBM", "By"]], seen = {};
+      wd.whs.forEach(function (w) { w.moves.forEach(function (t) { if (seen[t.id]) return; seen[t.id] = 1; (t.lines || []).forEach(function (l) { mvs.push([t.date, t.time || "", t.no || "", t.customerName || "", t.fromWhName || whName(t.fromWh), t.toWhName || whName(t.toWh), l.desc || "", l.fromLoc || "", l.toLoc || "", fq(units(l), l.per), r3(l.cbm), t.createdByName || ""]); }); }); });
+      sheets = [{ name: "Summary", rows: sumW }, { name: "Customers x warehouse", rows: mx }, { name: "Details", rows: det }, { name: "Moves 30 days", rows: mvs }];
+    } else if (kind === "report") {
       var d = reportData(), sum = [["Customer", "Opening pcs", "Opening CBM", "IN pcs", "IN CBM", "OUT pcs", "OUT CBM", "Closing pcs", "Closing CBM"]], items = [["Customer", "Item", "Package", "Location", "Warehouse", "Opening", "IN", "OUT", "Closing", "Closing CBM"]];
       d.custs.forEach(function (c) {
         var t = c.t; sum.push([c.name, t.oq, r3(t.oc), t.iq, r3(t.ic), t.xq, r3(t.xc), t.cq, r3(t.cc)]);
@@ -569,6 +653,8 @@
 
   document.addEventListener("click", function (ev) {
     if (ev.target.closest && ev.target.closest("[data-inv-exp]")) { I.tab = "exp"; return; }
+    var wt = ev.target.closest && ev.target.closest("[data-inv-wh]");
+    if (wt && A) { var wv = wt.getAttribute("data-inv-wh"); I.wh = I.wh === wv ? "all" : wv; A.route(); return; }
     var t = ev.target.closest && ev.target.closest("[data-inva]");
     if (!t || !A) return;
     var a = t.getAttribute("data-inva");
@@ -593,7 +679,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { verify: verify, problemText: problemText, trsFor: trsFor, follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { lastMove: lastMove, ageDays: ageDays, mvText: function (t) { A = A || window.EZApp; return mvText(t); }, whRepData: function (l, cid) { A = A || window.EZApp; return whRepData(l, cid); }, verify: verify, problemText: problemText, trsFor: trsFor, follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   /** 8.9.2 (owner): phone pop-ups to the managers when customer goods are 30 / 7 days from expiry and when they expire.

@@ -2336,6 +2336,56 @@
     return doc;
   }
 
+  /** 8.9.11 warehouse report – each warehouse or all (overall): remaining stock per warehouse, customer, shelf, with age, expiry and moves.
+   *  dd = EZInv.whRepData(list); o = {title, filter, today, by, pkgName, whName, fq, lastMove, ageDays, mvText} */
+  function buildWhStock(dd, cfg, o) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: (o.title || "Warehouse report") + " " + (o.today || ""), author: cfg.companyName || "" });
+    var y = invHead(doc, o.title || "WAREHOUSE REPORT", "Remaining stock as of " + d(o.today || ""), o.filter || "");
+    var room = function (h) { if (y > 280 - h) { doc.addPage(); y = 16; } };
+    section(doc, "A. SUMMARY BY WAREHOUSE", y);
+    y = table(doc, y + 2, [["Warehouse", 48, "left"], ["Customers", 22, "right"], ["Shelves", 20, "right"], ["Items", 18, "right"], ["Qty", 24, "right"], ["CBM", 26, "right"], ["Oldest (days)", 24, "right"]],
+      dd.whs.map(function (w) { return [w.name, String(w.custs.length), String(w.shelves), String(w.items), invQ(w.qty), num(w.cbm, 3), String(o.ageDays(w.oldest))]; })
+        .concat(dd.whs.length > 1 ? [["Total", String(Object.keys(dd.tot.custs).length), "", String(dd.tot.items), invQ(dd.tot.qty), num(dd.tot.cbm, 3), ""]] : []), { boldLast: dd.whs.length > 1 }) + 6;
+    var letter = "B";
+    if (dd.whs.length > 1) {
+      room(30);
+      section(doc, "B. CUSTOMERS IN EACH WAREHOUSE (CBM)", y);
+      var cw = Math.floor((182 - 52) / (dd.whs.length + 1) * 10) / 10;
+      y = table(doc, y + 2, [["Customer", 182 - cw * (dd.whs.length + 1), "left"]].concat(dd.whs.map(function (w) { return [w.name, cw, "right"]; })).concat([["Total", cw, "right"]]),
+        dd.matrix.map(function (r) { return [r.name].concat(dd.whs.map(function (w) { return r.by[w.id] ? num(r.by[w.id], 3) : "-"; })).concat([num(r.cbm, 3)]); })
+          .concat([["Total"].concat(dd.whs.map(function (w) { return num(w.cbm, 3); })).concat([num(dd.tot.cbm, 3)])]), { boldLast: true }) + 6;
+      letter = "C";
+    }
+    dd.whs.forEach(function (w, wi) {
+      doc.addPage(); y = 16;
+      section(doc, String.fromCharCode(letter.charCodeAt(0) + wi) + ". " + w.name.toUpperCase() + "  ·  " + invQ(w.qty) + " pcs  ·  " + num(w.cbm, 3) + " CBM  ·  " + w.custs.length + " customers  ·  " + w.shelves + " shelves", y);
+      y += 10;
+      w.custs.forEach(function (c) {
+        room(24);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+        doc.text(String(c.name || ""), M, y + 4);
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+        doc.text(c.shelves + " shelves · " + invQ(c.qty) + " pcs · " + num(c.cbm, 3) + " CBM · since " + d(c.first), M + W, y + 4, { align: "right" });
+        y = table(doc, y + 6, [["Shelf", 22], ["Item", 60, "left"], ["Qty", 18, "right"], ["CBM", 20, "right"], ["Received", 20], ["Days", 12, "right"], ["Last move", 30, "left"]],
+          c.list.map(function (b) {
+            var lm = o.lastMove(b), pids = (b.pids || []).length;
+            return [b.loc || "-", (b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")" + (b.exp ? " exp " + d(b.exp) : "") + (pids ? " · " + pids + (pids === 1 ? " pallet" : " pallets") : ""),
+              o.fq(b.qty, b.per), num(b.cbm, 3), d(b.first), String(o.ageDays(b.first)), lm ? d(lm.date) + " from " + (lm.from || "") : "-"];
+          }).concat([["", "Total " + (c.name || ""), invQ(c.qty), num(c.cbm, 3), "", "", ""]]), { boldLast: true }) + 5;
+      });
+      if (w.moves.length) {
+        room(24);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("Moves in the last 30 days", M, y + 4); doc.setFont("helvetica", "normal");
+        y = table(doc, y + 6, [["Date", 20], ["No", 26], ["Moved", 136, "left"]], w.moves.map(function (t) { return [d(t.date), t.no || "", String(o.mvText(t)).replace(/→/g, "->")]; })) + 5;
+      }
+    });
+    invEnd(doc, y, o, "Stock is worked out from every Goods IN / OUT note and every move (⇄ Move goods) recorded in the app.".replace("⇄ ", ""));
+    footer(doc, { claimNo: (o.title || "Warehouse report") + " · " + d(o.today || "") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
   /** 7.13 stock report for a period: d = { range: {from, to, label, kind}, custs: [{name, rows: [{b, p}], t}], tot, days } */
   function buildStockReport(dd, cfg, o) {
     var jsPDF = window.jspdf.jsPDF;
@@ -2483,5 +2533,5 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
