@@ -429,6 +429,18 @@ service cloud.firestore {
       allow read: if whStaff() || salesStaff();
       allow write: if salesStaff();
     }
+    // 8.9.1 QuickMove connection: keys / addresses only for the main owner; the queue and the log are written by the server only
+    match /qmkeys/{id} {
+      allow read, write: if isMainOwner();
+    }
+    match /qmout/{id} {
+      allow read: if isMainOwner();
+      allow write: if false;
+    }
+    match /qmlog/{id} {
+      allow read: if isMainOwner();
+      allow write: if false;
+    }
     // monthly storage invoices: the number and the job never change; only the admin deletes (cancel instead)
     match /invoices/{id} {
       allow read: if salesStaff();

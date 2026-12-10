@@ -109,6 +109,19 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.7.37 (owner: "inbound item list needs search options"): the 📋 Item picker on Goods IN / OUT lines has a 🔍 button → `skuFind(row)` sheet: search the
   customer's items by code, name, barcode or note (all words must match, up to 60 shown), tap = picks it (fires the select's change → `skuFill`). Item list page
   search box shows from 4 items (was 9). No rules change.
+- 8.9.1 **QuickMove connection** (owner: "connect EZ app to QuickMove"; their system is the ASP.NET web app at yamama.quickmovetech.com – reference only, behind
+  their login, no public API found): our side is built, waiting for QuickMove's developer. `functions/quickmove.js`: **`qmWebhook`** (HTTPS POST JSON, header
+  `x-ez-key` or `Authorization: Bearer` = `qmkeys/main.inKey`) reads a job order in many shapes (`parseJob`: {customer, jobOrder, lines} / job_no / number …),
+  matches the warehouse customer (QuickMove id `qmId`, else same name, else new "From QuickMove"), writes `jobs/qm_<id>` {source "quickmove", jobNo, jobType,
+  jobStatus (cancel → cancelled, close → completed), customerId, lines [{sku, desc, pkg, qty, per, l, w, h, cbm, loc, exp}], container, vehicle, ref, remarks},
+  logs `qmlog`, pings `_office` for a new job. **`qmNoteOut`** (whmoves onWrite): notes with `jobId` "qm_…" → `qmout/{noteId}` {payload (`outPayload`: GRN / DO,
+  our note no = Idempotency-Key, lines with pallet ID, location, expiry, damage), status waiting | sent | error} and POSTs to `qmkeys/main.outUrl` (key in
+  `outHeader`, default Authorization Bearer); QuickMove's number back → `whmoves.qmNo` (note page "QuickMove no."); deleted / unlinked note → action "cancel".
+  **`quickmove`** callable (main owner): retry waiting / test. App settings → "🔗 QuickMove connection" (main owner): make / renew the secret key, copy address +
+  key, example message, Share with QuickMove, on / off, their address + key, Send a test, received / sent lists. Goods IN / OUT: QuickMove jobs show
+  "QuickMove · JO · N lines"; "📥 Fill the N lines from the job order" (`qmFill`) + vehicle / container / ref. Rules (publish!): `qmkeys` isMainOwner,
+  `qmout` / `qmlog` read isMainOwner, write server only. Needs `firebase deploy --only functions,firestore:rules`. Tested on the emulator (wrong key 401,
+  job + customer match, note → POST with key, qmNo back, no repeat post).
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

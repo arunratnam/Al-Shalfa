@@ -119,3 +119,9 @@ async function mailCall(callerUid, data, test) {
 }
 exports.mailbox = functions.runWith({ memory: "512MB", timeoutSeconds: 120 }).https.onCall((data, ctx) => mailCall(ctx.auth && ctx.auth.uid, data));
 exports._mailCall = mailCall;
+
+// 8.9.1 QuickMove connection: qmWebhook (job orders in), qmNoteOut (goods notes out), quickmove (owner: retry / test)
+const qm = require("./quickmove");
+exports.qmWebhook = qm.qmWebhook;
+exports.qmNoteOut = qm.qmNoteOut;
+exports.quickmove = qm.quickmove;

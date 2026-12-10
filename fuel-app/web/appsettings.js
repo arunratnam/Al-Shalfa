@@ -36,8 +36,94 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      itemsCard();
+      itemsCard() + qmCard();
   }
+  // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main owner only; server: functions/quickmove.js)
+  var Q = { cfg: null, out: [], log: [], subs: [], uid: "" };
+  function qmWatch() {
+    var uid = (A.st.user || {}).uid || "";
+    if (Q.subs.length && Q.uid === uid) return;
+    Q.subs.forEach(function (f) { f(); });
+    Q.uid = uid;
+    var d = A.S.db();
+    Q.subs = [
+      d.collection("qmkeys").doc("main").onSnapshot(function (s) { Q.cfg = s.exists ? s.data() : {}; A.refresh(); }, function () { Q.cfg = {}; Q.err = "rules"; A.refresh(); }),
+      d.collection("qmout").orderBy("at", "desc").limit(15).onSnapshot(function (s) { Q.out = s.docs.map(function (x) { var o = x.data(); o.id = x.id; return o; }); A.refresh(); }, function () {}),
+      d.collection("qmlog").orderBy("at", "desc").limit(10).onSnapshot(function (s) { Q.log = s.docs.map(function (x) { return x.data(); }); A.refresh(); }, function () {})
+    ];
+  }
+  function hookUrl() { var c = (window.EZ_CONFIG || {}).firebase || {}; return "https://us-central1-" + (c.projectId || "ezfuel-20933") + ".cloudfunctions.net/qmWebhook"; }
+  function newKey() { var a = new Uint8Array(24); crypto.getRandomValues(a); return "ezqm_" + Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  var SAMPLE = JSON.stringify({ customer: { id: "C-0012", code: "OTIS", name: "OTIS Kuwait", contact: "Mr. Ali", phone: "+965 5000 0000", email: "ali@example.com" },
+    jobOrder: { id: "5501", jobNo: "EZ-JO-00079-YM", type: "Inbound", status: "Open", warehouse: "Shuaiba", storageType: "General", plannedDate: "2026-12-12",
+      containerNo: "MSCU1234567", containerSize: "40HC", sealNo: "123456", vehicleNo: "KWT 12-34567", customerRef: "BL-998877", remarks: "" },
+    lines: [{ itemCode: "A-100", barcode: "6291000000001", description: "Lift motor", uom: "Pallet", quantity: 4, unitsPerPackage: 0, length: 120, width: 100, height: 150, cbm: 7.2, weight: 900, location: "", expiryDate: "" }] }, null, 2);
+  function qmCard() {
+    qmWatch();
+    var c = Q.cfg;
+    var h = '<div class="section-title"><h2>🔗 QuickMove connection</h2></div>';
+    if (!c) return h + '<div class="card empty">Loading…</div>';
+    if (Q.err === "rules") return h + '<div class="banner bad">The new Firebase rules are not published yet – publish them, then open this page again.</div>';
+    var waiting = Q.out.filter(function (o) { return o.status !== "sent"; }).length;
+    var st = !c.inKey ? ["warn", "Not set up yet"] : c.on === false ? ["bad", "Switched off"] : ["ok", "On" + (c.outUrl ? " · both ways" : " · receiving job orders")];
+    return h + '<div class="card stack qm-card">' +
+      '<div class="spread"><b>Status</b><span class="chip ' + st[0] + '">' + e(st[1]) + "</span></div>" +
+      '<p class="sub" style="font-size:12.5px;margin:0">QuickMove sends a job order (customer + item lines) → it appears in the app on Goods IN / OUT. ' +
+      "Goods IN / OUT saved against a QuickMove job order go back to QuickMove. Give part 1 to QuickMove's developer; type part 2 when they send their address.</p>" +
+      '<h3 style="margin:6px 0 0">1 · QuickMove → EZ app (give this to QuickMove)</h3>' +
+      '<div class="field"><label>Address (HTTPS POST, JSON)</label><div class="wh-cust"><input readonly value="' + e(hookUrl()) + '"><button type="button" class="btn small" data-qm="copy" data-v="' + e(hookUrl()) + '">Copy</button></div></div>' +
+      (c.inKey ? '<div class="field"><label>Secret key (header x-ez-key)</label><div class="wh-cust"><input readonly value="' + e(c.inKey) + '"><button type="button" class="btn small" data-qm="copy" data-v="' + e(c.inKey) + '">Copy</button></div></div>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" data-qm="sample">📄 Example message</button><button type="button" class="btn small" data-qm="share">↗ Share with QuickMove</button>' +
+        '<button type="button" class="btn small" data-qm="key">🔄 New key</button><button type="button" class="btn small" data-qm="onoff">' + (c.on === false ? "▶ Switch on" : "⏸ Switch off") + "</button></div>"
+        : '<button type="button" class="btn primary" data-qm="key">🔑 Make the secret key</button>') +
+      '<h3 style="margin:10px 0 0">2 · EZ app → QuickMove (from QuickMove\'s developer)</h3>' +
+      '<div class="field"><label for="qm-url">QuickMove address for our Goods IN / OUT</label><input id="qm-url" type="url" placeholder="https://… (they give it)" value="' + e(c.outUrl || "") + '"></div>' +
+      '<div class="grid2"><div class="field"><label for="qm-okey">Their API key / token</label><input id="qm-okey" type="password" autocomplete="off" value="' + e(c.outKey || "") + '"></div>' +
+      '<div class="field"><label for="qm-ohdr">Key goes in header</label><input id="qm-ohdr" placeholder="Authorization" value="' + e(c.outHeader || "") + '"></div></div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small primary" data-qm="save">Save</button>' + (c.outUrl ? '<button type="button" class="btn small" data-qm="test">📡 Send a test</button>' : "") +
+      (waiting ? '<button type="button" class="btn small" data-qm="retry">↻ Send the ' + waiting + " waiting now</button>" : "") + "</div>" +
+      (Q.log.length ? '<h3 style="margin:10px 0 0">Received from QuickMove</h3><div class="list">' + Q.log.map(function (l) {
+        return '<div class="item"><div class="grow"><b>' + (l.ok ? "✅ " + e(l.jobNo || "") + " · " + e(l.company || "") : "❌ " + e(l.error || "Refused")) + "</b>" +
+          '<div class="sub" style="font-size:12px">' + e(A.fmtDate(A.dateOf(l.at))) + " " + e(new Date(l.at).toTimeString().slice(0, 5)) + (l.ok ? " · " + (l.isNew ? "new" : "updated") + " · " + (l.lines || 0) + " lines · " + e(l.status || "") : "") + "</div></div></div>";
+      }).join("") + "</div>" : "") +
+      (Q.out.length ? '<h3 style="margin:10px 0 0">Sent to QuickMove</h3><div class="list">' + Q.out.map(function (o) {
+        return '<div class="item"><div class="grow"><b>' + (o.status === "sent" ? "✅ " : o.status === "error" ? "❌ " : "⏳ ") + e(o.noteNo || o.id) + " → " + e(o.jobNo || "") + (o.qmNo ? " · QuickMove " + e(o.qmNo) : "") + (o.action === "cancel" ? " · cancelled" : "") + "</b>" +
+          '<div class="sub" style="font-size:12px">' + e(o.company || "") + (o.error ? " · " + e(o.error) : "") + "</div></div></div>";
+      }).join("") + "</div>" : "") + "</div>";
+  }
+  function qmSet(o, msg) {
+    o.at = Date.now(); o.by = A.st.user.name || ""; o.byUid = A.st.user.uid;
+    return A.S.db().collection("qmkeys").doc("main").set(o, { merge: true }).then(function () { if (msg) A.toast(msg); })
+      .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); });
+  }
+  function qmText() { var c = Q.cfg || {}; return "EZ-STORAGES ↔ QuickMove connection\n\nSend each job order (HTTPS POST, JSON) to:\n" + hookUrl() + "\n\nHeader:  x-ez-key: " + c.inKey + "\n\nWe answer {ok: true, ref, ...}. Send the same job order again when it changes, is cancelled or closed.\n\nExample message:\n" + SAMPLE; }
+  function qmCall(op) {
+    A.toast(op === "test" ? "Sending a test…" : "Sending…");
+    return A.S.callFn("quickmove", { op: op }).then(function (r) {
+      A.toast(op === "test" ? (r.ok ? "✅ QuickMove answered (" + r.status + ")" : "❌ QuickMove answered " + r.status + (r.body ? ": " + r.body.slice(0, 120) : "")) : "Sent " + r.sent + (r.failed ? " · " + r.failed + " still failing" : ""));
+    }).catch(function (x) { A.toast(x.noServer ? "The server part is not deployed yet – firebase deploy --only functions" : x.message); });
+  }
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest && ev.target.closest("[data-qm]");
+    if (!el || !A || !can()) return;
+    var a = el.getAttribute("data-qm"), c = Q.cfg || {};
+    if (a === "copy") { try { navigator.clipboard.writeText(el.getAttribute("data-v")).then(function () { A.toast("Copied"); }); } catch (x) { A.toast("Couldn't copy"); } }
+    else if (a === "key") {
+      if (c.inKey && !confirm("Make a new key? QuickMove must then use the new key – the old one stops working at once.")) return;
+      qmSet({ inKey: newKey(), on: true }, "Secret key made – give it to QuickMove");
+    } else if (a === "onoff") qmSet({ on: c.on === false }, c.on === false ? "QuickMove connection on" : "QuickMove connection switched off");
+    else if (a === "sample") A.sheet('<h2>Example message from QuickMove</h2><p class="sub">QuickMove posts this to the address with the key in the header <b>x-ez-key</b>. Other field names are understood too (jobNo / job_no / number…).</p><pre style="white-space:pre-wrap;font-size:11.5px;max-height:55vh;overflow:auto">' + e(SAMPLE) + '</pre><button type="button" class="btn" data-qm="copy" data-v="' + e(SAMPLE) + '">Copy</button>');
+    else if (a === "share") {
+      var t = qmText();
+      if (navigator.share) navigator.share({ title: "EZ-STORAGES ↔ QuickMove", text: t }).catch(function () {});
+      else { try { navigator.clipboard.writeText(t).then(function () { A.toast("Copied – paste it in WhatsApp / email to QuickMove"); }); } catch (x) { A.toast("Couldn't copy"); } }
+    } else if (a === "save") {
+      var url = (document.getElementById("qm-url").value || "").trim();
+      if (url && !/^https:\/\//i.test(url)) { A.toast("The address must start with https://"); return; }
+      qmSet({ outUrl: url, outKey: (document.getElementById("qm-okey").value || "").trim(), outHeader: (document.getElementById("qm-ohdr").value || "").trim() }, "Saved");
+    } else if (a === "test") qmCall("test");
+    else if (a === "retry") qmCall("retry");
+  });
   // 8.7.19 demo: item list (SKU) per customer – Off / Only me / Everyone (settings/appcfg.items)
   var ITEMS = [
     { id: "off", title: "Off", text: "Goods lines are typed as before." },
@@ -75,7 +161,7 @@
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · goods note format · item list" }] : [];
+      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · goods note format · item list · QuickMove" }] : [];
     },
     holdRefresh: function () { return false; }
   });

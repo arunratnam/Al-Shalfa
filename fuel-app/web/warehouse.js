@@ -378,8 +378,37 @@
       return custId && (j.customerId === custId || (!j.customerId && String(j.company || "").trim().toLowerCase() === low));
     }).sort(function (a, b) { return (b.jobNo || "").localeCompare(a.jobNo || ""); });
     return '<option value="">' + (list.length ? "No job order" : custId ? "No open job order for this customer" : "Choose the customer first") + "</option>" + list.map(function (j) {
-      return '<option value="' + e(j.id) + '"' + (j.id === cur ? " selected" : "") + ">" + e(j.jobNo) + " · " + e(j.company) + "</option>";
+      return '<option value="' + e(j.id) + '"' + (j.id === cur ? " selected" : "") + ">" + (j.source === "quickmove" ? "QuickMove · " : "") + e(j.jobNo) + " · " + e(j.company) + (j.lineCount ? " · " + j.lineCount + " lines" : "") + "</option>";
     }).join("");
+  }
+  /** 8.9.1: a QuickMove job order with item lines → "Fill the lines from the job order" */
+  function qmFillBox(jobId) {
+    var j = W.jobs.filter(function (x) { return x.id === jobId; })[0];
+    if (!j || j.source !== "quickmove") return "";
+    var n = (j.lines || []).length;
+    return '<div class="banner" style="margin-top:6px">🔗 QuickMove job order ' + e(j.jobNo) + (j.containerNo ? " · " + e(j.containerNo) : "") + (j.startDate ? " · " + e(A.fmtDate(j.startDate)) : "") +
+      (n ? ' <button type="button" class="btn small primary" data-wa="qm-fill" data-id="' + e(j.id) + '">📥 Fill the ' + n + " line" + (n === 1 ? "" : "s") + " from the job order</button>" : " · no item lines sent") +
+      (j.remarks ? '<div class="sub" style="font-size:12px">' + e(j.remarks) + "</div>" : "") + "</div>";
+  }
+  function qmFill(jobId) {
+    var j = W.jobs.filter(function (x) { return x.id === jobId; })[0], box = document.getElementById("wh-items");
+    if (!j || !box) return;
+    var hasTyped = Array.prototype.some.call(box.querySelectorAll(".wh-item"), function (r) { var d = r.querySelector('[data-k="desc"]'), q = r.querySelector('[data-k="qty"]'); return (d && d.value.trim()) || (q && Number(q.value)); });
+    if (hasTyped && !confirm("Replace the lines you typed with the job order's lines?")) return;
+    var isIn = (document.getElementById("wh-form") || {}).getAttribute && document.getElementById("wh-form").getAttribute("data-type") !== "out";
+    box.innerHTML = (j.lines || []).map(function (l) {
+      var it = { desc: l.desc || l.sku || "", pkg: l.pkg || "pallet", qty: Number(l.qty) || "", l: Number(l.l) || "", w: Number(l.w) || "", h: Number(l.h) || "" };
+      if (!(it.l * it.w * it.h > 0) && Number(l.cbm) > 0) it.cbmIn = Number(l.cbm);
+      if (Number(l.per) > 1) it.per = Number(l.per);
+      if (l.sku && itemsOn()) it.sku = l.sku;
+      if (isIn && l.exp) it.exp = l.exp;
+      if (l.loc) it.loc = l.loc;
+      return itemRow(it);
+    }).join("") || itemRow({ pkg: "pallet" });
+    [["f-vehicleNo", j.vehicleNo], ["f-containerNo", j.containerNo], ["f-customerRef", j.ref]].forEach(function (p) { var i = document.getElementById(p[0]); if (i && !i.value && p[1]) i.value = p[1]; });
+    updateTotals();
+    if (W.live) saveSoon();
+    A.toast((j.lines || []).length + " lines filled from QuickMove " + j.jobNo + " – check the quantities you really received");
   }
 
   function viewForm(type, id, custId, dkey) {
@@ -440,7 +469,7 @@
       '<div class="field" data-f="customerId"><label for="f-customerId">Customer</label><div class="wh-cust"><select id="f-customerId" name="customerId"><option value="">Choose…</option>' +
       custList().map(function (c) { return '<option value="' + e(c.id) + '"' + (m.customerId === c.id ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") +
       '</select><button type="button" class="btn small" data-wa="cust-new-inline">+ New customer</button></div></div>' +
-      '<div class="field" data-f="jobId"><label for="f-jobId">Job order (optional)</label><select id="f-jobId" name="jobId">' + jobOptions(m.customerId, m.jobId) + "</select></div>" +
+      '<div class="field" data-f="jobId"><label for="f-jobId">Job order (optional)</label><select id="f-jobId" name="jobId">' + jobOptions(m.customerId, m.jobId) + '</select><div id="qm-fill">' + qmFillBox(m.jobId) + "</div></div>" +
       '<div class="grid2">' + A.field("vehicleNo", "Vehicle number", "text", m.vehicleNo || "", 'placeholder="e.g. KWT 12-34567"') +
       A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
@@ -1071,7 +1100,7 @@
       (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") +
       (isIn && window.EZScan ? '<button class="btn" data-wa="labels" data-id="' + e(m.id) + '">🏷️ Pallet labels (QR)</button>' : "") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
-      (m.jobNo ? kv("Job order", m.jobNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
+      (m.jobNo ? kv("Job order", m.jobNo) : "") + (m.qmNo ? kv("QuickMove no.", m.qmNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs" + ((m.items || []).some(function (it) { return Number(it.per) > 1; }) ? " = " + A.sum(m.items, function (it) { return Number(it.per) > 1 ? pcsOf(it) : Number(it.qty) || 0; }) + " units" : "") + " · " + n3(t.cbm) + " CBM") + "</div></div>" +
       (isIn ? noteShelf(m) : "") +
@@ -1879,6 +1908,7 @@
     }
     else if (a === "shelf-del") { var dm = findMove(el.getAttribute("data-id")); if (dm) shelfDel(dm, el.getAttribute("data-loc")); }
     else if (a === "labels") window.EZScan.labels(findMove(el.getAttribute("data-id")));
+    else if (a === "qm-fill") qmFill(el.getAttribute("data-id"));
     else if (a === "item-add") {
       var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
       box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
@@ -1993,7 +2023,8 @@
   });
 
   document.addEventListener("change", function (ev) {
-    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); W.formCust = ev.target.value; skuRefresh(); }
+    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); W.formCust = ev.target.value; skuRefresh(); var qf0 = document.getElementById("qm-fill"); if (qf0) qf0.innerHTML = ""; }
+    if (ev.target.id === "f-jobId") { var qf = document.getElementById("qm-fill"); if (qf) qf.innerHTML = qmFillBox(ev.target.value); }
     var t = ev.target;
     if (t.getAttribute && t.getAttribute("data-k") === "sku" && t.closest(".wh-item")) { skuFill(t.closest(".wh-item"), t.value); return; }
     if (t.getAttribute && t.getAttribute("data-wa-file") === "line" && t.files && t.files.length) {
