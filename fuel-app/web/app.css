@@ -2160,3 +2160,7 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .wh-item-grid .wh-rcv input { min-width: 0; }
 .wh-item-grid:has(.wh-rcv) { grid-template-columns: 1.3fr .6fr 1.2fr 1.2fr .6fr .6fr .6fr .9fr; }
 @media (max-width: 620px) { .wh-item-grid:has(.wh-rcv) { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid:has(.wh-rcv) label.wh-exp, .wh-item-grid label.wh-rcv { grid-column: span 2; } }
+/* 8.9.2 expired goods: returned to the customer, never released by FEFO */
+.wh-expret { display: inline-block; margin: 3px 0 0; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: #fde2e2; color: #9b1c1c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wh-expret { background: #4a1717; color: #ffb4b4; } }
+:root[data-theme="dark"] .wh-expret { background: #4a1717; color: #ffb4b4; }

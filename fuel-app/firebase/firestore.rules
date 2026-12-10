@@ -430,6 +430,11 @@ service cloud.firestore {
       allow write: if salesStaff();
     }
     // 8.9.1 QuickMove connection: keys / addresses only for the main owner; the queue and the log are written by the server only
+    // 8.9.2 stock expiry pop-ups already sent (one doc per batch + expiry + level), written by a manager's / admin's app
+    match /stockalerts/{id} {
+      allow read, create: if isOffice();
+      allow update, delete: if isAdmin();
+    }
     match /qmkeys/{id} {
       allow read, write: if isMainOwner();
     }

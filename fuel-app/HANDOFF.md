@@ -127,6 +127,15 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   "QuickMove · JO · N lines"; "📥 Fill the N lines from the job order" (`qmFill`) + vehicle / container / ref. Rules (publish!): `qmkeys` isMainOwner,
   `qmout` / `qmlog` read isMainOwner, write server only. Needs `firebase deploy --only functions,firestore:rules`. Tested on the emulator (wrong key 401,
   job + customer match, note → POST with key, qmNo back, no repeat post).
+- 8.9.2 (owner: "same customer sends the same item again with another expiry; the old batch is expired"): each expiry is already its own batch. Now
+  **release skips expired batches** – `build` (inventory.js) sorts typed OUT lines' batches with the expired ones (expiry before the note date) last;
+  `isExpired(b)` (warehouse.js) in `checkStock`, Pick from stock (expired rows red "⛔ Expired – only as a return to the customer", qty empty, never "FEFO · take
+  first", confirm before adding), scan / addOut (toast), Item list Release (expired batches left out, banner + "Return expired to customer"). Expired goods leave
+  only as **"Expired – returned to customer"**: OUT lines `expRet: true` (hidden input, chip on form / note page, PDF "EXPIRED - returned to customer"; build
+  takes expired batches first for them); `itemReturn(x, dead)` makes that Goods OUT. **No expiry on the Item list** any more (sheet field removed, saved
+  `exp: ""`, Receive / skuFill no longer copy it; table column = "FEFO"). **Pop-ups**: `remindStock()` (manager / admin app, 6 s after whmoves load) pings
+  `_managers` per level – within 30 days, within 7 days (high), expired (high, "return them to the customer") – grouped, once per batch + expiry + level in
+  `stockalerts/{id}` (rules: read / create isOffice, update / delete isAdmin – publish!). Home alert card says "Expired: return to the customer".
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

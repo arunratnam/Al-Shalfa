@@ -133,10 +133,11 @@
         var per = c / q, rem = q, exact = B[m.customerId + "|" + wh + "|" + ik + "|" + loc], list;
         if (it.stk || exact) list = [exact || bucket(m, it, wh, ik, loc)];
         else {
-          // older / typed lines: FEFO – the earliest expiry first, then FIFO by the first IN date
-          var bs = baseOf(ik), ex = expOfKey(ik);
+          // older / typed lines: FEFO – the earliest expiry first, then FIFO by the first IN date.
+          // 8.9.2 (owner): batches already expired on the note date go last (they leave only as "returned to customer" – it.expRet takes them first)
+          var bs = baseOf(ik), ex = expOfKey(ik), dead = function (x) { return x.exp && x.exp < m.date ? (it.expRet ? 0 : 1) : (it.expRet ? 1 : 0); };
           list = Object.keys(B).map(function (k) { return B[k]; }).filter(function (x) { return x.cust === m.customerId && x.wh === wh && (x.ik === ik || (!ex && x.base === bs)) && x.qty > 0; })
-            .sort(function (a, b2) { return (a.exp || "9999").localeCompare(b2.exp || "9999") || (a.first || "").localeCompare(b2.first || ""); });
+            .sort(function (a, b2) { return dead(a) - dead(b2) || (a.exp || "9999").localeCompare(b2.exp || "9999") || (a.first || "").localeCompare(b2.first || ""); });
           if (!list.length) list = [bucket(m, it, wh, ik, loc)];
         }
         list.forEach(function (x, i) {
@@ -503,6 +504,46 @@
   window.EZInv = { stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
+  /** 8.9.2 (owner): phone pop-ups to the managers when customer goods are 30 / 7 days from expiry and when they expire.
+      Run from a manager's / admin's app; each batch + expiry + level is kept in stockalerts/{id}, so nobody gets it twice. */
+  function remindStock() {
+    var u = user();
+    if (I.reminding || !Array.isArray(I.moves) || !(u.role === "manager" || u.role === "admin")) return;
+    I.reminding = true;
+    var due = {};
+    buckets().forEach(function (b) {
+      if (!b.exp || !(b.qty > 1e-9)) return;
+      var d = daysTo(b.exp), lv = d < 0 ? "exp" : d <= 7 ? "7" : d <= 30 ? "30" : "";
+      if (!lv) return;
+      var tag = b.cust + "|" + b.wh + "|" + b.base + "|" + b.loc + "|" + b.exp + "|" + lv, h = 5381;
+      for (var i = 0; i < tag.length; i++) h = ((h * 33) ^ tag.charCodeAt(i)) >>> 0;
+      due["sa_" + h.toString(36) + "_" + tag.length] = { b: b, lv: lv, d: d };
+    });
+    var ids = Object.keys(due);
+    if (!ids.length) { I.reminding = false; return; }
+    var db = A.S.db();
+    db.collection("stockalerts").get().then(function (s) {
+      var seen = {};
+      s.docs.forEach(function (d) { seen[d.id] = 1; });
+      var fresh = ids.filter(function (id) { return !seen[id]; });
+      if (!fresh.length) return;
+      var batch = db.batch(), groups = { exp: [], "7": [], "30": [] };
+      fresh.slice(0, 400).forEach(function (id) {
+        var x = due[id];
+        groups[x.lv].push(x);
+        batch.set(db.collection("stockalerts").doc(id), { cust: x.b.custName || "", item: x.b.desc || "", exp: x.b.exp, level: x.lv, at: Date.now(), by: u.uid || "" });
+      });
+      return batch.commit().then(function () {
+        [["exp", "⛔ Customer goods EXPIRED", "Return them to the customer"], ["7", "📅 Customer goods expire within 7 days", "Send these out first"], ["30", "📅 Customer goods expire within 30 days", "Plan to send these out first"]].forEach(function (g) {
+          var l = groups[g[0]];
+          if (!l.length) return;
+          var body = l.slice(0, 4).map(function (x) { return (x.b.custName || "") + ": " + (x.b.desc || "") + " (" + fq(x.b.qty, x.b.per) + ", " + A.fmtDate(x.b.exp) + ")"; }).join(" · ") + (l.length > 4 ? " · + " + (l.length - 4) + " more" : "");
+          A.ping(["_managers"], { title: g[1] + (l.length > 1 ? " (" + l.length + ")" : ""), body: body + ". " + g[2] + ".", href: "#/inv", prio: g[0] === "30" ? "" : "high" });
+        });
+      });
+    }).catch(function () {}).then(function () { setTimeout(function () { I.reminding = false; }, 60000); });
+  }
+
   // 8.5 (owner): back as "Stock" in More – remaining stock for all customers, one customer or one warehouse, PDF / Excel
   (window.EZModules = window.EZModules || []).push({
     under: "more",
@@ -526,7 +567,7 @@
       var bad = l.filter(function (b) { return daysTo(b.exp) < 0; }).length;
       return '<a class="card exp-alert' + (bad ? " bad" : "") + '" href="#/inv" data-inv-exp="1"><div class="spread"><b>📅 Customer goods ' + (bad ? "expired / expiring" : "expiring soon") + '</b><span class="pill">' + l.length + "</span></div>" +
         l.slice(0, 3).map(function (b) { return '<div class="exp-row"><span>' + e(b.custName) + " · <b>" + e(b.desc) + "</b>" + (b.loc ? " · " + e(b.loc) : "") + " · " + e(fq(b.qty, b.per)) + "</span>" + expChip(b.exp) + "</div>"; }).join("") +
-        '<div class="sub" style="margin:6px 0 0">' + (l.length > 3 ? "+ " + (l.length - 3) + " more · " : "") + "Send these out first (FEFO) – see all →</div></a>";
+        '<div class="sub" style="margin:6px 0 0">' + (l.length > 3 ? "+ " + (l.length - 3) + " more · " : "") + (bad ? "Expired: return to the customer · " : "") + "Expiring: send out first (FEFO) – see all →</div></a>";
     },
     subscribe: function (st, add) {
       A = window.EZApp;
@@ -535,6 +576,7 @@
       add(A.S.db().collection("whmoves").onSnapshot(function (s) {
         I.moves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         A.refresh();
+        clearTimeout(I.remT); I.remT = setTimeout(remindStock, 6000);
       }, function (x) { I.moves = { err: A.S.friendly ? A.S.friendly(x).message : x.message }; A.refresh(); }));
     }
   });

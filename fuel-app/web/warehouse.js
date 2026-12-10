@@ -326,7 +326,8 @@
         : '<div class="wh-item-loc"><label>Location (rack / row / bay)<span class="wh-locrow"><input data-k="loc" list="wh-locs" autocomplete="off" placeholder="e.g. A-01-02" value="' + e(it.loc || "") + '"' + (it.stk ? " readonly" : "") + ">" +
         (!it.stk && window.EZScan ? '<button type="button" class="btn small" data-wa="loc-scan" aria-label="Scan the location code">' + A.ICON.qr + '</button>' : "") + "</span></label>") +
       (it.stk ? '<input type="hidden" data-k="stk" value="' + e(it.stk) + '"><span class="wh-stk">📦 From stock' + (it.avail !== undefined ? " · " + it.avail + " available" : "") + "</span>" : "") +
-      (W.formType === "out" && it.exp && window.EZInv ? " " + EZInv.expChip(it.exp) : "") + "</div>" +
+      (W.formType === "out" && it.exp && window.EZInv ? " " + EZInv.expChip(it.exp) : "") +
+      (it.expRet ? '<input type="hidden" data-k="expRet" value="1"><span class="wh-expret">⛔ Expired – returned to customer</span>' : "") + "</div>" +
       // 8.7.8 (owner): every line can carry its own photo(s) – shown beside the line on the note and its PDF
       (linePhotosOn() || W.lph[key].keep.length ? '<div class="wh-lph"><div class="wh-photos wh-lph-grid" data-lph="' + key + '"></div>' + (linePhotosOn() ? '<div class="row">' +
       '<label class="btn small">' + A.ICON.camera + 'Photo of this item<input type="file" accept="image/*" capture="environment" data-wa-file="line" hidden></label>' +
@@ -582,6 +583,8 @@
    * (this note itself not counted); a typed line that matches exactly one item in stock is linked to it by itself.
    * Management may save anyway (e.g. stock that came in before the app).
    */
+  /** 8.9.2 (owner): a batch whose expiry date has passed – release skips it; it leaves only as "Expired – returned to customer" */
+  function isExpired(b) { return !!(b && b.exp && /^\d{4}-\d{2}-\d{2}$/.test(b.exp) && b.exp < A.today()); }
   function checkStock(v, items, editId) {
     return EZInv.stockFor(v.customerId, v.warehouse, editId).then(function (stock) {
       var avail = {}, probs = [], need = {};
@@ -595,7 +598,7 @@
           // 8.7.32: the same item with several expiry dates → the earliest expiry first (FEFO)
           var bs = EZInv.baseOf ? EZInv.baseOf(ik) : ik;
           var c = stock.filter(function (b) { return (b.ik === ik || (ik === bs && (b.base || b.ik) === bs)) && b.qty > 0 && (!loc || b.loc === loc); })
-            .sort(function (a, b2) { return (a.exp || "9999").localeCompare(b2.exp || "9999") || (a.first || "").localeCompare(b2.first || ""); });
+            .sort(function (a, b2) { var da = isExpired(a) !== !!x.expRet ? 1 : 0, db2 = isExpired(b2) !== !!x.expRet ? 1 : 0; return da - db2 || (a.exp || "9999").localeCompare(b2.exp || "9999") || (a.first || "").localeCompare(b2.first || ""); });
           var locs1 = c.length && c.every(function (b) { return b.loc === c[0].loc; });
           if (c.length && locs1) {
             x.stk = c[0].ik; x.loc = c[0].loc; if (c[0].exp) x.exp = c[0].exp;
@@ -640,14 +643,14 @@
           .sort(function (a, b) { return (a.desc || "").localeCompare(b.desc || "") || (a.exp || "9999").localeCompare(b.exp || "9999") || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
         // 8.7.32 FEFO: the earliest expiry of each item is marked "take first"
         var firstExp = {};
-        list.forEach(function (b) { var k = b.base || b.ik; if (b.exp && (!firstExp[k] || b.exp < firstExp[k])) firstExp[k] = b.exp; });
+        list.forEach(function (b) { var k = b.base || b.ik; if (b.exp && !isExpired(b) && (!firstExp[k] || b.exp < firstExp[k])) firstExp[k] = b.exp; }); // 8.9.2 expired ones never "take first"
         var el = box.querySelector("#stk-list");
         if (!list.length) { el.innerHTML = '<div class="card empty"><b>No stock for this customer here</b>Check the warehouse, or make the Goods IN note first.</div>'; return; }
         el.innerHTML = list.map(function (b, i) {
           return '<label data-i="' + i + '"><input type="checkbox" data-pk="on"><span><b>' + e(b.desc) + '</b><span class="sub" style="display:block">' + e(pkgName(b.pkg)) + " · " +
             (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(EZInv.fq(left(b), b.per)) + " in stock" + (b.per > 1 ? " × " + b.per + " = " + Math.round(left(b) * b.per) + " units" : "") +
-            (b.exp ? '</span><span style="display:block;margin-top:3px">' + EZInv.expChip(b.exp) + (firstExp[b.base || b.ik] === b.exp ? '<span class="wh-fefo">FEFO · take first</span>' : "") : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
-            '<input type="number" data-pk="qty" min="0" max="' + Math.floor(left(b) + 1e-6) + '" step="1" inputmode="numeric" value="' + Math.floor(left(b) + 1e-6) + '" aria-label="' + e(pkgName(b.pkg)) + ' going out"></span>' +
+            (b.exp ? '</span><span style="display:block;margin-top:3px">' + EZInv.expChip(b.exp) + (isExpired(b) ? '<span class="wh-expret">⛔ Expired – only as a return to the customer</span>' : firstExp[b.base || b.ik] === b.exp ? '<span class="wh-fefo">FEFO · take first</span>' : "") : "") + '</span></span><span class="inv-pq"><span><small>' + e(pkgName(b.pkg) || "Qty") + '</small>' +
+            '<input type="number" data-pk="qty" min="0" max="' + Math.floor(left(b) + 1e-6) + '" step="1" inputmode="numeric" value="' + (isExpired(b) ? "" : Math.floor(left(b) + 1e-6)) + '" aria-label="' + e(pkgName(b.pkg)) + ' going out"></span>' +
             (b.per > 1 ? '<span><small>+ Pcs</small><input type="number" data-pk="loose" min="0" max="' + (b.per - 1) + '" step="1" inputmode="numeric" placeholder="0" aria-label="Loose pieces going out"></span>' : "") + "</span></label>";
         }).join("");
         var go = box.querySelector("#stk-add");
@@ -668,9 +671,11 @@
           el.querySelectorAll("label").forEach(function (l) {
             if (!l.querySelector('[data-pk="on"]').checked) return;
             var b = list[Number(l.getAttribute("data-i"))], q = Number(l.querySelector('[data-pk="qty"]').value) || 0, lo = l.querySelector('[data-pk="loose"]'), ls = lo ? Number(lo.value) || 0 : 0;
-            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, sku: b.sku || "", exp: b.exp || "", qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
+            if (q > 0 || ls > 0) add.push({ desc: b.desc, pkg: b.pkg, loc: b.loc, stk: b.ik, sku: b.sku || "", exp: b.exp || "", expRet: isExpired(b), qty: q, loose: ls || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(left(b), b.per) });
           });
           if (!add.length) return;
+          var exps = add.filter(function (x) { return x.expRet; });
+          if (exps.length && !confirm(exps.length + " expired line" + (exps.length === 1 ? "" : "s") + " (" + exps.map(function (x) { return x.desc; }).join(", ") + ") will go out as \"Expired – returned to customer\". OK?")) return;
           // 8.7.32 FEFO: a later expiry picked while an earlier one of the same item stays in stock → warn once
           var late = add.filter(function (x) { var b0 = list.filter(function (b) { return b.ik === x.stk; })[0], k = b0 && (b0.base || b0.ik);
             return x.exp && k && firstExp[k] && firstExp[k] < x.exp && !add.some(function (y) { return y.exp === firstExp[k] && list.some(function (b) { return b.ik === y.stk && (b.base || b.ik) === k; }); }); });
@@ -790,7 +795,8 @@
     var items = document.getElementById("wh-items");
     items.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
     W.formType = "out";
-    items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", stk: b.ik, sku: b.sku || "", qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+    if (isExpired(b)) A.toast("⛔ " + (b.desc || "This item") + " is EXPIRED (" + A.fmtDate(b.exp) + ") – it goes out as returned to the customer.", 6000);
+    items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", expRet: isExpired(b), stk: b.ik, sku: b.sku || "", qty: q, per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
       cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) }));
   }
   /** EZ Scan (7.14.1): a pallet label / pallet ID / location scanned on the Goods OUT form. Customer, warehouse and the goods line fill
@@ -858,7 +864,7 @@
             var items = document.getElementById("wh-items");
             items.querySelectorAll(".wh-item").forEach(function (x) { if (!x.querySelector('[data-k="desc"]').value.trim() && !x.querySelector('[data-k="qty"]').value) x.remove(); });
             W.formType = "out";
-            items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", stk: inStock ? b.ik : "", qty: r.q, loose: r.loose || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
+            items.insertAdjacentHTML("beforeend", itemRow({ desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", expRet: inStock && isExpired(b), stk: inStock ? b.ik : "", qty: r.q, loose: r.loose || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "",
               cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: inStock ? EZInv.fq(b.qty, b.per) : undefined }));
           }
           updateTotals();
@@ -866,9 +872,10 @@
           if (lastRow) { lastRow.classList.add("just-added"); setTimeout(function () { lastRow.classList.remove("just-added"); }, 1600); try { lastRow.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (er) {} }
           if (r.next) setTimeout(function () { window.EZScan.open({ title: "Scan the next pallet or location", onCode: scanAdd }); }, 250);
           // 8.7.32 FEFO: an earlier expiry of the same item is still in stock somewhere → say where
-          var older = b.exp ? stock.filter(function (x) { return (x.base || x.ik) === (b.base || b.ik) && x.exp && x.exp < b.exp && x.qty > 0; })
+          var older = b.exp && !isExpired(b) ? stock.filter(function (x) { return (x.base || x.ik) === (b.base || b.ik) && x.exp && x.exp < b.exp && x.qty > 0 && !isExpired(x); })
             .sort(function (x, y) { return x.exp.localeCompare(y.exp); })[0] : null;
-          if (older) A.toast("⚠ FEFO: older expiry " + A.fmtDate(older.exp) + " of " + (b.desc || "this item") + " is still at " + (older.loc || "no location") + " – send that first.", 7000);
+          if (isExpired(b)) A.toast("⛔ This pallet is EXPIRED (" + A.fmtDate(b.exp) + ") – it goes out as returned to the customer.", 7000);
+          else if (older) A.toast("⚠ FEFO: older expiry " + A.fmtDate(older.exp) + " of " + (b.desc || "this item") + " is still at " + (older.loc || "no location") + " – send that first.", 7000);
           return "✓ " + EZInv.fq(r.q + (r.loose && b.per > 1 ? r.loose / b.per : 0), b.per) + " × " + (b.desc || "") + (t.loc ? " · " + t.loc : "") + (b.exp ? " · exp " + A.fmtDate(b.exp) : "");
         });
       });
@@ -963,6 +970,7 @@
         if (it.stk) o.stk = it.stk;
         if (it.sku) o.sku = it.sku;
         if (window.EZInv && EZInv.expOk(it.exp)) o.exp = it.exp; // 8.7.32 expiry date (FEFO)
+        if (!isInF && (it.expRet === true || it.expRet === "1")) o.expRet = true; // 8.9.2 expired goods returned to the customer
         if (isInF) o.rcv = window.EZInv && EZInv.expOk(it.rcv) ? it.rcv : v.date; // 8.7.34 received date per line
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
@@ -1072,7 +1080,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +
@@ -1520,7 +1528,7 @@
       ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
       var per = q("per"), pb = row.querySelector(".wh-per");
       if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
-      if (W.formType !== "out") ["rcv", "exp"].forEach(function (k) { var i = q(k); if (i && !i.readOnly && x[k] && !i.value) i.value = x[k]; });
+      if (W.formType !== "out") ["rcv"].forEach(function (k) { var i = q(k); if (i && !i.readOnly && x[k] && !i.value) i.value = x[k]; });
       var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry" + (x.fefo ? " *" : "");
     } else { d.readOnly = false; if (pk) pk.disabled = false; }
     updateTotals();
@@ -1537,7 +1545,7 @@
   function itemBatches(x) {
     var l = W.istk && W.istk.cid === x.customerId && W.istk.list ? W.istk.list : [], k = EZInv.skuBase(x.code);
     return l.filter(function (b) { return (b.base || b.ik) === k && b.qty > 1e-9; })
-      .sort(function (a, b) { return (a.exp || "9999").localeCompare(b.exp || "9999") || (a.first || "").localeCompare(b.first || "") || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
+      .sort(function (a, b) { return (isExpired(a) ? 1 : 0) - (isExpired(b) ? 1 : 0) || (a.exp || "9999").localeCompare(b.exp || "9999") || (a.first || "").localeCompare(b.first || "") || (a.loc || "").localeCompare(b.loc || "", undefined, { numeric: true }); });
   }
   function itemStock(x) {
     var bs = itemBatches(x);
@@ -1548,24 +1556,30 @@
     var t = itemStock(x);
     if (!(t.qty > 1e-9)) return '<span class="sub" style="margin:0">0</span>';
     return "<b>" + e(EZInv.fq(t.qty, t.per)) + "</b>" + (t.per > 1 ? '<div class="sub" style="margin:0">= ' + Math.round(t.qty * t.per) + " units</div>" : "") +
-      '<div class="sub" style="margin:0">' + n3(t.cbm) + " CBM" + (t.n > 1 ? " · " + t.n + " batches" : "") + "</div>" + (t.first && t.first.exp ? EZInv.expChip(t.first.exp) : "");
+      '<div class="sub" style="margin:0">' + n3(t.cbm) + " CBM" + (t.n > 1 ? " · " + t.n + " batches" : "") + "</div>" + (t.first && t.first.exp ? EZInv.expChip(t.first.exp) : "") +
+      (itemBatches(x).some(isExpired) ? '<div class="wh-expret">⛔ ' + e(EZInv.fq(A.sum(itemBatches(x).filter(isExpired), function (b) { return b.qty; }), t.per)) + " expired</div>" : "");
   }
   function itemReceive(x) {
     var d = getDraft(dkFor("in", null, ""));
     if (d && (d.items || []).some(function (it) { return it.desc || it.qty; })) { A.toast("Finish or throw away your unsaved Goods IN note first."); location.hash = "#/wh/new/in"; return; }
-    W.prefill = { type: "in", once: true, customerId: x.customerId, lines: [{ sku: x.code, desc: x.name || "", pkg: x.pkg || "pallet", per: Number(x.per) > 1 ? x.per : "", l: x.l || "", w: x.w || "", h: x.h || "", rcv: x.rcv || "", exp: x.exp || "" }] };
+    W.prefill = { type: "in", once: true, customerId: x.customerId, lines: [{ sku: x.code, desc: x.name || "", pkg: x.pkg || "pallet", per: Number(x.per) > 1 ? x.per : "", l: x.l || "", w: x.w || "", h: x.h || "", rcv: x.rcv || "" }] }; // 8.9.2: no expiry from the item list – each shipment types its own
     location.hash = "#/wh/new/in/" + x.customerId;
   }
   function itemRelease(x) {
-    var bs = itemBatches(x);
-    if (!bs.length) { A.toast("No stock of this item."); return; }
+    var all = itemBatches(x), bs = all.filter(function (b) { return !isExpired(b); }), dead = all.filter(isExpired);
+    if (!all.length) { A.toast("No stock of this item."); return; }
+    if (!bs.length) { itemReturn(x, dead); return; }
     var whs = []; bs.forEach(function (b) { if (whs.indexOf(b.wh) < 0) whs.push(b.wh); });
     var cur = whs[0];
     A.sheet('<h2 style="margin:0">📤 Release ' + e(x.code) + '</h2><p class="sub" style="margin:2px 0 10px">' + e(x.name || "") + " · FEFO: the earliest expiry goes first</p>" +
       (whs.length > 1 ? '<div class="chips" id="ir-wh">' + whs.map(function (w) { return '<button type="button" class="chip' + (w === cur ? " on" : "") + '" data-w="' + e(w) + '">' + e(whName(w)) + "</button>"; }).join("") + "</div>" : "") +
       '<div class="field"><label for="ir-tot">How many to release</label><input id="ir-tot" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 20"></div>' +
       '<div class="inv-pick" id="ir-list"></div><div id="ir-msg" class="sub" style="margin:6px 0 0"></div>' +
+      (dead.length ? '<div class="banner bad" style="margin-top:10px">⛔ ' + e(EZInv.fq(A.sum(dead, function (b) { return b.qty; }), dead[0].per)) + " expired – not released. " +
+        '<button type="button" class="btn small" id="ir-ret">Return expired to customer</button></div>' : "") +
       '<div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ir-go" disabled>Make Goods OUT</button></div>', function (box, close) {
+      var rb = box.querySelector("#ir-ret");
+      if (rb) rb.addEventListener("click", function () { close(); setTimeout(function () { itemReturn(x, dead); }, 200); });
       var list = function () { return bs.filter(function (b) { return b.wh === cur; }); };
       var draw = function () {
         box.querySelector("#ir-list").innerHTML = list().map(function (b, i) {
@@ -1607,6 +1621,28 @@
       });
     });
   }
+  /** 8.9.2 (owner: expired goods go back to the customer): Goods OUT with the expired batches, marked "Expired – returned to customer" */
+  function itemReturn(x, dead) {
+    if (!dead.length) return;
+    var whs = []; dead.forEach(function (b) { if (whs.indexOf(b.wh) < 0) whs.push(b.wh); });
+    A.sheet('<h2 style="margin:0">⛔ Return expired goods</h2><p class="sub" style="margin:2px 0 10px">' + e(x.code) + " · " + e(x.name || "") + "</p>" +
+      '<div class="list">' + dead.map(function (b) {
+        return '<div class="item"><div class="grow"><b>' + e(EZInv.fq(b.qty, b.per)) + "</b> · " + (b.loc ? "📍 " + e(b.loc) : "No location") + " · " + e(whName(b.wh)) + '<div style="margin-top:3px">' + EZInv.expChip(b.exp) + "</div></div></div>";
+      }).join("") + "</div>" +
+      '<p class="sub">Makes a Goods OUT note ' + (whs.length > 1 ? "for " + e(whName(whs[0])) + " (do the other warehouse after)" : "") + ' with these lines marked <b>"Expired – returned to customer"</b>. Check the quantities, then save.</p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ret-go">Make Goods OUT (return)</button></div>', function (box, close) {
+      box.querySelector("#ret-go").addEventListener("click", function () {
+        var d = getDraft(dkFor("out", null, ""));
+        if (d && (d.items || []).some(function (it) { return it.desc || it.qty; })) { close(); A.toast("Finish or throw away your unsaved Goods OUT note first."); location.hash = "#/wh/new/out"; return; }
+        var lines = dead.filter(function (b) { return b.wh === whs[0]; }).map(function (b) {
+          return { desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", expRet: true, stk: b.ik, sku: b.sku || x.code, qty: Math.floor(b.qty + 1e-6), per: b.per > 1 ? b.per : "",
+            l: b.l || "", w: b.w || "", h: b.h || "", cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) };
+        });
+        W.prefill = { type: "out", once: true, customerId: x.customerId, warehouse: whs[0], lines: lines };
+        close(); location.hash = "#/wh/new/out/" + x.customerId;
+      });
+    });
+  }
   function viewItems(cid) {
     loadItemStock(cid);
     var c = findCust(cid);
@@ -1621,11 +1657,11 @@
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 3 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
-      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>Expiry</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
+      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>FEFO</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
           var cb = itemCbm(x);
           return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b>" + (x.barcode ? '<div class="wh-skuc">▮▮ ' + e(x.barcode) + "</div>" : "") + "</td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
-            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") + "</td><td>" + (x.rcv ? e(A.fmtDate(x.rcv)) : "—") + "</td><td>" + (x.exp && window.EZInv ? EZInv.expChip(x.exp) : "") + (x.fefo ? ' <span class="chip">FEFO</span>' : "") + (!x.exp && !x.fefo ? "—" : "") +
+            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") + "</td><td>" + (x.rcv ? e(A.fmtDate(x.rcv)) : "—") + "</td><td>" + (x.fefo ? '<span class="chip">📅 FEFO</span>' : "—") +
             '</td><td class="r">' + itemStockCell(x) + '</td><td><div class="row" style="flex-wrap:nowrap;gap:6px">' +
             (x.active !== false ? '<button class="btn small" data-wa="item-in" data-id="' + e(x.id) + '">📥 Receive</button>' : "") +
             (itemStock(x).qty > 1e-9 ? '<button class="btn small primary" data-wa="item-out" data-id="' + e(x.id) + '">📤 Release</button>' : "") +
@@ -1647,7 +1683,8 @@
         (window.EZScan ? '<button type="button" class="btn small" data-iscan aria-label="Scan the barcode">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
       A.field("note", "Note (optional – colour, brand)", "text", x.note || "", "") +
       // 8.7.35 (owner): received + expiry date on the item too – they fill the Goods IN line when this item is picked (can still be changed there)
-      '<div class="grid2">' + A.field("rcv", "📥 Received date (optional)", "date", x.rcv || "", "") + A.field("exp", "📅 Expiry date (optional)", "date", x.exp || "", "") + "</div>" +
+      // 8.9.2 (owner): no expiry date on the item – each shipment has its own, typed on the Goods IN line
+      A.field("rcv", "📥 Received date (optional)", "date", x.rcv || "", "") +
       '<label class="check"><input type="checkbox" name="fefo"' + (x.fefo ? " checked" : "") + "><span>📅 Has an expiry date (FEFO) – Goods IN must type it, Goods OUT takes the earliest first</span></label>" +
       (!isNew ? '<label class="check"><input type="checkbox" name="active"' + (x.active === false ? "" : " checked") + "><span>In use (untick to hide it from Goods IN / OUT)</span></label>" : "") +
       '<div id="item-msg" class="banner bad" hidden></div>' +
@@ -1675,7 +1712,7 @@
         ev.preventDefault(); ev.stopPropagation();
         var g = function (k) { var i = f.querySelector('[name="' + k + '"]'); return i ? i.value.trim() : ""; };
         var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
-          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: g("rcv"), exp: g("exp"), fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
+          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: g("rcv"), exp: "", fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
           at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
         if (!v.code || !v.name) { msg.hidden = false; msg.textContent = "Please type the item code and the name."; return; }
         var dup = custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.code).toUpperCase() === v.code; })[0];

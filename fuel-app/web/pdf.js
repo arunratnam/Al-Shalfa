@@ -649,7 +649,7 @@
       doc.setFont("helvetica", "normal");
       var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", (PKG[it.pkg] || it.pkg || "-") + (per ? " (" + per + " each)" : ""));
       var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[1][1] - 3).slice(0, 2) : [];
-      var skuT = (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? ["Item code: " + it.sku] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.rcv || "") && it.rcv !== noteDate ? ["Received: " + it.rcv.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.exp || "") ? ["Expiry: " + it.exp.split("-").reverse().join("/")] : []); // 8.7.29: only while the item list is on for this person // 8.7.19 item list (SKU)
+      var skuT = (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? ["Item code: " + it.sku] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.rcv || "") && it.rcv !== noteDate ? ["Received: " + it.rcv.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.exp || "") ? ["Expiry: " + it.exp.split("-").reverse().join("/")] : []).concat(it.expRet ? ["EXPIRED - returned to customer"] : []); // 8.7.29: only while the item list is on for this person // 8.7.19 item list (SKU)
       var nLines = Math.max(dl.length + dmgT.length + skuT.length, ll.length + pl.length, kl.length, 1);
       var rh = Math.max(anyPh && imgs.length ? 34 : 8.5, nLines * 3.8 + 4);
       if (y + rh > 282) { doc.addPage(); y = 16; head(); }
