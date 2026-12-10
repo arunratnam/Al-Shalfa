@@ -349,15 +349,18 @@
       var it = (m.items || [])[code.line];
       if (!it) throw new Error("This line is no longer on note " + (m.no || "") + ".");
       var ik = EZInv.keyOf ? EZInv.keyOf(it) : it.stk || EZInv.itemKey(it.desc, it.pkg), loc = EZInv.palletLoc(it, code.pid || pidK(m, code.line, code.n));
-      return EZInv.stockFor(m.customerId, m.warehouse).then(function (stock) {
-        var b = stock.filter(function (x) { return x.ik === ik && x.loc === loc; })[0];
+      // 8.9.9: a pallet moved to another shelf / warehouse is followed there
+      return EZInv.stockCust(m.customerId).then(function (stock) {
+        var b = EZInv.follow(stock, ik, m.warehouse, loc, code.pid || (code.n ? pidK(m, code.line, code.n) : ""));
+        if (b) loc = b.loc;
+        var movedWh = b && b.wh !== m.warehouse ? b.wh : "";
         if (!document.getElementById("pallet-card")) return;
         var left = b ? b.qty : 0, per = b ? b.per : Number(it.per) || 0, empty = left <= 1e-9;
         var ev = b ? b.ev.slice().reverse() : [];
         host.innerHTML = '<div class="pallet ' + (empty ? "empty" : "") + '"><div class="pallet-top"><span>🏷️ Pallet label' + (code.n ? " " + code.n + (code.of ? " of " + code.of : "") : "") + "</span><span>" + e(code.pid || (code.n ? pidK(m, code.line, code.n) : m.no || "")) + "</span></div>" +
           '<div class="pallet-cust">' + e(m.customerName || "") + '</div><div class="pallet-item">' + e(it.desc || "") + '</div>' +
           '<div class="pallet-tags"><span>' + e(pkgName(it.pkg)) + (per > 1 ? " · " + per + " pcs each" : "") + "</span><span>" + e(m.warehouseName || "") + "</span>" + (it.dmg ? '<span class="bad">⚠ ' + (it.dmgQty || 0) + " damaged</span>" : "") + "</div>" +
-          '<div class="pallet-loc"><small>Location</small><b>' + e(loc || "—") + "</b></div>" +
+          '<div class="pallet-loc"><small>Location' + (movedWh ? " · now at " + e((A.tcfg().warehouses || []).filter(function (w) { return w.id === movedWh; }).map(function (w) { return w.name; })[0] || movedWh) : "") + "</small><b>" + e(loc || "—") + "</b></div>" +
           '<div class="pallet-nums"><div><small>Received</small><b>' + e(fq(it.qty, it.per)) + "</b><span>" + e(A.fmtDate(m.date)) + "</span></div>" +
           '<div class="' + (empty ? "zero" : "now") + '"><small>In stock now</small><b>' + e(fq(Math.max(left, 0), per)) + "</b><span>" + (b ? n3(Math.max(b.cbm, 0)) + " CBM" : "—") + "</span></div>" +
           "<div><small>Taken out</small><b>" + e(fq(b ? b.outQ : 0, per)) + "</b><span>" + (b && b.outQ ? (b.ev.filter(function (x) { return x.type === "out"; }).length) + " notes" : "none yet") + "</span></div></div>" +
@@ -367,6 +370,8 @@
           '<button class="btn" data-scan="relabel" data-id="' + e(m.id) + '">🏷️ Print label again</button></div>' +
           '<div class="section-title"><h2>Movements</h2><span class="sub" style="margin:0">' + ev.length + "</span></div>" +
           (ev.length ? '<div class="list">' + ev.map(function (x) {
+            if (x.tr) return '<a class="item" href="#/mv/t/' + e(x.id) + '"><div class="main"><div class="t">⇄ ' + e(x.no) + " · " + (x.type === "mvin" ? "moved from " + e(x.from) : "moved to " + e(x.to)) + '</div><div class="s">' + e(A.fmtDate(x.date)) + "</div></div>" +
+              '<div class="amt">' + (x.type === "mvin" ? "+" : "−") + e(fq(x.qty, per)) + "</div></a>";
             return '<a class="item mv-' + x.type + '" href="#/wh/m/' + e(x.id) + '"><div class="main"><div class="t">' + (x.type === "in" ? "▼ IN " : "▲ OUT ") + e(x.no) + '</div><div class="s">' + e(A.fmtDate(x.date)) + "</div></div>" +
               '<div class="amt">' + (x.type === "in" ? "+" : "−") + e(fq(x.qty, per)) + "</div></a>";
           }).join("") + "</div>" : '<div class="card empty">No movements</div>');
@@ -586,11 +591,12 @@
               return '<div class="loc-item2"><div><b>' + e(b.desc || "") + '</b><small>' + e(pkgName(b.pkg)) + " · " + n3(Math.max(b.cbm, 0)) + " CBM · in since " + e(A.fmtDate(b.first)) + (L.wh ? "" : " · " + e((whOf(b.wh) || {}).name || b.wh)) + "</small>" +
                 ((b.pids || []).length ? '<small class="loc-pids">🏷️ ' + e(b.pids.join(", ")) + "</small>" : "") + '</div><span class="status good">' + e(fq(b.qty, b.per)) + "</span></div>";
             }).join("") +
-            '<div class="btn-row"><button class="btn primary small" data-scan="take-c" data-cust="' + e(g.cust) + '">📤 Goods OUT' + (g.rows.length > 1 ? " – choose from all " + g.rows.length : "") + "</button></div></div>";
+            '<div class="btn-row"><button class="btn primary small" data-scan="take-c" data-cust="' + e(g.cust) + '">📤 Goods OUT' + (g.rows.length > 1 ? " – choose from all " + g.rows.length : "") + "</button>" +
+              (window.EZMove ? '<a class="btn small mvx-btn" href="#/mv/new/loc/' + encodeURIComponent(g.rows[0].b.wh) + "/" + encodeURIComponent(L.loc) + "/" + encodeURIComponent(g.cust) + '">⇄ Move</a>' : "") + "</div></div>";
         }).join("") : '<div class="card empty" style="margin-top:12px"><b>Nothing stored here now</b>When a Goods IN note puts goods at ' + e(L.loc) + " they show here.</div>") +
         '<div class="btn-row" style="margin-top:12px"><button class="btn" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Scan another</button>' +
         '<button class="btn" data-scan="loc-relabel" data-wh="' + e(L.wh) + '" data-loc="' + e(L.loc) + '">🏷️ Print this location code</button>' +
-          (window.EZMap && L.wh ? '<a class="btn" href="#/map/' + encodeURIComponent(L.wh) + "/" + encodeURIComponent(L.loc) + '">🗺️ See on the map</a>' : "") + "</div>";
+          (window.EZMove ? '<a class="btn mvx-btn" href="#/mv/new/loc/' + encodeURIComponent(L.wh || "_") + "/" + encodeURIComponent(L.loc) + '">⇄ Move goods from here</a>' : "") + (window.EZMap && L.wh ? '<a class="btn" href="#/map/' + encodeURIComponent(L.wh) + "/" + encodeURIComponent(L.loc) + '">🗺️ See on the map</a>' : "") + "</div>";
     }).catch(function (x) { host.innerHTML = '<div class="card empty"><b>Couldn\'t read the stock</b>' + e(x.message) + "</div>"; });
   }
   function expand(text) {

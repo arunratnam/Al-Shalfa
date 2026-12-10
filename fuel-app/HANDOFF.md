@@ -149,6 +149,21 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   publish!); `clocks(u)` = not the main owner and (not CEO or `clockOn`), so a ticked CEO gets the attendance card, location while clocked in and shows in Who's in.
   8.9.8 (owner: "Al Zooba received 1 shipment on 8 Dec but stock shows 0"): the customer page button "📋 Item list (0)" counted item codes in the catalogue,
   not stock (the stock was 4.940 CBM / 1 pcs in the customer report) – renamed "📋 Item codes list · N codes" so it is not read as stock.
+- 8.9.9 **Move goods** (owner: "move an item from one shelf to another, part or the whole shelf, and a customer's goods from Shuaiba to Mina Abdulla –
+  accurate, modern, user friendly"): `web/transfer.js` (More → "Move goods", Warehouse page "⇄ Move goods", location page "⇄ Move goods from here" / per customer
+  "⇄ Move"; `hasWh()`). `#/mv` (hero, Shelf → Shelf / Warehouse → Warehouse cards, "Scan a shelf or pallet to start", recent moves), `#/mv/new/<loc|wh>[/<wh>/<loc>[/<cid>]]`
+  (1 From: warehouse chips + customer, scan shelf / pallet; 2 What: the customer's stock there grouped by shelf, − / + / All per batch, loose pcs, "Move whole shelf",
+  pallet ID chips to say which pallets go; 3 To: warehouse chips (wh kind), new shelf typed / scanned with suggestions (optional for a warehouse move), date, note;
+  sticky dark bar "N items · qty · CBM → B-02-01" + "✅ Move now"; stock re-read fresh before saving, never more than is on the shelf), `#/mv/t/<id>` (green route card
+  From → To, lines, Share on WhatsApp, admins "Cancel this move"). `whtransfers/{id}` MV-YYYY-NNNN (`whcounters/mv-YYYY`) {kind, date, time, customerId/Name, fromWh/Name,
+  toWh/Name, toLoc, lines [{ik, desc, pkg, per, sku, exp, fromLoc, toLoc, qty, loose, cbm, pids}], totals, notes, status done | cancelled, createdAt/ByUid/ByName}.
+  Stock engine (inventory.js `build(moves, exclude, trs)`): a move takes the batch off (fromWh, fromLoc) and puts the same batch (item key + expiry, received date,
+  size, pallet IDs) on (toWh, toLoc); events `mvout` / `mvin` (`tr: true`, `EZInv.sgn`) – never counted as Goods IN / OUT (report "IN / OUT" unchanged, closing
+  includes moves); stockFor / stockCust / stockAt also read whtransfers (`fetchTrs`, falls back to the notes alone if the rules are not published); stockAt(wh)
+  now reads every note and keeps that warehouse's goods. `EZInv.follow(stock, ik, wh, loc, pid)`: a scanned pallet label / Pallet ID goes to where its pallet is now
+  (Goods OUT scan, pallet card "now at …"). Capacity counts mvin / mvout. Excel backup has "Goods moved". Rules (publish!): whtransfers read active, create whStaff
+  (own uid, kind loc | wh, status done), update admin only to cancel, delete admin. Tested on the emulator: 4 of 10 tables A-01-01 → B-02-01 with one pallet ID,
+  chairs Shuaiba → Mina Abdulla; stock 6 + 4, Mina 5, totals unchanged (18 pcs, 8.240 CBM); typed Pallet ID found on its new shelf.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

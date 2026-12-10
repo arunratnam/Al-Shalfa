@@ -97,7 +97,17 @@
    * The stock engine: every note in date order; IN lines add to their bucket (customer | warehouse | item | location),
    * OUT lines take from the bucket they were picked from (stk + loc) or, for older lines, FIFO from the same item.
    */
-  function build(moves, exclude) {
+  // 8.9.9 (owner: move goods shelf → shelf and warehouse → warehouse): whtransfers/{id} take a batch off one bucket and put the same batch
+  // (item key, expiry, received date, pallet IDs) on another – never counted as Goods IN / OUT. I.trs = live list; fresh reads fetch them too.
+  function trList(t) { return (Array.isArray(t) ? t : Array.isArray(I.trs) ? I.trs : []).filter(function (x) { return x && x.status !== "cancelled" && x.customerId && x.date; }); }
+  function fetchTrs(cid) {
+    A = A || window.EZApp;
+    var q = A.S.db().collection("whtransfers");
+    if (cid) q = q.where("customerId", "==", cid);
+    // rules not published yet / offline → the notes alone (never break the stock)
+    return q.get().then(function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); }, function () { return Array.isArray(I.trs) ? I.trs : []; });
+  }
+  function build(moves, exclude, trs) {
     var B = {};
     function bucket(m, it, wh, ik, loc) {
       var k = m.customerId + "|" + wh + "|" + ik + "|" + loc;
@@ -106,8 +116,9 @@
         base: baseOf(ik), exp: expOfKey(ik) };
       return B[k];
     }
-    sortMoves(moves).forEach(function (m) {
+    sortMoves(moves.concat(trList(trs).map(function (t) { return Object.assign({ isTr: true }, t); }))).forEach(function (m) {
       if (exclude && m.id === exclude) return;
+      if (m.isTr) return moveTr(m);
       if (!m.customerId || !m.date) return;
       var wh = m.warehouse || "";
       (m.items || []).forEach(function (it) {
@@ -154,23 +165,63 @@
         });
       });
     });
+    function moveTr(t) {
+      (t.lines || []).forEach(function (ln) {
+        var q = units(ln);
+        if (!(q > 0) || !ln.ik) return;
+        var fl = locOf(ln.fromLoc), tl = locOf(ln.toLoc), fw = t.fromWh || "", tw = t.toWh || fw;
+        if (fw === tw && fl === tl) return;
+        var src = B[t.customerId + "|" + fw + "|" + ln.ik + "|" + fl] || bucket(t, ln, fw, ln.ik, fl);
+        var pp = src.qty > 1e-9 ? src.cbm / src.qty : Number(ln.cbm) / q || 0, mc = q * pp;
+        src.qty -= q; src.cbm -= mc;
+        if (Math.abs(src.qty) < 1e-9) { src.qty = 0; src.cbm = 0; }
+        src.last = t.date;
+        var pids = pidList((ln.pids || []).join(","));
+        if (src.pids) src.pids = src.pids.filter(function (x) { return pids.indexOf(x) < 0; });
+        var dst = bucket(t, { desc: src.desc || ln.desc, pkg: src.pkg || ln.pkg, per: src.per || ln.per, sku: src.sku || ln.sku }, tw, ln.ik, tl);
+        dst.qty += q; dst.cbm += mc;
+        if (src.first && (!dst.first || src.first < dst.first)) dst.first = src.first;
+        dst.last = t.date;
+        if (!dst.l && src.l) { dst.l = src.l; dst.w = src.w; dst.h = src.h; }
+        if (!dst.per && src.per) dst.per = src.per;
+        if (!dst.desc) dst.desc = src.desc || ln.desc || "";
+        if (!dst.pkg) dst.pkg = src.pkg || ln.pkg || "";
+        dst.pids = (dst.pids || []).concat(pids.filter(function (x) { return (dst.pids || []).indexOf(x) < 0; }));
+        dst.via = (dst.via || []).concat([fw + "|" + fl]);
+        var to = (tw !== fw ? (t.toWhName || tw) + " · " : "") + (tl || "no shelf"), from = (tw !== fw ? (t.fromWhName || fw) + " · " : "") + (fl || "no shelf");
+        src.ev.push({ date: t.date, no: t.no || "", id: t.id, tr: true, type: "mvout", qty: q, cbm: mc, to: to });
+        dst.ev.push({ date: t.date, no: t.no || "", id: t.id, tr: true, type: "mvin", qty: q, cbm: mc, from: from });
+      });
+    }
     return Object.keys(B).map(function (k) { return B[k]; });
+  }
+  /** sign of a stock event: IN / moved in = +1, OUT / moved out = −1 */
+  function sgn(v) { return v.type === "out" || v.type === "mvout" ? -1 : 1; }
+  /** 8.9.9: where a pallet / batch is now – the bucket at (wh, loc) while it still holds goods, else the one its pallet ID or a move took it to */
+  function follow(stock, ik, wh, loc, pid) {
+    var live = function (b) { return b.ik === ik && b.qty > 1e-9; };
+    var at = stock.filter(function (b) { return b.ik === ik && b.wh === wh && b.loc === loc; })[0];
+    pid = String(pid || "").trim().toUpperCase();
+    var byPid = pid ? stock.filter(function (b) { return live(b) && (b.pids || []).indexOf(pid) >= 0; })[0] : null;
+    if (byPid) return byPid;
+    if (at && at.qty > 1e-9) return at;
+    return stock.filter(function (b) { return live(b) && (b.via || []).indexOf(wh + "|" + loc) >= 0; })[0] || at || null;
   }
 
   /** for warehouse.js: one customer's stock at one warehouse (fresh from the server), without the note being edited */
   function stockFor(cid, wh, exclude) {
     A = A || window.EZApp;
-    return A.S.db().collection("whmoves").where("customerId", "==", cid).get().then(function (s) {
-      var list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
-      return build(list, exclude).filter(function (b) { return b.wh === wh; });
+    return Promise.all([A.S.db().collection("whmoves").where("customerId", "==", cid).get(), fetchTrs(cid)]).then(function (r) {
+      var list = r[0].docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      return build(list, exclude, r[1]).filter(function (b) { return b.wh === wh; });
     });
   }
 
   /** 8.7.36: one customer's stock at every warehouse (item list page: stock per item, release) */
   function stockCust(cid) {
     A = A || window.EZApp;
-    return A.S.db().collection("whmoves").where("customerId", "==", cid).get().then(function (s) {
-      return build(s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }));
+    return Promise.all([A.S.db().collection("whmoves").where("customerId", "==", cid).get(), fetchTrs(cid)]).then(function (r) {
+      return build(r[0].docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }), null, r[1]);
     });
   }
   function skuBase(code) { return "sku:" + norm(code); }
@@ -179,13 +230,16 @@
   function stockAt(wh) {
     A = A || window.EZApp;
     var q = A.S.db().collection("whmoves");
-    if (wh) q = q.where("warehouse", "==", wh);
-    return q.get().then(function (s) { return build(s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; })); });
+    // 8.9.9: moves between warehouses need every note of the customers involved, so read them all and keep this warehouse's goods
+    return Promise.all([q.get(), fetchTrs()]).then(function (r) {
+      var all = build(r[0].docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }), null, r[1]);
+      return wh ? all.filter(function (b) { return b.wh === wh; }) : all;
+    });
   }
 
   // ------------------------------------------------------------------ data for the pages
 
-  function buckets() { return Array.isArray(I.moves) ? build(I.moves) : []; }
+  function buckets() { return Array.isArray(I.moves) ? build(I.moves, null, I.trs) : []; }
   function match(b) {
     if (I.wh !== "all" && b.wh !== I.wh) return false;
     if (I.cust !== "all" && b.cust !== I.cust) return false;
@@ -230,31 +284,32 @@
   }
   function periodOf(b, r) {
     var p = { oq: 0, oc: 0, iq: 0, ic: 0, xq: 0, xc: 0 };
+    p.mq = 0; p.mc = 0;
     b.ev.forEach(function (v) {
-      var s = v.type === "out" ? -1 : 1;
+      var s = sgn(v);
       if (v.date < r.from) { p.oq += s * v.qty; p.oc += s * v.cbm; }
-      else if (v.date <= r.to) { if (v.type === "out") { p.xq += v.qty; p.xc += v.cbm; } else { p.iq += v.qty; p.ic += v.cbm; } }
+      else if (v.date <= r.to) { if (v.tr) { p.mq += s * v.qty; p.mc += s * v.cbm; } else if (v.type === "out") { p.xq += v.qty; p.xc += v.cbm; } else { p.iq += v.qty; p.ic += v.cbm; } }
     });
-    p.cq = p.oq + p.iq - p.xq; p.cc = p.oc + p.ic - p.xc;
+    p.cq = p.oq + p.iq - p.xq + p.mq; p.cc = p.oc + p.ic - p.xc + p.mc;
     return p;
   }
-  function addP(t, p) { ["oq", "oc", "iq", "ic", "xq", "xc", "cq", "cc"].forEach(function (k) { t[k] = (t[k] || 0) + p[k]; }); return t; }
+  function addP(t, p) { ["oq", "oc", "iq", "ic", "xq", "xc", "mq", "mc", "cq", "cc"].forEach(function (k) { t[k] = (t[k] || 0) + p[k]; }); return t; }
   function reportData() {
     var r = range(), list = buckets().filter(match), tot = {};
     var custs = byCust(list).map(function (c) {
       var t = {}, rows = sortB(c.list).map(function (b) { var p = periodOf(b, r); addP(t, p); return { b: b, p: p }; })
-        .filter(function (x) { var p = x.p; return Math.abs(p.oq) > 1e-9 || p.iq || p.xq || Math.abs(p.cq) > 1e-9; });
+        .filter(function (x) { var p = x.p; return Math.abs(p.oq) > 1e-9 || p.iq || p.xq || Math.abs(p.mq) > 1e-9 || Math.abs(p.cq) > 1e-9; });
       addP(tot, t);
       return { cust: c.cust, name: c.name, rows: rows, t: t };
     }).filter(function (c) { return c.rows.length; });
     // day by day (all filtered stock together)
     var days = [], bal = { q: tot.oq || 0, c: tot.oc || 0 }, d = r.from, n = 0;
     var per = {};
-    list.forEach(function (b) { b.ev.forEach(function (v) { if (v.date >= r.from && v.date <= r.to) { var x = per[v.date] || (per[v.date] = { iq: 0, ic: 0, xq: 0, xc: 0 }); if (v.type === "out") { x.xq += v.qty; x.xc += v.cbm; } else { x.iq += v.qty; x.ic += v.cbm; } } }); });
+    list.forEach(function (b) { b.ev.forEach(function (v) { if (v.date >= r.from && v.date <= r.to) { var x = per[v.date] || (per[v.date] = { iq: 0, ic: 0, xq: 0, xc: 0, mq: 0, mc: 0 }); if (v.tr) { x.mq += sgn(v) * v.qty; x.mc += sgn(v) * v.cbm; } else if (v.type === "out") { x.xq += v.qty; x.xc += v.cbm; } else { x.iq += v.qty; x.ic += v.cbm; } } }); });
     var stop = r.to < A.today() ? r.to : A.today(); // no future days
     while (d <= stop && n < 400) {
-      var x = per[d] || { iq: 0, ic: 0, xq: 0, xc: 0 };
-      bal.q += x.iq - x.xq; bal.c += x.ic - x.xc;
+      var x = per[d] || { iq: 0, ic: 0, xq: 0, xc: 0, mq: 0, mc: 0 };
+      bal.q += x.iq - x.xq + x.mq; bal.c += x.ic - x.xc + x.mc;
       days.push({ date: d, iq: x.iq, ic: x.ic, xq: x.xq, xc: x.xc, bq: bal.q, bc: bal.c });
       d = addDays(d, 1); n++;
     }
@@ -420,8 +475,8 @@
     var b = buckets().filter(function (x) { return x.key === key; })[0];
     if (!b) return back("#/inv", "Stock") + '<div class="card empty"><b>Item not found</b></div>';
     var bq = 0, bc = 0, rows = b.ev.map(function (v) {
-      var s = v.type === "out" ? -1 : 1; bq += s * v.qty; bc += s * v.cbm;
-      return '<tr data-href="#/wh/m/' + e(v.id) + '" style="cursor:pointer"><td>' + e(A.fmtDate(v.date)) + "</td><td>" + e(v.no) + "</td><td>" + (v.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>') +
+      var s = sgn(v); bq += s * v.qty; bc += s * v.cbm;
+      return '<tr data-href="' + (v.tr ? "#/mv/t/" : "#/wh/m/") + e(v.id) + '" style="cursor:pointer"><td>' + e(A.fmtDate(v.date)) + "</td><td>" + e(v.no) + "</td><td>" + (v.tr ? '<span class="status mvx-tag">⇄ ' + (s < 0 ? "Moved to " + e(v.to) : "Moved from " + e(v.from)) + "</span>" : v.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>') +
         '</td><td class="r in">' + (s > 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r out">' + (s < 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r"><b>' + e(fq(bq, b.per)) + '</b></td><td class="r">' + n3(bc) + "</td></tr>";
     });
     return back("#/inv", "Stock") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
@@ -501,7 +556,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   /** 8.9.2 (owner): phone pop-ups to the managers when customer goods are 30 / 7 days from expiry and when they expire.
@@ -572,7 +627,12 @@
     subscribe: function (st, add) {
       A = window.EZApp;
       I.moves = null;
+      I.trs = null;
       if (!canInv()) return;
+      add(A.S.db().collection("whtransfers").onSnapshot(function (s) {
+        I.trs = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        A.refresh();
+      }, function () { I.trs = []; }));
       add(A.S.db().collection("whmoves").onSnapshot(function (s) {
         I.moves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         A.refresh();

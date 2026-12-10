@@ -57,7 +57,7 @@
         var r = by[wh][cid];
         if (r.s) {
           var since = 0, inC = 0, outC = 0;
-          r.ev.forEach(function (v) { if ((v.date || "") > (r.s.date || "")) { if (v.type === "in") inC += num(v.cbm); else outC += num(v.cbm); } });
+          r.ev.forEach(function (v) { if ((v.date || "") > (r.s.date || "")) { if (v.type === "in" || v.type === "mvin") inC += num(v.cbm); else outC += num(v.cbm); } });
           since = inC - outC;
           r.inC = inC; r.outC = outC; r.now = num(r.s.cbm) + since; r.sqm = num(r.s.sqm); r.typed = true;
         } else { r.now = r.app; r.sqm = 0; r.typed = false; }

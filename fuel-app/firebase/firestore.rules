@@ -234,6 +234,17 @@ service cloud.firestore {
         && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
       allow delete: if isAdmin() || (whStaff() && resource.data.ownerUid == request.auth.uid);
     }
+    // 8.9.9 move goods shelf → shelf / warehouse → warehouse (stock follows; never a Goods IN / OUT). Everyone who sees stock reads them.
+    match /whtransfers/{id} {
+      allow read: if active();
+      allow create: if whStaff() && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.kind in ['loc', 'wh'] && request.resource.data.no is string
+        && request.resource.data.customerId is string && request.resource.data.lines is list && request.resource.data.status == 'done';
+      // a mistake is cancelled by an admin (the move then counts no more); nothing else changes
+      allow update: if isAdmin() && request.resource.data.status == 'cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelledByUid', 'cancelledAt']);
+      allow delete: if isAdmin();
+    }
     match /whcounters/{id} {
       allow read: if whStaff();
       allow write: if whStaff() && request.resource.data.n is int;

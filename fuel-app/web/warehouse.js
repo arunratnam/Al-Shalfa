@@ -244,7 +244,7 @@
     var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
     var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
-      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + "</div>" +
+      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZMove ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + "</div>" +
       draftCard(allDrafts(), true) +
       dayBoard() +
       '<div class="section-title"><h2>All notes</h2></div>' +
@@ -812,7 +812,14 @@
       target = noteById(code.note).then(function (m) {
         var it = (m.items || [])[code.line];
         if (!it) throw new Error("This label's line is not on the note any more.");
-        return { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: EZInv.keyOf ? EZInv.keyOf(it) : it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.palletLoc(it, code.pid || pidFor(m, code.line, code.n)), item: it };
+        var t0 = { cust: m.customerId, custName: m.customerName, wh: m.warehouse, whName: m.warehouseName, ik: EZInv.keyOf ? EZInv.keyOf(it) : it.stk || EZInv.itemKey(it.desc, it.pkg), loc: EZInv.palletLoc(it, code.pid || pidFor(m, code.line, code.n)), item: it };
+        // 8.9.9: the pallet may have been moved to another shelf / warehouse since it came in
+        if (!EZInv.follow) return t0;
+        return EZInv.stockCust(m.customerId).then(function (all) {
+          var fb = EZInv.follow(all, t0.ik, t0.wh, t0.loc, code.pid || pidFor(m, code.line, code.n));
+          if (fb) { t0.wh = fb.wh; t0.loc = fb.loc; }
+          return t0;
+        }, function () { return t0; });
       });
     } else if (code.kind === "b") target = Promise.resolve({ cust: code.cust, wh: code.wh, ik: code.ik, loc: code.loc });
     else if (code.kind === "loc") {
