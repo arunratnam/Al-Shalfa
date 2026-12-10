@@ -1347,7 +1347,7 @@
       (c.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(c.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a>' +
       '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a>' +
-      (itemsOn() ? '<a class="btn" href="#/wh/items/' + e(c.id) + '">📋 Item list (' + custItems(c.id, true).length + ")</a>" : "") +
+      (itemsOn() ? '<a class="btn" href="#/wh/items/' + e(c.id) + '">📋 Item codes list · ' + custItems(c.id, true).length + " codes</a>" : "") +
       (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") + "</div>" +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
       (Array.isArray(hist) ? custReportCard(c, hist) : "") +
