@@ -211,6 +211,14 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   note or another move, or twice in the form, is refused; Goods IN also refuses an ID given on a move. `EZWh.palletByCode` / `palletByPid` fall back to
   `palletByMove` (whtransfers newPids → `{kind "b"}` where the pallet is now): EZ Scan opens its shelf, Goods OUT / Move goods scans find it. Move page,
   WhatsApp text show "New pallet: …". No rules change. Tested on the emulator: 4 of 10 tables A-01-01 → B-02-01 as PAL-NEW-1, same ID again refused, scan → B-02-01.
+- 8.9.15 (owner: "all our shelves are 8 CBM maximum – alert; only if we approve in an emergency" + "not pallet, only shelves"): `EZInv.capCheck(o)` builds
+  every shelf's CBM before and after a change (all notes + moves, o.moves / o.trs edit the lists) and returns shelves over the limit that the change makes fuller;
+  `EZInv.capGuard(o)` shows a red pulsing "⚠ Over 8 CBM" sheet listing them ("Shelf A-01-01 (Shuaiba): 8.240 CBM (now 6.140)"). Owners, managers and admins
+  (`canPeople() || canApprove()`) may "⚠ Approve – emergency" with a required reason → `overCap` {by, byUid, at, reason, max, items} saved on the note / move
+  and an urgent ping to `_managers`; others get "Change it" / "📣 Ask a manager" (ping) and nothing saves. Checked on Goods IN save (`capNote` in warehouse.js),
+  put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
+  more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
+  not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

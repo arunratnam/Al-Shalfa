@@ -1042,7 +1042,9 @@
         btn.textContent = "Uploading photo " + (i + 1) + " of " + jobs.length + "…";
         return A.S.saveWhPhoto(j.d).then(function (pid) { W.photoCache[pid] = j.d; j.to.push(pid); });
       });
-    }, guardMoves(id, data, f.getAttribute("data-type")));
+    }, guardMoves(id, data, f.getAttribute("data-type")).then(function () {
+      return capNote(id, data, f.getAttribute("data-type")).then(function (oc) { if (oc) data.overCap = oc; });
+    }));
     var p = up.then(function () {
       btn.textContent = "Saving…";
       data.photoIds = W.ph.keep.concat(newIds);
@@ -1082,6 +1084,7 @@
       btn.textContent = id ? "Save changes" : "Save note";
       msg.hidden = false;
       msg.textContent = x.message;
+      if (x && x.quiet) msg.scrollIntoView({ block: "center" });
     });
   }
 
@@ -1179,14 +1182,21 @@
       (on.length ? '<span class="sub" style="margin:0;font-size:12.5px">' + on.length + (on.length === 1 ? " shelf" : " shelves") + "</span>" : "") + "</div>" +
       (on.length ? '<div class="wh-shelves">' + on.map(function (x) {
         return '<div class="wh-shelf-row"><div class="wh-shelf-head"><a class="wh-shelf-code" href="#/scan/loc/' + encodeURIComponent(m.warehouse || "_") + "/" + encodeURIComponent(x.loc) + '">📍 ' + e(x.loc) + "</a>" +
-          '<span class="wh-shelf-cbm">' + n3(x.cbm) + " CBM</span>" +
+          '<span class="wh-shelf-cbm' + (x.cbm > (W.shelfMax || 8) + 1e-6 ? " over" : "") + '">' + n3(x.cbm) + " CBM</span>" +
           (can ? '<button type="button" class="wh-x" data-wa="shelf-del" data-id="' + e(m.id) + '" data-loc="' + e(x.loc) + '" aria-label="Take off this shelf">×</button>' : "") + "</div>" +
           shelfItems(x.lines) + (x.pids.length ? '<div class="wh-shelf-pids">🏷️ ' + e(x.pids.join(", ")) + "</div>" : "") + "</div>";
       }).join("") + "</div>" : "") +
       (none ? '<div class="banner warn" style="margin:0"><b>' + n3(none.cbm) + " of " + n3(tot) + " CBM not on a shelf yet</b>" + shelfItems(none.lines) + "</div>" : "") +
       (can && none ? '<button class="btn primary block" data-wa="put-away" data-id="' + e(m.id) + '"><i class="qi">' + A.ICON.qr + "</i>📍 Put on shelves – scan the shelf</button>" +
         '<p class="sub" style="margin:0;font-size:12.5px">Scan a shelf, then scan the pallets you put there (or type how many). Repeat for the next shelf.</p>'
-: on.length && can ? '<p class="sub" style="margin:0;font-size:12.5px">✓ All on shelves. To move them later to another shelf or warehouse, use <a href="#/mv">⇄ Move goods</a> – the stock follows.</p>' : "") + movedLater(m) + "</div>";
+: on.length && can ? '<p class="sub" style="margin:0;font-size:12.5px">✓ All on shelves. To move them later to another shelf or warehouse, use <a href="#/mv">⇄ Move goods</a> – the stock follows.</p>' : "") + overCapBox(m) + movedLater(m) + "</div>";
+  }
+  /** 8.9.15: an emergency approval to go over the CBM limit, kept on the note */
+  function overCapBox(m) {
+    var o = m.overCap;
+    if (!o) return "";
+    return '<div class="banner warn" style="margin:0"><b>⚠ Over ' + e(o.max || 8) + " CBM – approved in an emergency</b><div>" + (o.items || []).map(e).join("<br>") +
+      '</div><small>By ' + e(o.by || "") + " · " + e(A.fmtDate(A.dateOf ? A.dateOf(o.at) : "")) + " · " + e(o.reason || "") + "</small></div>";
   }
   /** 8.9.10: moves made after this note that took its goods elsewhere – so the note and the stock tell the same story */
   function movedLater(m) {
@@ -1208,6 +1218,15 @@
     var it = (m.items || [])[line] || {}, own = EZInv.pidList(it.pid);
     return (own.length === 1 ? own[0] : own[n - 1]) || (n ? "P" + String(m.no || "").replace(/^IN-/i, "") + "-" + (line + 1) + "-" + n : "");
   }
+  /** 8.9.15: Goods IN / shelf changes – a shelf over the CBM limit needs an emergency approval (resolves the overCap record or null) */
+  function capNote(id, data, type) {
+    if (type !== "in" || !window.EZInv || !EZInv.capGuard) return Promise.resolve(null);
+    var old = id ? findMove(id) : null;
+    return EZInv.capGuard({
+      moves: function (list) { var l = list.filter(function (m) { return m.id !== id; }); l.push(Object.assign({}, old || {}, data, { id: id || "__new", type: "in" })); return l; },
+      what: (old && old.no) || "Goods IN · " + (data.customerName || ""), href: id ? "#/wh/m/" + id : "#/wh"
+    });
+  }
   /** 8.9.10: refuse a note change that would leave goods already moved (⇄ Move goods) without stock behind them. */
   function guardMoves(id, data, type) {
     if (!window.EZInv || !EZInv.verify) return Promise.resolve();
@@ -1228,7 +1247,11 @@
   function saveShelves(m, items) {
     var tmp = Object.assign({}, m, { items: items, loc: "" }), sh = shelvesOf(tmp), one = sh.length === 1 && sh[0].loc ? sh[0].loc : "";
     if (one) items = items.map(function (it) { var x = Object.assign({}, it, { loc: one }); delete x.put; return x; });
-    return guardMoves(m.id, { loc: one, items: items }).then(function () { return A.S.updateMove(m.id, { loc: one, items: items }); }).then(function () { m.loc = one; m.items = items; A.route(); });
+    var upd = { loc: one, items: items };
+    return guardMoves(m.id, upd).then(function () { return capNote(m.id, upd, m.type); }).then(function (oc) {
+      if (oc) upd.overCap = oc;
+      return A.S.updateMove(m.id, upd);
+    }).then(function () { m.loc = one; m.items = items; if (upd.overCap) m.overCap = upd.overCap; A.route(); });
   }
   /** Put goods of a Goods IN note on one shelf: scan the pallets there, or type how many of each line. */
   function putSheet(m, loc) {
@@ -2268,7 +2291,7 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZWh = { clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
+  window.EZWh = { shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {
@@ -2357,6 +2380,7 @@
       add(A.S.watchCustomers(function (list) { W.customers = list; A.refresh(); }));
       add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) {
         var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
+        W.shelfMax = Number(d.shelfMax) > 0 ? Number(d.shelfMax) : 8; // 8.9.15 CBM limit per shelf / pallet
         if (f !== W.fmt || im !== W.itemsMode) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
       }, function () {}));
       add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; });

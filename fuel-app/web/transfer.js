@@ -225,6 +225,7 @@
       (wh ? e(t.toLoc || "not on a shelf yet") : e(t.toWhName || whName(t.toWh))) + "</span></div></div>" +
       '<div class="mvx-dc">' + e(t.customerName || "") + '</div><div class="mvx-dm">' + num(tot.qty) + " · " + n3(tot.cbm) + " CBM · " + e(A.fmtDate(t.date)) + " " + e(t.time || "") + " · by " + e(t.createdByName || "") + "</div></div>" +
       (t.notes ? '<div class="card"><b>Note</b><div class="sub" style="margin:4px 0 0">' + e(t.notes) + "</div></div>" : "") +
+      (t.overCap ? '<div class="banner warn"><b>⚠ Over ' + e(t.overCap.max || 8) + ' CBM – approved in an emergency</b><br>' + (t.overCap.items || []).map(e).join("<br>") + "<br><small>By " + e(t.overCap.by || "") + " · " + e(t.overCap.reason || "") + "</small></div>" : "") +
       (cx ? '<div class="banner warn">Cancelled by ' + e(t.cancelledBy || "") + " – the goods count where they were before.</div>" : "") +
       '<div class="card flush table-wrap"><table><thead><tr><th>Item</th><th>From</th><th>To</th><th class="r">Qty</th><th class="r">CBM</th></tr></thead><tbody>' +
       (t.lines || []).map(function (l) {
@@ -281,6 +282,11 @@
       return EZInv.verify(f.cust, { trs: function (l) { return l.concat([Object.assign({ id: "__new", no: "this move" }, data)]); } });
     }).then(function (ps) {
       if (ps && ps.length) throw new Error("Not possible on " + A.fmtDate(data.date) + ": " + ps.slice(0, 3).map(EZInv.problemText).join("; ") + ". Use today's date or check the notes.");
+      // 8.9.15: the new shelf may hold the CBM limit at most – over it only with an emergency approval
+      if (!EZInv.capGuard) return null;
+      return EZInv.capGuard({ trs: function (l) { return l.concat([Object.assign({ id: "__new", no: "this move" }, data)]); }, what: "Move → " + (toLoc || whName(toWh)) + " · " + data.customerName, href: "#/mv" });
+    }).then(function (oc) {
+      if (oc) data.overCap = oc;
       var ref = A.S.db().collection("whtransfers").doc(), y = data.date.slice(0, 4);
       return A.S.nextNo("whcounters", "mv-" + y, "MV", y, ref, data).then(function () { return ref.id; });
     }).then(function (id) {
@@ -290,6 +296,7 @@
       location.hash = "#/mv/t/" + id;
     }, function (x) {
       M.saving = false; redrawBar();
+      if (x && x.quiet) return;
       var msg = x && x.code === "permission-denied" || /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – tell the owner." : x.message;
       A.toast(msg, 7000);
     });

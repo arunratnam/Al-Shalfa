@@ -266,6 +266,72 @@
   function skuBase(code) { return "sku:" + norm(code); }
 
   /** for EZ Scan: everything stored at one warehouse (or all warehouses) – fresh from the server */
+  // ------------------------------------------------------------------ 8.9.15 shelf / pallet limit (owner: "all shelves are 8 CBM maximum")
+
+  /** the most CBM on one shelf (App settings, default 8) */
+  function shelfMax() { var n = window.EZWh && EZWh.shelfMax ? Number(EZWh.shelfMax()) : 0; return n > 0 ? n : 8; }
+  function shelfSums(list) {
+    var o = {};
+    list.forEach(function (b) { if (!b.loc || !(b.qty > 1e-9)) return; var k = b.wh + "|" + b.loc; o[k] = (o[k] || 0) + Math.max(b.cbm, 0); });
+    return o;
+  }
+  /** shelves that would hold more than the limit after a change (and get fuller because of it): [{wh, loc, before, after}] */
+  function capCheck(o) {
+    A = A || window.EZApp; o = o || {};
+    var max = shelfMax();
+    return Promise.all([A.S.db().collection("whmoves").get(), fetchTrs()]).then(function (r) {
+      var moves = r[0].docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }), trs = r[1];
+      var b0 = shelfSums(build(moves, null, trs)), b1 = shelfSums(build(o.moves ? o.moves(moves) : moves, null, o.trs ? o.trs(trs) : trs));
+      return Object.keys(b1).filter(function (k) { return b1[k] > max + 1e-6 && b1[k] > (b0[k] || 0) + 1e-6; }).map(function (k) {
+        var p = k.split("|"); return { wh: p[0], loc: p.slice(1).join("|"), before: b0[k] || 0, after: b1[k] };
+      });
+    });
+  }
+  function whNm(id) { var w = (A.tcfg ? (A.tcfg().warehouses || []) : []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id; }
+  /** who may let a shelf go over the limit in an emergency: the owners, managers and admins */
+  function canOver() { return !!(A.canPeople && A.canPeople()) || !!(A.canApprove && A.canApprove()); }
+  /**
+   * Checks shelves (o.moves / o.trs edit the lists like verify) against the limit (owner: shelves only, not pallets).
+   * Nothing over → resolves null. Over → a red sheet: approvers type a reason and resolve with the overCap record to save on the
+   * note / move; anyone else is stopped (rejects with Error, .quiet when they just closed it) and may alert the managers.
+   */
+  function capGuard(o) {
+    A = A || window.EZApp; o = o || {};
+    var max = shelfMax(), n3 = function (x) { return (Math.round(x * 1000) / 1000).toFixed(3); };
+    return capCheck(o).catch(function () { return []; }).then(function (sh) {
+      if (!sh.length) return null;
+      var lines = sh.map(function (x) { return "Shelf " + x.loc + " (" + whNm(x.wh) + "): " + n3(x.after) + " CBM" + (x.before > 1e-6 ? " (now " + n3(x.before) + ")" : ""); })
+;
+      var ok = canOver();
+      return new Promise(function (res, rej) {
+        var done = false;
+        A.sheet('<div class="cap-al"><div class="cap-ic">⚠</div><h2>Over ' + max + ' CBM</h2><p class="sub">Each shelf may hold <b>' + max + " CBM at most</b>.</p>" +
+          '<ul class="cap-list">' + lines.map(function (l) { return "<li>" + A.esc(l) + "</li>"; }).join("") + "</ul>" +
+          (ok ? '<label class="field"><span>Emergency – why must it go over? (required)</span><input id="cap-why" placeholder="e.g. no free shelf today, moved tomorrow"></label>' +
+            '<div class="btn-row"><button class="btn" data-close>Change it</button><button class="btn primary cap-okb" id="cap-ok">⚠ Approve – emergency</button></div>'
+            : '<p class="cap-no">Put the goods on another shelf. Only a manager, admin or the owner can approve going over in an emergency.</p>' +
+            '<div class="btn-row"><button class="btn" data-close>Change it</button><button class="btn primary" id="cap-ask">📣 Ask a manager</button></div>') + "</div>", function (box, close) {
+          var scrim = box.parentNode;
+          scrim.addEventListener("click", function (e) { if (!done && (e.target === scrim || e.target.closest("[data-close]"))) { done = true; var x = new Error("Over " + max + " CBM – not saved."); x.quiet = true; rej(x); } });
+          var go = box.querySelector("#cap-ok"), ask = box.querySelector("#cap-ask");
+          if (go) go.onclick = function () {
+            var why = box.querySelector("#cap-why").value.trim();
+            if (!why) { box.querySelector("#cap-why").focus(); A.toast("Type why it must go over"); return; }
+            done = true; close();
+            var u = A.st.user || {}, rec = { by: u.name || u.email || "", byUid: u.uid || "", at: Date.now(), reason: why, max: max, items: lines };
+            if (A.ping) A.ping(["_managers"], { title: "⚠ Over " + max + " CBM approved" + (o.what ? " · " + o.what : ""), body: lines.join(" · ") + " – " + why + " (" + rec.by + ")", href: o.href || "#/wh", prio: "high" });
+            res(rec);
+          };
+          if (ask) ask.onclick = function () {
+            var u = A.st.user || {};
+            if (A.ping) A.ping(["_managers"], { title: "⚠ " + (u.name || "Staff") + " needs approval: over " + max + " CBM", body: lines.join(" · ") + (o.what ? " · " + o.what : ""), href: o.href || "#/wh", prio: "high" });
+            A.toast("📣 The managers are told. Change the shelf, or a manager saves it.", 6000);
+          };
+        });
+      });
+    });
+  }
+
   function stockAt(wh) {
     A = A || window.EZApp;
     var q = A.S.db().collection("whmoves");
@@ -681,7 +747,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { lastMove: lastMove, ageDays: ageDays, mvText: function (t) { A = A || window.EZApp; return mvText(t); }, whRepData: function (l, cid) { A = A || window.EZApp; return whRepData(l, cid); }, verify: verify, problemText: problemText, trsFor: trsFor, follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { shelfMax: shelfMax, capCheck: capCheck, capGuard: capGuard, lastMove: lastMove, ageDays: ageDays, mvText: function (t) { A = A || window.EZApp; return mvText(t); }, whRepData: function (l, cid) { A = A || window.EZApp; return whRepData(l, cid); }, verify: verify, problemText: problemText, trsFor: trsFor, follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   /** 8.9.2 (owner): phone pop-ups to the managers when customer goods are 30 / 7 days from expiry and when they expire.

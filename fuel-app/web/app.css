@@ -2359,3 +2359,17 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mvx-np-in .btn { padding: 6px 10px; }
 .mvx-np-in .btn svg { width: 18px; height: 18px; }
 .mvx-newpid { color: #c4122f; }
+/* 8.9.15 shelf / pallet over the CBM limit */
+.cap-al { text-align: center; }
+.cap-al h2 { margin: 6px 0 2px; color: #c4122f; }
+.cap-ic { width: 58px; height: 58px; margin: 4px auto 0; border-radius: 50%; display: grid; place-items: center; font-size: 30px; color: #fff;
+  background: radial-gradient(circle at 35% 30%, #ff6b6b, #c4122f 70%); box-shadow: 0 6px 18px rgba(196, 18, 47, .45); animation: capPulse 1.4s ease-in-out infinite; }
+@keyframes capPulse { 50% { transform: scale(1.08); box-shadow: 0 6px 26px rgba(196, 18, 47, .7); } }
+.cap-list { text-align: left; margin: 12px 0; padding: 10px 12px 10px 28px; border-radius: 12px; background: rgba(196, 18, 47, .08); border: 1px solid rgba(196, 18, 47, .3); font-weight: 600; }
+.cap-list li { margin: 3px 0; }
+.cap-no { color: var(--muted); font-size: 13.5px; }
+.cap-al .field { text-align: left; }
+.cap-okb { background: #c4122f !important; }
+.cap-chip { display: inline-block; padding: 2px 8px; border-radius: 8px; background: rgba(196, 18, 47, .12); color: #c4122f; font-weight: 700; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .cap-ic { animation: none; } }
+.wh-shelf-cbm.over { background: rgba(196, 18, 47, .14); color: #c4122f; }

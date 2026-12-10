@@ -36,7 +36,7 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      itemsCard() + qmCard();
+      shelfCard() + itemsCard() + qmCard();
   }
   // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main owner only; server: functions/quickmove.js)
   var Q = { cfg: null, out: [], log: [], subs: [], uid: "" };
@@ -130,6 +130,14 @@
     { id: "owner", title: "🧪 Only me (demo)", text: "Only you see the Item list on customers and pick items on Goods IN / OUT. Try it first." },
     { id: "all", title: "Everyone", text: "Warehouse staff pick items from each customer's list. Stock is counted by item code." }
   ];
+  /** 8.9.15 (owner: "all our shelves are 8 CBM maximum"): the limit per shelf */
+  function shelfCard() {
+    var cur = Number(K.cfg.shelfMax) > 0 ? Number(K.cfg.shelfMax) : 8;
+    return '<div class="section-title"><h2>📍 Shelf limit</h2></div><div class="card stack">' +
+      '<p class="sub" style="margin:0">Most CBM on one shelf. Putting more on a shelf (Goods IN, put on shelves, Move goods) shows a red alert; only a manager, admin or the owner can approve it in an emergency (with a reason, the managers are told).</p>' +
+      '<div class="row" style="gap:8px;align-items:end"><label class="field" style="flex:1;margin:0"><span>CBM per shelf</span><input id="as-shelf" type="number" inputmode="decimal" min="0.1" step="0.1" value="' + cur + '"></label>' +
+      '<button class="btn primary" data-as="shelf">Save</button></div></div>';
+  }
   function itemsCard() {
     var cur = K.cfg.items === "owner" || K.cfg.items === "all" ? K.cfg.items : "off";
     return '<div class="section-title"><h2>📋 Item list (SKU) per customer <span class="chip">Demo</span></h2></div>' +
@@ -144,6 +152,14 @@
     var el = ev.target.closest && ev.target.closest("[data-as]");
     if (!el || !A || !can()) return;
     var v = el.getAttribute("data-v");
+    if (el.getAttribute("data-as") === "shelf") {
+      var n = Math.round((Number((document.getElementById("as-shelf") || {}).value) || 0) * 1000) / 1000;
+      if (!(n > 0)) { A.toast("Type the CBM per shelf"); return; }
+      A.S.db().collection("settings").doc("appcfg").set({ shelfMax: n, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+        .then(function () { A.toast("📍 Shelf limit: " + n + " CBM"); })
+        .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); });
+      return;
+    }
     if (el.getAttribute("data-as") === "items") {
       if (((K.cfg || {}).items || "off") === v) return;
       A.S.db().collection("settings").doc("appcfg").set({ items: v, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
@@ -161,7 +177,7 @@
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · goods note format · item list · QuickMove" }] : [];
+      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · shelf limit · goods note format · item list · QuickMove" }] : [];
     },
     holdRefresh: function () { return false; }
   });

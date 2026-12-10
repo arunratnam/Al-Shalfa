@@ -1,5 +1,5 @@
 /* Keeps the app's own files on the phone so it opens without a connection. */
-var CACHE = "ezfuel-v46";
+var CACHE = "ezfuel-v47";
 var FILES = ["./", "index.html", "app.css", "app.js", "store.js", "i18n.js", "warehouse.js", "vehicles.js", "notify.js", "tasks.js", "schedule.js", "inventory.js", "transfer.js", "capacity.js", "appsettings.js", "scan.js", "whmap.js", "cbm.js", "generator.js", "mail.js", "leave.js", "docs.js", "expiry.js", "sales.js", "backup.js", "pdf.js", "config.js", "manifest.webmanifest",
   "img/logo.png", "img/logo.js", "img/icon-192.png", "img/icon-512.png", "img/apple-touch-icon.png",
   "vendor/jspdf.umd.min.js", "vendor/qrcode.min.js", "vendor/jsQR.min.js", "vendor/firebase-app-compat.js", "vendor/firebase-auth-compat.js", "vendor/firebase-firestore-compat.js"];
