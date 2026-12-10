@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-09, online 8.8-10ae45c8 / APK 8.8 versionCode 108)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-10, online 8.9.13-935373b9 / APK 8.9.13 versionCode 110)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 109, versionName 8.9), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 110, versionName 8.9.13), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -60,7 +60,24 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-08)
 
-### Where we stopped (2026-12-09) – continue here
+### Where we stopped (2026-12-10, latest) – START HERE
+- Latest: web **8.9.13-935373b9**, APK **8.9.13 (versionCode 110)** built, committed and sent to the owner. sw.js cache **ezfuel-v45**.
+- Built today (details in CLAUDE.md, notes 8.9.3 – 8.9.13): 🔍 search button beside long drop-downs (`searchSelects`), Who's in "forgot to clock out?",
+  CEO "⏱ Clocks in / out" tick (`users.clockOn`), customer page "📋 Item codes list · N codes" (not stock), **⇄ Move goods** (`web/transfer.js`,
+  `whtransfers`, shelf → shelf and warehouse → warehouse; the stock engine in inventory.js follows moves; `EZInv.verify` blocks any note edit / delete /
+  back-dated move / cancel that would make stock mismatch), customer page **📦 Goods in store now**, Stock page **🏢 Warehouse report** (each warehouse +
+  overall, PDF `buildWhStock` / Excel), and access only for the owners + people ticked on People "⇄ Move goods & warehouse reports" (`users.mvgo`,
+  `A.canMove()`, any role – owner: "including supervisor and above, only if I allow them").
+- **Waiting on the owner:** publish the latest `firestore.rules` (whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
+  sent 2026-12-10, not confirmed); tick "⇄ Move goods & warehouse reports" for the chosen people; tick "⏱ Clocks in / out (CEO)" for Harichandra;
+  `firebase deploy --only functions` (mailbox, QuickMove); App settings → Item list → Everyone when he decides.
+- Owner's preferences: replies in short simple English; screenshots from him are the usual way he reports issues; he wants modern, attractive,
+  animated screens (EZ red), user friendly, and exact numbers; "only me / people I allow" controls go on People as owner-only ticks
+  (field in both protected lists in rules). Don't put his name on documents sent out ("EZ Management").
+- Test setup used today: emulator project demo-ezfuel, boss@test.com / secret123 (admin + owner), customers c1 Al Zooba / c2 OTIS,
+  note n1 IN-2026-0020 at Shuaiba (Table 10, Chair 5, Cabinet 3) – scripts in the scratchpad may be gone in a new session; rebuild from section 5.
+
+### Earlier (2026-12-09)
 - **QuickMove API (2026-12-10, WAITING on QuickMove):** the owner sent QuickMove a 1-page request PDF (signed "EZ Management", no personal name)
   asking for: API key (privately), API documentation, API address, test account, technical contact; use = read job orders (customer + item lines) and
   create Goods IN (GRN) / Goods OUT (DO). The owner will share their reply here. Then: read their docs, adapt `functions/quickmove.js` (`postOut` /
