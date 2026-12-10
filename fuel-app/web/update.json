@@ -1,7 +1,7 @@
 {
- "version": "8.9-fcf225ec",
+ "version": "8.9-c86f4e8a",
  "files": {
-  "app.css": "3bd92f8e95a79cccae5fa201be3d6c36b407d0ba3f369737d9bca68608284c93",
+  "app.css": "b85931dd0ff2d714ba11e8d76b5c2bf57fe37ffbd83d8f4a26c4d6cd7bad7571",
   "app.js": "e3c0fa2705c9793023035ab6e58a69a83d303ed72ca5d414115cd194a7bf0467",
   "appsettings.js": "ceaa482e0e3c69c0f6770641d8be0a2d54421cd2c4e0708c4ade121d8b47b349",
   "backup.js": "7f6402c448f0682f797b8e9f7d883fa04c4a2d798811b124a8399a052a3e4ed6",
@@ -33,7 +33,7 @@
   "scan.js": "fecc4a00b172b6ffdb13f6c20f3edbc61ab7d001d1e81330642dfd395a537e55",
   "schedule.js": "3c4ac6cf8d89e3b8becb7937d843afa0ef856fcabe831c1875f477317d8c380e",
   "store.js": "cc232309f32e6dfdf8cccaa269c87ae57a555e5d507ef342017dd7f234b2093e",
-  "sw.js": "f0b773270a0015df8629370ed9bd043bad8368d2e13d1004e081872050d6cb12",
+  "sw.js": "c23dfcf238510a9351a2d6eec5572ce0151d228b4bf9ff94cd857f084495ff0f",
   "tasks.js": "88ac411669ac816b1349ed48ac5313283b3fdce4fdeffe21bee42b888f2a19dd",
   "vehicles.js": "e1706e2bc8cfb619a6c5a31387707b22f581518e57f22d145683aac8455dcf44",
   "vendor/firebase-app-compat.js": "d2d70c6fc0b754c04232629a9746c621933487ed8fd71a27a36fef52feeb73e1",
@@ -52,7 +52,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "e034f7dfe651611f05871b5e44917114f6d0bac30c41381a5b4e6f4927eeacfd",
+  "warehouse.js": "f206b127147173add90ccdc744ffa69626d19e1e25a54eb0411af6e055dad61c",
   "whmap.js": "2191b9d2ac7dd29de97e8667e8f9aae11f5912f0709f989b3bf9c0234a88b546",
   "zebra/test-pallet-65x36-203dpi.zpl": "ff44eb3cae6592d8deb85270c71eb4dd73474426d0427eda90c6b3bf513c97fe",
   "zebra/test-pallet-65x36-300dpi.zpl": "7e059b2421ca80d163eff418ad5cb8cb21f8cdec35cfb0c2399e2146b5f13ac0"

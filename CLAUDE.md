@@ -1032,6 +1032,8 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
   (all typed words must match, up to 200 shown), tap = chooses it and fires `change`, so Goods IN / OUT jobs, item lists etc. follow as before. CSS `.ss-*`.
   8.9.4 (owner: "looks like Windows 95, make it modern"): the button is a red gradient rounded tile with a white line-drawn magnifier (SVG, no emoji);
   the search sheet has a rounded search box with the icon inside and a red focus ring.
+  8.9.5 (owner): no search button beside Package (`data-nosearch` on package selects and the 📋 Item select, which has its own); the Item picker's
+  search button (`sku-find`) now uses the same modern red `.ss-btn`.
 
 ## Own domain (live 2026-12-02)
 

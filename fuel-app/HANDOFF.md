@@ -141,6 +141,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   (all typed words must match, up to 200 shown), tap = chooses it and fires `change`, so Goods IN / OUT jobs, item lists etc. follow as before. CSS `.ss-*`.
   8.9.4 (owner: "looks like Windows 95, make it modern"): the button is a red gradient rounded tile with a white line-drawn magnifier (SVG, no emoji);
   the search sheet has a rounded search box with the icon inside and a red focus ring.
+  8.9.5 (owner): no search button beside Package (`data-nosearch` on package selects and the 📋 Item select, which has its own); the Item picker's
+  search button (`sku-find`) now uses the same modern red `.ss-btn`.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

@@ -304,7 +304,7 @@
       '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk || it.sku ? " readonly" : "") + ">" +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
       '<div class="wh-item-grid">' +
-      '<label>Package<select data-k="pkg"' + (it.stk || it.sku ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
+      '<label>Package<select data-nosearch data-k="pkg"' + (it.stk || it.sku ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
       '<label><span data-qlab>' + (it.pkg === "pq" ? "Pcs" : "Qty") + '</span><input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
       // 8.7.32 (owner): expiry date per line, right beside the quantity – stock keeps each date apart, Goods OUT takes the earliest first (FEFO)
       // 8.7.34 (owner): received date per line (empty = the note's date) – Goods IN only
@@ -1512,8 +1512,8 @@
   function skuFefo(it) { var x = it && it.sku && itemsOn() ? itemByCode(W.formCust, it.sku) : null; return !!(x && x.fefo); }
   function skuPick(it) {
     if (!itemsOn() || it.stk) return it.sku ? '<input type="hidden" data-k="sku" value="' + e(it.sku) + '">' : "";
-    return '<label class="wh-sku">📋 Item<span class="wh-locrow"><select data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select>" +
-      '<button type="button" class="btn small" data-wa="sku-find" aria-label="Search the item list">🔍</button>' +
+    return '<label class="wh-sku">📋 Item<span class="wh-locrow"><select data-nosearch data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select>" +
+      '<button type="button" class="ss-btn" data-wa="sku-find" title="Search the item list" aria-label="Search the item list"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></button>' +
       (window.EZScan ? '<button type="button" class="btn small" data-wa="sku-scan" aria-label="Scan the item barcode or QR">' + A.ICON.qr + "</button>" : "") + "</span></label>";
   }
   function skuRefresh() {
@@ -1676,7 +1676,7 @@
       '<div class="grid2"><div class="field"><label for="f-code">Item code (SKU)</label><span class="wh-locrow"><input id="f-code" name="code" autocapitalize="characters" autocomplete="off" required placeholder="Scan or type" value="' + e(x.code || "") + '">' +
         (window.EZScan ? '<button type="button" class="btn small" data-iscan="code" aria-label="Scan the item code">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
         A.field("name", "Item name", "text", x.name || "", "required") + "</div>" +
-      '<div class="grid2"><div class="field"><label for="f-ipkg">Package</label><select id="f-ipkg" name="pkg">' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + ((x.pkg || "cm") === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></div>" +
+      '<div class="grid2"><div class="field"><label for="f-ipkg">Package</label><select id="f-ipkg" name="pkg" data-nosearch>' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + ((x.pkg || "cm") === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></div>" +
       A.field("per", "Units inside each (optional)", "number", x.per || "", 'inputmode="numeric" min="1" step="1"') + "</div>" +
       '<div class="grid3">' + A.field("l", "L cm", "number", x.l || "", 'inputmode="decimal" step="any"') + A.field("w", "W cm", "number", x.w || "", 'inputmode="decimal" step="any"') + A.field("h", "H cm", "number", x.h || "", 'inputmode="decimal" step="any"') + "</div>" +
       '<div class="field"><label for="f-barcode">Barcode / QR on the goods (optional)</label><span class="wh-locrow"><input id="f-barcode" name="barcode" autocomplete="off" placeholder="Scan or type" value="' + e(x.barcode || "") + '">' +

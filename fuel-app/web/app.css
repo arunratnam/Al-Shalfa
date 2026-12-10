@@ -2185,3 +2185,5 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .ss-row:active { background: var(--surface-2, #f6f7f9); }
 .ss-row.on { border-color: #c8102e; font-weight: 600; background: rgba(200, 16, 46, .06); }
 .ss-row small { opacity: .6; margin-left: 6px; }
+.wh-locrow select { flex: 1; min-width: 0; }
+.wh-locrow .ss-btn { width: 44px; height: 40px; min-height: 40px; }
