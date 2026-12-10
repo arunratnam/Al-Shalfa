@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-09, online 8.7.24-90e6003d / APK 8.7.24 versionCode 107)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-09, online 8.8-10ae45c8 / APK 8.8 versionCode 108)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 107, versionName 8.7.24), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 108, versionName 8.8), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -110,7 +110,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   customer's items by code, name, barcode or note (all words must match, up to 60 shown), tap = picks it (fires the select's change → `skuFill`). Item list page
   search box shows from 4 items (was 9). No rules change.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
-- APK 8.7.24 (versionCode 107) sent 2026-12-09. Online version to release: **8.7.24-90e6003d**.
+- APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with
   `vendor/qrcode.min.js` in Playwright; Arial is wider than Zebra font A0, so keep text-fit factors conservative (0.7 per character).
 - UI tests this session used Playwright pages with stubbed `window.EZApp` / `A.S.db()` (load `warehouse.js` / `scan.js` into a blank page served from a
@@ -140,7 +140,6 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - Fill each vehicle: Kuwait registration card (Edit), Driver / user, and Service (every 5000 km + last service, or first service at 1000 km
   for a new vehicle). A vehicle with a service plan but no service recorded shows "Service not recorded yet" in the Home slider.
 - Offered, not answered: a one-tap "✅ Approve all steps" OT button for owners.
-- Open question from earlier: in the LIVE clock-in request the owner wrote "2. I'll tell" – a second request never came.
 
 ## 7. Owner's preferences (keep them)
 
