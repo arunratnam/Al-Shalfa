@@ -1445,11 +1445,38 @@
     return '<option value="">' + (list.length ? "— Type it (no item code) —" : cid ? "No items for this customer yet" : "Choose the customer first") + "</option>" +
       list.map(function (x) { return '<option value="' + e(x.code) + '"' + (String(cur || "").toUpperCase() === String(x.code).toUpperCase() ? " selected" : "") + ">" + e(x.code + " · " + (x.name || "")) + "</option>"; }).join("");
   }
+  /** 8.7.37 (owner: "Goods IN item list needs search"): search the customer's item list by code, name, barcode or note and pick one */
+  function skuFind(row) {
+    var list = custItems(W.formCust), sel = row && row.querySelector('select[data-k="sku"]');
+    if (!sel) return;
+    if (!list.length) { A.toast("No items for this customer yet – add them on the customer's 📋 Item list."); return; }
+    A.sheet('<h2 style="margin:0 0 8px">🔍 Find the item</h2><input id="sf-q" type="search" autocomplete="off" placeholder="Type code, name or barcode" style="width:100%">' +
+      '<div class="list" id="sf-l" style="margin-top:10px;max-height:55vh;overflow:auto"></div><div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Close</button></div>', function (box, close) {
+      var q = box.querySelector("#sf-q"), out = box.querySelector("#sf-l");
+      var draw = function () {
+        var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        var hits = list.filter(function (x) { var t = (x.code + " " + (x.name || "") + " " + (x.barcode || "") + " " + (x.note || "")).toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+        out.innerHTML = hits.slice(0, 60).map(function (x) {
+          return '<button type="button" class="item" data-code="' + e(x.code) + '" style="width:100%;text-align:left"><div><b class="wh-code">' + e(x.code) + "</b> " + e(x.name || "") +
+            '<div class="sub" style="margin:2px 0 0">' + e(pkgName(x.pkg)) + (Number(x.per) > 1 ? " · " + e(x.per) + " each" : "") + (x.barcode ? " · ▮▮ " + e(x.barcode) : "") + (x.fefo ? " · 📅 FEFO" : "") + "</div></div></button>";
+        }).join("") + (hits.length > 60 ? '<p class="sub">+ ' + (hits.length - 60) + " more – type more letters</p>" : "") + (hits.length ? "" : '<p class="sub">Nothing matches “' + e(q.value) + "”</p>");
+      };
+      q.addEventListener("input", draw);
+      out.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-code]"); if (!b) return;
+        sel.value = b.getAttribute("data-code"); sel.dispatchEvent(new Event("change", { bubbles: true }));
+        close();
+      });
+      draw();
+      setTimeout(function () { try { q.focus(); } catch (er) {} }, 150);
+    });
+  }
   /** 8.7.32: an item ticked "Has an expiry date (FEFO)" must have the expiry date typed on Goods IN */
   function skuFefo(it) { var x = it && it.sku && itemsOn() ? itemByCode(W.formCust, it.sku) : null; return !!(x && x.fefo); }
   function skuPick(it) {
     if (!itemsOn() || it.stk) return it.sku ? '<input type="hidden" data-k="sku" value="' + e(it.sku) + '">' : "";
     return '<label class="wh-sku">📋 Item<span class="wh-locrow"><select data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select>" +
+      '<button type="button" class="btn small" data-wa="sku-find" aria-label="Search the item list">🔍</button>' +
       (window.EZScan ? '<button type="button" class="btn small" data-wa="sku-scan" aria-label="Scan the item barcode or QR">' + A.ICON.qr + "</button>" : "") + "</span></label>";
   }
   function skuRefresh() {
@@ -1564,7 +1591,7 @@
       '<p class="sub">' + e(c.name) + " · " + A.plural(list.filter(function (x) { return x.active !== false; }).length, "item") +
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
-      (list.length > 8 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
+      (list.length > 3 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
       (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>Expiry</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
           var cb = itemCbm(x);
@@ -1898,6 +1925,9 @@
           sel.value = id;
         } else if (a === "cust-new") location.hash = "#/wh/customer/" + id;
       });
+    } else if (a === "sku-find") {
+      if (!W.formCust) { A.toast("Choose the customer first"); return; }
+      skuFind(el.closest(".wh-item"));
     } else if (a === "sku-scan") {
       if (!W.formCust) { A.toast("Choose the customer first"); return; }
       skuScan(el.closest(".wh-item"));

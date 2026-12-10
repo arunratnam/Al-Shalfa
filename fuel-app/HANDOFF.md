@@ -106,6 +106,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   expiry) and **📤 Release** (sheet: warehouse chips, "How many to release" split FEFO over the batches – earliest expiry, then received date – each editable →
   new Goods OUT with those stock lines). `W.prefill` {type, once, customerId, warehouse, lines}: ready itemRow lines, used once, skips the phone draft (refused
   with a toast when an unsaved note of that type is on the phone). No rules change.
+- 8.7.37 (owner: "inbound item list needs search options"): the 📋 Item picker on Goods IN / OUT lines has a 🔍 button → `skuFind(row)` sheet: search the
+  customer's items by code, name, barcode or note (all words must match, up to 60 shown), tap = picks it (fires the select's change → `skuFill`). Item list page
+  search box shows from 4 items (was 9). No rules change.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.7.24 (versionCode 107) sent 2026-12-09. Online version to release: **8.7.24-90e6003d**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

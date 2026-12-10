@@ -1001,6 +1001,9 @@ EZ-STORAGES 8.7.24 (APK versionCode 107, versionName 8.7.24 – online versions 
   expiry) and **📤 Release** (sheet: warehouse chips, "How many to release" split FEFO over the batches – earliest expiry, then received date – each editable →
   new Goods OUT with those stock lines). `W.prefill` {type, once, customerId, warehouse, lines}: ready itemRow lines, used once, skips the phone draft (refused
   with a toast when an unsaved note of that type is on the phone). No rules change.
+- 8.7.37 (owner: "inbound item list needs search options"): the 📋 Item picker on Goods IN / OUT lines has a 🔍 button → `skuFind(row)` sheet: search the
+  customer's items by code, name, barcode or note (all words must match, up to 60 shown), tap = picks it (fires the select's change → `skuFill`). Item list page
+  search box shows from 4 items (was 9). No rules change.
 
 ## Own domain (live 2026-12-02)
 
