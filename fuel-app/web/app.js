@@ -1762,6 +1762,11 @@
   }
   window.addEventListener("resize", function () { markWideTables(); });
 
+  /** 8.9.6 "since 08:10 · 9h 5m"; a clock-in from an earlier day shows its date and a red "not clocked out" warning. */
+  function sinceTxt(e) {
+    var t = "since " + (dateOf(e.inAt) !== today() ? new Date(e.inAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " : "") + clock(e.inAt) + " · " + hm((Date.now() - e.inAt) / 60000);
+    return dateOf(e.inAt) !== today() || Date.now() - e.inAt > 16 * 3600000 ? t + ' · <em class="warnline">⚠ forgot to clock out?</em>' : t;
+  }
   /** 8.9.3 long drop-down lists (customers, people, items …) get a 🔍 button: search by any words, tap to choose. */
   function searchSelects(root) {
     (root || document).querySelectorAll("select").forEach(function (sel) {
@@ -3155,7 +3160,7 @@
     if (lv.length) {
       h += '<div class="card site"><div class="spread"><h2><i class="lv-dot"></i>LIVE · outside</h2><span class="status good">' + plural(lv.length, "person").replace("persons", "people") + "</span></div>" +
         lv.map(function (e) {
-          return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>since " + clock(e.inAt) + " · " + hm((Date.now() - e.inAt) / 60000) + (e.inLoc && e.inLoc.place ? " · " + esc(e.inLoc.place) : "") + (e.inLoc && e.inLoc.lat && nearestText(e.inLoc) ? " · started " + esc(nearestText(e.inLoc)) : "") + "</span></div>" +
+          return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>" + sinceTxt(e) + (e.inLoc && e.inLoc.place ? " · " + esc(e.inLoc.place) : "") + (e.inLoc && e.inLoc.lat && nearestText(e.inLoc) ? " · started " + esc(nearestText(e.inLoc)) : "") + "</span></div>" +
             (canSeeStaff() ? '<a class="btn small" href="#/time/map">Map</a>' : "") + "</div>";
         }).join("") + "</div>";
     }
@@ -3164,7 +3169,7 @@
       h += '<div class="card site"><div class="spread"><h2>' + esc(w.name) + '</h2><span class="status ' + (here.length ? "good" : "muted") + '">' + plural(here.length, "person").replace("persons", "people") + "</span></div>" +
         (here.length ? here.map(function (e) {
           var ln = locNote(e.warehouse, e.inLoc);
-          return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>since " + clock(e.inAt) + " · " + hm((Date.now() - e.inAt) / 60000) + (e.inLoc && e.inLoc.qr ? ' · <i class="qi">' + ICON.qr + "</i>QR" : "") + (ln.warn ? ' · <em class="warnline">⚠ ' + esc(ln.text) + "</em>" : "") + "</span></div>" +
+          return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>" + sinceTxt(e) + (e.inLoc && e.inLoc.qr ? ' · <i class="qi">' + ICON.qr + "</i>QR" : "") + (ln.warn ? ' · <em class="warnline">⚠ ' + esc(ln.text) + "</em>" : "") + "</span></div>" +
             (e.ownerUid !== st.user.uid ? '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button>' : "") + "</div>";
         }).join("") : '<div class="sub" style="margin:6px 0 0;font-size:13px">Nobody clocked in</div>') + "</div>";
     });
