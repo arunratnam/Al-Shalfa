@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 108, versionName 8.8), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 109, versionName 8.9), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
