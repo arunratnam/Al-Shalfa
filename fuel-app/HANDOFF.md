@@ -61,6 +61,11 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-09) – continue here
+- **QuickMove API (2026-12-10, WAITING on QuickMove):** the owner sent QuickMove a 1-page request PDF (signed "EZ Management", no personal name)
+  asking for: API key (privately), API documentation, API address, test account, technical contact; use = read job orders (customer + item lines) and
+  create Goods IN (GRN) / Goods OUT (DO). The owner will share their reply here. Then: read their docs, adapt `functions/quickmove.js` (`postOut` /
+  `outPayload`, and pull job orders from their API if they have no webhook), ask the owner to allow their host in the environment for testing, and take
+  the key only through `request_credential` or App settings → QuickMove (never in chat). Our side (8.9.1) still needs: rules published + functions deployed.
 - **Warehouse goods notes (8.7.11–8.7.18, done):** Pcs / Qty package (`pq`, "Qty inside each pcs", Units = qty × each + loose), unique Pallet IDs,
   goods table PDF / note page with "Location / Pallet ID", "Loose pcs", "Units" columns and item photos. Owner is happy with these.
 - **Item list (SKU) DEMO (8.7.19–8.7.24):** App settings → "📋 Item list (SKU)" Off / 🧪 Only me / Everyone (`settings/appcfg.items`). Customer page
