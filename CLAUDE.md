@@ -1027,6 +1027,10 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
   `_managers` per level – within 30 days, within 7 days (high), expired (high, "return them to the customer") – grouped, once per batch + expiry + level in
   `stockalerts/{id}` (rules: read / create isOffice, update / delete isAdmin – publish!). Home alert card says "Expired: return to the customer".
 
+- 8.9.3 (owner: "customer searching option in and out and anywhere we need"): every long drop-down list (9+ choices, or any customer list with 4+) gets a
+  🔍 button beside it (`searchSelects(root)` in app.js, run after each render and inside every sheet; `data-nosearch` skips one): a sheet with a search box
+  (all typed words must match, up to 200 shown), tap = chooses it and fires `change`, so Goods IN / OUT jobs, item lists etc. follow as before. CSS `.ss-*`.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

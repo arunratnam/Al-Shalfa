@@ -136,6 +136,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   `exp: ""`, Receive / skuFill no longer copy it; table column = "FEFO"). **Pop-ups**: `remindStock()` (manager / admin app, 6 s after whmoves load) pings
   `_managers` per level – within 30 days, within 7 days (high), expired (high, "return them to the customer") – grouped, once per batch + expiry + level in
   `stockalerts/{id}` (rules: read / create isOffice, update / delete isAdmin – publish!). Home alert card says "Expired: return to the customer".
+- 8.9.3 (owner: "customer searching option in and out and anywhere we need"): every long drop-down list (9+ choices, or any customer list with 4+) gets a
+  🔍 button beside it (`searchSelects(root)` in app.js, run after each render and inside every sheet; `data-nosearch` skips one): a sheet with a search box
+  (all typed words must match, up to 200 shown), tap = chooses it and fires `change`, so Goods IN / OUT jobs, item lists etc. follow as before. CSS `.ss-*`.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

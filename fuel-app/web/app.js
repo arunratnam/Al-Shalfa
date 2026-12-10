@@ -481,6 +481,7 @@
       if (e.target === scrim || e.target.closest("[data-close]")) close();
     });
     if (onReady) onReady(scrim.querySelector(".sheet"), close);
+    try { searchSelects(scrim); } catch (x) {}
     var f = scrim.querySelector("input:not([type=checkbox]):not([type=file]), textarea");
     if (f && !("ontouchstart" in window)) f.focus();
     return close;
@@ -1760,6 +1761,54 @@
     });
   }
   window.addEventListener("resize", function () { markWideTables(); });
+
+  /** 8.9.3 long drop-down lists (customers, people, items …) get a 🔍 button: search by any words, tap to choose. */
+  function searchSelects(root) {
+    (root || document).querySelectorAll("select").forEach(function (sel) {
+      if (sel.__ss || sel.multiple || sel.hasAttribute("data-nosearch")) return;
+      var n = 0;
+      for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value !== "") n++;
+      if (n < 9 && !/customer|cust/i.test(sel.id + " " + sel.name)) return;
+      if (n < 4) return;
+      sel.__ss = true;
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "btn ss-btn"; b.title = "Search the list"; b.textContent = "🔍";
+      var par = sel.parentNode, flex = par && getComputedStyle(par).display.indexOf("flex") >= 0 && par.children.length > 1;
+      if (flex) par.insertBefore(b, sel.nextSibling);
+      else { var w = document.createElement("span"); w.className = "ss-wrap"; par.insertBefore(w, sel); w.appendChild(sel); w.appendChild(b); }
+      b.addEventListener("click", function () { if (!sel.disabled) selectSearch(sel); });
+    });
+  }
+  function selectSearch(sel) {
+    var lab = sel.id && document.querySelector('label[for="' + sel.id + '"]'), title = lab ? lab.textContent.trim() : "Choose";
+    var opts = [];
+    for (var i = 0; i < sel.options.length; i++) { var o = sel.options[i]; if (o.value !== "" && !o.disabled) opts.push({ v: o.value, t: o.textContent, g: o.parentNode.tagName === "OPTGROUP" ? o.parentNode.label : "" }); }
+    sheet('<h3 style="margin:0 0 8px">🔍 ' + esc(title) + '</h3><input type="search" class="ss-q" placeholder="Type to search…" autocomplete="off"><div class="ss-list"></div><button class="btn block" data-close style="margin-top:10px">Close</button>',
+      function (el, close) {
+        var q = el.querySelector(".ss-q"), list = el.querySelector(".ss-list");
+        function draw() {
+          var words = q.value.toLowerCase().split(/\s+/).filter(Boolean), out = [], shown = 0;
+          opts.forEach(function (o, k) {
+            var hay = (o.t + " " + o.g).toLowerCase();
+            if (words.every(function (w) { return hay.indexOf(w) >= 0; }) && shown < 200) {
+              shown++;
+              out.push('<button type="button" class="ss-row' + (o.v === sel.value ? " on" : "") + '" data-k="' + k + '">' + esc(o.t) + (o.g ? ' <small>' + esc(o.g) + "</small>" : "") + "</button>");
+            }
+          });
+          list.innerHTML = out.join("") || '<p class="muted" style="padding:10px">Nothing found</p>';
+        }
+        q.addEventListener("input", draw);
+        list.addEventListener("click", function (e) {
+          var r = e.target.closest(".ss-row"); if (!r) return;
+          sel.value = opts[+r.getAttribute("data-k")].v;
+          close();
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        draw();
+        setTimeout(function () { q.focus(); }, 50);
+      });
+  }
 
   /** Admins: help someone who forgot their password – reset email, or a temporary password shared on WhatsApp (needs the server). */
   function canSetPw(u) { return canSeeStaff() && u && u.uid !== st.user.uid && (u.role !== "admin" || canPeople()); }
@@ -3644,6 +3693,7 @@
     $main.innerHTML = html;
     mods().forEach(function (md) { if (md.afterRender) { try { md.afterRender(page); } catch (x) {} } });
     markWideTables();
+    try { searchSelects($main); } catch (x) {}
     var ul = document.getElementById("upd-latest");
     if (ul) latestWeb().then(function (j) {
       var u = st.appUpd || {}, rel = document.getElementById("upd-release");
