@@ -1071,6 +1071,11 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
   customers, shelves, pcs, share bar, oldest goods days, moves in 30 days; tap = that warehouse's report, again = all), overall customer × warehouse CBM table, then per
   warehouse per customer: shelf, item, qty, CBM, since / days, last move; moves of the last 30 days. PDF `EZPdf.buildWhStock` (A. summary by warehouse, B. customers in
   each warehouse, then one page per warehouse with customer tables and moves; also the customer's Stock PDF), Excel (Summary, Customers x warehouse, Details, Moves 30 days).
+- 8.9.12 (owner: "supervisor and above only, with allowed persons only, all controls with me"): Move goods (`#/mv`, More tile, ⇄ buttons on the Warehouse, location
+  and customer pages), the customer page "📦 Goods in store now" and the Stock page "🏢 Warehouse report" tab are for `A.canMove()` = supervisors and above, or staff the
+  owner ticks on People "⇄ Move goods & warehouse reports" (`users.mvgo`, non-office rows, owner-only field in rules). Rules (publish!): whtransfers create
+  `isOffice() || mvgo`; `mvgo` protected like role. Stock on hand / Expiry / Report / Locations stay for everyone (8.7.31). Tested on the emulator: staff without
+  the tick 403, with it 200, ticking yourself 403.
 
 ## Own domain (live 2026-12-02)
 

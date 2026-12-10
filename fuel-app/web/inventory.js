@@ -374,7 +374,7 @@
       '<input type="search" data-inv="q" placeholder="Search item, location, customer…" value="' + e(I.q) + '"></div>';
   }
   function tabs() {
-    return '<div class="chips" style="margin-bottom:12px">' + [["stock", "📦 Stock on hand"], ["wh", "🏢 Warehouse report"], ["exp", "📅 Expiry" + (expiring(EXP_SOON).length ? " (" + expiring(EXP_SOON).length + ")" : "")], ["report", "📊 Report"], ["loc", "📍 Locations"]].map(function (t) {
+    return '<div class="chips" style="margin-bottom:12px">' + [["stock", "📦 Stock on hand"]].concat(A.canMove && A.canMove() ? [["wh", "🏢 Warehouse report"]] : []).concat([["exp", "📅 Expiry" + (expiring(EXP_SOON).length ? " (" + expiring(EXP_SOON).length + ")" : "")], ["report", "📊 Report"], ["loc", "📍 Locations"]]).map(function (t) {
       return '<button class="chip' + (I.tab === t[0] ? " on" : "") + '" data-inva="tab" data-v="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>";
   }
   function bar(kind) {
@@ -393,7 +393,7 @@
     if (I.tab === "report") return h + viewReport();
     if (I.tab === "loc") return h + viewLocations();
     if (I.tab === "exp") return h + viewExpiry();
-    if (I.tab === "wh") return h + viewWhRep();
+    if (I.tab === "wh" && A.canMove && A.canMove()) return h + viewWhRep();
     return h + viewStock();
   }
 

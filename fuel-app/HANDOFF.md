@@ -180,6 +180,11 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   customers, shelves, pcs, share bar, oldest goods days, moves in 30 days; tap = that warehouse's report, again = all), overall customer × warehouse CBM table, then per
   warehouse per customer: shelf, item, qty, CBM, since / days, last move; moves of the last 30 days. PDF `EZPdf.buildWhStock` (A. summary by warehouse, B. customers in
   each warehouse, then one page per warehouse with customer tables and moves; also the customer's Stock PDF), Excel (Summary, Customers x warehouse, Details, Moves 30 days).
+- 8.9.12 (owner: "supervisor and above only, with allowed persons only, all controls with me"): Move goods (`#/mv`, More tile, ⇄ buttons on the Warehouse, location
+  and customer pages), the customer page "📦 Goods in store now" and the Stock page "🏢 Warehouse report" tab are for `A.canMove()` = supervisors and above, or staff the
+  owner ticks on People "⇄ Move goods & warehouse reports" (`users.mvgo`, non-office rows, owner-only field in rules). Rules (publish!): whtransfers create
+  `isOffice() || mvgo`; `mvgo` protected like role. Stock on hand / Expiry / Report / Locations stay for everyone (8.7.31). Tested on the emulator: staff without
+  the tick 403, with it 200, ticking yourself 403.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

@@ -17,7 +17,7 @@
   function e(s) { return A.esc(s); }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function num(x) { return Number(x) || 0; }
-  function can() { A = A || window.EZApp; return !!A.st.user && A.hasWh(); }
+  function can() { A = A || window.EZApp; return !!A.st.user && !!A.canMove && A.canMove(); }
   function whList() { return A.tcfg().warehouses || []; }
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
   function custs() { return ((window.EZWh && EZWh.customers()) || []).filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }); }
@@ -429,7 +429,7 @@
     pages: {
       mv: function (parts) {
         A = window.EZApp;
-        if (!can()) return '<div class="card empty"><b>Move goods is for warehouse staff</b>Ask the owner to tick Warehouse IN/OUT for you on the People page.</div>';
+        if (!can()) return '<div class="card empty"><b>Move goods is for supervisors and above</b>The owner can allow you on the People page (⇄ Move goods &amp; warehouse reports).</div>';
         if (parts[1] === "t") return viewOne(parts[2]);
         if (parts[1] === "new") {
           var kind = parts[2] === "wh" ? "wh" : "loc", key = parts.slice(2).join("/");

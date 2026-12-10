@@ -244,7 +244,7 @@
     var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
     var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
-      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZMove ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + "</div>" +
+      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + "</div>" +
       draftCard(allDrafts(), true) +
       dayBoard() +
       '<div class="section-title"><h2>All notes</h2></div>' +
@@ -1397,7 +1397,7 @@
 
   // ------------------------------------------------------------------ 8.9.11 the customer's goods now: warehouse → shelf → item, since when, moves
   function custStock(c) {
-    if (!window.EZInv || !EZInv.stockCust) return "";
+    if (!window.EZInv || !EZInv.stockCust || !(A.canMove && A.canMove())) return "";
     var k = W.cstk;
     if (!k || k.cid !== c.id || (Date.now() - k.at > 30000 && !k.loading)) {
       W.cstk = k = { cid: c.id, at: Date.now(), loading: true, list: k && k.cid === c.id ? k.list : null };
@@ -1427,7 +1427,7 @@
           }).join("") + "</div>";
       }).join("");
     }
-    h += '<div class="btn-row" style="margin:4px 0 12px">' + (list.length && window.EZMove ? '<a class="btn mvx-btn" href="#/mv/new/loc/_/_/' + e(c.id) + '">⇄ Move goods</a>' : "") +
+    h += '<div class="btn-row" style="margin:4px 0 12px">' + (list.length && window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv/new/loc/_/_/' + e(c.id) + '">⇄ Move goods</a>' : "") +
       (list.length ? '<button class="btn" data-wa="cs-pdf" data-id="' + e(c.id) + '">📄 Stock PDF</button>' + (A.canShare() ? '<button class="btn wa" data-wa="cs-pdf" data-share="1" data-id="' + e(c.id) + '">Share PDF</button>' : "") +
         '<button class="btn" data-wa="cs-xls" data-id="' + e(c.id) + '">⬇ Excel</button>' : "") + "</div>";
     if (mv.length) h += '<div class="card stack"><b>⇄ Moves of ' + e(c.name) + "’s goods</b>" + mv.slice(0, 10).map(function (t) {

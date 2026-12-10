@@ -592,11 +592,11 @@
                 ((b.pids || []).length ? '<small class="loc-pids">🏷️ ' + e(b.pids.join(", ")) + "</small>" : "") + '</div><span class="status good">' + e(fq(b.qty, b.per)) + "</span></div>";
             }).join("") +
             '<div class="btn-row"><button class="btn primary small" data-scan="take-c" data-cust="' + e(g.cust) + '">📤 Goods OUT' + (g.rows.length > 1 ? " – choose from all " + g.rows.length : "") + "</button>" +
-              (window.EZMove ? '<a class="btn small mvx-btn" href="#/mv/new/loc/' + encodeURIComponent(g.rows[0].b.wh) + "/" + encodeURIComponent(L.loc) + "/" + encodeURIComponent(g.cust) + '">⇄ Move</a>' : "") + "</div></div>";
+              (window.EZMove && EZMove.canSee() ? '<a class="btn small mvx-btn" href="#/mv/new/loc/' + encodeURIComponent(g.rows[0].b.wh) + "/" + encodeURIComponent(L.loc) + "/" + encodeURIComponent(g.cust) + '">⇄ Move</a>' : "") + "</div></div>";
         }).join("") : '<div class="card empty" style="margin-top:12px"><b>Nothing stored here now</b>When a Goods IN note puts goods at ' + e(L.loc) + " they show here.</div>") +
         '<div class="btn-row" style="margin-top:12px"><button class="btn" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Scan another</button>' +
         '<button class="btn" data-scan="loc-relabel" data-wh="' + e(L.wh) + '" data-loc="' + e(L.loc) + '">🏷️ Print this location code</button>' +
-          (window.EZMove ? '<a class="btn mvx-btn" href="#/mv/new/loc/' + encodeURIComponent(L.wh || "_") + "/" + encodeURIComponent(L.loc) + '">⇄ Move goods from here</a>' : "") + (window.EZMap && L.wh ? '<a class="btn" href="#/map/' + encodeURIComponent(L.wh) + "/" + encodeURIComponent(L.loc) + '">🗺️ See on the map</a>' : "") + "</div>";
+          (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv/new/loc/' + encodeURIComponent(L.wh || "_") + "/" + encodeURIComponent(L.loc) + '">⇄ Move goods from here</a>' : "") + (window.EZMap && L.wh ? '<a class="btn" href="#/map/' + encodeURIComponent(L.wh) + "/" + encodeURIComponent(L.loc) + '">🗺️ See on the map</a>' : "") + "</div>";
     }).catch(function (x) { host.innerHTML = '<div class="card empty"><b>Couldn\'t read the stock</b>' + e(x.message) + "</div>"; });
   }
   function expand(text) {

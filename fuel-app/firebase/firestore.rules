@@ -67,8 +67,8 @@ service cloud.firestore {
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn']))
-        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn']))
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo']))
         // second owners can't change the main owner's account
         || (isOwner() && !(ownerSet() && ownerDoc().uid == uid && request.auth.uid != uid))
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
@@ -237,7 +237,8 @@ service cloud.firestore {
     // 8.9.9 move goods shelf → shelf / warehouse → warehouse (stock follows; never a Goods IN / OUT). Everyone who sees stock reads them.
     match /whtransfers/{id} {
       allow read: if active();
-      allow create: if whStaff() && request.resource.data.createdByUid == request.auth.uid
+      // 8.9.12 (owner): supervisors and above, or staff the owner ticks on People (users.mvgo)
+      allow create: if (isOffice() || (active() && me().get('mvgo', false) == true)) && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.kind in ['loc', 'wh'] && request.resource.data.no is string
         && request.resource.data.customerId is string && request.resource.data.lines is list && request.resource.data.status == 'done';
       // a mistake is cancelled by an admin (the move then counts no more); nothing else changes
