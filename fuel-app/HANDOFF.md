@@ -205,6 +205,12 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - 8.9.13 (owner: "no – including supervisor and above, only if I allow them"): `A.canMove()` = the owners (`canPeople()`) or `users.mvgo == true` – any role, supervisors,
   managers and admins included. People tick "⇄ Move goods & warehouse reports" on every row except the owners'. Rules (publish!): whtransfers create
   `isOwner() || mvgo`, cancel `isOwner() || (isAdmin() && mvgo)`. Tested: supervisor without the tick 403, with it 200, self-tick 403.
+- 8.9.14 (owner: "while moving shelf → shelf or warehouse → warehouse, an option to give a new Pallet ID if we need"): each chosen line on Move goods has an
+  optional "🏷️ New Pallet ID" box (typed or scanned, several with commas; `M.f.np`). Saved on the line as `newPids` and on the move as `newPids` (lookup); the
+  stock engine (`moveTr`) gives the moved goods the new ID instead of the old ones (old IDs of the goods left behind stay). An ID already used on a Goods IN
+  note or another move, or twice in the form, is refused; Goods IN also refuses an ID given on a move. `EZWh.palletByCode` / `palletByPid` fall back to
+  `palletByMove` (whtransfers newPids → `{kind "b"}` where the pallet is now): EZ Scan opens its shelf, Goods OUT / Move goods scans find it. Move page,
+  WhatsApp text show "New pallet: …". No rules change. Tested on the emulator: 4 of 10 tables A-01-01 → B-02-01 as PAL-NEW-1, same ID again refused, scan → B-02-01.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

@@ -282,7 +282,13 @@
     if (code.kind === "loc") { var lh = "#/scan/loc/" + encodeURIComponent(code.wh || "_") + "/" + encodeURIComponent(code.loc); if (location.hash === lh) A.route(); else location.hash = lh; return; }
     if (code.kind === "pid") {
       if (!window.EZWh || !A.hasWh()) { A.toast("Only warehouse staff can open pallets."); return; }
-      EZWh.palletByPid(code).then(function (c) { handle(c, fromScan); }, function (x) { A.toast(x.message, 6000); });
+      EZWh.palletByPid(code).then(function (c) { handle(c, fromScan); }, function (x) { if (x && x.moved) handle(x.moved, fromScan); else A.toast(x.message, 6000); });
+      return;
+    }
+    if (code.kind === "b") { // 8.9.14: a new pallet ID from a goods move → the shelf it is on now
+      A.toast("🏷️ " + (code.pid || "Pallet") + " is at " + (code.loc || "no shelf"), 4000);
+      var bh = "#/scan/loc/" + encodeURIComponent(code.wh || "_") + "/" + encodeURIComponent(code.loc || "");
+      if (location.hash === bh) A.route(); else location.hash = bh;
       return;
     }
     if (code.kind === "l") {

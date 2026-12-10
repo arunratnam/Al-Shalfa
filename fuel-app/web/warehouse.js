@@ -531,7 +531,13 @@
     return A.S.db().collection("whmoves").where("pids", "array-contains", x).limit(3).get().then(function (q) {
       var d = q.docs.filter(function (d) { return d.id !== selfId; })[0];
       return d ? (d.data().no || "another goods note") + (d.data().customerName ? " (" + d.data().customerName + ")" : "") : "";
-    }, function () { return ""; });
+    }, function () { return ""; }).then(function (w) {
+      if (w) return w;
+      return A.S.db().collection("whtransfers").where("newPids", "array-contains", x).limit(3).get().then(function (q) {
+        var d = q.docs.filter(function (d) { return d.data().status !== "cancelled"; })[0];
+        return d ? (d.data().no || "a goods move") + " (new pallet, " + (d.data().customerName || "") + ")" : "";
+      }, function () { return ""; });
+    });
   }
   function pidWarn(inp) {
     var row = inp.closest(".wh-item"), lab = inp.closest(".wh-pid"), box = lab && lab.querySelector(".wh-pid-warn"), self = (document.getElementById("wh-form") || {}).getAttribute ? document.getElementById("wh-form").getAttribute("data-id") : "";
@@ -709,7 +715,10 @@
   }
   /** Pallet ID (typed / barcode) → the same code as the label's QR. */
   function palletByPid(c) {
-    return noteByNo(c.noteNo).then(function (m) {
+    return noteByNo(c.noteNo).catch(function (x) {
+      // 8.9.14: a P…-style ID typed as a new pallet while moving goods has no Goods IN note of its own
+      return palletByMove(String(c.pid || "").toUpperCase()).then(function (r) { if (r) throw { moved: r }; throw x; });
+    }).then(function (m) {
       if (!(m.items || [])[c.line]) throw new Error("Pallet " + c.pid + ": line " + (c.line + 1) + " is not on " + c.noteNo + ".");
       return { kind: "l", note: m.id, line: c.line, q: 0, n: c.n, of: 0, pid: pidFor(m, c.line, c.n) };
     });
@@ -804,7 +813,7 @@
   function scanAdd(code) {
     var f = document.getElementById("wh-form");
     if (!f || f.getAttribute("data-type") !== "out") return Promise.reject(new Error("Open a Goods OUT note first."));
-    if (code.kind === "pid") return palletByPid(code).then(scanAdd);
+    if (code.kind === "pid") return palletByPid(code).catch(function (x) { if (x && x.moved) return x.moved; throw x; }).then(scanAdd);
     if (code.kind === "loc" && !code.wh && !code.notPallet) return palletByCode(code.loc).catch(function () { return null; }).then(function (c) { return scanAdd(c || Object.assign({}, code, { notPallet: true })); });
     var cs = f.querySelector('[name="customerId"]'), ws = f.querySelector('[name="warehouse"]');
     var target; // {cust, custName, wh, whName, ik, loc}
@@ -1320,7 +1329,21 @@
       var line = -1, n = 0;
       (m.items || []).some(function (it, i) { var k = cleanPids(it.pid).indexOf(code); if (k >= 0) { line = i; n = k + 1; return true; } return false; });
       return line < 0 ? null : { kind: "l", note: m.id, line: line, q: 0, n: n, of: 0, pid: code };
-    });
+    }).then(function (r) { return r || palletByMove(code); });
+  }
+  /** 8.9.14: a new Pallet ID given while moving goods → where that pallet is now ({kind "b", cust, wh, ik, loc, key, pid}; null = not found) */
+  function palletByMove(code) {
+    return A.S.db().collection("whtransfers").where("newPids", "array-contains", code).limit(5).get().then(function (q) {
+      var d = q.docs.filter(function (d) { return d.data().status !== "cancelled"; })[0];
+      if (!d) return null;
+      var t = d.data(), ln = (t.lines || []).filter(function (l) { return (l.newPids || []).indexOf(code) >= 0; })[0];
+      if (!ln) return null;
+      return EZInv.stockCust(t.customerId).then(function (all) {
+        var b = EZInv.follow(all, ln.ik, t.toWh || t.fromWh, EZInv.locOf(ln.toLoc), code);
+        if (!b) return { kind: "b", cust: t.customerId, wh: t.toWh || t.fromWh, ik: ln.ik, loc: EZInv.locOf(ln.toLoc), key: "", pid: code };
+        return { kind: "b", cust: b.cust, wh: b.wh, ik: b.ik, loc: b.loc, key: b.key, pid: code };
+      });
+    }, function () { return null; });
   }
 
   function pdfOf(m) {

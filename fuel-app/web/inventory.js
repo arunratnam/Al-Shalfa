@@ -178,6 +178,8 @@
         src.last = t.date;
         var pids = pidList((ln.pids || []).join(","));
         if (src.pids) src.pids = src.pids.filter(function (x) { return pids.indexOf(x) < 0; });
+        var np = pidList((ln.newPids || []).join(",")); // 8.9.14: the goods got a new pallet – its new ID replaces the old ones
+        if (np.length) pids = np;
         var dst = bucket(t, { desc: src.desc || ln.desc, pkg: src.pkg || ln.pkg, per: src.per || ln.per, sku: src.sku || ln.sku }, tw, ln.ik, tl);
         dst.qty += q; dst.cbm += mc;
         if (src.first && (!dst.first || src.first < dst.first)) dst.first = src.first;

@@ -39,7 +39,7 @@
     var whs = whList();
     if (loc === "_") loc = "";
     M.f = { kind: kind === "wh" ? "wh" : "loc", wh: wh && wh !== "_" ? wh : whs.length === 1 ? whs[0].id : "", cust: cust || "", toWh: "", toLoc: "",
-      date: A.today(), notes: "", only: loc ? locOf(loc) : "", q: "", sel: {}, pid: {} };
+      date: A.today(), notes: "", only: loc ? locOf(loc) : "", q: "", sel: {}, pid: {}, np: {} };
     M.stock = null;
     if (!M.f.wh && M.f.cust && window.EZInv) {
       var f0 = M.f;
@@ -93,6 +93,11 @@
     if (!f.cust) return "Choose the customer.";
     if (!l.length) return "Choose what to move – tap All or type how many.";
     for (var i = 0; i < l.length; i++) if (l[i].u > l[i].b.qty + 1e-6) return l[i].b.desc + ": only " + fq(l[i].b.qty, l[i].b.per) + " on " + (l[i].b.loc || "no shelf") + ".";
+    var seen = {};
+    for (var j = 0; j < l.length; j++) {
+      var np = EZInv.pidList(f.np[l[j].b.key] || "");
+      for (var k = 0; k < np.length; k++) { if (seen[np[k]]) return "New Pallet ID " + np[k] + " is on two items – each pallet ID is used once."; seen[np[k]] = 1; }
+    }
     if (f.kind === "wh") {
       if (!f.toWh) return "Choose the warehouse the goods go to.";
       if (f.toWh === f.wh) return "Choose another warehouse to move to.";
@@ -184,7 +189,10 @@
       (pids.length ? '<div class="mvx-pids">' + pids.map(function (p) { var on = full || M.f.pid[b.key + "|" + p]; return '<button class="mvx-pid' + (on ? " on" : "") + '" data-mvx="pid" data-k="' + e(b.key) + '" data-v="' + e(p) + '">🏷️ ' + e(p) + "</button>"; }).join("") + "</div>" : "") + "</div>" +
       '<div class="mvx-qty"><button data-mvx="minus" aria-label="Less">−</button><input inputmode="decimal" data-mvq="' + e(b.key) + '" value="' + (s.q ? e(s.q) : "") + '" placeholder="0">' +
       '<button data-mvx="plus" aria-label="More">+</button><button class="mvx-all' + (full ? " on" : "") + '" data-mvx="all">All</button></div>' +
-      (b.per > 1 ? '<div class="mvx-loose"><label>+ loose pcs <input inputmode="numeric" data-mvl="' + e(b.key) + '" value="' + (s.loose ? e(s.loose) : "") + '" placeholder="0"></label></div>' : "") + "</div>";
+      (b.per > 1 ? '<div class="mvx-loose"><label>+ loose pcs <input inputmode="numeric" data-mvl="' + e(b.key) + '" value="' + (s.loose ? e(s.loose) : "") + '" placeholder="0"></label></div>' : "") +
+      // 8.9.14: optional new Pallet ID for the goods that move (shown once the line is chosen)
+      '<div class="mvx-np"><label><small>🏷️ New Pallet ID <i>(optional – only if the goods get a new pallet)</i></small><span class="mvx-np-in"><input data-mvn="' + e(b.key) + '" value="' + e(M.f.np[b.key] || "") + '" placeholder="e.g. P-1001" autocapitalize="characters" autocomplete="off">' +
+      '<button class="btn mvx-np-scan" data-mvx="npscan" data-k="' + e(b.key) + '" aria-label="Scan the new pallet ID">' + (A.ICON && A.ICON.qr ? A.ICON.qr : "📷") + '</button></span></label></div>' + "</div>";
   }
   function barHtml() {
     var l = chosen(), p = problem(), q = 0, c = 0;
@@ -220,7 +228,7 @@
       (cx ? '<div class="banner warn">Cancelled by ' + e(t.cancelledBy || "") + " – the goods count where they were before.</div>" : "") +
       '<div class="card flush table-wrap"><table><thead><tr><th>Item</th><th>From</th><th>To</th><th class="r">Qty</th><th class="r">CBM</th></tr></thead><tbody>' +
       (t.lines || []).map(function (l) {
-        return "<tr><td><b>" + e(l.desc || "") + "</b><br><small>" + e(pkgName(l.pkg)) + (l.exp ? " · exp " + e(A.fmtDate(l.exp)) : "") + ((l.pids || []).length ? " · 🏷️ " + e(l.pids.join(", ")) : "") + "</small></td><td>" + e(l.fromLoc || "—") + "</td><td><b>" + e(l.toLoc || "—") + '</b></td><td class="r">' + e(fq(num(l.qty) + (l.per > 1 ? num(l.loose) / l.per : 0), l.per)) + '</td><td class="r">' + n3(l.cbm) + "</td></tr>";
+        return "<tr><td><b>" + e(l.desc || "") + "</b><br><small>" + e(pkgName(l.pkg)) + (l.exp ? " · exp " + e(A.fmtDate(l.exp)) : "") + ((l.pids || []).length ? " · 🏷️ " + e(l.pids.join(", ")) : "") + ((l.newPids || []).length ? '<br><b class="mvx-newpid">🏷️ New pallet: ' + e(l.newPids.join(", ")) + "</b>" : "") + "</small></td><td>" + e(l.fromLoc || "—") + "</td><td><b>" + e(l.toLoc || "—") + '</b></td><td class="r">' + e(fq(num(l.qty) + (l.per > 1 ? num(l.loose) / l.per : 0), l.per)) + '</td><td class="r">' + n3(l.cbm) + "</td></tr>";
       }).join("") + "</tbody></table></div>" +
       '<div class="btn-row" style="margin-top:14px"><button class="btn" data-mvx="share" data-id="' + e(t.id) + '">↗ Share on WhatsApp</button>' +
       (!cx ? '<a class="btn" href="#/mv/new/' + (wh ? "wh" : "loc") + '">⇄ Another move</a>' : "") +
@@ -230,12 +238,20 @@
     var wh = t.kind === "wh";
     return "⇄ *Goods moved* " + (t.no || "") + "\n" + (t.customerName || "") + "\n" +
       (wh ? (t.fromWhName || "") + " → " + (t.toWhName || "") + (t.toLoc ? " · " + t.toLoc : "") : (t.fromWhName || "") + ": " + fromLocs(t) + " → " + (t.toLoc || "")) + "\n" +
-      (t.lines || []).map(function (l) { return "• " + (l.desc || "") + " – " + fq(num(l.qty) + (l.per > 1 ? num(l.loose) / l.per : 0), l.per) + " (" + (l.fromLoc || "no shelf") + " → " + (l.toLoc || "no shelf") + ")"; }).join("\n") +
+      (t.lines || []).map(function (l) { return "• " + (l.desc || "") + " – " + fq(num(l.qty) + (l.per > 1 ? num(l.loose) / l.per : 0), l.per) + " (" + (l.fromLoc || "no shelf") + " → " + (l.toLoc || "no shelf") + ")" + ((l.newPids || []).length ? " · new pallet " + l.newPids.join(", ") : ""); }).join("\n") +
       "\n" + A.fmtDate(t.date) + " " + (t.time || "") + " · " + (t.createdByName || "");
   }
 
   // ------------------------------------------------------------------ save
 
+  /** 8.9.14: where a Pallet ID is already used ("" = free): Goods IN notes and earlier moves' new pallet IDs */
+  function pidUsed(x) {
+    var db = A.S.db();
+    return Promise.all([
+      db.collection("whmoves").where("pids", "array-contains", x).limit(1).get().then(function (q) { var d = q.docs[0]; return d ? (d.data().no || "a goods note") + (d.data().customerName ? " (" + d.data().customerName + ")" : "") : ""; }, function () { return ""; }),
+      db.collection("whtransfers").where("newPids", "array-contains", x).limit(3).get().then(function (q) { var d = q.docs.filter(function (d) { return d.data().status !== "cancelled"; })[0]; return d ? (d.data().no || "a move") + " (" + (d.data().customerName || "") + ")" : ""; }, function () { return ""; })
+    ]).then(function (r) { return r[0] || r[1]; });
+  }
   function save() {
     var f = M.f, p = problem();
     if (p) { A.toast(p, 5000); return; }
@@ -243,16 +259,20 @@
     var lines = chosen().map(function (x) {
       var b = x.b, full = x.u >= b.qty - 1e-6, pids = (b.pids || []).filter(function (pd) { return full || f.pid[b.key + "|" + pd]; });
       return { ik: b.ik, desc: b.desc || "", pkg: b.pkg || "", per: b.per > 1 ? b.per : 0, sku: b.sku || "", exp: b.exp || "", fromLoc: b.loc || "", toLoc: toLoc,
-        qty: num(x.s.q), loose: b.per > 1 ? num(x.s.loose) : 0, cbm: Math.round((b.qty > 0 ? Math.max(b.cbm, 0) * x.u / b.qty : 0) * 1e6) / 1e6, pids: pids };
+        qty: num(x.s.q), loose: b.per > 1 ? num(x.s.loose) : 0, cbm: Math.round((b.qty > 0 ? Math.max(b.cbm, 0) * x.u / b.qty : 0) * 1e6) / 1e6, pids: pids, newPids: EZInv.pidList(f.np[b.key] || "") };
     });
+    var allNew = [];
+    lines.forEach(function (l) { l.newPids.forEach(function (x) { allNew.push(x); }); if (!l.newPids.length) delete l.newPids; });
     var tq = 0, tc = 0;
     lines.forEach(function (l) { tq += l.qty + (l.per > 1 ? l.loose / l.per : 0); tc += l.cbm; });
     var data = { kind: f.kind, date: f.date || A.today(), time: nowTime(), customerId: f.cust, customerName: custName(f.cust), fromWh: f.wh, fromWhName: whName(f.wh), toWh: toWh, toWhName: whName(toWh), toLoc: toLoc,
-      lines: lines, totals: { lines: lines.length, qty: Math.round(tq * 1000) / 1000, cbm: Math.round(tc * 1000) / 1000 }, notes: f.notes.trim(), status: "done",
+      lines: lines, newPids: allNew, totals: { lines: lines.length, qty: Math.round(tq * 1000) / 1000, cbm: Math.round(tc * 1000) / 1000 }, notes: f.notes.trim(), status: "done",
       createdAt: Date.now(), createdByUid: u.uid, createdByName: u.name || u.email || "" };
     M.saving = true; redrawBar();
     // check the stock once more, fresh from the server, right before moving (someone may have taken goods out meanwhile)
-    EZInv.stockFor(f.cust, f.wh).then(function (fresh) {
+    Promise.all(allNew.map(function (x) { return pidUsed(x).then(function (w) { if (w) throw new Error("Pallet ID " + x + " is already used on " + w + ". Give another new Pallet ID."); }); })).then(function () {
+      return EZInv.stockFor(f.cust, f.wh);
+    }).then(function (fresh) {
       lines.forEach(function (l) {
         var b = fresh.filter(function (x) { return x.ik === l.ik && x.loc === l.fromLoc; })[0], q = l.qty + (l.per > 1 ? l.loose / l.per : 0);
         if (!b || b.qty < q - 1e-6) throw new Error(l.desc + " on " + (l.fromLoc || "no shelf") + ": only " + fq(b ? b.qty : 0, l.per) + " there now. Check and try again.");
@@ -293,10 +313,11 @@
       });
     };
     if (code.kind === "l") return viaNote(code);
-    if (code.kind === "pid") return EZWh.palletByPid(code).then(viaNote);
+    if (code.kind === "b") return Promise.resolve({ cust: code.cust, wh: code.wh, loc: code.loc, key: code.key || "", pid: code.pid || "" });
+    if (code.kind === "pid") return EZWh.palletByPid(code).then(viaNote, function (x) { if (x && x.moved) return { cust: x.moved.cust, wh: x.moved.wh, loc: x.moved.loc, key: x.moved.key, pid: x.moved.pid }; throw x; });
     if (code.kind === "loc") {
       if (code.wh) return Promise.resolve({ wh: code.wh, loc: code.loc });
-      return EZWh.palletByCode(code.loc).catch(function () { return null; }).then(function (pc) { return pc ? viaNote(pc) : { wh: "", loc: code.loc }; });
+      return EZWh.palletByCode(code.loc).catch(function () { return null; }).then(function (pc) { return pc ? (pc.kind === "b" ? { cust: pc.cust, wh: pc.wh, loc: pc.loc, key: pc.key, pid: pc.pid } : viaNote(pc)) : { wh: "", loc: code.loc }; });
     }
     return Promise.reject(new Error("Scan a shelf (location) code or a pallet label."));
   }
@@ -383,6 +404,17 @@
     else if (a === "only") { f.only = v; A.route(); }
     else if (a === "scan-from") scanFrom(false);
     else if (a === "scan-to") scanTo();
+    else if (a === "npscan") {
+      var nk = t.getAttribute("data-k");
+      window.EZScan.open({ title: "Scan the new pallet ID", raw: true, onCode: function (c) {
+        var txt = String(c.text || (c.code && (c.code.pid || c.code.loc)) || "").trim().toUpperCase();
+        if (/^https?:/i.test(txt) || txt.indexOf("|") >= 0) txt = c.code && (c.code.pid || c.code.loc) || txt.split("|")[0].trim();
+        f.np[nk] = txt;
+        var inp = document.querySelector('[data-mvn="' + (window.CSS && CSS.escape ? CSS.escape(nk) : nk) + '"]'); if (inp) inp.value = txt;
+        redrawBar();
+        return Promise.resolve("");
+      } });
+    }
     else if (a === "save") save();
     else if (a === "whole") {
       var list = (M.stock || []).filter(function (b) { return b.loc === v; });
@@ -414,6 +446,7 @@
     else if (t.id === "mvx-date") f.date = t.value;
     else if (t.id === "mvx-q") { f.q = t.value; var q = f.q.toLowerCase(); document.querySelectorAll(".mvx-line").forEach(function (r) { var b = bk(r.getAttribute("data-key")); r.hidden = !!(q && b && [b.desc, pkgName(b.pkg), (b.pids || []).join(" "), b.sku].join(" ").toLowerCase().indexOf(q) < 0); }); }
     else if (t.hasAttribute("data-mvq")) { var k = t.getAttribute("data-mvq"), s = f.sel[k] || {}; f.sel[k] = { q: t.value === "" ? 0 : num(t.value), loose: s.loose || 0 }; markLine(k); }
+    else if (t.hasAttribute("data-mvn")) { f.np[t.getAttribute("data-mvn")] = t.value; redrawBar(); }
     else if (t.hasAttribute("data-mvl")) { var k2 = t.getAttribute("data-mvl"), s2 = f.sel[k2] || {}; f.sel[k2] = { q: s2.q || 0, loose: num(t.value) }; markLine(k2); }
   });
   document.addEventListener("change", function (ev) {

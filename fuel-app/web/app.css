@@ -2349,3 +2349,13 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cs-d .cs-mv { color: #b9c6ea; } :root:not([data-theme="light"]) .cs-q { color: #5fd69a; } }
 :root[data-theme="dark"] .cs-d .cs-mv { color: #b9c6ea; } :root[data-theme="dark"] .cs-q { color: #5fd69a; }
 @media (max-width: 380px) { .cs-hero { grid-template-columns: repeat(2, 1fr); } }
+/* 8.9.14 new Pallet ID while moving goods */
+.mvx-np { display: none; grid-column: 1 / -1; margin-top: 8px; }
+.mvx-line.on .mvx-np { display: block; }
+.mvx-np small { display: block; font-weight: 700; margin-bottom: 4px; }
+.mvx-np small i { font-weight: 400; font-style: normal; color: var(--muted); }
+.mvx-np-in { display: flex; gap: 6px; }
+.mvx-np-in input { flex: 1; min-width: 0; text-transform: uppercase; }
+.mvx-np-in .btn { padding: 6px 10px; }
+.mvx-np-in .btn svg { width: 18px; height: 18px; }
+.mvx-newpid { color: #c4122f; }
