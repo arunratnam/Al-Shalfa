@@ -145,6 +145,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   search button (`sku-find`) now uses the same modern red `.ss-btn`.
   8.9.6 (owner: "33h 24m – what is this?" = a clock-in left open since the day before): Who's in rows use `sinceTxt(e)` – a clock-in from an earlier
   day shows its date ("since 9 Dec 08:10 · 33h 24m") and, from another day or over 16 h, a red "⚠ forgot to clock out?"; fix it with Edit (clock-out time).
+  8.9.7 (owner: "give clock in and out for Harichandra"): People → CEO row has "⏱ Clocks in / out (CEO)" (`users.clockOn`, owner-only field in rules –
+  publish!); `clocks(u)` = not the main owner and (not CEO or `clockOn`), so a ticked CEO gets the attendance card, location while clocked in and shows in Who's in.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with

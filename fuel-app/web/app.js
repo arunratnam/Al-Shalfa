@@ -80,7 +80,8 @@
    *  The owner's device marks its own account `mainOwner: true`, so other admins (who can't read owner/main) also know. */
   function isMainOwnerU(u) { return !!u && ((!!st.owner && !st.owner.hidden && st.owner.uid === u.uid) || u.mainOwner === true); }
   // 8.6.7 (owner: "the CEO only monitors, no IN and OUT"): the CEO never clocks in either; an old open clock-in of the CEO is hidden too
-  function clocks(u) { return !LOCAL && !!u && !isMainOwnerU(u) && u.ceo !== true; }
+  // 8.9.7 (owner: "give clock in and out for Harichandra"): the owner may tick "⏱ Clocks in / out" (users.clockOn) for the CEO
+  function clocks(u) { return !LOCAL && !!u && !isMainOwnerU(u) && (u.ceo !== true || u.clockOn === true); }
   /** 8.6.3 (owner): managers and admins (CEO and second owners included) never get overtime, however long they work. */
   //  8.6.4: and anyone on a "Regular" shift (a shift with noOt: fixed working time, no overtime payment).
   function noOt(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin" || !!(u.shiftId && shiftOf(u).noOt)); }
@@ -1630,7 +1631,8 @@
       var pwBtn = canSetPw(u) ? '<button class="btn small" data-act="pw-help" data-uid="' + esc(u.uid) + '">🔑 Password</button>' : "";
       var schTog = false && u.ceo !== true ? // 8.7.30: only the responsible person works on an order – the tick is gone
         '<label class="fuel-tog" title="Starts and finishes any schedule operation (otherwise only the responsible person and the person who booked it can)"><input type="checkbox" data-flag="schedop" data-uid="' + esc(u.uid) + '"' + (u.schedop === true ? " checked" : "") + "> 🗓️ Updates the schedule</label>" : "";
-      btn = empId + pick + shiftPick + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + schTog + updTog + btn;
+      var clkTog = u.ceo === true && !isMainOwnerU(u) ? '<label class="fuel-tog" title="The CEO normally only monitors; tick to let them clock in / out like everyone"><input type="checkbox" data-flag="clockOn" data-uid="' + esc(u.uid) + '"' + (u.clockOn === true ? " checked" : "") + "> ⏱ Clocks in / out (CEO)</label>" : "";
+      btn = empId + pick + shiftPick + clkTog + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + schTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
@@ -4027,6 +4029,7 @@
       var fuid = t.getAttribute("data-uid");
       S.setUser(fuid, fo).then(function () {
         if (fl === "monitor" || fl === "ceo") { var fu = userById(fuid); if (fu) { fu[fl] = t.checked; if (S.syncContact) S.syncContact(fu, isMgmt(fu)); } }
+        if (fl === "clockOn") { var cu = userById(fuid); if (cu) cu.clockOn = t.checked; dropMgmt(); toast(t.checked ? "Clocks in / out now" : "Monitors only – no clock in"); return; }
         if (fl === "gen") { toast(t.checked ? "Generator log on" : "Generator log off"); return; }
         if (fl === "schedop") { toast(t.checked ? "May update the schedule" : "Schedule: view only"); return; }
         if (fl === "sheet") { toast(t.checked ? "May change the schedule sheet link" : "Schedule sheet link: owner only"); return; }

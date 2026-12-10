@@ -1036,6 +1036,8 @@ EZ-STORAGES 8.9 (APK versionCode 109, versionName 8.9 – online versions "8.9-�
   search button (`sku-find`) now uses the same modern red `.ss-btn`.
   8.9.6 (owner: "33h 24m – what is this?" = a clock-in left open since the day before): Who's in rows use `sinceTxt(e)` – a clock-in from an earlier
   day shows its date ("since 9 Dec 08:10 · 33h 24m") and, from another day or over 16 h, a red "⚠ forgot to clock out?"; fix it with Edit (clock-out time).
+  8.9.7 (owner: "give clock in and out for Harichandra"): People → CEO row has "⏱ Clocks in / out (CEO)" (`users.clockOn`, owner-only field in rules –
+  publish!); `clocks(u)` = not the main owner and (not CEO or `clockOn`), so a ticked CEO gets the attendance card, location while clocked in and shows in Who's in.
 
 ## Own domain (live 2026-12-02)
 
