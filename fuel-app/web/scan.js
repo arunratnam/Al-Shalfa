@@ -585,6 +585,7 @@
       var list = all.filter(function (b) { return b.loc === L.loc && b.qty > 1e-9; })
         .sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || "") || (a.desc || "").localeCompare(b.desc || ""); });
       SC.here = list;
+      if (window.EZLocs && L.wh) EZLocs.add(L.wh, [L.loc], "scan"); // 8.9.16 a scanned location joins its warehouse's shelf list
       var cbm = list.reduce(function (a, b) { return a + Math.max(b.cbm, 0); }, 0), custs = {};
       list.forEach(function (b) { custs[b.cust] = 1; });
       var groups = [];
@@ -631,6 +632,9 @@
       var ta = box.querySelector("#ll-codes"), sel = box.querySelector("#ll-wh");
       var sum = function () { var n = expand(ta.value).length; box.querySelector(".ll-sum").textContent = n + " code" + (n === 1 ? "" : "s") + " · " + Math.ceil(n / 4) + " page" + (Math.ceil(n / 4) === 1 ? "" : "s"); };
       ta.addEventListener("input", sum);
+      if (window.EZLocs && EZLocs.list(sel.value).length) box.querySelector("#ll-used").insertAdjacentHTML("afterend", '<button type="button" class="link" id="ll-reg">+ Add every location on the ' + e((whOf(sel.value) || {}).name || "") + ' shelf list</button>');
+      var rg = box.querySelector("#ll-reg");
+      if (rg) rg.onclick = function () { var have = expand(ta.value), add = EZLocs.list(sel.value).filter(function (c) { return have.indexOf(c) < 0; }); ta.value = have.concat(add).join("\n"); sum(); rg.textContent = "✓ Added " + add.length; };
       box.querySelector("#ll-used").onclick = function () {
         this.textContent = "Loading…";
         var btn = this;
@@ -982,7 +986,7 @@
     return doc.output("blob");
   }
 
-  window.EZScan = { zpl: zpl, itemLabels: itemLabels, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
+  window.EZScan = { expand: expand, locLabels: function (w, c) { A = window.EZApp; return locLabels(w, c); }, zpl: zpl, itemLabels: itemLabels, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
 
   (window.EZModules = window.EZModules || []).push({
     pages: {

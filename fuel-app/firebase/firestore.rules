@@ -246,6 +246,15 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelledByUid', 'cancelledAt']);
       allow delete: if isAdmin();
     }
+    // 8.9.16 shelf locations per warehouse (auto from scans / goods notes / moves, plus scanned or typed). Adding: warehouse people;
+    // removing a code: admins / owners only
+    match /whlocs/{wh} {
+      allow read: if active();
+      allow create: if (whStaff() || isOwner() || (active() && me().get('mvgo', false) == true)) && request.resource.data.codes is map;
+      allow update: if (whStaff() || isOwner() || (active() && me().get('mvgo', false) == true)) && request.resource.data.codes is map
+        && (request.resource.data.codes.keys().hasAll(resource.data.codes.keys()) || isAdmin() || isOwner());
+      allow delete: if isAdmin() || isOwner();
+    }
     match /whcounters/{id} {
       allow read: if whStaff();
       allow write: if whStaff() && request.resource.data.n is int;

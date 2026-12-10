@@ -244,7 +244,7 @@
     var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
     var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
-      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + "</div>" +
+      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + (window.EZLocs ? '<a class="btn" href="#/locs">📍 Shelf locations</a>' : "") + "</div>" +
       draftCard(allDrafts(), true) +
       dayBoard() +
       '<div class="section-title"><h2>All notes</h2></div>' +
@@ -582,6 +582,7 @@
     var m = {};
     W.moves.forEach(function (x) { (x.items || []).forEach(function (it) { if (it.loc) m[it.loc] = true; }); });
     if (window.EZInv && EZInv.canInv()) EZInv.locations().forEach(function (l) { m[l] = true; });
+    if (window.EZLocs) EZLocs.all().forEach(function (l) { m[l] = true; }); // 8.9.16 the warehouses' shelf lists
     return Object.keys(m).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
   }
   /**
@@ -1056,6 +1057,7 @@
         var after = allPhotoIds(data);
         before.forEach(function (pid) { if (after.indexOf(pid) < 0) A.S.deleteWhPhoto(pid); });
       }
+      if (f.getAttribute("data-type") === "in") regLocs(data.warehouse, data.items);
       W.ph = { keep: [], add: [] };
       W.dph = {};
       W.lph = {};
@@ -1218,6 +1220,13 @@
     var it = (m.items || [])[line] || {}, own = EZInv.pidList(it.pid);
     return (own.length === 1 ? own[0] : own[n - 1]) || (n ? "P" + String(m.no || "").replace(/^IN-/i, "") + "-" + (line + 1) + "-" + n : "");
   }
+  /** 8.9.16: every shelf a Goods IN note uses joins the warehouse's shelf list by itself */
+  function regLocs(wh, items) {
+    if (!window.EZLocs || !wh) return;
+    var l = [];
+    (items || []).forEach(function (it) { if (it.loc) l.push(it.loc); (it.put || []).forEach(function (p) { if (p.loc) l.push(p.loc); }); });
+    EZLocs.add(wh, l, "auto");
+  }
   /** 8.9.15: Goods IN / shelf changes – a shelf over the CBM limit needs an emergency approval (resolves the overCap record or null) */
   function capNote(id, data, type) {
     if (type !== "in" || !window.EZInv || !EZInv.capGuard) return Promise.resolve(null);
@@ -1251,7 +1260,7 @@
     return guardMoves(m.id, upd).then(function () { return capNote(m.id, upd, m.type); }).then(function (oc) {
       if (oc) upd.overCap = oc;
       return A.S.updateMove(m.id, upd);
-    }).then(function () { m.loc = one; m.items = items; if (upd.overCap) m.overCap = upd.overCap; A.route(); });
+    }).then(function () { m.loc = one; m.items = items; if (upd.overCap) m.overCap = upd.overCap; regLocs(m.warehouse, items); A.route(); });
   }
   /** Put goods of a Goods IN note on one shelf: scan the pallets there, or type how many of each line. */
   function putSheet(m, loc) {

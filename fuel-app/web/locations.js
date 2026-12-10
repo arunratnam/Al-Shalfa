@@ -1,0 +1,160 @@
+/* EZ-STORAGES – Shelf locations per warehouse (8.9.16, owner: "every scanned location added to the warehouse by itself, no need to add again;
+   we already stuck printed location labels in every warehouse, so also add locations by scanning – both options").
+   whlocs/{warehouseId} {codes: {CODE: {at, by, byUid, src: "auto" | "scan" | "typed" | "stock"}}, at}
+   – read by every active person; warehouse people add codes; only admins / owners remove one (rules).
+   Added by itself: Goods IN shelves, put on shelves, Move goods to a shelf, opening a scanned location, and every location that has stock
+   (when this page opens). Added by hand: scan the printed labels one after another, or type codes / ranges (A-01-01..A-01-12). */
+(function () {
+  "use strict";
+  var A;
+  var L = { docs: {}, loaded: false, err: "", wh: "", q: "", stock: {}, stockAt: {}, synced: {} };
+  function e(s) { return A.esc(s); }
+  function whList() { return A.tcfg().warehouses || []; }
+  function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : id; }
+  function norm(c) { return window.EZInv && EZInv.locOf ? EZInv.locOf(c) : String(c || "").trim().toUpperCase(); }
+  function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
+  function can() { return !!(A && A.hasWh && A.hasWh()) || !!(A && A.canMove && A.canMove()); }
+  function canDel() { return !!(A && ((A.canPeople && A.canPeople()) || (A.isAdmin && A.isAdmin()))); }
+  function max() { return window.EZInv && EZInv.shelfMax ? EZInv.shelfMax() : 8; }
+  function sortC(a, b) { return a.localeCompare(b, undefined, { numeric: true }); }
+  function codesOf(wh) { return Object.keys(((L.docs[wh] || {}).codes) || {}).sort(sortC); }
+  function allCodes() { var o = {}; Object.keys(L.docs).forEach(function (w) { codesOf(w).forEach(function (c) { o[c] = 1; }); }); return Object.keys(o).sort(sortC); }
+
+  /** register codes at a warehouse (only the new ones are written). Resolves the number added. */
+  function add(wh, codes, src) {
+    A = A || window.EZApp;
+    if (!wh || !A || !A.S || !A.S.db) return Promise.resolve(0);
+    var have = ((L.docs[wh] || {}).codes) || {}, u = A.st.user || {}, now = Date.now(), put = {}, n = 0;
+    (codes || []).forEach(function (c) {
+      c = norm(c);
+      if (!c || have[c] || put[c] || c.length > 40 || /[|]/.test(c)) return;
+      put[c] = { at: now, by: u.name || u.email || "", byUid: u.uid || "", src: src || "auto" }; n++;
+    });
+    if (!n) return Promise.resolve(0);
+    // shown at once, saved in the background
+    L.docs[wh] = L.docs[wh] || { codes: {} };
+    L.docs[wh].codes = Object.assign({}, L.docs[wh].codes || {}, put);
+    return A.S.db().collection("whlocs").doc(wh).set({ codes: put, at: now }, { merge: true }).then(function () { return n; }, function () { return 0; });
+  }
+  function remove(wh, code) {
+    return A.S.db().collection("whlocs").doc(wh).update(new firebase.firestore.FieldPath("codes", code), firebase.firestore.FieldValue.delete(), "at", Date.now());
+  }
+
+  // ------------------------------------------------------------------ page
+
+  function loadStock(wh, force) {
+    if (!wh || (!force && L.stockAt[wh] && Date.now() - L.stockAt[wh] < 60000) || L.stock[wh] === "loading") return;
+    L.stock[wh] = L.stock[wh] && L.stock[wh] !== "loading" ? L.stock[wh] : "loading";
+    EZInv.stockAt(wh).then(function (all) {
+      var m = {};
+      all.forEach(function (b) {
+        if (!b.loc) return;
+        var x = m[b.loc] || (m[b.loc] = { cbm: 0, custs: {}, items: 0 });
+        if (b.qty > 1e-9) { x.cbm += Math.max(b.cbm, 0); x.custs[b.cust] = b.custName || b.cust; x.items++; }
+      });
+      L.stock[wh] = m; L.stockAt[wh] = Date.now();
+      // every location the stock already uses joins the list by itself
+      if (!L.synced[wh] && L.loaded) { L.synced[wh] = 1; add(wh, Object.keys(m), "stock").then(function (n) { if (n) A.refresh(); }); }
+      A.refresh();
+    }, function () { L.stock[wh] = {}; A.refresh(); });
+  }
+  function view(parts) {
+    if (!can()) return '<div class="card empty"><b>Shelf locations</b>Only warehouse people see the shelf list.</div>';
+    var whs = whList();
+    if (parts[1]) L.wh = decodeURIComponent(parts[1]);
+    if (!L.wh || !whs.some(function (w) { return w.id === L.wh; })) L.wh = (whs[0] || {}).id || "";
+    var wh = L.wh;
+    loadStock(wh);
+    var st = L.stock[wh], ready = st && st !== "loading", codes = codesOf(wh), mx = max();
+    var q = L.q.trim().toUpperCase(), shown = codes.filter(function (c) { return !q || c.indexOf(q) >= 0 || (ready && st[c] && Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(" ").toUpperCase().indexOf(q) >= 0); });
+    var used = ready ? codes.filter(function (c) { return st[c] && st[c].items; }).length : 0, over = ready ? codes.filter(function (c) { return st[c] && st[c].cbm > mx + 1e-6; }).length : 0;
+    var h = '<div class="lc-hero"><div><small>📍 Shelf locations</small><b>' + e(whName(wh)) + "</b><span>Every scanned shelf joins this list by itself. Add more by scanning the printed labels.</span></div>" +
+      '<div class="lc-big"><b>' + codes.length + "</b><small>locations</small></div></div>";
+    h += '<div class="lc-chips">' + whs.map(function (w) { return '<a class="lc-chip' + (w.id === wh ? " on" : "") + '" href="#/locs/' + encodeURIComponent(w.id) + '">' + e(w.name) + " <i>" + codesOf(w.id).length + "</i></a>"; }).join("") + "</div>";
+    h += '<div class="lc-acts"><button class="btn primary" data-lc="scan"><i class="qi">' + A.ICON.qr + '</i> Scan labels to add</button><button class="btn" data-lc="type">⌨️ Type codes / range</button>' +
+      (codes.length && window.EZScan && EZScan.locLabels ? '<button class="btn" data-lc="print">🏷️ Print codes</button>' : "") + "</div>";
+    if (!L.loaded) return h + '<div class="card empty"><b>Loading…</b></div>';
+    if (L.err) h += '<div class="banner warn">' + e(L.err) + "</div>";
+    h += '<div class="kpis" style="margin:12px 0">' + A.kpi("Locations", codes.length) + A.kpi("In use", ready ? used : "…") + A.kpi("Empty", ready ? codes.length - used : "…") + A.kpi("Over " + mx + " CBM", ready ? over : "…", "", over ? "Needs a move" : "", !!over) + "</div>";
+    if (!codes.length) return h + '<div class="card empty"><b>No locations yet at ' + e(whName(wh)) + "</b>Scan the printed location labels one after another, or type them. Shelves used on Goods IN or Move goods are added by themselves.</div>";
+    if (codes.length > 8) h += '<input class="lc-q" id="lc-q" placeholder="🔍 Search location or customer…" value="' + e(L.q) + '">';
+    var zones = {};
+    shown.forEach(function (c) { var z = window.EZMap && EZMap.parts ? EZMap.parts(c).zone : c.split("-")[0]; (zones[z] = zones[z] || []).push(c); });
+    h += Object.keys(zones).sort(sortC).map(function (z) {
+      return '<div class="card lc-zone"><div class="lc-zh"><b>Zone ' + e(z) + "</b><small>" + zones[z].length + (zones[z].length === 1 ? " location" : " locations") + "</small></div><div class=\"lc-grid\">" + zones[z].map(function (c) {
+        var x = ready ? st[c] : null, cb = x ? x.cbm : 0, pct = Math.min(100, cb / mx * 100), cls = !x || !x.items ? "free" : cb > mx + 1e-6 ? "over" : pct >= 80 ? "warn" : "ok";
+        var who = x ? Object.keys(x.custs).map(function (k) { return x.custs[k]; }) : [];
+        return '<a class="lc-cell ' + cls + '" href="#/scan/loc/' + encodeURIComponent(wh) + "/" + encodeURIComponent(c) + '"><b>' + e(c) + "</b>" +
+          '<span class="lc-bar"><i style="width:' + (ready ? pct.toFixed(0) : 0) + '%"></i></span><small>' + (!ready ? "…" : x && x.items ? n3(cb) + " / " + mx + " CBM" : "Empty") + "</small>" +
+          (who.length ? '<em>' + e(who.slice(0, 2).join(", ") + (who.length > 2 ? " +" + (who.length - 2) : "")) + "</em>" : "") +
+          (canDel() && !(x && x.items) ? '<button class="lc-x" data-lc="del" data-v="' + e(c) + '" aria-label="Remove ' + e(c) + '">×</button>' : "") + "</a>";
+      }).join("") + "</div></div>";
+    }).join("");
+    return h;
+  }
+  function addSheet() {
+    var wh = L.wh;
+    A.sheet('<h2 style="margin:0 0 4px">⌨️ Add locations · ' + e(whName(wh)) + '</h2><p class="sub" style="margin:0 0 10px">One code per line, or a range like <b>A-01-01..A-01-12</b>.</p>' +
+      '<div class="field"><label for="lc-codes">Location codes</label><textarea id="lc-codes" rows="5" placeholder="A-01-01..A-01-12&#10;B-02-01&#10;COLD-1"></textarea></div><p class="sub lc-sum" style="font-size:12.5px"></p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="lc-save">Add</button></div>', function (box, close) {
+      var ta = box.querySelector("#lc-codes"), list = function () { return window.EZScan && EZScan.expand ? EZScan.expand(ta.value) : ta.value.split(/[\n,;]+/).map(norm).filter(Boolean); };
+      ta.addEventListener("input", function () { var l = list(), have = codesOf(wh), nw = l.filter(function (c) { return have.indexOf(norm(c)) < 0; }).length; box.querySelector(".lc-sum").textContent = l.length + " codes · " + nw + " new"; });
+      box.querySelector("#lc-save").onclick = function () {
+        var l = list();
+        if (!l.length) { A.toast("Type at least one code"); return; }
+        add(wh, l, "typed").then(function (n) { close(); A.toast("📍 " + n + " added to " + whName(wh) + (l.length > n ? " · " + (l.length - n) + " were already there" : "")); A.refresh(); });
+      };
+    });
+  }
+  function scanAdd() {
+    var wh = L.wh, n = 0;
+    EZScan.open({ title: "Scan the location labels · " + whName(wh), multi: true, raw: true, onCode: function (c) {
+      var code = c.code || EZScan.parse(c.text);
+      if (!code || code.kind !== "loc" || !code.loc) throw new Error("Not a location label");
+      var w = code.wh || wh, cd = norm(code.loc);
+      if (codesOf(w).indexOf(cd) >= 0) return "Already in the list: " + cd + (w !== wh ? " (" + whName(w) + ")" : "");
+      return add(w, [cd], "scan").then(function (k) { n += k; A.refresh(); return "✓ Added " + cd + (w !== wh ? " to " + whName(w) : "") + " · " + n + " this time"; });
+    } });
+  }
+
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest && ev.target.closest("[data-lc]");
+    if (!t || !A || !/^#\/locs\b/.test(location.hash)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    var a = t.getAttribute("data-lc");
+    if (a === "scan") scanAdd();
+    else if (a === "type") addSheet();
+    else if (a === "print") EZScan.locLabels(L.wh, codesOf(L.wh).join("\n"));
+    else if (a === "del") {
+      var c = t.getAttribute("data-v");
+      if (!confirm("Remove " + c + " from the " + whName(L.wh) + " list? (It comes back by itself if goods are put there.)")) return;
+      remove(L.wh, c).then(function () { delete L.docs[L.wh].codes[c]; A.toast("Removed " + c); A.refresh(); }, function (x) { A.toast(/permission/i.test(x.message) ? "Only admins / the owner remove locations (or the new Firebase rules are not published yet)" : x.message, 6000); });
+    }
+  });
+  document.addEventListener("input", function (ev) {
+    if (ev.target.id !== "lc-q") return;
+    L.q = ev.target.value;
+    var q = L.q.trim().toUpperCase();
+    document.querySelectorAll(".lc-cell").forEach(function (x) { x.hidden = !!q && x.textContent.toUpperCase().indexOf(q) < 0; });
+  });
+
+  window.EZLocs = { add: add, list: codesOf, all: allCodes, loaded: function () { return L.loaded; } };
+
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: { locs: function (parts) { A = window.EZApp; return view(parts); } },
+    menu: function () {
+      A = window.EZApp;
+      return can() ? [{ href: "#/locs", label: "Shelf locations", icon: A.ICON.box || A.ICON.list, note: "Every warehouse's shelves · scan labels to add" }] : [];
+    },
+    subscribe: function (st, add2) {
+      A = window.EZApp;
+      L.docs = {}; L.loaded = false; L.err = ""; L.synced = {};
+      if (!(st.user && st.user.active !== false)) return;
+      add2(A.S.db().collection("whlocs").onSnapshot(function (s) {
+        L.docs = {}; s.docs.forEach(function (d) { L.docs[d.id] = d.data(); });
+        L.loaded = true; L.err = ""; A.refresh();
+      }, function (x) { L.loaded = true; L.err = /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – the owner must publish them to keep the shelf list." : x.message; A.refresh(); }));
+    }
+  });
+})();

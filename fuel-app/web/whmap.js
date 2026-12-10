@@ -38,13 +38,15 @@
     M.loading[wh] = true;
     EZInv.stockAt(wh).then(function (all) {
       M.loading[wh] = false; M.err = "";
-      M.cache[wh] = { at: Date.now(), data: shape(all) };
+      M.cache[wh] = { at: Date.now(), data: shape(all, wh) };
       draw();
     }, function (x) { M.loading[wh] = false; M.err = x.message; draw(); });
   }
 
-  function shape(all) {
+  function shape(all, wh) {
     var locs = {}, noLoc = { n: 0, cbm: 0 }, custs = {}, td = A.today();
+    // 8.9.16: every shelf on the warehouse's list shows, empty ones too
+    if (window.EZLocs && wh) EZLocs.list(wh).forEach(function (c) { locs[c] = { code: c, items: [], cbm: 0, custs: {}, oldest: "", today: false }; });
     all.forEach(function (b) {
       var live = b.qty > 1e-9;
       if (!b.loc) { if (live) { noLoc.n++; noLoc.cbm += Math.max(b.cbm, 0); } return; }

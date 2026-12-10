@@ -151,6 +151,7 @@
     h += '<div class="card mvx-step"><div class="mvx-sh"><span class="mvx-n">2</span><b>What to move</b></div>' + goodsHtml() + "</div>";
     // 3 · to
     var locs = window.EZInv && EZInv.locations ? EZInv.locations(wh ? f.toWh : f.wh) : [];
+    if (window.EZLocs) EZLocs.list(wh ? f.toWh : f.wh).forEach(function (c) { if (locs.indexOf(c) < 0) locs.push(c); });
     h += '<div class="card mvx-step"><div class="mvx-sh"><span class="mvx-n">3</span><b>To</b></div>' +
       (wh ? '<div class="mvx-lbl">Warehouse</div><div class="mvx-chips">' + whList().map(function (w) {
         return '<button class="mvx-chip' + (f.toWh === w.id ? " on" : "") + (f.wh === w.id ? " off" : "") + '" data-mvx="towh" data-v="' + e(w.id) + '"' + (f.wh === w.id ? " disabled" : "") + ">" + e(w.name) + "</button>"; }).join("") + "</div>" : "") +
@@ -290,6 +291,7 @@
       var ref = A.S.db().collection("whtransfers").doc(), y = data.date.slice(0, 4);
       return A.S.nextNo("whcounters", "mv-" + y, "MV", y, ref, data).then(function () { return ref.id; });
     }).then(function (id) {
+      if (window.EZLocs && toLoc) EZLocs.add(toWh, [toLoc], "auto");
       M.saving = false; M.f = null; M.stock = null;
       if (window.EZWh && EZWh.clearStock) EZWh.clearStock();
       A.toast("✓ Moved " + data.totals.lines + (data.totals.lines === 1 ? " item" : " items") + " → " + (data.kind === "wh" ? data.toWhName + (toLoc ? " · " + toLoc : "") : toLoc), 5000);

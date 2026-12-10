@@ -219,6 +219,16 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.16 (owner: "every scanned location added to the warehouse by itself – no need to add again; we already stuck printed location labels in every
+  warehouse, so also add by scanning – both options"): `web/locations.js` (More → "Shelf locations", Warehouse page "📍 Shelf locations", `#/locs[/<wh>]`;
+  warehouse people or `canMove()`). `whlocs/{warehouseId}` {codes: {CODE: {at, by, byUid, src auto|scan|typed|stock}}, at}. **By itself**: Goods IN shelves and
+  put on shelves (`regLocs` in warehouse.js), Move goods to a shelf (transfer.js), opening a scanned location (scan.js `fillLocation`), every location holding
+  stock when the page opens (once per session). **By hand**: "Scan labels to add" (multi scan; a label's own warehouse wins) or "⌨️ Type codes / range"
+  (A-01-01..A-01-12, `EZScan.expand`). Page: red hero, warehouse chips, KPIs Locations / In use / Empty / Over 8 CBM, search, zones (`EZMap.parts`) with one cell
+  per shelf (CBM of the shelf limit bar, customers, tap = location page), "🏷️ Print codes" (`EZScan.locLabels(wh, codes)`, its sheet also has "+ Add every
+  location on the shelf list"); admins / owners remove an empty code (×). Registered codes feed the location suggestions (`knownLocs`, Move goods datalist)
+  and the warehouse map draws them as empty spaces. `window.EZLocs` {add, list, all}. Rules (publish!): whlocs read active, add whStaff / owner / mvgo
+  (codes may only grow), remove codes / delete admins and owners. Tested on the emulator: stock shelves added by themselves, typed range, scanned code, remove.
 - **Ideas offered, not started:** stock count + adjustment (cycle count), expiry / batch per item, optional OUT approval (owner's step 2–4 after SKU).
 - APK 8.8 (versionCode 108) sent 2026-12-09 (includes everything up to 8.7.36). Online version to release: **8.8-10ae45c8**.
 - Local preview of ZPL (no internet ZPL viewer here – labelary.com is blocked): draw the ^FO / ^A0 / ^FB / ^GB / ^BQN fields on a canvas with
