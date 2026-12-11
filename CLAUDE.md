@@ -1144,6 +1144,11 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.34 (owner: "I'm talking about internal shelves / location moving" – clear, not too far down, easy to read): Move goods (transfer.js)
+  – form lines: name + "Pallet · 2 here · 3.240 CBM" with the − 2 + All stepper on the same row (also on phones, smaller), one chip row (expiry,
+  "📥 In 11 Dec", pallet ID buttons), "🏷️ + New Pallet ID (optional)" is a small link that opens the box (`npopen`, `.mvx-np.open`); shelf header
+  in one row. Move page `#/mv/t/<id>`: the wide table is now item cards (name · package, qty · CBM, green "MA-GR1-S-9 → SH-GR-W-02-003" route chip,
+  expiry / pallet / new pallet chips) – no sideways scrolling. CSS `.mvx-chipsrow`, `.mvx-ilist`, `.mvx-it*`, `.mvx-rt2`. No rules change.
 - 8.9.33 (owner: "make the move details clear without going too far down, easy to read"): customer page "📦 Goods in store now" item rows
   (`custStock` in warehouse.js) = line 1 name · package + CBM on the right, line 2 small chips (expiry, "📥 In 11 Dec · today", 🏷️ pallet IDs),
   line 3 one move line "⇄ MA-GR1-S-9 → here · 11 Dec MV-2026-0003" (short dates without the year this year); the shelf CBM shows only when a shelf

@@ -185,14 +185,16 @@
     var s = M.f.sel[b.key] || {}, u = units(s, b), full = u >= b.qty - 1e-6, q = M.f.q.toLowerCase();
     var hide = q && [b.desc, pkgName(b.pkg), (b.pids || []).join(" "), b.sku].join(" ").toLowerCase().indexOf(q) < 0;
     var pids = b.pids || [];
-    return '<div class="mvx-line' + (u > 0 ? " on" : "") + '" data-key="' + e(b.key) + '"' + (hide ? " hidden" : "") + '><div class="mvx-li"><b>' + e(b.desc || "") + "</b><small>" + e(pkgName(b.pkg)) + (b.per > 1 ? " · " + b.per + " each" : "") + " · here <b>" + e(fq(b.qty, b.per)) + "</b> · " + n3(b.cbm) + " CBM" +
-      (b.first ? " · in since " + e(A.fmtDate(b.first)) : "") + "</small>" + (b.exp && EZInv.expChip ? EZInv.expChip(b.exp) : "") +
-      (pids.length ? '<div class="mvx-pids">' + pids.map(function (p) { var on = full || M.f.pid[b.key + "|" + p]; return '<button class="mvx-pid' + (on ? " on" : "") + '" data-mvx="pid" data-k="' + e(b.key) + '" data-v="' + e(p) + '">🏷️ ' + e(p) + "</button>"; }).join("") + "</div>" : "") + "</div>" +
+    // 8.9.34 (owner: "shelf moves clear, not too far down, easy to read"): one short info line, one row of chips (expiry, received, pallets)
+    var sd = function (d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ""); return m ? Number(m[3]) + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[Number(m[2]) - 1] + (m[1] !== A.today().slice(0, 4) ? " " + m[1] : "") : ""; };
+    return '<div class="mvx-line' + (u > 0 ? " on" : "") + '" data-key="' + e(b.key) + '"' + (hide ? " hidden" : "") + '><div class="mvx-li"><b>' + e(b.desc || "") + "</b><small>" + e(pkgName(b.pkg)) + (b.per > 1 ? " · " + b.per + " each" : "") + " · <b>" + e(fq(b.qty, b.per)) + "</b> here · " + n3(b.cbm) + " CBM</small></div>" +
       '<div class="mvx-qty"><button data-mvx="minus" aria-label="Less">−</button><input inputmode="decimal" data-mvq="' + e(b.key) + '" value="' + (s.q ? e(s.q) : "") + '" placeholder="0">' +
       '<button data-mvx="plus" aria-label="More">+</button><button class="mvx-all' + (full ? " on" : "") + '" data-mvx="all">All</button></div>' +
+      '<div class="mvx-chipsrow">' + (b.exp && EZInv.expChip ? EZInv.expChip(b.exp) : "") + (b.first ? '<span class="cs-c">📥 In ' + e(sd(b.first)) + "</span>" : "") +
+      pids.map(function (p) { var on = full || M.f.pid[b.key + "|" + p]; return '<button class="mvx-pid' + (on ? " on" : "") + '" data-mvx="pid" data-k="' + e(b.key) + '" data-v="' + e(p) + '">🏷️ ' + e(p) + "</button>"; }).join("") + "</div>" +
       (b.per > 1 ? '<div class="mvx-loose"><label>+ loose pcs <input inputmode="numeric" data-mvl="' + e(b.key) + '" value="' + (s.loose ? e(s.loose) : "") + '" placeholder="0"></label></div>' : "") +
       // 8.9.14: optional new Pallet ID for the goods that move (shown once the line is chosen)
-      '<div class="mvx-np"><label><small>🏷️ New Pallet ID <i>(optional – only if the goods get a new pallet)</i></small><span class="mvx-np-in"><input data-mvn="' + e(b.key) + '" value="' + e(M.f.np[b.key] || "") + '" placeholder="e.g. P-1001" autocapitalize="characters" autocomplete="off">' +
+      '<div class="mvx-np' + (M.f.np[b.key] ? " open" : "") + '"><button type="button" class="mvx-np-open" data-mvx="npopen">🏷️ + New Pallet ID (optional)</button><label><small>🏷️ New Pallet ID <i>(optional – only if the goods get a new pallet)</i></small><span class="mvx-np-in"><input data-mvn="' + e(b.key) + '" value="' + e(M.f.np[b.key] || "") + '" placeholder="e.g. P-1001" autocapitalize="characters" autocomplete="off">' +
       '<button class="btn mvx-np-scan" data-mvx="npscan" data-k="' + e(b.key) + '" aria-label="Scan the new pallet ID">' + (A.ICON && A.ICON.qr ? A.ICON.qr : "📷") + '</button></span></label></div>' + "</div>";
   }
   function barHtml() {
@@ -228,10 +230,11 @@
       (t.notes ? '<div class="card"><b>Note</b><div class="sub" style="margin:4px 0 0">' + e(t.notes) + "</div></div>" : "") +
       (t.overCap ? '<div class="banner warn"><b>⚠ Over ' + e(t.overCap.max || 8) + ' CBM – approved in an emergency</b><br>' + (t.overCap.items || []).map(e).join("<br>") + "<br><small>By " + e(t.overCap.by || "") + " · " + e(t.overCap.reason || "") + "</small></div>" : "") +
       (cx ? '<div class="banner warn">Cancelled by ' + e(t.cancelledBy || "") + " – the goods count where they were before.</div>" : "") +
-      '<div class="card flush table-wrap"><table><thead><tr><th>Item</th><th>From</th><th>To</th><th class="r">Qty</th><th class="r">CBM</th></tr></thead><tbody>' +
-      (t.lines || []).map(function (l) {
-        return "<tr><td><b>" + e(l.desc || "") + "</b><br><small>" + e(pkgName(l.pkg)) + (l.exp ? " · exp " + e(A.fmtDate(l.exp)) : "") + ((l.pids || []).length ? " · 🏷️ " + e(l.pids.join(", ")) : "") + ((l.newPids || []).length ? '<br><b class="mvx-newpid">🏷️ New pallet: ' + e(l.newPids.join(", ")) + "</b>" : "") + "</small></td><td>" + e(l.fromLoc || "—") + "</td><td><b>" + e(l.toLoc || "—") + '</b></td><td class="r">' + e(fq(num(l.qty) + (l.per > 1 ? num(l.loose) / l.per : 0), l.per)) + '</td><td class="r">' + n3(l.cbm) + "</td></tr>";
-      }).join("") + "</tbody></table></div>" +
+      '<div class="card mvx-ilist">' + (t.lines || []).map(function (l) {
+        return '<div class="mvx-it"><div class="mvx-it1"><b>' + e(l.desc || "") + "</b> <small>" + e(pkgName(l.pkg)) + "</small><em>" + e(fq(num(l.qty) + (l.per > 1 ? num(l.loose) / l.per : 0), l.per)) + " · " + n3(l.cbm) + " CBM</em></div>" +
+          '<div class="mvx-it2"><span class="mvx-rt2"><s>' + e(l.fromLoc || "no shelf") + "</s> → <b>" + e(l.toLoc || "no shelf") + "</b></span>" + (l.exp && EZInv.expChip ? EZInv.expChip(l.exp) : "") +
+          ((l.pids || []).length ? '<span class="cs-c">🏷️ ' + e(l.pids.join(", ")) + "</span>" : "") + ((l.newPids || []).length ? '<span class="cs-c mvx-newpid">🏷️ New: ' + e(l.newPids.join(", ")) + "</span>" : "") + "</div></div>";
+      }).join("") + "</div>" +
       '<div class="btn-row" style="margin-top:14px"><button class="btn" data-mvx="share" data-id="' + e(t.id) + '">↗ Share on WhatsApp</button>' +
       (!cx ? '<a class="btn" href="#/mv/new/' + (wh ? "wh" : "loc") + '">⇄ Another move</a>' : "") +
       (!cx && A.isAdmin() && can() ? '<button class="btn mvx-cx" data-mvx="cancel" data-id="' + e(t.id) + '">Cancel this move</button>' : "") + "</div>";
@@ -413,6 +416,7 @@
     else if (a === "only") { f.only = v; A.route(); }
     else if (a === "scan-from") scanFrom(false);
     else if (a === "scan-to") scanTo();
+    else if (a === "npopen") { var npb = t.closest(".mvx-np"); if (npb) { npb.classList.add("open"); var ni = npb.querySelector("input"); if (ni) ni.focus(); } }
     else if (a === "npscan") {
       var nk = t.getAttribute("data-k");
       window.EZScan.open({ title: "Scan the new pallet ID", raw: true, onCode: function (c) {
