@@ -292,7 +292,10 @@
       ((j.photoIds || []).length ? '<div class="section-title"><h2>Photos of the problem</h2></div><div class="card">' + photoRow(j.photoIds) + "</div>" : "") +
       (j.doneAt ? '<div class="section-title"><h2>' + (isChk(j) ? "Report and evidence" : "Work done") + '</h2></div><div class="card stack"><div><b>' + e(j.doneBy || "") + "</b> · " + e(new Date(j.doneAt).toLocaleString()) + "</div>" +
         (j.doneNote ? '<div style="white-space:pre-wrap">' + e(j.doneNote) + "</div>" : "") + photoRow(j.donePhotoIds) + "</div>" : "") +
-      (j.confirmedAt ? '<div class="section-title"><h2>Checked</h2></div><div class="card">👍 ' + e(j.confirmedBy || "") + " · " + e(new Date(j.confirmedAt).toLocaleString()) + (j.confirmNote ? "<br>" + e(j.confirmNote) : "") + "</div>" : "") +
+      (j.confirmedAt || j.vendorSig ? '<div class="section-title"><h2>' + (j.confirmedAt ? "Checked and signed" : "Signed") + '</h2></div><div class="card sig-row">' +
+        (j.confirmedAt ? '<div><div class="eyebrow">✅ ' + e(j.confirmedBy || "") + " · " + e(new Date(j.confirmedAt).toLocaleString()) + "</div>" + (j.confirmNote ? "<div>" + e(j.confirmNote) + "</div>" : "") +
+          (j.confirmSig ? '<img class="sig-img" alt="Signature" src="' + e(j.confirmSig) + '">' : "") + "</div>" : "") +
+        (j.vendorSig ? '<div><div class="eyebrow">🏗️ ' + e(j.vendor || "") + " · " + e(j.vendorSigName || "") + "</div>" + '<img class="sig-img" alt="Company signature" src="' + e(j.vendorSig) + '"></div>' : "") + "</div>" : "") +
       '<div class="section-title"><h2>History</h2></div><div class="card flush list">' + (j.history || []).slice().reverse().map(function (h) {
         return '<div class="item"><div class="main"><div class="t">' + e(h.what) + '</div><div class="s">' + e(h.by || "") + " · " + e(new Date(h.at).toLocaleString()) + "</div></div></div>"; }).join("") + "</div>" +
       (A.isAdmin() ? '<button class="btn bad block" style="margin-top:12px" data-mt="del" data-id="' + e(j.id) + '">Delete job</button>' : "");
@@ -358,8 +361,11 @@
       '<div class="eyebrow">' + (ck ? "Evidence photos (at least 1)" : "Photo after the work") + '</div><div class="wh-photos" id="mt-ph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-file hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-mt-file hidden></label></div>' +
+      (j.vendor ? compSigHtml(j) : "") +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Send – fixed</button></div>', function (box, close) {
       phDraw();
+      var vpad = box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null;
+      box.addEventListener("click", function (ev2) { if (ev2.target.getAttribute && ev2.target.getAttribute("data-sigclr") === "mt-vsig" && vpad) vpad.clear(); });
       box.querySelector("#mt-go").onclick = function () {
         var note = box.querySelector("#mt-note").value.trim();
         if (ck && (!note || !T.ph.length)) { A.toast("Write what you found and add at least one photo as evidence."); return; }
@@ -368,6 +374,7 @@
         upPhotos(T.ph).then(function (ids) {
           close();
           var d = { status: "done", doneAt: Date.now(), doneBy: user().name || "", doneByUid: me(), doneNote: note, donePhotoIds: ids };
+          if (vpad && !vpad.isEmpty()) { d.vendorSig = vpad.toDataURL(); d.vendorSigName = (box.querySelector("#mt-vsn").value || "").trim(); d.vendorSigAt = Date.now(); }
           return upd(j, d, (ck ? "📝 Report sent" : "Marked fixed") + (note ? ": " + note : ""), ck ? "Report sent" : "Sent – waiting for the check");
         }).then(function () {
           var to = (j.respUid ? [j.respUid] : [j.reportedByUid, j.assignedByUid]).filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
@@ -376,17 +383,38 @@
       };
     });
   }
+  // 8.9.25 (owner: "with his signature; if a company did it, their side also signs")
+  function sigBox(id, ph) { return '<div class="sig" id="' + id + '"><canvas></canvas><div class="base"></div><div class="ph">' + e(ph) + "</div></div>" +
+    '<button type="button" class="link" data-sigclr="' + id + '">Clear</button>'; }
+  function compSigHtml(j) {
+    return '<div class="eyebrow" style="margin-top:8px">🏗️ ' + e(j.vendor) + " – their person signs</div>" +
+      '<div class="field"><label>Their name</label><input id="mt-vsn" placeholder="e.g. Ahmed (technician)"></div>' + sigBox("mt-vsig", e(j.vendor) + " signs here");
+  }
   function checkSheet(j, ok) {
     var ck = isChk(j);
     A.sheet('<h2 style="margin:0 0 4px">' + (ok ? (ck ? "✅ Mark done" : "👍 Fixed – close the job") : (ck ? "↩ Keep open – follow more" : "↩ Not fixed – send it back")) + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
       '<div class="field"><label>' + (ok ? "Note (optional)" : ck ? "What to follow / check more" : "What is still wrong") + '</label><textarea id="mt-note"></textarea></div>' +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (ok ? "primary" : "bad") + '" id="mt-go">' + (ok ? "Confirm – done" : "Send back") + "</button></div>", function (box, close) {
+      (ok ? '<div class="eyebrow">✍️ Your signature (' + e(user().name || "") + ")</div>" + (user().signature ? '<label class="fuel-tog"><input type="checkbox" id="mt-mysig" checked> Use my saved signature <img class="sig-img" alt="" src="' + e(user().signature) + '" style="height:34px;vertical-align:middle"></label>' : "") +
+        '<div id="mt-sigwrap"' + (user().signature ? " hidden" : "") + ">" + sigBox("mt-sig", "Sign here") + "</div>" +
+        (j.vendor && !j.vendorSig ? compSigHtml(j) : "") : "") +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (ok ? "primary" : "bad") + '" id="mt-go">' + (ok ? (j.respUid === me() ? "Sign and submit" : "Sign – done") : "Send back") + "</button></div>", function (box, close) {
+      var pad = ok && box.querySelector("#mt-sig") ? A.signaturePad(box.querySelector("#mt-sig")) : null, vpad = ok && box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null;
+      var my = box.querySelector("#mt-mysig");
+      if (my) my.onchange = function () { box.querySelector("#mt-sigwrap").hidden = my.checked; };
+      box.addEventListener("click", function (ev2) { var c2 = ev2.target.getAttribute && ev2.target.getAttribute("data-sigclr"); if (c2 === "mt-sig" && pad) pad.clear(); if (c2 === "mt-vsig" && vpad) vpad.clear(); });
       box.querySelector("#mt-go").onclick = function () {
         var note = box.querySelector("#mt-note").value.trim();
         if (!ok && !note) { A.toast("Write what is still wrong."); return; }
+        var sig = "", vsig = "", vsn = "";
+        if (ok) {
+          sig = my && my.checked ? user().signature : pad && !pad.isEmpty() ? pad.toDataURL() : "";
+          if (!sig) { A.toast("Please sign first."); return; }
+          if (vpad) { vsn = box.querySelector("#mt-vsn").value.trim(); if (vpad.isEmpty() || !vsn) { A.toast("The company person writes their name and signs too."); return; } vsig = vpad.toDataURL(); }
+        }
         close();
-        var data = ok ? { status: "closed", confirmedAt: Date.now(), confirmedBy: user().name || "", confirmedByUid: me(), confirmNote: note }
+        var data = ok ? { status: "closed", confirmedAt: Date.now(), confirmedBy: user().name || "", confirmedByUid: me(), confirmNote: note, confirmSig: sig }
           : { status: "assigned", reopened: (j.reopened || 0) + 1, doneAt: null, confirmNote: note };
+        if (vsig) { data.vendorSig = vsig; data.vendorSigName = vsn; data.vendorSigAt = Date.now(); }
         if (ok && ck && owner()) { data.verifiedAt = Date.now(); data.verifiedBy = user().name || ""; data.verifyNote = note; }
         upd(j, data, ok ? (ck ? "✅ Report accepted – done" : "Checked – fixed ✓") + (note ? ": " + note : "") : (ck ? "↩ Kept open – follow more: " : "Not fixed – sent back: ") + note, ok ? "Closed – thank you" : "Sent back to " + (j.assignName || j.vendor || "the office")).then(function () {
           var to = [j.doneByUid, j.assignUid, j.assignedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
@@ -832,6 +860,15 @@
       if (j.doneAt) para(isChk(j) ? "REPORT – FOUND / DONE" : "WORK DONE", (j.doneBy || "") + " · " + new Date(j.doneAt).toLocaleString() + "\n" + (j.doneNote || ""));
       pics("PHOTOS – AFTER / EVIDENCE", ph[1]);
       if (j.confirmedAt) para("CHECKED", (j.confirmedBy || "") + " · " + new Date(j.confirmedAt).toLocaleString() + (j.confirmNote ? " · " + j.confirmNote : "") + (j.verifiedAt ? "\nVerified by " + (j.verifiedBy || "") : ""));
+      if (j.confirmSig || j.vendorSig) {
+        if (y > 245) { doc.addPage(); y = 16; }
+        doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text("SIGNATURES", M, y); y += 4; doc.setTextColor(20, 20, 20);
+        [[j.confirmSig, "Checked and submitted: " + (j.confirmedBy || "")], [j.vendorSig, (j.vendor || "Company") + ": " + (j.vendorSigName || "")]].forEach(function (sg, k) {
+          var x = M + k * ((W - 2 * M) / 2 + 2);
+          if (sg[0]) { try { doc.addImage(sg[0], "PNG", x, y, 55, 20); } catch (er) {} doc.setDrawColor(80, 80, 80); doc.line(x, y + 22, x + 70, y + 22); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(sg[1], x, y + 27); }
+        });
+        y += 34;
+      }
       var n = doc.getNumberOfPages();
       for (var pg = 1; pg <= n; pg++) { doc.setPage(pg); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text((j.no || "") + " · " + (A.C.companyName || "") + " · page " + pg + " of " + n, W / 2, 292, { align: "center" }); }
       var blob = doc.output("blob"), name = (j.no || "Maintenance") + " " + String(j.title || "").replace(/[^\w ]+/g, "").slice(0, 40) + ".pdf";

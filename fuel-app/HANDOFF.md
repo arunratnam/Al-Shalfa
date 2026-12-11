@@ -219,6 +219,10 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.25 (owner: "with his signature; if a company did it, their side also signs"): confirming / submitting a job needs a signature (`confirmSig`; "Use my
+  saved signature" when the profile has one, else a pad – `A.signaturePad`); outside-company jobs also need the company person's name + signature (`vendorSig`,
+  `vendorSigName`, `vendorSigAt`), taken when the follow-up person marks it fixed (optional there) or, if missing, required at submit. Job page "Checked and
+  signed" shows both; job PDF has a SIGNATURES block. No rules change.
 - 8.9.24 (owner: "a responsible person – after the job is done he marks and submits everything"; "his phone / everyone's display shows what needs to be done;
   once finished only that person opens and submits"): assign sheet (and service plans) "✅ In charge – checks the work and submits it as done" (`respUid`,
   `respName`); when set, **only** that person gets "✅ Checked – submit as done" / "↩ Not fixed" (the owner changes who is in charge to override); fixed / report
