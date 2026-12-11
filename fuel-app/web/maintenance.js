@@ -255,7 +255,7 @@
     if (office() && live(j)) acts.push('<button class="btn' + (j.status === "open" ? " primary" : "") + '" data-mt="assign" data-id="' + e(j.id) + '">👷 ' + (j.status === "open" ? "Assign" : "Change who / due") + "</button>");
     var hold = j.money === "waiting";
     if (canWork(j) && j.status === "assigned" && !hold) acts.push('<button class="btn primary" data-mt="start" data-id="' + e(j.id) + '">▶ Start work</button>');
-    if (canWork(j) && (j.status === "assigned" || j.status === "working") && !hold) acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">' + (isChk(j) ? "📝 Submit report" : "✅ Mark as fixed") + "</button>");
+    if (canWork(j) && (j.status === "assigned" || j.status === "working") && !hold) acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">' + (j.respUid === me() ? "✅ Done – sign and submit" : isChk(j) ? "📝 Submit report" : "✅ Mark as fixed") + "</button>");
     if (canAsk(j)) acts.push('<button class="btn" data-mt="money" data-id="' + e(j.id) + '">💰 Needs money</button>');
     if (canCheck(j)) acts.push(isChk(j) ? '<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">✅ Mark done</button><button class="btn" data-mt="notok" data-id="' + e(j.id) + '">↩ Keep open – follow more</button>'
       : '<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">' + (j.respUid === me() ? "✅ Checked – submit as done" : "👍 Yes, it is fixed") + '</button><button class="btn bad" data-mt="notok" data-id="' + e(j.id) + '">↩ Not fixed</button>');
@@ -286,7 +286,7 @@
       '<div class="card"><div class="kv">' + kv("Place", e(placeLabel(j))) + kv("Exact spot", e(j.area || "")) + kv("Kind", e(catName(j.cat))) + kv("Urgent", j.prio === "urgent" ? "🚨 Yes" : "No") +
       (j.suggestVendor && !j.vendor ? kv("Company suggested", e(j.suggestVendor) + (j.suggestPhone ? " · " + e(j.suggestPhone) : "")) : "") +
       (j.vendor && j.vendorPhone ? kv("Company phone", e(j.vendorPhone)) : "") +
-      kv("Reported by", e(j.reportedBy || "") + " · " + e(A.fmtDate(A.dateOf ? A.dateOf(j.at) : "")) ) + kv("Fixed by", e(whoFix(j))) + kv("In charge (checks + submits)", e(j.respName || "—")) + kv("Due", j.due ? e(A.fmtDate(j.due)) : "") +
+      kv("Reported by", e(j.reportedBy || "") + " · " + e(A.fmtDate(A.dateOf ? A.dateOf(j.at) : "")) ) + kv(j.vendor ? "Company" : "Done by", e(j.vendor || j.assignName || "—")) + kv(j.vendor ? "Our person following up" : "Submits it", e(j.respName || j.assignName || "—")) + kv("Due", j.due ? e(A.fmtDate(j.due)) : "") +
       (j.cost && owner() ? kv("Cost (old)", kd(j.cost) + " KD") : "") + (j.reopened ? kv("Sent back", j.reopened + "×") : "") + "</div></div>" +
       (j.desc ? '<div class="section-title"><h2>Details</h2></div><div class="card" style="white-space:pre-wrap">' + e(j.desc) + "</div>" : "") +
       ((j.photoIds || []).length ? '<div class="section-title"><h2>Photos of the problem</h2></div><div class="card">' + photoRow(j.photoIds) + "</div>" : "") +
@@ -312,71 +312,101 @@
   function people() {
     return (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false && u.name; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
   }
+  /** 8.9.26 (owner: "too many things, confusion – make it easy for everyone"): one question "Who does the work?" – 👷 Our staff or 🏗️ Outside company –
+   *  and ONE person of ours who follows the job and submits it (assignUid = respUid). The old ⭐ / team / in-charge boxes are gone from the sheet. */
   function assignSheet(j) {
-    var ps = people(), due = j.due || addDays(j.prio === "urgent" ? 0 : 3);
-    A.sheet('<h2 style="margin:0 0 4px">' + (isChk(j) ? "👥 Who checks it" : "👷 Who fixes it") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
-      '<div class="field"><label>⭐ Responsible person (sends the report)</label><select id="mt-who"><option value="">— Outside company / contractor —</option>' + ps.map(function (u) {
-        return '<option value="' + e(u.uid) + '"' + (j.assignUid === u.uid && !j.vendor ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
-      '<div id="mt-vend-f"' + (j.assignUid && !j.vendor ? " hidden" : "") + '><div class="field"><label>Company name</label><input id="mt-vend" value="' + e(j.vendor || j.suggestVendor || "") + '" placeholder="e.g. Al Noor AC Services"></div>' +
-        '<div class="field"><label>Company phone / WhatsApp (optional)</label><input id="mt-vph" type="tel" inputmode="tel" value="' + e(j.vendorPhone || j.suggestPhone || "") + '"></div>' +
-        '<div class="field"><label>Our person who follows up and marks it done</label><select id="mt-fol" data-nosearch><option value="">— the office —</option>' + ps.map(function (u) {
-          var cur = j.vendor ? j.assignUid : j.reportedByUid;
-          return '<option value="' + e(u.uid) + '"' + (cur === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div></div>" +
-      '<details class="mt-team"' + ((j.team || []).length > 1 ? " open" : "") + '><summary>👥 Team (optional) – more people on this job</summary><div class="mt-team-list">' + ps.map(function (u) {
-        return '<label class="fuel-tog"><input type="checkbox" data-team="' + e(u.uid) + '"' + ((j.team || []).indexOf(u.uid) >= 0 ? " checked" : "") + "> " + e(u.name) + "</label>"; }).join("") + "</div></details>" +
-      '<div class="field"><label>✅ In charge – checks the work and submits it as done</label><select id="mt-resp" data-nosearch><option value="">— ' + e(isChk(j) ? "the person who gave it" : "the reporter / office") + " —</option>" + ps.map(function (u) {
-        return '<option value="' + e(u.uid) + '"' + (j.respUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field"><label>' + (isChk(j) ? "Report back by" : "Fix by") + '</label><input type="date" id="mt-due" value="' + e(due) + '" min="' + e(A.today()) + '"></div>' +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Assign</button></div>', function (box, close) {
-      var who = box.querySelector("#mt-who");
-      who.onchange = function () { box.querySelector("#mt-vend-f").hidden = !!who.value; };
+    var ps = people(), due = j.due || addDays(j.prio === "urgent" ? 0 : 3), comp = !!(j.vendor || (!j.assignUid && j.suggestVendor));
+    var opts = function (cur) { return ps.map(function (u) { return '<option value="' + e(u.uid) + '"' + (cur === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join(""); };
+    A.sheet('<h2 style="margin:0 0 2px">Who does the work?</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
+      '<div class="mt-who2"><button type="button" class="mt-whob' + (comp ? "" : " on") + '" data-whok="staff"><span>👷</span><b>Our staff</b><small>one of us does it</small></button>' +
+      '<button type="button" class="mt-whob' + (comp ? " on" : "") + '" data-whok="comp"><span>🏗️</span><b>Outside company</b><small>a company does it, we follow up</small></button></div>' +
+      '<div id="mt-wstaff"' + (comp ? " hidden" : "") + '><div class="field"><label>Who does it</label><select id="mt-who" data-nosearch><option value="">Choose…</option>' + opts(j.vendor ? "" : j.assignUid) + "</select></div>" +
+        '<details class="mt-team"' + ((j.team || []).length > 1 ? " open" : "") + '><summary>+ More people helping (optional)</summary><div class="mt-team-list">' + ps.map(function (u) {
+          return '<label class="fuel-tog"><input type="checkbox" data-team="' + e(u.uid) + '"' + ((j.team || []).indexOf(u.uid) >= 0 && u.uid !== j.assignUid ? " checked" : "") + "> " + e(u.name) + "</label>"; }).join("") + "</div></details></div>" +
+      '<div id="mt-wcomp"' + (comp ? "" : " hidden") + '><div class="field"><label>Company name</label><input id="mt-vend" value="' + e(j.vendor || j.suggestVendor || "") + '" placeholder="e.g. Al Noor Cooling"></div>' +
+        '<div class="field"><label>Company phone (optional)</label><input id="mt-vph" type="tel" inputmode="tel" value="' + e(j.vendorPhone || j.suggestPhone || "") + '"></div>' +
+        '<div class="field"><label>Our person who follows up</label><select id="mt-fol" data-nosearch><option value="">Choose…</option>' + opts(j.vendor ? j.assignUid : j.reportedByUid) + "</select></div></div>" +
+      '<div class="field"><label>' + (isChk(j) ? "Report back by" : "Finish by") + '</label><input type="date" id="mt-due" value="' + e(due) + '" min="' + e(A.today()) + '"></div>' +
+      '<p class="sub mt-who-note" style="margin:0 0 10px;font-size:12.5px"></p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Save</button></div>', function (box, close) {
+      var kind = comp ? "comp" : "staff";
+      var note = function () {
+        var sel = kind === "comp" ? box.querySelector("#mt-fol") : box.querySelector("#mt-who"), n = sel.value ? sel.options[sel.selectedIndex].text : "this person";
+        box.querySelector(".mt-who-note").textContent = kind === "comp" ? "👉 " + n + " follows the company, and when it is done takes photos, gets the company's signature, signs and submits it to you." :
+          "👉 " + n + " does the work, then takes photos, signs and submits it to you.";
+      };
+      box.querySelectorAll("[data-whok]").forEach(function (bt) { bt.onclick = function () {
+        kind = bt.getAttribute("data-whok"); box.querySelectorAll("[data-whok]").forEach(function (x) { x.classList.toggle("on", x === bt); });
+        box.querySelector("#mt-wstaff").hidden = kind !== "staff"; box.querySelector("#mt-wcomp").hidden = kind !== "comp"; note(); }; });
+      box.addEventListener("change", note); note();
       box.querySelector("#mt-go").onclick = function () {
-        var uid = who.value, u = ps.filter(function (x) { return x.uid === uid; })[0], vend = box.querySelector("#mt-vend").value.trim(), d = box.querySelector("#mt-due").value;
-        var fol = uid ? "" : box.querySelector("#mt-fol").value, fu = ps.filter(function (x) { return x.uid === fol; })[0], vph = uid ? "" : box.querySelector("#mt-vph").value.trim();
-        if (!uid && !vend) { A.toast("Choose a person or type the company name."); return; }
-        if (!d) { A.toast("Choose the date to fix it by."); return; }
-        var team = []; box.querySelectorAll("[data-team]:checked").forEach(function (x) { team.push(x.getAttribute("data-team")); });
-        var ru = box.querySelector("#mt-resp").value, rp = ps.filter(function (x) { return x.uid === ru; })[0];
-        if (uid && team.indexOf(uid) < 0) team.unshift(uid);
-        if (!uid && team.length) { A.toast("Choose the ⭐ responsible person from our staff for a team."); return; }
-        if (!uid && fol) team = [fol];
+        var d = box.querySelector("#mt-due").value, uid, vend = "", vph = "", team = [];
+        if (kind === "staff") {
+          uid = box.querySelector("#mt-who").value;
+          if (!uid) { A.toast("Choose who does it."); return; }
+          box.querySelectorAll("[data-team]:checked").forEach(function (x) { if (x.getAttribute("data-team") !== uid) team.push(x.getAttribute("data-team")); });
+          team.unshift(uid);
+        } else {
+          vend = box.querySelector("#mt-vend").value.trim(); vph = box.querySelector("#mt-vph").value.trim(); uid = box.querySelector("#mt-fol").value;
+          if (!vend) { A.toast("Type the company name."); return; }
+          if (!uid) { A.toast("Choose our person who follows up."); return; }
+          team = [uid];
+        }
+        if (!d) { A.toast("Choose the date."); return; }
         close();
-        var name = u ? u.name : vend, tn = team.map(function (t2) { var x = ps.filter(function (y) { return y.uid === t2; })[0]; return x ? x.name : ""; });
-        // 8.9.23: an outside company job keeps our follow-up person as assignUid (they mark it done; rules already allow the assigned person)
-        upd(j, { status: j.status === "open" ? "assigned" : j.status, assignUid: uid || fol || "", assignName: u ? u.name : fu ? fu.name : "", vendor: uid ? "" : vend, vendorPhone: vph, due: d, team: team, teamNames: tn,
-          respUid: rp ? rp.uid : "", respName: rp ? rp.name : "",
-          assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() }, "Assigned to " + name + (rp ? " · in charge: " + rp.name : "") + (fu ? " · follow-up: " + fu.name : "") + (team.length > 1 ? " + team (" + tn.filter(function (x) { return x !== name; }).join(", ") + ")" : "") + " · by " + A.fmtDate(d), "Assigned to " + name).then(function () {
+        var u = ps.filter(function (x) { return x.uid === uid; })[0] || {}, tn = team.map(function (t2) { return (ps.filter(function (y) { return y.uid === t2; })[0] || {}).name || ""; });
+        upd(j, { status: j.status === "open" ? "assigned" : j.status, assignUid: uid, assignName: u.name || "", respUid: uid, respName: u.name || "", vendor: vend, vendorPhone: vph,
+          due: d, team: team, teamNames: tn, assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() },
+          (vend ? "Company: " + vend + " · followed up by " + (u.name || "") : "Given to " + (u.name || "") + (team.length > 1 ? " + " + tn.slice(1).join(", ") : "")) + " · by " + A.fmtDate(d),
+          vend ? "Saved – " + (u.name || "") + " follows up with " + vend : "Given to " + (u.name || "")).then(function () {
           var to = team.filter(function (x) { return x !== me(); });
-          if (rp && rp.uid !== me() && to.indexOf(rp.uid) < 0) A.ping([rp.uid], { title: "✅ You are in charge: " + j.title, body: j.no + " · " + placeLabel(j) + " · " + name + " does the work – you check it and submit it as done", href: "#/mt/j/" + j.id });
-          if (to.length) A.ping(to, { title: (isChk(j) ? "🔍 Check for you: " : !uid ? "🏗️ Follow up with " + vend + ": " : "🛠️ Maintenance for you: ") + j.title, body: j.no + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · ⭐ " + name + " · by " + A.fmtDate(d), href: "#/mt/j/" + j.id, prio: j.prio === "urgent" ? "high" : "" });
+          if (to.length) A.ping(to, { title: (vend ? "🏗️ Follow up with " + vend + ": " : isChk(j) ? "🔍 Check for you: " : "🛠️ Maintenance for you: ") + j.title,
+            body: j.no + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · finish by " + A.fmtDate(d), href: "#/mt/j/" + j.id, prio: j.prio === "urgent" ? "high" : "" });
         }).catch(function () {});
       };
     });
   }
   function fixedSheet(j) {
     T.ph = [];
-    var ck = isChk(j);
-    A.sheet('<h2 style="margin:0 0 4px">' + (ck ? "📝 Submit report" : "✅ Mark as fixed") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – " + e(j.reportedBy || "the reporter") + (ck ? " will review it." : " will be asked to check it.") + "</p>" +
+    var ck = isChk(j), one = j.respUid === me(); // 8.9.26: the one person in charge finishes, signs and submits in one step
+    A.sheet('<h2 style="margin:0 0 4px">' + (one ? "✅ Done – sign and submit" : ck ? "📝 Submit report" : "✅ Mark as fixed") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – " +
+      (one ? "it goes to the owner to verify." : e(j.reportedBy || "the reporter") + (ck ? " will review it." : " will be asked to check it.")) + "</p>" +
       '<div class="field"><label>' + (ck ? "What you found / did" : "What was done") + '</label><textarea id="mt-note" placeholder="' + (ck ? "e.g. Frozen room at -18 °C, door seal OK, ice on fan 2 – cleaned" : "e.g. Changed the capacitor, AC cooling again") + '"></textarea></div>' +
       '<div class="eyebrow">' + (ck ? "Evidence photos (at least 1)" : "Photo after the work") + '</div><div class="wh-photos" id="mt-ph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-file hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-mt-file hidden></label></div>' +
       (j.vendor ? compSigHtml(j) : "") +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Send – fixed</button></div>', function (box, close) {
+      (one ? '<div class="eyebrow" style="margin-top:8px">✍️ Your signature (' + e(user().name || "") + ")</div>" + (user().signature ? '<label class="fuel-tog"><input type="checkbox" id="mt-mysig" checked> Use my saved signature <img class="sig-img" alt="" src="' + e(user().signature) + '" style="height:34px;vertical-align:middle"></label>' : "") +
+        '<div id="mt-sigwrap"' + (user().signature ? " hidden" : "") + ">" + sigBox("mt-sig", "Sign here") + "</div>" : "") +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">' + (one ? "Sign and submit" : "Send – fixed") + "</button></div>", function (box, close) {
       phDraw();
-      var vpad = box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null;
-      box.addEventListener("click", function (ev2) { if (ev2.target.getAttribute && ev2.target.getAttribute("data-sigclr") === "mt-vsig" && vpad) vpad.clear(); });
+      var vpad = box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null, pad = box.querySelector("#mt-sig") ? A.signaturePad(box.querySelector("#mt-sig")) : null, my = box.querySelector("#mt-mysig");
+      if (my) my.onchange = function () { box.querySelector("#mt-sigwrap").hidden = my.checked; };
+      box.addEventListener("click", function (ev2) { var c2 = ev2.target.getAttribute && ev2.target.getAttribute("data-sigclr"); if (c2 === "mt-vsig" && vpad) vpad.clear(); if (c2 === "mt-sig" && pad) pad.clear(); });
       box.querySelector("#mt-go").onclick = function () {
         var note = box.querySelector("#mt-note").value.trim();
         if (ck && (!note || !T.ph.length)) { A.toast("Write what you found and add at least one photo as evidence."); return; }
         if (!note && !T.ph.length) { A.toast("Write what was done or add a photo."); return; }
+        var sig = "";
+        if (one) {
+          if (!T.ph.length) { A.toast("Add at least one photo of the finished work."); return; }
+          if (vpad && (vpad.isEmpty() || !(box.querySelector("#mt-vsn").value || "").trim())) { A.toast("The company person writes their name and signs."); return; }
+          sig = my && my.checked ? user().signature : pad && !pad.isEmpty() ? pad.toDataURL() : "";
+          if (!sig) { A.toast("Please sign."); return; }
+        }
         var b = box.querySelector("#mt-go"); b.disabled = true; b.textContent = "Sending…";
         upPhotos(T.ph).then(function (ids) {
           close();
-          var d = { status: "done", doneAt: Date.now(), doneBy: user().name || "", doneByUid: me(), doneNote: note, donePhotoIds: ids };
-          if (vpad && !vpad.isEmpty()) { d.vendorSig = vpad.toDataURL(); d.vendorSigName = (box.querySelector("#mt-vsn").value || "").trim(); d.vendorSigAt = Date.now(); }
-          return upd(j, d, (ck ? "📝 Report sent" : "Marked fixed") + (note ? ": " + note : ""), ck ? "Report sent" : "Sent – waiting for the check");
+          var t0 = Date.now(), d = { status: one ? "closed" : "done", doneAt: t0, doneBy: user().name || "", doneByUid: me(), doneNote: note, donePhotoIds: ids };
+          if (vpad && !vpad.isEmpty()) { d.vendorSig = vpad.toDataURL(); d.vendorSigName = (box.querySelector("#mt-vsn").value || "").trim(); d.vendorSigAt = t0; }
+          if (one) { d.confirmedAt = t0; d.confirmedBy = user().name || ""; d.confirmedByUid = me(); d.confirmNote = ""; d.confirmSig = sig; }
+          return upd(j, d, one ? "✅ Done, signed and submitted" + (note ? ": " + note : "") : (ck ? "📝 Report sent" : "Marked fixed") + (note ? ": " + note : ""), one ? "Submitted – the owner will verify" : ck ? "Report sent" : "Sent – waiting for the check");
         }).then(function () {
+          if (one) {
+            if (T.mtOwner && T.mtOwner !== me()) A.ping([T.mtOwner], { title: "🔍 Verify: " + j.title, body: j.no + " · " + placeLabel(j) + " · done and submitted by " + (user().name || "") + (j.vendor ? " (" + j.vendor + ")" : ""), href: "#/mt/j/" + j.id });
+            advancePlan(j);
+            return;
+          }
           var to = (j.respUid ? [j.respUid] : [j.reportedByUid, j.assignedByUid]).filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
           A.ping(to.length ? to : ["_office"], { title: (ck ? "📝 Report back: " : "✅ Fixed – please check: ") + j.title, body: j.no + " · " + placeLabel(j) + " · by " + (user().name || ""), href: "#/mt/j/" + j.id });
         }).catch(function (er) { b.disabled = false; b.textContent = "Send – fixed"; A.toast(errText(er), 6000); });

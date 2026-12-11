@@ -2453,3 +2453,10 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mt-urgent.calm .mt-urgent-h span { background: #475569; }
 .mt-urgent-row.mine { background: rgba(200, 16, 46, .06); border-radius: 10px; padding-left: 6px; padding-right: 6px; }
 .mt-you { color: #c8102e !important; font-weight: 700; }
+/* 8.9.26 simple "Who does the work?" */
+.mt-who2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.mt-whob { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 8px; border: 2px solid var(--line); border-radius: 14px; background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
+.mt-whob span { font-size: 28px; }
+.mt-whob small { color: var(--muted); font-size: 11.5px; text-align: center; }
+.mt-whob.on { border-color: #c8102e; background: rgba(200, 16, 46, .07); box-shadow: 0 0 0 3px rgba(200, 16, 46, .12); }
+.mt-who-note { color: #c8102e !important; font-weight: 600; }

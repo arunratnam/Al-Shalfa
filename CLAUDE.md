@@ -1134,6 +1134,9 @@ EZ-STORAGES 8.9.23 (APK versionCode 111, versionName 8.9.23 – online versions 
 
 - 8.9.25 signatures: submit / confirm needs the signer's signature (`confirmSig`); outside-company jobs also the company person's (`vendorSig`, `vendorSigName`).
 
+- 8.9.26 simple assign sheet "Who does the work?" (👷 Our staff / 🏗️ Outside company) with ONE person of ours (`assignUid` = `respUid`); their "✅ Done – sign and
+  submit" closes the job in one step (photos, company signature, own signature) and sends it to the owner to verify.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

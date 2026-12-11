@@ -219,6 +219,12 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.26 (owner: "the job must be done by the company, not our staff – too many things, confusion; make it easy for everyone"): the assign sheet is now one
+  question **"Who does the work?"** with two big buttons – 👷 **Our staff** (who does it + optional "More people helping") or 🏗️ **Outside company** (company name,
+  phone optional, **our person who follows up**) – plus "Finish by" and a plain sentence of what that person will do. That ONE person = `assignUid` = `respUid`
+  (the separate ⭐ / team / in-charge boxes are gone). Their button is **"✅ Done – sign and submit"**: notes + at least one photo + the company's name and
+  signature (company jobs) + their own signature → status `closed` at once (done + confirmed fields), ping the owner to verify, plan moves on. Older jobs without
+  `respUid` keep the old two-step flow. Job details show "Company / Our person following up" or "Done by / Submits it". No rules change. Tested on the emulator.
 - 8.9.25 (owner: "with his signature; if a company did it, their side also signs"): confirming / submitting a job needs a signature (`confirmSig`; "Use my
   saved signature" when the profile has one, else a pad – `A.signaturePad`); outside-company jobs also need the company person's name + signature (`vendorSig`,
   `vendorSigName`, `vendorSigAt`), taken when the follow-up person marks it fixed (optional there) or, if missing, required at submit. Job page "Checked and
