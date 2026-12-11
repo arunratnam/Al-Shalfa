@@ -219,6 +219,12 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.22 (owner: "sometimes I give a check / follow-up to one person or a team; the responsible person submits the report back with evidence; it goes to the
+  maintenance report; then I mark done or keep it open"): office "🔍 Give a check / follow-up" (`#/mt/new/check`, form "What is it" 🔧 fix / 🔍 check → `mtjobs.kind`
+  "check"); after saving, the office's assign sheet opens by itself. Assign sheet (all jobs): ⭐ responsible person + optional 👥 team ticks (`team` [uids], `teamNames`;
+  team members see the job under Mine, get the ping, but only ⭐ changes it – rules unchanged). Check jobs: steps Given → Assigned → Working → Report sent →
+  Reviewed → Verified; "📝 Submit report" needs a note + ≥ 1 evidence photo; review only by the giver or the owner: "✅ Mark done" (owner = closed + verified at once)
+  or "↩ Keep open – follow more" (back to assigned with the note). Report PDF lists them as "Check: …". No rules change.
 - 8.9.21 (owner: "paid maintenance and expenses together, details what for, month-wise and overall"): owner page `#/mt/pay` "💵 Maintenance & expenses"
   (🔒 main owner only): month chips + "📊 Overall (12 months)", tick "Add company expenses" (paid `expenses`, read once / 60 s); KPIs Maintenance / Expenses /
   Total / Approved not paid; What for + Where bars; every payment; PDF (A. month by month (overall), B. what for, C. every payment, signatures) / Share / Excel

@@ -52,6 +52,9 @@
   function live(j) { return ["open", "assigned", "working"].indexOf(j.status) >= 0; }
   function overdue(j) { return live(j) && j.due && j.due < A.today(); }
   function isWorker(j) { return j.assignUid && j.assignUid === me(); }
+  // 8.9.22 (owner: "sometimes I give a check / follow-up to one person or a team; the responsible person sends the report back with evidence, then I mark or keep")
+  function isChk(j) { return j.kind === "check"; }
+  function inTeam(j) { return (j.team || []).indexOf(me()) >= 0; }
   function canWork(j) { return isWorker(j) || (office() && (!j.assignUid || j.vendor)); }
   function owner() { return !!(A.isMainOwner && A.isMainOwner()); }
   function canAsk(j) { return live(j) && j.money !== "waiting" && (canWork(j) || office()); }
@@ -62,7 +65,7 @@
     return j.money === "waiting" ? '<span class="status warn">💰 Waiting for owner</span>' : j.money === "approved" ? '<span class="status good">💰 Approved</span>' :
       j.money === "rejected" ? '<span class="status bad">💰 Not approved</span>' : "";
   }
-  function canCheck(j) { return j.status === "done" && (j.reportedByUid === me() || office()) && j.doneByUid !== me(); }
+  function canCheck(j) { return j.status === "done" && (isChk(j) ? (j.reportedByUid === me() || owner()) : (j.reportedByUid === me() || office())) && j.doneByUid !== me(); }
   function hist(j, what) { return (j.history || []).concat([{ at: Date.now(), by: user().name || "", what: what }]); }
   function errText(er) {
     if (er && /permission/i.test((er.code || "") + " " + (er.message || ""))) return "Firebase refused this – the new rules for Maintenance are not published yet. Tell the owner.";
@@ -72,10 +75,14 @@
     if (j.status === "closed" && j.submittedAt) return '<span class="status good">📤 Sent to ' + e(j.submittedTo || "accounts") + "</span>";
     if (j.status === "closed" && j.verifiedAt) return '<span class="status good">✔ Verified</span>';
     if (j.status === "closed") return '<span class="status warn">✓ Done – to verify</span>';
+    if (isChk(j) && j.status === "done") return '<span class="status warn">📝 Report – review it</span>';
     var s = ST[j.status] || ["", ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>";
   }
   function toVerify(j) { return j.status === "closed" && !j.verifiedAt; }
-  function whoFix(j) { return j.vendor ? "🏗️ " + j.vendor : j.assignName ? "👷 " + j.assignName : "Not assigned yet"; }
+  function whoFix(j) {
+    var n = (j.team || []).filter(function (u) { return u !== j.assignUid; }).length;
+    return j.vendor ? "🏗️ " + j.vendor : j.assignName ? (n ? "⭐ " : "👷 ") + j.assignName + (n ? " + " + n + " (team)" : "") : "Not assigned yet";
+  }
 
   // ------------------------------------------------------------------ lists
 
@@ -85,7 +92,7 @@
       if (live(j)) c.open++;
       if (overdue(j)) c.over++;
       if (canCheck(j)) c.check++;
-      if (live(j) && isWorker(j)) c.mine++;
+      if (live(j) && (isWorker(j) || inTeam(j))) c.mine++;
     });
     c.money = owner() ? waitingMoney().length : 0;
     c.verify = owner() ? T.list.filter(toVerify).length : 0;
@@ -100,7 +107,7 @@
       if (T.tab === "check" && j.status !== "done") return false;
       if (T.tab === "money" && !(j.money === "waiting" && live(j))) return false;
       if (T.tab === "verify" && !toVerify(j)) return false;
-      if (T.tab === "mine" && !(isWorker(j) || j.reportedByUid === me())) return false;
+      if (T.tab === "mine" && !(isWorker(j) || inTeam(j) || j.reportedByUid === me())) return false;
       if (T.tab === "closed" && j.status !== "closed" && j.status !== "cancelled") return false;
       if (q && [j.no, j.title, j.desc, j.area, placeLabel(j), catName(j.cat), j.assignName, j.vendor, j.reportedBy].join(" ").toLowerCase().indexOf(q) < 0) return false;
       return true;
@@ -111,7 +118,7 @@
   }
   function row(j) {
     return '<a class="item mt-row' + (j.prio === "urgent" && live(j) ? " urgent" : "") + '" href="#/mt/j/' + e(j.id) + '"><div class="main"><div class="t">' +
-      (j.prio === "urgent" ? "🚨 " : "") + e(j.title || catName(j.cat)) + '</div><div class="s">' + e(j.no || "") + " · " + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</div>" +
+      (j.prio === "urgent" ? "🚨 " : "") + (isChk(j) ? "🔍 " : "") + e(j.title || catName(j.cat)) + '</div><div class="s">' + e(j.no || "") + " · " + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</div>" +
       '<div class="s">' + e(whoFix(j)) + (j.due && live(j) ? " · due " + e(A.fmtDate(j.due)) : "") + (overdue(j) ? ' <b class="warnline">· overdue</b>' : "") + (j.reopened ? " · ↩ reopened " + j.reopened + "×" : "") + "</div></div>" +
       '<div class="amt">' + chip(j) + (j.money ? "<br>" + moneyChip(j) : "") + "</div></a>";
   }
@@ -122,6 +129,7 @@
     var mk = A.today().slice(0, 7), apprMonth = owner() ? T.costs.filter(function (x) { return x.status === "approved" && x.decidedAt && (A.dateOf ? A.dateOf(x.decidedAt) : "").slice(0, 7) === mk; }) : [];
     return '<div class="mt-hero"><div><div class="mt-hero-t">🛠️ Maintenance</div><div class="mt-hero-s">Report any problem at the warehouses, office or staff accommodation – follow it until it is checked and done.</div></div>' +
       '<a class="btn mt-add" href="#/mt/new">+ Report a problem</a></div>' +
+      (office() ? '<div class="btn-row" style="margin-top:10px"><a class="btn" href="#/mt/new/check">🔍 Give a check / follow-up</a></div>' : "") +
       '<div class="btn-row" style="margin-top:10px"><a class="btn" href="#/mt/plans">🔁 Services' + (c.plansDue ? ' <b class="warnline">(' + c.plansDue + " due)</b>" : "") + "</a>" +
       (owner() ? '<button class="btn primary" data-mt="report">📄 Report to accounts / boss</button>' : "") +
       (owner() ? '<a class="btn" href="#/mt/pay">💵 Maintenance & expenses</a>' : "") +
@@ -147,10 +155,12 @@
     var j = id ? job(id) : null;
     if (id && !j) return back("#/mt", "Maintenance") + '<div class="card empty"><b>Not found</b></div>';
     if (j && !(office() || (j.reportedByUid === me() && j.status === "open"))) return back("#/mt/j/" + e(id), j.no) + '<div class="card empty"><b>Only the office changes a job after it is assigned.</b></div>';
-    j = j || { prio: "normal", place: "", cat: "" };
+    j = j || { prio: "normal", place: "", cat: "", kind: /\/check$/.test(location.hash) ? "check" : "" };
     if (!id) T.ph = [];
     return back(id ? "#/mt/j/" + e(id) : "#/mt", id ? j.no : "Maintenance") + "<h1>" + (id ? "Change " + e(j.no) : "Report a problem") + '</h1><p class="sub">What needs fixing and where. Add a photo – it helps the person who fixes it.</p>' +
       '<form id="mt-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
+      (office() ? '<div class="field"><label>What is it</label><div class="mt-chips"><label class="mt-pick"><input type="radio" name="kind" value=""' + (!isChk(j) ? " checked" : "") + "><span>🔧 Something to fix</span></label>" +
+        '<label class="mt-pick"><input type="radio" name="kind" value="check"' + (isChk(j) ? " checked" : "") + "><span>🔍 Check / follow-up – report back with evidence</span></label></div></div>" : "") +
       '<div class="field"><label>Where</label><div class="mt-chips">' + places().map(function (p) {
         return '<label class="mt-pick"><input type="radio" name="place" value="' + e(p[0]) + '"' + (j.place === p[0] ? " checked" : "") + "><span>" + e(p[1]) + "</span></label>"; }).join("") + "</div></div>" +
       '<div class="field" data-mt-other' + (j.place === "other" ? "" : " hidden") + '><label for="f-placeName">Which place</label><input id="f-placeName" name="placeName" value="' + e(j.place === "other" ? j.placeName || "" : "") + '" placeholder="e.g. Jleeb accommodation, Fahaheel site"></div>' +
@@ -194,6 +204,7 @@
     var pl = places().filter(function (p) { return p[0] === v.place; })[0];
     var data = { place: v.place, placeName: v.place === "other" ? v.placeName : (pl ? pl[1].replace(/^\S+\s/, "") : v.place), area: v.area || "", cat: v.cat,
       title: v.title, desc: v.desc || "", prio: v.prio === "urgent" ? "urgent" : "normal" };
+    if (office()) data.kind = v.kind === "check" ? "check" : "";
     var id = f.getAttribute("data-id");
     btn.disabled = true; btn.textContent = "Saving…";
     if (id) {
@@ -205,12 +216,13 @@
     var ref = db().collection("mtjobs").doc(), year = A.today().slice(0, 4);
     upPhotos(T.ph).then(function (ids) {
       Object.assign(data, { photoIds: ids, status: "open", reportedByUid: me(), reportedBy: user().name || "", at: Date.now(), reopened: 0,
-        history: [{ at: Date.now(), by: user().name || "", what: "Reported" }] });
+        history: [{ at: Date.now(), by: user().name || "", what: data.kind === "check" ? "Check / follow-up given" : "Reported" }] });
       return A.S.nextNo("expcounters", "mt-" + year, "MT", year, ref, data);
     }).then(function (no) {
       T.ph = [];
       A.ping(["_office"], { title: (data.prio === "urgent" ? "🚨 Urgent maintenance: " : "🛠️ Maintenance: ") + data.title, body: no + " · " + data.placeName + (data.area ? " · " + data.area : "") + " · by " + (user().name || ""), href: "#/mt/j/" + ref.id, prio: data.prio === "urgent" ? "high" : "" });
-      A.toast("Sent as " + no + " – the office is told");
+      A.toast(office() ? "Saved as " + no + " – now choose who does it" : "Sent as " + no + " – the office is told");
+      if (office()) T.autoAssign = ref.id;
       location.hash = "#/mt/j/" + ref.id;
     }).catch(function (er) { btn.disabled = false; btn.textContent = "Send report"; msg.hidden = false; msg.textContent = errText(er); });
   }
@@ -222,7 +234,7 @@
   }
   function steps(j) {
     var s = ["open", "assigned", "working", "done", "closed", "verified"], at = j.verifiedAt ? 5 : s.indexOf(j.status);
-    var names = ["Reported", "Assigned", "Working", "Fixed", "Checked", "Verified ✔"];
+    var names = isChk(j) ? ["Given", "Assigned", "Working", "Report sent", "Reviewed", "Verified ✔"] : ["Reported", "Assigned", "Working", "Fixed", "Checked", "Verified ✔"];
     return '<div class="mt-steps">' + s.map(function (x, i) { return '<div class="mt-step' + (i < at ? " past" : i === at ? " now" : "") + '"><i></i><span>' + names[i] + "</span></div>"; }).join("") + "</div>";
   }
   function viewJob(id) {
@@ -233,22 +245,25 @@
     if (office() && live(j)) acts.push('<button class="btn' + (j.status === "open" ? " primary" : "") + '" data-mt="assign" data-id="' + e(j.id) + '">👷 ' + (j.status === "open" ? "Assign" : "Change who / due") + "</button>");
     var hold = j.money === "waiting";
     if (canWork(j) && j.status === "assigned" && !hold) acts.push('<button class="btn primary" data-mt="start" data-id="' + e(j.id) + '">▶ Start work</button>');
-    if (canWork(j) && (j.status === "assigned" || j.status === "working") && !hold) acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">✅ Mark as fixed</button>');
+    if (canWork(j) && (j.status === "assigned" || j.status === "working") && !hold) acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">' + (isChk(j) ? "📝 Submit report" : "✅ Mark as fixed") + "</button>");
     if (canAsk(j)) acts.push('<button class="btn" data-mt="money" data-id="' + e(j.id) + '">💰 Needs money</button>');
-    if (canCheck(j)) acts.push('<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">👍 Yes, it is fixed</button><button class="btn bad" data-mt="notok" data-id="' + e(j.id) + '">↩ Not fixed</button>');
+    if (canCheck(j)) acts.push(isChk(j) ? '<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">✅ Mark done</button><button class="btn" data-mt="notok" data-id="' + e(j.id) + '">↩ Keep open – follow more</button>'
+      : '<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">👍 Yes, it is fixed</button><button class="btn bad" data-mt="notok" data-id="' + e(j.id) + '">↩ Not fixed</button>');
+    if (inTeam(j) && !isWorker(j) && live(j)) acts.push('<span class="sub" style="margin:0;align-self:center">👥 You are in the team – ⭐ ' + e(j.assignName || "") + " sends the report.</span>");
     if (office() && live(j)) acts.push('<button class="btn" data-mt="cancel" data-id="' + e(j.id) + '">Cancel job</button>');
     if (owner() && toVerify(j)) acts.push('<button class="btn primary" data-mt="verify" data-id="' + e(j.id) + '">🔍 Verify – all correct</button><button class="btn bad" data-mt="unverify" data-id="' + e(j.id) + '">↩ Not OK – open again</button>');
     if (office() && (j.status === "cancelled" || (j.status === "closed" && !j.verifiedAt)) && !(owner() && toVerify(j))) acts.push('<button class="btn" data-mt="reopen" data-id="' + e(j.id) + '">↺ Open again</button>');
     if ((office() || (j.reportedByUid === me() && j.status === "open")) && live(j)) acts.push('<a class="btn" href="#/mt/edit/' + e(j.id) + '">Edit</a>');
     acts.push('<button class="btn" data-mt="wa" data-id="' + e(j.id) + '">Share on WhatsApp</button>');
-    var wait = j.status === "done" ? (canCheck(j) ? '<div class="banner warn">✅ ' + e(j.doneBy || "") + " says this is fixed. Please go and check it, then confirm below.</div>" :
+    var wait = j.status === "done" && isChk(j) ? (canCheck(j) ? '<div class="banner warn">📝 ' + e(j.doneBy || "") + " sent the report. Read it below, then Mark done or Keep open.</div>" :
+      '<div class="banner info">📝 Report sent – waiting for ' + e(j.reportedBy || "the owner") + " to review it.</div>") : j.status === "done" ? (canCheck(j) ? '<div class="banner warn">✅ ' + e(j.doneBy || "") + " says this is fixed. Please go and check it, then confirm below.</div>" :
       '<div class="banner info">✅ Marked fixed – waiting for ' + e(j.reportedBy || "the reporter") + " or the office to check it.</div>") : "";
     var mon = hold ? '<div class="banner warn">💰 ' + (j.moneyAsk ? "The cost is with " + e(j.moneyAsk) + " for approval" : "A cost was sent to the owner for approval") + " – the work waits until it is approved.</div>" :
       j.money === "rejected" ? '<div class="banner bad">💰 The owner did not approve the cost' + (j.moneyNote ? ": " + e(j.moneyNote) : "") + ". Ask again with a new cost, or go on without it.</div>" :
       j.money === "approved" ? '<div class="banner good">💰 The owner approved the cost – go ahead.</div>' : "";
     return back("#/mt", "Maintenance") + '<div class="spread"><h1>' + (j.prio === "urgent" ? "🚨 " : "") + e(j.title || "") + "</h1>" + chip(j) + "</div>" +
       '<p class="sub">' + e(j.no || "") + " · " + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</p>" + steps(j) + wait +
-      mon + (owner() ? ownerCosts(j) + (j.status !== "cancelled" && (!live(j) || approvedOf(j) || paysOf(j).length) ? ownerPays(j) : "") : "") +
+      mon + (owner() ? ownerCosts(j) + (j.status !== "cancelled" && ((!live(j) && !isChk(j)) || approvedOf(j) || paysOf(j).length) ? ownerPays(j) : "") : "") +
       (j.planId ? '<div class="banner info">🔁 Regular service' + (planOf(j.planId) ? " – every " + e(everyTxt(planOf(j.planId))) : "") + '. <a href="#/mt/plans">See services →</a></div>' : "") +
       (j.verifiedAt ? '<div class="banner good">✔ Verified by ' + e(j.verifiedBy || "") + " · " + e(new Date(j.verifiedAt).toLocaleString()) + (j.verifyNote ? " · " + e(j.verifyNote) : "") +
         (j.submittedAt ? "<br>📤 Sent to " + e(j.submittedTo || "") + " · " + e(j.reportNo || "") + " · " + e(new Date(j.submittedAt).toLocaleString()) : "") + "</div>" :
@@ -260,7 +275,7 @@
       (j.cost && owner() ? kv("Cost (old)", kd(j.cost) + " KD") : "") + (j.reopened ? kv("Sent back", j.reopened + "×") : "") + "</div></div>" +
       (j.desc ? '<div class="section-title"><h2>Details</h2></div><div class="card" style="white-space:pre-wrap">' + e(j.desc) + "</div>" : "") +
       ((j.photoIds || []).length ? '<div class="section-title"><h2>Photos of the problem</h2></div><div class="card">' + photoRow(j.photoIds) + "</div>" : "") +
-      (j.doneAt ? '<div class="section-title"><h2>Work done</h2></div><div class="card stack"><div><b>' + e(j.doneBy || "") + "</b> · " + e(new Date(j.doneAt).toLocaleString()) + "</div>" +
+      (j.doneAt ? '<div class="section-title"><h2>' + (isChk(j) ? "Report and evidence" : "Work done") + '</h2></div><div class="card stack"><div><b>' + e(j.doneBy || "") + "</b> · " + e(new Date(j.doneAt).toLocaleString()) + "</div>" +
         (j.doneNote ? '<div style="white-space:pre-wrap">' + e(j.doneNote) + "</div>" : "") + photoRow(j.donePhotoIds) + "</div>" : "") +
       (j.confirmedAt ? '<div class="section-title"><h2>Checked</h2></div><div class="card">👍 ' + e(j.confirmedBy || "") + " · " + e(new Date(j.confirmedAt).toLocaleString()) + (j.confirmNote ? "<br>" + e(j.confirmNote) : "") + "</div>" : "") +
       '<div class="section-title"><h2>History</h2></div><div class="card flush list">' + (j.history || []).slice().reverse().map(function (h) {
@@ -281,11 +296,13 @@
   }
   function assignSheet(j) {
     var ps = people(), due = j.due || addDays(j.prio === "urgent" ? 0 : 3);
-    A.sheet('<h2 style="margin:0 0 4px">👷 Who fixes it</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
-      '<div class="field"><label>Our staff</label><select id="mt-who"><option value="">— Outside company / contractor —</option>' + ps.map(function (u) {
+    A.sheet('<h2 style="margin:0 0 4px">' + (isChk(j) ? "👥 Who checks it" : "👷 Who fixes it") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
+      '<div class="field"><label>⭐ Responsible person (sends the report)</label><select id="mt-who"><option value="">— Outside company / contractor —</option>' + ps.map(function (u) {
         return '<option value="' + e(u.uid) + '"' + (j.assignUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field" id="mt-vend-f"' + (j.assignUid ? " hidden" : "") + '><label>Company / person name</label><input id="mt-vend" value="' + e(j.vendor || "") + '" placeholder="e.g. Al Noor AC Services"></div>' +
-      '<div class="field"><label>Fix by</label><input type="date" id="mt-due" value="' + e(due) + '" min="' + e(A.today()) + '"></div>' +
+      '<details class="mt-team"' + ((j.team || []).length > 1 ? " open" : "") + '><summary>👥 Team (optional) – more people on this job</summary><div class="mt-team-list">' + ps.map(function (u) {
+        return '<label class="fuel-tog"><input type="checkbox" data-team="' + e(u.uid) + '"' + ((j.team || []).indexOf(u.uid) >= 0 ? " checked" : "") + "> " + e(u.name) + "</label>"; }).join("") + "</div></details>" +
+      '<div class="field"><label>' + (isChk(j) ? "Report back by" : "Fix by") + '</label><input type="date" id="mt-due" value="' + e(due) + '" min="' + e(A.today()) + '"></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Assign</button></div>', function (box, close) {
       var who = box.querySelector("#mt-who");
       who.onchange = function () { box.querySelector("#mt-vend-f").hidden = !!who.value; };
@@ -293,42 +310,49 @@
         var uid = who.value, u = ps.filter(function (x) { return x.uid === uid; })[0], vend = box.querySelector("#mt-vend").value.trim(), d = box.querySelector("#mt-due").value;
         if (!uid && !vend) { A.toast("Choose a person or type the company name."); return; }
         if (!d) { A.toast("Choose the date to fix it by."); return; }
+        var team = []; box.querySelectorAll("[data-team]:checked").forEach(function (x) { team.push(x.getAttribute("data-team")); });
+        if (uid && team.indexOf(uid) < 0) team.unshift(uid);
+        if (!uid && team.length) { A.toast("Choose the ⭐ responsible person from our staff for a team."); return; }
         close();
-        var name = u ? u.name : vend;
-        upd(j, { status: j.status === "open" ? "assigned" : j.status, assignUid: uid || "", assignName: u ? u.name : "", vendor: uid ? "" : vend, due: d,
-          assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() }, "Assigned to " + name + " · fix by " + A.fmtDate(d), "Assigned to " + name).then(function () {
-          if (uid && uid !== me()) A.ping([uid], { title: "🛠️ Maintenance for you: " + j.title, body: j.no + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · fix by " + A.fmtDate(d), href: "#/mt/j/" + j.id, prio: j.prio === "urgent" ? "high" : "" });
+        var name = u ? u.name : vend, tn = team.map(function (t2) { var x = ps.filter(function (y) { return y.uid === t2; })[0]; return x ? x.name : ""; });
+        upd(j, { status: j.status === "open" ? "assigned" : j.status, assignUid: uid || "", assignName: u ? u.name : "", vendor: uid ? "" : vend, due: d, team: team, teamNames: tn,
+          assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() }, "Assigned to " + name + (team.length > 1 ? " + team (" + tn.filter(function (x) { return x !== name; }).join(", ") + ")" : "") + " · by " + A.fmtDate(d), "Assigned to " + name).then(function () {
+          var to = team.filter(function (x) { return x !== me(); });
+          if (to.length) A.ping(to, { title: (isChk(j) ? "🔍 Check for you: " : "🛠️ Maintenance for you: ") + j.title, body: j.no + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · ⭐ " + name + " · by " + A.fmtDate(d), href: "#/mt/j/" + j.id, prio: j.prio === "urgent" ? "high" : "" });
         }).catch(function () {});
       };
     });
   }
   function fixedSheet(j) {
     T.ph = [];
-    A.sheet('<h2 style="margin:0 0 4px">✅ Mark as fixed</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – " + e(j.reportedBy || "the reporter") + " will be asked to check it.</p>" +
-      '<div class="field"><label>What was done</label><textarea id="mt-note" placeholder="e.g. Changed the capacitor, AC cooling again"></textarea></div>' +
-      '<div class="eyebrow">Photo after the work</div><div class="wh-photos" id="mt-ph"></div>' +
+    var ck = isChk(j);
+    A.sheet('<h2 style="margin:0 0 4px">' + (ck ? "📝 Submit report" : "✅ Mark as fixed") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – " + e(j.reportedBy || "the reporter") + (ck ? " will review it." : " will be asked to check it.") + "</p>" +
+      '<div class="field"><label>' + (ck ? "What you found / did" : "What was done") + '</label><textarea id="mt-note" placeholder="' + (ck ? "e.g. Frozen room at -18 °C, door seal OK, ice on fan 2 – cleaned" : "e.g. Changed the capacitor, AC cooling again") + '"></textarea></div>' +
+      '<div class="eyebrow">' + (ck ? "Evidence photos (at least 1)" : "Photo after the work") + '</div><div class="wh-photos" id="mt-ph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-file hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-mt-file hidden></label></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Send – fixed</button></div>', function (box, close) {
       phDraw();
       box.querySelector("#mt-go").onclick = function () {
         var note = box.querySelector("#mt-note").value.trim();
+        if (ck && (!note || !T.ph.length)) { A.toast("Write what you found and add at least one photo as evidence."); return; }
         if (!note && !T.ph.length) { A.toast("Write what was done or add a photo."); return; }
         var b = box.querySelector("#mt-go"); b.disabled = true; b.textContent = "Sending…";
         upPhotos(T.ph).then(function (ids) {
           close();
           var d = { status: "done", doneAt: Date.now(), doneBy: user().name || "", doneByUid: me(), doneNote: note, donePhotoIds: ids };
-          return upd(j, d, "Marked fixed" + (note ? ": " + note : ""), "Sent – waiting for the check");
+          return upd(j, d, (ck ? "📝 Report sent" : "Marked fixed") + (note ? ": " + note : ""), ck ? "Report sent" : "Sent – waiting for the check");
         }).then(function () {
           var to = [j.reportedByUid, j.assignedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
-          A.ping(to.length ? to : ["_office"], { title: "✅ Fixed – please check: " + j.title, body: j.no + " · " + placeLabel(j) + " · by " + (user().name || ""), href: "#/mt/j/" + j.id });
+          A.ping(to.length ? to : ["_office"], { title: (ck ? "📝 Report back: " : "✅ Fixed – please check: ") + j.title, body: j.no + " · " + placeLabel(j) + " · by " + (user().name || ""), href: "#/mt/j/" + j.id });
         }).catch(function (er) { b.disabled = false; b.textContent = "Send – fixed"; A.toast(errText(er), 6000); });
       };
     });
   }
   function checkSheet(j, ok) {
-    A.sheet('<h2 style="margin:0 0 4px">' + (ok ? "👍 Fixed – close the job" : "↩ Not fixed – send it back") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
-      '<div class="field"><label>' + (ok ? "Note (optional)" : "What is still wrong") + '</label><textarea id="mt-note"></textarea></div>' +
+    var ck = isChk(j);
+    A.sheet('<h2 style="margin:0 0 4px">' + (ok ? (ck ? "✅ Mark done" : "👍 Fixed – close the job") : (ck ? "↩ Keep open – follow more" : "↩ Not fixed – send it back")) + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
+      '<div class="field"><label>' + (ok ? "Note (optional)" : ck ? "What to follow / check more" : "What is still wrong") + '</label><textarea id="mt-note"></textarea></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (ok ? "primary" : "bad") + '" id="mt-go">' + (ok ? "Confirm – done" : "Send back") + "</button></div>", function (box, close) {
       box.querySelector("#mt-go").onclick = function () {
         var note = box.querySelector("#mt-note").value.trim();
@@ -336,7 +360,8 @@
         close();
         var data = ok ? { status: "closed", confirmedAt: Date.now(), confirmedBy: user().name || "", confirmedByUid: me(), confirmNote: note }
           : { status: "assigned", reopened: (j.reopened || 0) + 1, doneAt: null, confirmNote: note };
-        upd(j, data, ok ? "Checked – fixed ✓" + (note ? ": " + note : "") : "Not fixed – sent back: " + note, ok ? "Closed – thank you" : "Sent back to " + (j.assignName || j.vendor || "the office")).then(function () {
+        if (ok && ck && owner()) { data.verifiedAt = Date.now(); data.verifiedBy = user().name || ""; data.verifyNote = note; }
+        upd(j, data, ok ? (ck ? "✅ Report accepted – done" : "Checked – fixed ✓") + (note ? ": " + note : "") : (ck ? "↩ Kept open – follow more: " : "Not fixed – sent back: ") + note, ok ? "Closed – thank you" : "Sent back to " + (j.assignName || j.vendor || "the office")).then(function () {
           var to = [j.doneByUid, j.assignUid, j.assignedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
           if (!ok && !to.length) to = ["_office"];
           if (ok && T.mtOwner && T.mtOwner !== me()) A.ping([T.mtOwner], { title: "🔍 Verify: " + j.title, body: j.no + " · " + placeLabel(j) + " · done by " + (j.doneBy || "") + ", checked by " + (user().name || ""), href: "#/mt/j/" + j.id });
@@ -889,7 +914,7 @@
       };
       head();
       list.forEach(function (j, i) {
-        var cells = [j.no || "", j.doneAt ? A.fmtDate(A.dateOf(j.doneAt)) : "", placeLabel(j) + (j.area ? " · " + j.area : ""), (j.planId ? "Service: " : "") + (j.title || ""),
+        var cells = [j.no || "", j.doneAt ? A.fmtDate(A.dateOf(j.doneAt)) : "", placeLabel(j) + (j.area ? " · " + j.area : ""), (j.planId ? "Service: " : isChk(j) ? "Check: " : "") + (j.title || ""),
           (j.doneNote || "") + (j.reopened ? " (sent back " + j.reopened + "x)" : ""), (j.vendor || j.assignName || j.doneBy || "") + (j.confirmedBy ? "\nChecked: " + j.confirmedBy : "")];
         if (withKd) cells.push((kdOf(j) ? kd(kdOf(j)) : "-") + (paidOf(j) ? "\npaid " + kd(paidOf(j)) : kdOf(j) ? "\nnot paid" : ""));
         doc.setFontSize(8);
@@ -1078,6 +1103,7 @@
     },
     afterRender: function () {
       A = window.EZApp;
+      if (T.autoAssign && location.hash === "#/mt/j/" + T.autoAssign) { var aj = job(T.autoAssign); if (aj) { T.autoAssign = ""; setTimeout(function () { assignSheet(aj); }, 150); } }
       if (document.getElementById("mt-ph")) phDraw();
       document.querySelectorAll("img[data-mtph]:not([src])").forEach(function (img) {
         var id = img.getAttribute("data-mtph");

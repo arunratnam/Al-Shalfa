@@ -1123,6 +1123,9 @@ EZ-STORAGES 8.9.13 (APK versionCode 110, versionName 8.9.13 – online versions 
   costs (`mtcost.asked`, job `moneyAsk`, then record their answer), "💵 Mark paid" → `mtpay` (main owner only).
 - 8.9.21 owner page `#/mt/pay` "💵 Maintenance & expenses": paid maintenance (`mtpay`) + paid company expenses, month / overall 12 months, what for, where, PDF / Excel.
 
+- 8.9.22 check / follow-up jobs (`kind: "check"`, `#/mt/new/check`) and teams on any job (`team`, `teamNames`, ⭐ `assignUid` sends the report); evidence photo
+  required; giver / owner "✅ Mark done" (owner verifies at once) or "↩ Keep open – follow more".
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

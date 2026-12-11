@@ -2436,3 +2436,6 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mt-cost-row.rejected .mt-kd { text-decoration: line-through; opacity: .6; }
 .mt-bar { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
 .mt-bar i { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #ef4444, #c8102e); }
+.mt-team { margin: 4px 0 10px; }
+.mt-team summary { cursor: pointer; font-weight: 700; font-size: 13.5px; padding: 6px 0; }
+.mt-team-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; padding: 4px 0; }
