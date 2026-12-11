@@ -1104,6 +1104,16 @@ EZ-STORAGES 8.9.13 (APK versionCode 110, versionName 8.9.13 – online versions 
   and the warehouse map draws them as empty spaces. `window.EZLocs` {add, list, all}. Rules (publish!): whlocs read active, add whStaff / owner / mvgo
   (codes may only grow), remove codes / delete admins and owners. Tested on the emulator: stock shelves added by themselves, typed range, scanned code, remove.
 
+## Maintenance (8.9.18, owner: "any maintenance work at all our facilities including staff accommodation – report, follow, re-confirm done")
+
+- `web/maintenance.js` (More → "🛠️ Maintenance", `#/mt`, `#/mt/new`, `#/mt/edit/<id>`, `#/mt/j/<id>`; every active person reports and sees all jobs).
+  `mtjobs/{id}` MT-YYYY-NNNN (`S.nextNo("expcounters", "mt-YYYY")`) {place (warehouse id | accom | office | other), placeName, area, cat, prio normal|urgent, title,
+  desc, photoIds (`mtphotos` {data, ownerUid, createdAt}), status open → assigned → working → done → closed | cancelled, reportedByUid/By, at, assignUid/Name or
+  vendor, due, assignedBy/Uid/At, startedAt, doneAt/By/ByUid/Note/PhotoIds, cost, confirmedAt/By/ByUid/Note, reopened, history}. Office assigns / edits / cancels /
+  reopens; the assigned person (or office for outside companies) starts and marks fixed; the reporter or office – not the fixer – confirms or sends back.
+  Pings: new report `_office` (urgent = high), assigned → person, fixed → reporter + assigner, not fixed → fixer (high), confirmed → fixer.
+  Rules: mtjobs read active, create own with status open, update office or assigned person / reporter (no / reportedByUid unchanged), delete admin; mtphotos read active.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

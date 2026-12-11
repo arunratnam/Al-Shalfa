@@ -68,7 +68,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   back-dated move / cancel that would make stock mismatch), customer page **📦 Goods in store now**, Stock page **🏢 Warehouse report** (each warehouse +
   overall, PDF `buildWhStock` / Excel), and access only for the owners + people ticked on People "⇄ Move goods & warehouse reports" (`users.mvgo`,
   `A.canMove()`, any role – owner: "including supervisor and above, only if I allow them").
-- **Waiting on the owner:** publish the latest `firestore.rules` (whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
+- **Waiting on the owner:** publish the latest `firestore.rules` (mtjobs + mtphotos 8.9.18, whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
   sent 2026-12-10, not confirmed); tick "⇄ Move goods & warehouse reports" for the chosen people; tick "⏱ Clocks in / out (CEO)" for Harichandra;
   `firebase deploy --only functions` (mailbox, QuickMove); App settings → Item list → Everyone when he decides.
 - Owner's preferences: replies in short simple English; screenshots from him are the usual way he reports issues; he wants modern, attractive,
@@ -219,6 +219,13 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.18 (owner: "maintenance for all our facilities including staff accommodation – report, follow, re-confirm done or not"): `web/maintenance.js`
+  More → "🛠️ Maintenance" (`#/mt`, every active person). `mtjobs` MT-YYYY-NNNN (expcounters/mt-YYYY): place (warehouses + Staff accommodation + Office + Other typed),
+  exact spot, kind (`CATS`), urgent, title, details, photos (`mtphotos`, read by all active). Status open → assigned (office: our staff or outside company + due date,
+  ping) → working → done ("✅ Mark as fixed" with note, after photos, cost for office; ping reporter + assigner) → closed ("👍 Yes, it is fixed" by the reporter or
+  office, never the person who fixed it) or "↩ Not fixed" (back to assigned, reopened +1, urgent ping). Tabs Open / To check / Mine / Done / All, place filter,
+  search, overdue, Excel, WhatsApp; Home banners "job for you" / "fixed – please check"; dashboard actions + Quick action; bell. Rules (publish!): mtjobs read active,
+  create own + status open, update office or the assigned person / reporter (no / reporter fixed), delete admin; mtphotos read active. Tested on the emulator (3 users).
 - 8.9.17 (owner: "total CBM and total qty in the details section too"): goods note PDF `buildWhNote` A. DETAILS has a row Total Qty
   ("11 + N loose pcs (= 51 units) · 2 lines") / Total CBM, from the note's lines (`pcsN` for units). No rules change.
 - 8.9.16 (owner: "every scanned location added to the warehouse by itself – no need to add again; we already stuck printed location labels in every
