@@ -219,6 +219,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- APK 8.9.27 (versionCode 112, 2026-12-11): built with the owner's key (same certificate), includes everything up to 8.9.27.
 - 8.9.27 (owner: "everyone reports – staff or supervisors only inform management what happened; management follows up: company or person, paid, or under
   service (regular or not) – management takes over everything"): everyone still reports; the staff form says "Just tell management what happened … you don't
   need to do anything more" and after sending "📣 Sent to management – they take it from here". The assign sheet (now "👷 Change who / cost / due") has
