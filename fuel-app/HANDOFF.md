@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-10, online 8.9.13-935373b9 / APK 8.9.13 versionCode 110)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-11, online 8.9.29 (update.json 8.9.27-8c8b85be) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 111, versionName 8.9.23), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 112, versionName 8.9.27), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -60,7 +60,18 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-08)
 
-### Where we stopped (2026-12-10, latest) – START HERE
+### Where we stopped (2026-12-11, latest) – START HERE
+- Latest web: **8.9.29** (commit 66574f4, published). APK **8.9.27 (versionCode 112)** built, committed, sent to the owner.
+- Built 2026-12-10/11 (details in section 8 and CLAUDE.md "Maintenance" + 8.9.27–8.9.29): maintenance module 8.9.18–8.9.27 (everyone reports,
+  management decides "Cost / service" = under contract / free / paid, `mtjobs.cover`, office-only in rules), 🏭 MFG date per Goods IN line (8.9.28),
+  then **off by default** – App settings → "🏭 Manufacturing (MFG) date" On / Off (`settings/appcfg.mfg`, 8.9.29; owner: too many dates confuse staff).
+- Terms the app uses: **FEFO** = First Expired, First Out (lines with an expiry date – earliest expiry leaves first, expired batches only as
+  "returned to customer"); **FIFO** = First In, First Out by the Received date for goods without expiry. Owner confirmed FEFO is the right word.
+- **Waiting on the owner:** publish the latest `firestore.rules` (8.9.27 mtjobs `cover` line + everything listed below), tap Release in Profile,
+  `firebase deploy --only functions`, fuel prices / vehicles. Optional offers he did not answer (don't do unless asked): hide Received behind a link,
+  "📷 Add photos" on every maintenance job.
+
+### Where we stopped (2026-12-10)
 - Latest: web **8.9.13-935373b9**, APK **8.9.13 (versionCode 110)** built, committed and sent to the owner. sw.js cache **ezfuel-v45**.
 - Built today (details in CLAUDE.md, notes 8.9.3 – 8.9.13): 🔍 search button beside long drop-downs (`searchSelects`), Who's in "forgot to clock out?",
   CEO "⏱ Clocks in / out" tick (`users.clockOn`), customer page "📋 Item codes list · N codes" (not stock), **⇄ Move goods** (`web/transfer.js`,
