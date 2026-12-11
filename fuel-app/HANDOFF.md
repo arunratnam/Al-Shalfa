@@ -68,7 +68,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   back-dated move / cancel that would make stock mismatch), customer page **📦 Goods in store now**, Stock page **🏢 Warehouse report** (each warehouse +
   overall, PDF `buildWhStock` / Excel), and access only for the owners + people ticked on People "⇄ Move goods & warehouse reports" (`users.mvgo`,
   `A.canMove()`, any role – owner: "including supervisor and above, only if I allow them").
-- **Waiting on the owner:** publish the latest `firestore.rules` (mtjobs + mtphotos 8.9.18, whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
+- **Waiting on the owner:** publish the latest `firestore.rules` (mtcost 8.9.19, mtjobs + mtphotos 8.9.18, whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
   sent 2026-12-10, not confirmed); tick "⇄ Move goods & warehouse reports" for the chosen people; tick "⏱ Clocks in / out (CEO)" for Harichandra;
   `firebase deploy --only functions` (mailbox, QuickMove); App settings → Item list → Everyone when he decides.
 - Owner's preferences: replies in short simple English; screenshots from him are the usual way he reports issues; he wants modern, attractive,
@@ -219,6 +219,12 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.19 (owner: "any financial thing has to be my side" – chose: every cost, only he sees KD, approval only / no payment record): Maintenance job
+  "💰 Needs money" (assigned person or office): amount, for, details, ≤ 2 quotation photos → `mtcost/{id}` (rules: read / decide main owner only, create
+  own with status waiting); the job keeps only `money` waiting | approved | rejected (+ `moneyNote`) – Start / Mark fixed hidden while waiting; rules: only the
+  main owner sets approved / rejected. Owner: red "💰 Money – only you see this" card with ✅ Approve / ❌ Not approved (reason), tab "💰 Approve (N)", banner,
+  dashboard action, bell, "approved this month KD", Excel sheet "Costs (owner only)". Pings with KD go only to the owner's uid, which his app writes to
+  `settings/appcfg.mtOwner`. The old "Cost KD" box on Mark as fixed is gone. Tested on the emulator (staff read / self-approve → permission-denied).
 - 8.9.18 (owner: "maintenance for all our facilities including staff accommodation – report, follow, re-confirm done or not"): `web/maintenance.js`
   More → "🛠️ Maintenance" (`#/mt`, every active person). `mtjobs` MT-YYYY-NNNN (expcounters/mt-YYYY): place (warehouses + Staff accommodation + Office + Other typed),
   exact spot, kind (`CATS`), urgent, title, details, photos (`mtphotos`, read by all active). Status open → assigned (office: our staff or outside company + due date,

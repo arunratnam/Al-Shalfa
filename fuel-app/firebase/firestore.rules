@@ -308,10 +308,18 @@ service cloud.firestore {
       allow read: if active();
       allow create: if active() && request.resource.data.reportedByUid == request.auth.uid && request.resource.data.status == 'open'
         && request.resource.data.no is string && request.resource.data.title is string;
-      allow update: if isOffice() || (active() && request.resource.data.no == resource.data.no
+      allow update: if (isOffice() || (active() && request.resource.data.no == resource.data.no
         && request.resource.data.reportedByUid == resource.data.reportedByUid
-        && (resource.data.get('assignUid', '') == request.auth.uid || resource.data.reportedByUid == request.auth.uid));
+        && (resource.data.get('assignUid', '') == request.auth.uid || resource.data.reportedByUid == request.auth.uid)))
+        // 8.9.19: only the main owner approves or refuses money; others may only ask (waiting)
+        && (request.resource.data.get('money', '') == resource.data.get('money', '') || request.resource.data.get('money', '') == 'waiting' || isMainOwner());
       allow delete: if isAdmin();
+    }
+    // 8.9.19 maintenance money: the amount and quotation are seen and decided only by the main owner
+    match /mtcost/{id} {
+      allow read, update, delete: if isMainOwner();
+      allow create: if active() && request.resource.data.byUid == request.auth.uid && request.resource.data.status == 'waiting'
+        && (request.resource.data.amount is int || request.resource.data.amount is float) && request.resource.data.amount > 0;
     }
     match /mtphotos/{id} {
       allow read: if active();

@@ -1113,6 +1113,10 @@ EZ-STORAGES 8.9.13 (APK versionCode 110, versionName 8.9.13 – online versions 
   reopens; the assigned person (or office for outside companies) starts and marks fixed; the reporter or office – not the fixer – confirms or sends back.
   Pings: new report `_office` (urgent = high), assigned → person, fixed → reporter + assigner, not fixed → fixer (high), confirmed → fixer.
   Rules: mtjobs read active, create own with status open, update office or assigned person / reporter (no / reportedByUid unchanged), delete admin; mtphotos read active.
+- 8.9.19 (owner: every cost to him, only he sees KD, no payment record): "💰 Needs money" → `mtcost/{id}` {jobId, jobNo, title, placeName, amount, forWhat, note,
+  photos (≤ 2 data URLs), by, byUid, at, status waiting|approved|rejected, decidedAt, reason} (rules: read / update / delete `isMainOwner()`, create own + waiting);
+  `mtjobs.money` waiting|approved|rejected + moneyNote (rules: only the main owner sets approved / rejected); work buttons hidden while waiting; owner card
+  `ownerCosts(j)`, `decide()`, tab "money"; `settings/appcfg.mtOwner` = main owner uid (written by his app, `ownerSide()`) for the KD pings.
 
 ## Own domain (live 2026-12-02)
 

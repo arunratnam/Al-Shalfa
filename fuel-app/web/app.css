@@ -2428,3 +2428,9 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mt-step.past i, .mt-step.past::before, .mt-step.now::before { background: #16a34a; }
 .mt-step.now i { background: #c8102e; box-shadow: 0 0 0 4px rgba(200, 16, 46, .2); }
 .mt-step.now span { color: inherit; font-weight: 800; }
+/* 8.9.19 maintenance money – owner only */
+.mt-cost { border: 2px solid #c8102e; }
+.mt-cost-row { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.mt-cost-row:first-of-type { border-top: 0; }
+.mt-kd { font-size: 20px; }
+.mt-cost-row.rejected .mt-kd { text-decoration: line-through; opacity: .6; }
