@@ -219,6 +219,8 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.17 (owner: "total CBM and total qty in the details section too"): goods note PDF `buildWhNote` A. DETAILS has a row Total Qty
+  ("11 + N loose pcs (= 51 units) · 2 lines") / Total CBM, from the note's lines (`pcsN` for units). No rules change.
 - 8.9.16 (owner: "every scanned location added to the warehouse by itself – no need to add again; we already stuck printed location labels in every
   warehouse, so also add by scanning – both options"): `web/locations.js` (More → "Shelf locations", Warehouse page "📍 Shelf locations", `#/locs[/<wh>]`;
   warehouse people or `canMove()`). `whlocs/{warehouseId}` {codes: {CODE: {at, by, byUid, src auto|scan|typed|stock}}, at}. **By itself**: Goods IN shelves and

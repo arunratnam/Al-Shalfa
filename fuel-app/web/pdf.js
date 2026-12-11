@@ -758,7 +758,16 @@
       [["Warehouse", m.warehouseName], ["Movement", isIn ? "IN (received)" : "OUT (delivered)"]],
       [["Customer", m.customerName], ["Contact", m.customerPhone]],
       [["Vehicle No.", m.vehicleNo], ["Container No.", m.containerNo]],
-      [["Customer Ref.", m.customerRef], [who, m.driverLabel || m.driverName]]].concat(m.jobNo ? [[["Job Order No.", m.jobNo], ["", ""]]] : []).forEach(function (r) {
+      [["Customer Ref.", m.customerRef], [who, m.driverLabel || m.driverName]],
+      // 8.9.17 (owner): Total Qty and Total CBM in A. DETAILS too
+      (function () {
+        var its = m.items || [], tt = m.totals || {}, q = 0, lo = 0, un = 0, hasPer = false;
+        its.forEach(function (it) { q += Number(it.qty) || 0; lo += Number(it.loose) || 0; var p = pcsN(it); if (p) { hasPer = true; un += p; } else un += Number(it.qty) || 0; });
+        if (tt.qty != null && !its.length) q = Number(tt.qty) || 0;
+        var cb = tt.cbm != null ? Number(tt.cbm) : its.reduce(function (a, it) { return a + (Number(it.cbm) || 0); }, 0);
+        var qt = num(q, 0) + (lo ? " + " + num(lo, 0) + " loose pcs" : "") + (hasPer ? "  (= " + num(un, 0) + " units)" : "") + "  ·  " + its.length + (its.length === 1 ? " line" : " lines");
+        return [["Total Qty", qt], ["Total CBM", num(cb, 3) + " CBM"]];
+      })()].concat(m.jobNo ? [[["Job Order No.", m.jobNo], ["", ""]]] : []).forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
       y += 8;
     });
