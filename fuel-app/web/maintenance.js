@@ -81,7 +81,7 @@
   function toVerify(j) { return j.status === "closed" && !j.verifiedAt; }
   function whoFix(j) {
     var n = (j.team || []).filter(function (u) { return u !== j.assignUid; }).length;
-    return j.vendor ? "🏗️ " + j.vendor : j.assignName ? (n ? "⭐ " : "👷 ") + j.assignName + (n ? " + " + n + " (team)" : "") : "Not assigned yet";
+    return j.vendor ? "🏗️ " + j.vendor + (j.assignName ? " · follow-up " + j.assignName : "") : j.assignName ? (n ? "⭐ " : "👷 ") + j.assignName + (n ? " + " + n + " (team)" : "") : "Not assigned yet";
   }
 
   // ------------------------------------------------------------------ lists
@@ -169,6 +169,8 @@
         return '<label class="mt-pick"><input type="radio" name="cat" value="' + c[0] + '"' + (j.cat === c[0] ? " checked" : "") + "><span>" + e(c[1]) + "</span></label>"; }).join("") + "</div></div>" +
       A.field("title", "Short title", "text", j.title || "", 'placeholder="e.g. AC not cooling, water leak under the sink" maxlength="80"') +
       '<div class="field"><label for="f-desc">Details (optional)</label><textarea id="f-desc" name="desc" placeholder="What happened, since when, is it dangerous…">' + e(j.desc || "") + "</textarea></div>" +
+      '<div class="grid2">' + A.field("sv", "Company to call (optional)", "text", j.suggestVendor || "", 'placeholder="e.g. Al Noor Cooling"') +
+        A.field("sp", "Their phone (optional)", "tel", j.suggestPhone || "", 'placeholder="e.g. 9xxxxxxx" inputmode="tel"') + "</div>" +
       '<div class="field"><label>How urgent</label><div class="mt-chips"><label class="mt-pick"><input type="radio" name="prio" value="normal"' + (j.prio !== "urgent" ? " checked" : "") + "><span>Normal</span></label>" +
       '<label class="mt-pick urgent"><input type="radio" name="prio" value="urgent"' + (j.prio === "urgent" ? " checked" : "") + "><span>🚨 Urgent – stops work / unsafe</span></label></div></div>" +
       (!id ? '<div class="stack"><div class="eyebrow">Photos (up to ' + MAXPH + ")</div><div class=\"wh-photos\" id=\"mt-ph\"></div>" +
@@ -205,6 +207,7 @@
     var data = { place: v.place, placeName: v.place === "other" ? v.placeName : (pl ? pl[1].replace(/^\S+\s/, "") : v.place), area: v.area || "", cat: v.cat,
       title: v.title, desc: v.desc || "", prio: v.prio === "urgent" ? "urgent" : "normal" };
     if (office()) data.kind = v.kind === "check" ? "check" : "";
+    data.suggestVendor = v.sv || ""; data.suggestPhone = v.sp || "";
     var id = f.getAttribute("data-id");
     btn.disabled = true; btn.textContent = "Saving…";
     if (id) {
@@ -254,6 +257,9 @@
     if (owner() && toVerify(j)) acts.push('<button class="btn primary" data-mt="verify" data-id="' + e(j.id) + '">🔍 Verify – all correct</button><button class="btn bad" data-mt="unverify" data-id="' + e(j.id) + '">↩ Not OK – open again</button>');
     if (office() && (j.status === "cancelled" || (j.status === "closed" && !j.verifiedAt)) && !(owner() && toVerify(j))) acts.push('<button class="btn" data-mt="reopen" data-id="' + e(j.id) + '">↺ Open again</button>');
     if ((office() || (j.reportedByUid === me() && j.status === "open")) && live(j)) acts.push('<a class="btn" href="#/mt/edit/' + e(j.id) + '">Edit</a>');
+    acts.push('<button class="btn" data-mt="jpdf" data-id="' + e(j.id) + '">📄 Job report PDF</button>' + (A.canShare() ? '<button class="btn" data-mt="jshare" data-id="' + e(j.id) + '">↗ Share PDF</button>' : ""));
+    var vp = String(j.vendorPhone || (office() ? j.suggestPhone : "") || "").replace(/\D/g, "");
+    if ((j.vendor || j.suggestVendor) && vp && (office() || isWorker(j))) acts.push('<button class="btn" data-mt="wacomp" data-id="' + e(j.id) + '">📲 WhatsApp ' + e(j.vendor || j.suggestVendor) + "</button>");
     acts.push('<button class="btn" data-mt="wa" data-id="' + e(j.id) + '">Share on WhatsApp</button>');
     var wait = j.status === "done" && isChk(j) ? (canCheck(j) ? '<div class="banner warn">📝 ' + e(j.doneBy || "") + " sent the report. Read it below, then Mark done or Keep open.</div>" :
       '<div class="banner info">📝 Report sent – waiting for ' + e(j.reportedBy || "the owner") + " to review it.</div>") : j.status === "done" ? (canCheck(j) ? '<div class="banner warn">✅ ' + e(j.doneBy || "") + " says this is fixed. Please go and check it, then confirm below.</div>" :
@@ -271,6 +277,8 @@
       (overdue(j) ? '<div class="banner bad">⏰ Overdue – it was due ' + e(A.fmtDate(j.due)) + ".</div>" : "") +
       '<div class="btn-row" style="margin:12px 0">' + acts.join("") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Place", e(placeLabel(j))) + kv("Exact spot", e(j.area || "")) + kv("Kind", e(catName(j.cat))) + kv("Urgent", j.prio === "urgent" ? "🚨 Yes" : "No") +
+      (j.suggestVendor && !j.vendor ? kv("Company suggested", e(j.suggestVendor) + (j.suggestPhone ? " · " + e(j.suggestPhone) : "")) : "") +
+      (j.vendor && j.vendorPhone ? kv("Company phone", e(j.vendorPhone)) : "") +
       kv("Reported by", e(j.reportedBy || "") + " · " + e(A.fmtDate(A.dateOf ? A.dateOf(j.at) : "")) ) + kv("Fixed by", e(whoFix(j))) + kv("Due", j.due ? e(A.fmtDate(j.due)) : "") +
       (j.cost && owner() ? kv("Cost (old)", kd(j.cost) + " KD") : "") + (j.reopened ? kv("Sent back", j.reopened + "×") : "") + "</div></div>" +
       (j.desc ? '<div class="section-title"><h2>Details</h2></div><div class="card" style="white-space:pre-wrap">' + e(j.desc) + "</div>" : "") +
@@ -298,8 +306,12 @@
     var ps = people(), due = j.due || addDays(j.prio === "urgent" ? 0 : 3);
     A.sheet('<h2 style="margin:0 0 4px">' + (isChk(j) ? "👥 Who checks it" : "👷 Who fixes it") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
       '<div class="field"><label>⭐ Responsible person (sends the report)</label><select id="mt-who"><option value="">— Outside company / contractor —</option>' + ps.map(function (u) {
-        return '<option value="' + e(u.uid) + '"' + (j.assignUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field" id="mt-vend-f"' + (j.assignUid ? " hidden" : "") + '><label>Company / person name</label><input id="mt-vend" value="' + e(j.vendor || "") + '" placeholder="e.g. Al Noor AC Services"></div>' +
+        return '<option value="' + e(u.uid) + '"' + (j.assignUid === u.uid && !j.vendor ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div id="mt-vend-f"' + (j.assignUid && !j.vendor ? " hidden" : "") + '><div class="field"><label>Company name</label><input id="mt-vend" value="' + e(j.vendor || j.suggestVendor || "") + '" placeholder="e.g. Al Noor AC Services"></div>' +
+        '<div class="field"><label>Company phone / WhatsApp (optional)</label><input id="mt-vph" type="tel" inputmode="tel" value="' + e(j.vendorPhone || j.suggestPhone || "") + '"></div>' +
+        '<div class="field"><label>Our person who follows up and marks it done</label><select id="mt-fol" data-nosearch><option value="">— the office —</option>' + ps.map(function (u) {
+          var cur = j.vendor ? j.assignUid : j.reportedByUid;
+          return '<option value="' + e(u.uid) + '"' + (cur === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div></div>" +
       '<details class="mt-team"' + ((j.team || []).length > 1 ? " open" : "") + '><summary>👥 Team (optional) – more people on this job</summary><div class="mt-team-list">' + ps.map(function (u) {
         return '<label class="fuel-tog"><input type="checkbox" data-team="' + e(u.uid) + '"' + ((j.team || []).indexOf(u.uid) >= 0 ? " checked" : "") + "> " + e(u.name) + "</label>"; }).join("") + "</div></details>" +
       '<div class="field"><label>' + (isChk(j) ? "Report back by" : "Fix by") + '</label><input type="date" id="mt-due" value="' + e(due) + '" min="' + e(A.today()) + '"></div>' +
@@ -308,17 +320,20 @@
       who.onchange = function () { box.querySelector("#mt-vend-f").hidden = !!who.value; };
       box.querySelector("#mt-go").onclick = function () {
         var uid = who.value, u = ps.filter(function (x) { return x.uid === uid; })[0], vend = box.querySelector("#mt-vend").value.trim(), d = box.querySelector("#mt-due").value;
+        var fol = uid ? "" : box.querySelector("#mt-fol").value, fu = ps.filter(function (x) { return x.uid === fol; })[0], vph = uid ? "" : box.querySelector("#mt-vph").value.trim();
         if (!uid && !vend) { A.toast("Choose a person or type the company name."); return; }
         if (!d) { A.toast("Choose the date to fix it by."); return; }
         var team = []; box.querySelectorAll("[data-team]:checked").forEach(function (x) { team.push(x.getAttribute("data-team")); });
         if (uid && team.indexOf(uid) < 0) team.unshift(uid);
         if (!uid && team.length) { A.toast("Choose the ⭐ responsible person from our staff for a team."); return; }
+        if (!uid && fol) team = [fol];
         close();
         var name = u ? u.name : vend, tn = team.map(function (t2) { var x = ps.filter(function (y) { return y.uid === t2; })[0]; return x ? x.name : ""; });
-        upd(j, { status: j.status === "open" ? "assigned" : j.status, assignUid: uid || "", assignName: u ? u.name : "", vendor: uid ? "" : vend, due: d, team: team, teamNames: tn,
-          assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() }, "Assigned to " + name + (team.length > 1 ? " + team (" + tn.filter(function (x) { return x !== name; }).join(", ") + ")" : "") + " · by " + A.fmtDate(d), "Assigned to " + name).then(function () {
+        // 8.9.23: an outside company job keeps our follow-up person as assignUid (they mark it done; rules already allow the assigned person)
+        upd(j, { status: j.status === "open" ? "assigned" : j.status, assignUid: uid || fol || "", assignName: u ? u.name : fu ? fu.name : "", vendor: uid ? "" : vend, vendorPhone: vph, due: d, team: team, teamNames: tn,
+          assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() }, "Assigned to " + name + (fu ? " · follow-up: " + fu.name : "") + (team.length > 1 ? " + team (" + tn.filter(function (x) { return x !== name; }).join(", ") + ")" : "") + " · by " + A.fmtDate(d), "Assigned to " + name).then(function () {
           var to = team.filter(function (x) { return x !== me(); });
-          if (to.length) A.ping(to, { title: (isChk(j) ? "🔍 Check for you: " : "🛠️ Maintenance for you: ") + j.title, body: j.no + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · ⭐ " + name + " · by " + A.fmtDate(d), href: "#/mt/j/" + j.id, prio: j.prio === "urgent" ? "high" : "" });
+          if (to.length) A.ping(to, { title: (isChk(j) ? "🔍 Check for you: " : !uid ? "🏗️ Follow up with " + vend + ": " : "🛠️ Maintenance for you: ") + j.title, body: j.no + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · ⭐ " + name + " · by " + A.fmtDate(d), href: "#/mt/j/" + j.id, prio: j.prio === "urgent" ? "high" : "" });
         }).catch(function () {});
       };
     });
@@ -769,6 +784,46 @@
 
   // ------------------------------------------------------------------ 8.9.20 report to accounts / boss (owner)
 
+  /** 8.9.23 one job as a PDF (details, problem photos, company, work done + after photos) – to send to the company or share after it is done. No KD. */
+  function jobPdf(j, share) {
+    var jsPDF = window.jspdf && window.jspdf.jsPDF;
+    if (!jsPDF) return A.toast("PDF maker not loaded");
+    A.toast("Making the PDF…");
+    Promise.all([Promise.all((j.photoIds || []).slice(0, 6).map(getPh)), Promise.all((j.donePhotoIds || []).slice(0, 6).map(getPh))]).then(function (ph) {
+      var doc = safeDoc(new jsPDF({ unit: "mm", format: "a4", compress: true })), W = 210, M = 14, y = 16, red = [200, 16, 46];
+      doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(red[0], red[1], red[2]); doc.text((j.prio === "urgent" ? "URGENT " : "") + (isChk(j) ? "CHECK REPORT" : "MAINTENANCE JOB"), M, y);
+      doc.setFontSize(11); doc.setTextColor(40, 40, 40); doc.text((j.no || "") + "  ·  " + (A.C.companyName || ""), W - M, y, { align: "right" });
+      y += 6; doc.setDrawColor(red[0], red[1], red[2]); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); y += 8;
+      doc.setFontSize(14); doc.setTextColor(20, 20, 20); var tl = doc.splitTextToSize(j.title || "", W - 2 * M); doc.text(tl, M, y); y += tl.length * 6 + 2;
+      var kvs = [["Place", placeLabel(j) + (j.area ? " · " + j.area : "")], ["Kind", catName(j.cat)], ["Reported by", (j.reportedBy || "") + " · " + new Date(j.at).toLocaleString()],
+        ["Status", (ST[j.status] || [""])[0] + (j.verifiedAt ? " · verified" : "")], ["Company", (j.vendor || j.suggestVendor || "-") + ((j.vendorPhone || j.suggestPhone) ? " · " + (j.vendorPhone || j.suggestPhone) : "")],
+        ["Our contact", (j.assignName || "-") + (j.due ? " · due " + A.fmtDate(j.due) : "")]];
+      doc.setFontSize(10);
+      kvs.forEach(function (r, i) { var x = M + (i % 2) * ((W - 2 * M) / 2); if (i % 2 === 0 && i) y += 11;
+        doc.setFont("helvetica", "normal"); doc.setTextColor(110, 110, 110); doc.text(r[0], x, y); doc.setTextColor(20, 20, 20); doc.setFont("helvetica", "bold");
+        doc.text(doc.splitTextToSize(String(r[1]), (W - 2 * M) / 2 - 4)[0], x, y + 5); });
+      y += 14;
+      var para = function (h, t) { if (!t) return; if (y > 260) { doc.addPage(); y = 16; } doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text(h, M, y); y += 5;
+        doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(20, 20, 20); var l = doc.splitTextToSize(t, W - 2 * M); doc.text(l, M, y + 1); y += l.length * 5 + 4; };
+      var pics = function (h, list) {
+        list = list.filter(Boolean); if (!list.length) return;
+        if (y > 230) { doc.addPage(); y = 16; } doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text(h, M, y); y += 3;
+        var bw = (W - 2 * M - 6) / 2, bh = 70;
+        list.forEach(function (d, i) { if (i % 2 === 0 && i) y += bh + 4; if (y + bh > 285) { doc.addPage(); y = 16; }
+          try { var pp = doc.getImageProperties(d), r = Math.min(bw / pp.width, bh / pp.height); doc.addImage(d, "JPEG", M + (i % 2) * (bw + 6), y, pp.width * r, pp.height * r); } catch (er) {} });
+        y += bh + 8;
+      };
+      para(isChk(j) ? "WHAT TO CHECK" : "THE PROBLEM", j.desc || "");
+      pics("PHOTOS – PROBLEM", ph[0]);
+      if (j.doneAt) para(isChk(j) ? "REPORT – FOUND / DONE" : "WORK DONE", (j.doneBy || "") + " · " + new Date(j.doneAt).toLocaleString() + "\n" + (j.doneNote || ""));
+      pics("PHOTOS – AFTER / EVIDENCE", ph[1]);
+      if (j.confirmedAt) para("CHECKED", (j.confirmedBy || "") + " · " + new Date(j.confirmedAt).toLocaleString() + (j.confirmNote ? " · " + j.confirmNote : "") + (j.verifiedAt ? "\nVerified by " + (j.verifiedBy || "") : ""));
+      var n = doc.getNumberOfPages();
+      for (var pg = 1; pg <= n; pg++) { doc.setPage(pg); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text((j.no || "") + " · " + (A.C.companyName || "") + " · page " + pg + " of " + n, W / 2, 292, { align: "center" }); }
+      var blob = doc.output("blob"), name = (j.no || "Maintenance") + " " + String(j.title || "").replace(/[^\w ]+/g, "").slice(0, 40) + ".pdf";
+      if (share) A.shareFile(blob, name, (j.no || "") + " " + (j.title || "")); else A.saveFile(blob, name);
+    }).catch(function (er) { A.toast(er.message || "Couldn't make the PDF"); });
+  }
   /** 8.9.20 (owner: "before boss or accountants approve, I send them what has to be done"): an approval request PDF for one or many waiting costs */
   function askSheet(items) {
     if (!owner() || !items.length) return;
@@ -955,7 +1010,7 @@
 
   function waText(j) {
     return "🛠️ " + (j.no || "") + " – " + (j.title || "") + "\nPlace: " + placeLabel(j) + (j.area ? " · " + j.area : "") + "\nKind: " + catName(j.cat).replace(/^\S+\s/, "") +
-      (j.prio === "urgent" ? "\nURGENT" : "") + "\nStatus: " + (ST[j.status] || [""])[0] + "\nFixed by: " + whoFix(j).replace(/^\S+\s/, "") + (j.due ? "\nDue: " + A.fmtDate(j.due) : "") +
+      (j.prio === "urgent" ? "\nURGENT" : "") + "\nStatus: " + (ST[j.status] || [""])[0] + "\nFixed by: " + whoFix(j).replace(/^\S+\s/, "") + (j.suggestVendor && !j.vendor ? "\nCompany: " + j.suggestVendor : "") + (j.due ? "\nDue: " + A.fmtDate(j.due) : "") +
       (j.desc ? "\n\n" + j.desc : "") + "\n\n" + (A.C.updateUrl || location.origin + location.pathname).replace(/[#?].*$/, "") + "#/mt/j/" + j.id;
   }
   function xlsx() {
@@ -1011,6 +1066,8 @@
     else if (a === "notok") checkSheet(j, false);
     else if (a === "cancel") { var why = prompt("Why cancel this job?"); if (why !== null) upd(j, { status: "cancelled" }, "Cancelled" + (why ? ": " + why : ""), "Cancelled").catch(function () {}); }
     else if (a === "reopen") upd(j, { status: j.assignUid || j.vendor ? "assigned" : "open", reopened: (j.reopened || 0) + 1 }, "Opened again", "Opened again").catch(function () {});
+    else if (a === "jpdf" || a === "jshare") jobPdf(j, a === "jshare");
+    else if (a === "wacomp") { var ph = String(j.vendorPhone || j.suggestPhone || "").replace(/\D/g, ""); if (ph.length === 8) ph = "965" + ph; window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent("Dear " + (j.vendor || j.suggestVendor || "") + ",\nPlease attend to this job:\n\n" + waText(j)), "_blank"); }
     else if (a === "wa") window.open("https://wa.me/?text=" + encodeURIComponent(waText(j)), "_blank");
     else if (a === "del" && confirm("Delete " + j.no + " for good?")) db().collection("mtjobs").doc(j.id).delete().then(function () { A.toast("Deleted"); location.hash = "#/mt"; }).catch(function (er) { A.toast(errText(er)); });
   });
@@ -1072,6 +1129,14 @@
       var c = counts(), out = "";
       if (c.verify) out += '<a class="banner warn banner-link" href="#/mt" data-mt-tab="verify">🔍 ' + c.verify + " finished maintenance job" + (c.verify > 1 ? "s" : "") + " to verify →</a>";
       if (c.money) out += '<a class="banner bad banner-link" href="#/mt" data-mt-tab="money">💰 ' + c.money + " maintenance cost" + (c.money > 1 ? "s" : "") + " waiting for your approval →</a>";
+      if (office()) {
+        var urg = T.list.filter(function (j) { return live(j) && j.prio === "urgent"; }).sort(function (a2, b2) { return (a2.at || 0) - (b2.at || 0); });
+        if (urg.length) out += '<div class="card mt-urgent"><div class="mt-urgent-h">🚨 Urgent maintenance <span>' + urg.length + "</span></div>" + urg.slice(0, 4).map(function (j) {
+          return '<a class="mt-urgent-row" href="#/mt/j/' + e(j.id) + '">' + (j.photoIds && j.photoIds.length ? '<img alt="" data-mtph="' + e(j.photoIds[0]) + '"' + (T.phCache[j.photoIds[0]] ? ' src="' + T.phCache[j.photoIds[0]] + '"' : "") + ">" : '<span class="mt-urgent-ic">🚨</span>') +
+            "<div><b>" + e(j.title) + "</b><small>" + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(j.reportedBy || "") + " · " + e(new Date(j.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + "</small>" +
+            "<small>" + e(whoFix(j)) + " · " + e((ST[j.status] || [""])[0]) + (j.suggestVendor && !j.vendor ? " · company: " + e(j.suggestVendor) : "") + "</small></div></a>";
+        }).join("") + (urg.length > 4 ? '<a class="link" href="#/mt">+ ' + (urg.length - 4) + " more →</a>" : "") + "</div>";
+      }
       if (c.mine) out += '<a class="banner warn banner-link" href="#/mt">🛠️ ' + c.mine + " maintenance job" + (c.mine > 1 ? "s" : "") + " for you →</a>";
       if (c.check) out += '<a class="banner warn banner-link" href="#/mt" data-mt-tab="check">✅ ' + c.check + " maintenance job" + (c.check > 1 ? "s" : "") + " fixed – please check →</a>";
       return out;

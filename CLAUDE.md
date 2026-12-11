@@ -1126,6 +1126,9 @@ EZ-STORAGES 8.9.13 (APK versionCode 110, versionName 8.9.13 – online versions 
 - 8.9.22 check / follow-up jobs (`kind: "check"`, `#/mt/new/check`) and teams on any job (`team`, `teamNames`, ⭐ `assignUid` sends the report); evidence photo
   required; giver / owner "✅ Mark done" (owner verifies at once) or "↩ Keep open – follow more".
 
+- 8.9.23 reporter's optional company (`suggestVendor` / `suggestPhone`), office Home "🚨 Urgent maintenance" card, outside-company jobs keep a follow-up person as
+  `assignUid` (+ `vendorPhone`), one-job PDF `jobPdf` (share / download) and "📲 WhatsApp <company>".
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

@@ -219,6 +219,13 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.23 (owner's example: Ardiya staff report the frozen room temperature as urgent with proof and a company name; it shows on Home; the owner sends the
+  report to that company; the staff member marks it done and shares the report on WhatsApp): report form "Company to call (optional)" + phone (`suggestVendor`,
+  `suggestPhone`); office Home / dashboard red pulsing card "🚨 Urgent maintenance" (`.mt-urgent`, up to 4 rows with the first photo, place, reporter, time,
+  who / status, company); assign sheet for an outside company: company name + phone (`vendorPhone`, prefilled from the suggestion) + "Our person who follows up
+  and marks it done" (default the reporter) → saved as `assignUid` with `vendor`, so that person starts / marks fixed (rules unchanged); job page "📄 Job report PDF"
+  / "↗ Share PDF" (`jobPdf`: details, company, problem photos, work done + after photos, checked / verified, no KD) and "📲 WhatsApp <company>" (wa.me with the
+  number, 8 digits → +965). Tested on the emulator.
 - 8.9.22 (owner: "sometimes I give a check / follow-up to one person or a team; the responsible person submits the report back with evidence; it goes to the
   maintenance report; then I mark done or keep it open"): office "🔍 Give a check / follow-up" (`#/mt/new/check`, form "What is it" 🔧 fix / 🔍 check → `mtjobs.kind`
   "check"); after saving, the office's assign sheet opens by itself. Assign sheet (all jobs): ⭐ responsible person + optional 👥 team ticks (`team` [uids], `teamNames`;
