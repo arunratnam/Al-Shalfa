@@ -1,7 +1,7 @@
 {
- "version": "8.9.23-90c9ad4c",
+ "version": "8.9.23-b2f7600d",
  "files": {
-  "app.css": "e21eb75d5455d0063ed5fad35a96d6b4d64b0905a0c0482aad11e8e728b0c00d",
+  "app.css": "212a19d0c90d6362e696351a5a72831549281e5ea9021284138b9fc6bd4990b4",
   "app.js": "dc15870b991ecc4756e7d7b9803e69e2a8f1a93a13effdcc0e32baa3c1ffc8da",
   "appsettings.js": "23316c9095f52c4f0c60fa41927ccb5ae5358b8985a870bcbeaab9dc22da2c7b",
   "backup.js": "20a5108d0c26e39f26d28169625759f46ddf242d9eb59726fb9a4cb4591fef2a",
@@ -26,7 +26,7 @@
   "leave.js": "2efff44f5976e5ab478aa093478c528407543ac76122555ff533cf570ecaa716",
   "locations.js": "3fc6fe13dd758ae73f953b0d835e8faa79277270739c446740c026dbcdc0ebc3",
   "mail.js": "0faf4b4a15e63f6e473fa9377695082e0c307dac64e038bd0950a23251f228d0",
-  "maintenance.js": "de8cb8a0b7d54aa066c7eb57e65f71a8f07257babddc9f7930f007d15276d4c5",
+  "maintenance.js": "d13f5fe2d5d9214dd91236c68733b4991a214b4634983aa47f037c3ea9b603ae",
   "manifest.webmanifest": "30dcf36e94f32af2025ec3c0279b282913ddca16dcd237aff555f7b5e4b563c5",
   "notify.js": "183b09c5d3eeced35fdf25ab04a50faa2c3750f46d645a1bc966d83510e8909a",
   "pdf.js": "fd6f03f5110cce60e5f075c3bf7460018ec91f3fd4b499a7b09cc6daf96c6a58",

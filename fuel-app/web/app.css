@@ -2448,3 +2448,8 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mt-urgent-row small { display: block; color: var(--muted); font-size: 12px; }
 @keyframes mtPulse { 50% { opacity: .65; } }
 @media (prefers-reduced-motion: reduce) { .mt-urgent-h { animation: none; } }
+.mt-urgent.calm { border-color: var(--line); background: none; }
+.mt-urgent.calm .mt-urgent-h { color: inherit; animation: none; }
+.mt-urgent.calm .mt-urgent-h span { background: #475569; }
+.mt-urgent-row.mine { background: rgba(200, 16, 46, .06); border-radius: 10px; padding-left: 6px; padding-right: 6px; }
+.mt-you { color: #c8102e !important; font-weight: 700; }

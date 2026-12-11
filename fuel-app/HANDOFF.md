@@ -68,7 +68,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   back-dated move / cancel that would make stock mismatch), customer page **📦 Goods in store now**, Stock page **🏢 Warehouse report** (each warehouse +
   overall, PDF `buildWhStock` / Excel), and access only for the owners + people ticked on People "⇄ Move goods & warehouse reports" (`users.mvgo`,
   `A.canMove()`, any role – owner: "including supervisor and above, only if I allow them").
-- **Waiting on the owner:** publish the latest `firestore.rules` (mtplans + mtpay + verify 8.9.20, mtcost 8.9.19, mtjobs + mtphotos 8.9.18, whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
+- **Waiting on the owner:** publish the latest `firestore.rules` (mtjobs respUid 8.9.24, mtplans + mtpay + verify 8.9.20, mtcost 8.9.19, mtjobs + mtphotos 8.9.18, whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
   sent 2026-12-10, not confirmed); tick "⇄ Move goods & warehouse reports" for the chosen people; tick "⏱ Clocks in / out (CEO)" for Harichandra;
   `firebase deploy --only functions` (mailbox, QuickMove); App settings → Item list → Everyone when he decides.
 - Owner's preferences: replies in short simple English; screenshots from him are the usual way he reports issues; he wants modern, attractive,
@@ -219,6 +219,12 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.24 (owner: "a responsible person – after the job is done he marks and submits everything"; "his phone / everyone's display shows what needs to be done;
+  once finished only that person opens and submits"): assign sheet (and service plans) "✅ In charge – checks the work and submits it as done" (`respUid`,
+  `respName`); when set, **only** that person gets "✅ Checked – submit as done" / "↩ Not fixed" (the owner changes who is in charge to override); fixed / report
+  pings go to them; then the owner verifies as before. Home for **everyone**: card "🛠️ Maintenance – to do" (red "🚨 … urgent" when any) with up to 5 open jobs
+  (urgent, overdue first; place, due, who, in charge, status; "👉 You are in charge – open and submit it" / "👷 This job is yours" highlighted). Rules (publish!):
+  mtjobs update also by `respUid`. Tested on the emulator.
 - **APK 8.9.23** (versionCode 111) sent 2026-12-11 – includes everything up to 8.9.23 (maintenance, services, checks, urgent card, reports).
 - 8.9.23 (owner's example: Ardiya staff report the frozen room temperature as urgent with proof and a company name; it shows on Home; the owner sends the
   report to that company; the staff member marks it done and shares the report on WhatsApp): report form "Company to call (optional)" + phone (`suggestVendor`,

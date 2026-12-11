@@ -1129,6 +1129,9 @@ EZ-STORAGES 8.9.23 (APK versionCode 111, versionName 8.9.23 – online versions 
 - 8.9.23 reporter's optional company (`suggestVendor` / `suggestPhone`), office Home "🚨 Urgent maintenance" card, outside-company jobs keep a follow-up person as
   `assignUid` (+ `vendorPhone`), one-job PDF `jobPdf` (share / download) and "📲 WhatsApp <company>".
 
+- 8.9.24 in-charge person per job / service (`respUid`, `respName`): only they submit it as done ("✅ Checked – submit as done"), then the owner verifies; rules allow
+  `respUid` to update; Home card "🛠️ Maintenance – to do" for everyone (urgent first, "You are in charge" highlighted).
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

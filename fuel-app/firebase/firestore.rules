@@ -312,7 +312,8 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(['verifiedAt', 'submittedAt']);
       allow update: if (isOffice() || (active() && request.resource.data.no == resource.data.no
         && request.resource.data.reportedByUid == resource.data.reportedByUid
-        && (resource.data.get('assignUid', '') == request.auth.uid || resource.data.reportedByUid == request.auth.uid)))
+        && (resource.data.get('assignUid', '') == request.auth.uid || resource.data.reportedByUid == request.auth.uid
+          || resource.data.get('respUid', '') == request.auth.uid)))
         // 8.9.19: only the main owner approves or refuses money; others may only ask (waiting)
         && (request.resource.data.get('money', '') == resource.data.get('money', '') || request.resource.data.get('money', '') == 'waiting' || isMainOwner())
         // 8.9.20: only the main owner verifies and sends the report to accounts / boss
