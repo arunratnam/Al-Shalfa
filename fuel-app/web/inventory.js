@@ -807,13 +807,15 @@
       return canInv() ? [{ href: "#/inv", label: "Stock", icon: A.ICON.box || A.ICON.list, note: "Remaining stock by customer and warehouse · expiry (FEFO) · PDF / Excel" }] : [];
     },
     // 8.7.32: expiry alert on Home / dashboard for warehouse people and the office (expired or ≤ 30 days)
+    bannersHigh: true, // 8.9.30: right after the announcement / expiry sliders, before the task board
     banners: function () {
       A = window.EZApp;
       if (!canInv() || !Array.isArray(I.moves) || !(A.isOffice() || (A.hasWh && A.hasWh()))) return "";
       var l = expiring(EXP_SOON);
       if (!l.length) return "";
       var bad = l.filter(function (b) { return daysTo(b.exp) < 0; }).length;
-      return '<a class="card exp-alert' + (bad ? " bad" : "") + '" href="#/inv" data-inv-exp="1"><div class="spread"><b>📅 Customer goods ' + (bad ? "expired / expiring" : "expiring soon") + '</b><span class="pill">' + l.length + "</span></div>" +
+      // 8.9.30 (owner: "within 30 days of expiry must show higher, in red"): red card right under the Home sliders
+      return '<a class="card exp-alert red" href="#/inv" data-inv-exp="1"><div class="spread"><b><i class="exp-pulse"></i>⚠ Customer goods ' + (bad ? "expired / expiring" : "expiring within 30 days") + '</b><span class="pill">' + l.length + "</span></div>" +
         l.slice(0, 3).map(function (b) { return '<div class="exp-row"><span>' + e(b.custName) + " · <b>" + e(b.desc) + "</b>" + (b.loc ? " · " + e(b.loc) : "") + " · " + e(fq(b.qty, b.per)) + "</span>" + expChip(b.exp) + "</div>"; }).join("") +
         '<div class="sub" style="margin:6px 0 0">' + (l.length > 3 ? "+ " + (l.length - 3) + " more · " : "") + (bad ? "Expired: return to the customer · " : "") + "Expiring: send out first (FEFO) – see all →</div></a>";
     },

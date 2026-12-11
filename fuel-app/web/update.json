@@ -1,8 +1,8 @@
 {
- "version": "8.9.27-8c8b85be",
+ "version": "8.9.27-ce18473a",
  "files": {
-  "app.css": "beb159b480168b8bf37d852552960665c23a26dcfd9915737d2dd6797f8dd324",
-  "app.js": "dc15870b991ecc4756e7d7b9803e69e2a8f1a93a13effdcc0e32baa3c1ffc8da",
+  "app.css": "ab16ae74448359688d2afc6c7f49fc1290d34eadf043fe0f6c0907d5a3992f27",
+  "app.js": "e180967300e82f286d9c162a2f159007055072a4c6cdb6ff2dc1cf25b4ec266f",
   "appsettings.js": "467f7c9009193980402c3bce646a29275b2a6dd4af68a489b64cb75d94a1df48",
   "backup.js": "20a5108d0c26e39f26d28169625759f46ddf242d9eb59726fb9a4cb4591fef2a",
   "capacity.js": "f348cf9de633bfed8abf513432fbdd98a6a14dbd16cd3ee6fa6c4734718533c0",
@@ -22,7 +22,7 @@
   "img/proposal/qr.jpg": "8e09ce1c9668e3b95c51a1e6ef2ddd8a339547c10383d396f28840842c4e0735",
   "img/proposal/watermark.jpg": "354ded8ab485d3e63a9ac496a1a4f69a5830b804321c1297ef0e4c17e5a12b47",
   "index.html": "c087abda61bcdc922a43307097170c94c08e60757aa14ccb27a835efee8f07b2",
-  "inventory.js": "55ed380ec86f7efe2377ca2dcea5e84de7221f09f9d4d5ea9474c8679bbc0e61",
+  "inventory.js": "faa94d727c6e1767a17e41375e86c0a95a9e8e9a9e040362d5ec6f12b6c7d5a7",
   "leave.js": "2efff44f5976e5ab478aa093478c528407543ac76122555ff533cf570ecaa716",
   "locations.js": "3fc6fe13dd758ae73f953b0d835e8faa79277270739c446740c026dbcdc0ebc3",
   "mail.js": "0faf4b4a15e63f6e473fa9377695082e0c307dac64e038bd0950a23251f228d0",

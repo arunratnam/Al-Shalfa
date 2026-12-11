@@ -230,6 +230,10 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.30 (owner: "within 30 days of expiry have to show higher, with red"): the Home / dashboard "Customer goods expiring" card (inventory.js `banners()`)
+  is now a red card with a pulsing dot ("⚠ Customer goods expiring within 30 days" / "expired / expiring") and sits right under the announcement and
+  expiry sliders, above the task board (module flag `bannersHigh`, app.js `banners()`: top + high + rest). Expiry chips ≤ 30 days are red (`.exp-soon`),
+  expired = solid red with white text (`.exp-bad`), everywhere (Stock Expiry tab, notes). No rules change.
 - 8.9.29 (owner: "remove the MFG date for now – too many dates, staff get confused; or put it in App settings"): the 🏭 MFG box is **off by default**;
   App settings → "🏭 Manufacturing (MFG) date" Off / On (`settings/appcfg.mfg`, main owner; warehouse.js `W.mfgOn`). Off = Goods IN shows only Received +
   Expiry; lines that already have an MFG date still show it (note page, PDF, stock). No rules change (appcfg is main-owner write already).

@@ -2464,3 +2464,16 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .wh-item-grid .wh-mfg input { min-width: 0; }
 .wh-item-grid:has(.wh-mfg) { grid-template-columns: 1.3fr .6fr 1.1fr 1.1fr 1.1fr .6fr .6fr .6fr .9fr; }
 @media (max-width: 620px) { .wh-item-grid:has(.wh-mfg) { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid label.wh-mfg { grid-column: span 2; } .wh-item-grid:has(.wh-mfg) label.wh-exp { grid-column: span 4; } }
+
+/* 8.9.30: customer goods within 30 days of expiry – red, shown high on Home */
+.exp-soon { background: #ffd9d9 !important; color: #b00020 !important; }
+.exp-bad { background: #d0021b !important; color: #fff !important; }
+.exp-alert.red { border: 1px solid rgba(208,2,27,.45); border-left: 5px solid #d0021b; background: linear-gradient(135deg, rgba(208,2,27,.16), rgba(208,2,27,.05)); }
+.exp-alert.red > .spread b { color: #d0021b; }
+.exp-alert.red .pill { background: #d0021b; color: #fff; border-radius: 999px; padding: 1px 9px; }
+.exp-alert.red .exp-row { border-color: rgba(208,2,27,.35); }
+.exp-pulse { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ff2d3f; margin-right: 7px; vertical-align: 1px; animation: expPulse 1.4s infinite; }
+@keyframes expPulse { 0% { box-shadow: 0 0 0 0 rgba(255,45,63,.7); } 70% { box-shadow: 0 0 0 9px rgba(255,45,63,0); } 100% { box-shadow: 0 0 0 0 rgba(255,45,63,0); } }
+@media (prefers-reduced-motion: reduce) { .exp-pulse { animation: none; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .exp-soon { background: #5a1219 !important; color: #ffb3bb !important; } :root:not([data-theme="light"]) .exp-alert.red > .spread b { color: #ff6b78; } }
+:root[data-theme="dark"] .exp-soon { background: #5a1219 !important; color: #ffb3bb !important; } :root[data-theme="dark"] .exp-alert.red > .spread b { color: #ff6b78; }

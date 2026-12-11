@@ -1144,6 +1144,9 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.30 (owner: "within 30 days of expiry show higher, in red"): inventory.js `bannersHigh: true` → app.js `banners()` puts it right after the
+  `bannersFirst` sliders; card `.exp-alert.red` (pulsing `.exp-pulse`), chips ≤ 30 days red (`.exp-soon`), expired solid red (`.exp-bad`).
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

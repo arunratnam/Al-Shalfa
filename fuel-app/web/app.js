@@ -628,9 +628,9 @@
   /** Alerts from the sections (vehicle service due, expenses to approve...) shown on the home screen. */
   function banners() {
     var h = profileBanner();
-    var top = "";
-    mods().forEach(function (md) { if (md.banners) { try { var b = md.banners() || ""; if (md.bannersFirst) top += b; else h += b; } catch (x) {} } });
-    h = top + h; // the announcement slider comes first
+    var top = "", high = "";
+    mods().forEach(function (md) { if (md.banners) { try { var b = md.banners() || ""; if (md.bannersFirst) top += b; else if (md.bannersHigh) high += b; else h += b; } catch (x) {} } });
+    h = top + high + h; // the announcement slider comes first, then urgent cards (8.9.30: customer goods expiring)
     return h;
   }
 
