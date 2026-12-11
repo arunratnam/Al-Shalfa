@@ -314,6 +314,8 @@ service cloud.firestore {
         && request.resource.data.reportedByUid == resource.data.reportedByUid
         && (resource.data.get('assignUid', '') == request.auth.uid || resource.data.reportedByUid == request.auth.uid
           || resource.data.get('respUid', '') == request.auth.uid)))
+        // 8.9.27: only management (office) decides cost / service (under contract, free, paid)
+        && ((request.resource.data.get('cover', '') == resource.data.get('cover', '') && request.resource.data.get('coverNote', '') == resource.data.get('coverNote', '')) || isOffice())
         // 8.9.19: only the main owner approves or refuses money; others may only ask (waiting)
         && (request.resource.data.get('money', '') == resource.data.get('money', '') || request.resource.data.get('money', '') == 'waiting' || isMainOwner())
         // 8.9.20: only the main owner verifies and sends the report to accounts / boss

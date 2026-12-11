@@ -1137,6 +1137,9 @@ EZ-STORAGES 8.9.23 (APK versionCode 111, versionName 8.9.23 – online versions 
 - 8.9.26 simple assign sheet "Who does the work?" (👷 Our staff / 🏗️ Outside company) with ONE person of ours (`assignUid` = `respUid`); their "✅ Done – sign and
   submit" closes the job in one step (photos, company signature, own signature) and sends it to the owner to verify.
 
+- 8.9.27 everyone reports, management takes over: assign sheet "Cost / service" (`cover` service|free|paid, `coverNote`; office only in rules – publish!),
+  shown on the job, rows, PDFs, Excel, WhatsApp; staff form / banner "Sent to management – they take it from here".
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online

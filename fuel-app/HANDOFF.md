@@ -219,6 +219,13 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.27 (owner: "everyone reports – staff or supervisors only inform management what happened; management follows up: company or person, paid, or under
+  service (regular or not) – management takes over everything"): everyone still reports; the staff form says "Just tell management what happened … you don't
+  need to do anything more" and after sending "📣 Sent to management – they take it from here". The assign sheet (now "👷 Change who / cost / due") has
+  **Cost / service**: 🔁 Under service contract / warranty (optional "contract / warranty with"), 🆓 Free – no cost, 💰 Paid job, ❓ Not decided yet →
+  `mtjobs.cover` service|free|paid|"" + `coverNote` (service-plan jobs count as service). Shown on the job page, list rows, job PDF, monthly report PDF,
+  WhatsApp text and Excel; office banners "Cost / service not decided yet" and "Paid job – send the cost with 💰 Needs money". Rules (publish!): only office
+  changes `cover` / `coverNote`. Tested on the emulator: staff report, staff setting cover refused, owner sets service + note, then paid.
 - 8.9.26 (owner: "the job must be done by the company, not our staff – too many things, confusion; make it easy for everyone"): the assign sheet is now one
   question **"Who does the work?"** with two big buttons – 👷 **Our staff** (who does it + optional "More people helping") or 🏗️ **Outside company** (company name,
   phone optional, **our person who follows up**) – plus "Finish by" and a plain sentence of what that person will do. That ONE person = `assignUid` = `respUid`

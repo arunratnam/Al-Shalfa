@@ -85,6 +85,10 @@
     if (isChk(j) && j.status === "done") return '<span class="status warn">📝 Report – review it</span>';
     var s = ST[j.status] || ["", ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>";
   }
+  /** 8.9.27 (owner: "management takes over – which company or person, paid, or under service (regular or not)"): `cover` set by management only. */
+  var COVER = { service: ["🔁 Under service contract / warranty", "no charge"], free: ["🆓 Free – no cost", "no charge"], paid: ["💰 Paid job", "we pay"], "": ["❓ Not decided yet", ""] };
+  function coverOf(j) { return j.cover || (j.planId ? "service" : ""); }
+  function coverTxt(j, plain) { var c = coverOf(j), t = (COVER[c] || COVER[""])[0]; if (plain) t = t.replace(/^\S+\s/, ""); return c ? t + (j.coverNote ? " · " + j.coverNote : "") : (plain ? "-" : t); }
   function toVerify(j) { return j.status === "closed" && !j.verifiedAt; }
   function whoFix(j) {
     var n = (j.team || []).filter(function (u) { return u !== j.assignUid; }).length;
@@ -126,7 +130,7 @@
   function row(j) {
     return '<a class="item mt-row' + (j.prio === "urgent" && live(j) ? " urgent" : "") + '" href="#/mt/j/' + e(j.id) + '"><div class="main"><div class="t">' +
       (j.prio === "urgent" ? "🚨 " : "") + (isChk(j) ? "🔍 " : "") + e(j.title || catName(j.cat)) + '</div><div class="s">' + e(j.no || "") + " · " + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</div>" +
-      '<div class="s">' + e(whoFix(j)) + (j.due && live(j) ? " · due " + e(A.fmtDate(j.due)) : "") + (overdue(j) ? ' <b class="warnline">· overdue</b>' : "") + (j.reopened ? " · ↩ reopened " + j.reopened + "×" : "") + "</div></div>" +
+      '<div class="s">' + e(whoFix(j)) + (j.due && live(j) ? " · due " + e(A.fmtDate(j.due)) : "") + (overdue(j) ? ' <b class="warnline">· overdue</b>' : "") + (j.reopened ? " · ↩ reopened " + j.reopened + "×" : "") + (coverOf(j) && !isChk(j) ? " · " + e(coverTxt(j).split(" · ")[0]) : "") + "</div></div>" +
       '<div class="amt">' + chip(j) + (j.money ? "<br>" + moneyChip(j) : "") + "</div></a>";
   }
   function viewMain() {
@@ -134,7 +138,7 @@
     var c = counts(), list = filtered();
     var tabs = (c.money ? [["money", "💰 Approve (" + c.money + ")"]] : []).concat(c.verify ? [["verify", "🔍 Verify (" + c.verify + ")"]] : []).concat([["open", "🔧 Open" + (c.open ? " (" + c.open + ")" : "")], ["check", "✅ To check" + (c.check ? " (" + c.check + ")" : "")], ["mine", "👤 Mine"], ["closed", "✓ Done"], ["all", "All"]]);
     var mk = A.today().slice(0, 7), apprMonth = owner() ? T.costs.filter(function (x) { return x.status === "approved" && x.decidedAt && (A.dateOf ? A.dateOf(x.decidedAt) : "").slice(0, 7) === mk; }) : [];
-    return '<div class="mt-hero"><div><div class="mt-hero-t">🛠️ Maintenance</div><div class="mt-hero-s">Report any problem at the warehouses, office or staff accommodation – follow it until it is checked and done.</div></div>' +
+    return '<div class="mt-hero"><div><div class="mt-hero-t">🛠️ Maintenance</div><div class="mt-hero-s">Everyone: tell management about any problem at the warehouses, office or staff accommodation. Management takes it from there – who fixes it, which company, under service or paid – until it is done and in the report.</div></div>' +
       '<a class="btn mt-add" href="#/mt/new">+ Report a problem</a></div>' +
       (office() ? '<div class="btn-row" style="margin-top:10px"><a class="btn" href="#/mt/new/check">🔍 Give a check / follow-up</a></div>' : "") +
       '<div class="btn-row" style="margin-top:10px"><a class="btn" href="#/mt/plans">🔁 Services' + (c.plansDue ? ' <b class="warnline">(' + c.plansDue + " due)</b>" : "") + "</a>" +
@@ -164,7 +168,7 @@
     if (j && !(office() || (j.reportedByUid === me() && j.status === "open"))) return back("#/mt/j/" + e(id), j.no) + '<div class="card empty"><b>Only the office changes a job after it is assigned.</b></div>';
     j = j || { prio: "normal", place: "", cat: "", kind: /\/check$/.test(location.hash) ? "check" : "" };
     if (!id) T.ph = [];
-    return back(id ? "#/mt/j/" + e(id) : "#/mt", id ? j.no : "Maintenance") + "<h1>" + (id ? "Change " + e(j.no) : "Report a problem") + '</h1><p class="sub">What needs fixing and where. Add a photo – it helps the person who fixes it.</p>' +
+    return back(id ? "#/mt/j/" + e(id) : "#/mt", id ? j.no : "Maintenance") + "<h1>" + (id ? "Change " + e(j.no) : "Report a problem") + '</h1><p class="sub">' + (office() ? "What needs fixing and where. Add a photo – it helps the person who fixes it." : "Just tell management what happened and where, with a photo. Management follows it up – company, cost, service – you don't need to do anything more.") + "</p>" +
       '<form id="mt-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
       (office() ? '<div class="field"><label>What is it</label><div class="mt-chips"><label class="mt-pick"><input type="radio" name="kind" value=""' + (!isChk(j) ? " checked" : "") + "><span>🔧 Something to fix</span></label>" +
         '<label class="mt-pick"><input type="radio" name="kind" value="check"' + (isChk(j) ? " checked" : "") + "><span>🔍 Check / follow-up – report back with evidence</span></label></div></div>" : "") +
@@ -176,7 +180,7 @@
         return '<label class="mt-pick"><input type="radio" name="cat" value="' + c[0] + '"' + (j.cat === c[0] ? " checked" : "") + "><span>" + e(c[1]) + "</span></label>"; }).join("") + "</div></div>" +
       A.field("title", "Short title", "text", j.title || "", 'placeholder="e.g. AC not cooling, water leak under the sink" maxlength="80"') +
       '<div class="field"><label for="f-desc">Details (optional)</label><textarea id="f-desc" name="desc" placeholder="What happened, since when, is it dangerous…">' + e(j.desc || "") + "</textarea></div>" +
-      '<div class="grid2">' + A.field("sv", "Company to call (optional)", "text", j.suggestVendor || "", 'placeholder="e.g. Al Noor Cooling"') +
+      '<div class="grid2">' + A.field("sv", office() ? "Company to call (optional)" : "Company you know (optional)", "text", j.suggestVendor || "", 'placeholder="e.g. Al Noor Cooling"') +
         A.field("sp", "Their phone (optional)", "tel", j.suggestPhone || "", 'placeholder="e.g. 9xxxxxxx" inputmode="tel"') + "</div>" +
       '<div class="field"><label>How urgent</label><div class="mt-chips"><label class="mt-pick"><input type="radio" name="prio" value="normal"' + (j.prio !== "urgent" ? " checked" : "") + "><span>Normal</span></label>" +
       '<label class="mt-pick urgent"><input type="radio" name="prio" value="urgent"' + (j.prio === "urgent" ? " checked" : "") + "><span>🚨 Urgent – stops work / unsafe</span></label></div></div>" +
@@ -252,7 +256,7 @@
     if (!j) return back("#/mt", "Maintenance") + '<div class="card empty"><b>' + (T.loaded ? "Not found" : "Loading…") + "</b></div>";
     var kv = function (k, val) { return "<div><span>" + e(k) + "</span><b>" + (val || "—") + "</b></div>"; };
     var acts = [];
-    if (office() && live(j)) acts.push('<button class="btn' + (j.status === "open" ? " primary" : "") + '" data-mt="assign" data-id="' + e(j.id) + '">👷 ' + (j.status === "open" ? "Assign" : "Change who / due") + "</button>");
+    if (office() && live(j)) acts.push('<button class="btn' + (j.status === "open" ? " primary" : "") + '" data-mt="assign" data-id="' + e(j.id) + '">👷 ' + (j.status === "open" ? "Assign" : "Change who / cost / due") + "</button>");
     var hold = j.money === "waiting";
     if (canWork(j) && j.status === "assigned" && !hold) acts.push('<button class="btn primary" data-mt="start" data-id="' + e(j.id) + '">▶ Start work</button>');
     if (canWork(j) && (j.status === "assigned" || j.status === "working") && !hold) acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">' + (j.respUid === me() ? "✅ Done – sign and submit" : isChk(j) ? "📝 Submit report" : "✅ Mark as fixed") + "</button>");
@@ -281,9 +285,12 @@
       (j.verifiedAt ? '<div class="banner good">✔ Verified by ' + e(j.verifiedBy || "") + " · " + e(new Date(j.verifiedAt).toLocaleString()) + (j.verifyNote ? " · " + e(j.verifyNote) : "") +
         (j.submittedAt ? "<br>📤 Sent to " + e(j.submittedTo || "") + " · " + e(j.reportNo || "") + " · " + e(new Date(j.submittedAt).toLocaleString()) : "") + "</div>" :
         toVerify(j) ? '<div class="banner warn">🔍 Done and checked – waiting for the owner to verify.</div>' : "") +
+      (office() && !isChk(j) && live(j) && j.status !== "open" && !coverOf(j) ? '<div class="banner info">❓ Cost / service not decided yet – tap 👷 Change who / cost / due to set it (under service, free or paid).</div>' : "") +
+      (office() && coverOf(j) === "paid" && !j.money && live(j) ? '<div class="banner warn">💰 Paid job – send the cost with 💰 Needs money so the owner approves it.</div>' : "") +
+      (j.status === "open" && !office() && j.reportedByUid === me() ? '<div class="banner info">📣 Sent to management – they take it from here: who fixes it, which company, under service or paid. You will be told when it moves.</div>' : "") +
       (overdue(j) ? '<div class="banner bad">⏰ Overdue – it was due ' + e(A.fmtDate(j.due)) + ".</div>" : "") +
       '<div class="btn-row" style="margin:12px 0">' + acts.join("") + "</div>" +
-      '<div class="card"><div class="kv">' + kv("Place", e(placeLabel(j))) + kv("Exact spot", e(j.area || "")) + kv("Kind", e(catName(j.cat))) + kv("Urgent", j.prio === "urgent" ? "🚨 Yes" : "No") +
+      '<div class="card"><div class="kv">' + kv("Place", e(placeLabel(j))) + kv("Exact spot", e(j.area || "")) + kv("Kind", e(catName(j.cat))) + kv("Urgent", j.prio === "urgent" ? "🚨 Yes" : "No") + (isChk(j) ? "" : kv("Cost / service", e(coverTxt(j)))) +
       (j.suggestVendor && !j.vendor ? kv("Company suggested", e(j.suggestVendor) + (j.suggestPhone ? " · " + e(j.suggestPhone) : "")) : "") +
       (j.vendor && j.vendorPhone ? kv("Company phone", e(j.vendorPhone)) : "") +
       kv("Reported by", e(j.reportedBy || "") + " · " + e(A.fmtDate(A.dateOf ? A.dateOf(j.at) : "")) ) + kv(j.vendor ? "Company" : "Done by", e(j.vendor || j.assignName || "—")) + kv(j.vendor ? "Our person following up" : "Submits it", e(j.respName || j.assignName || "—")) + kv("Due", j.due ? e(A.fmtDate(j.due)) : "") +
@@ -326,6 +333,9 @@
       '<div id="mt-wcomp"' + (comp ? "" : " hidden") + '><div class="field"><label>Company name</label><input id="mt-vend" value="' + e(j.vendor || j.suggestVendor || "") + '" placeholder="e.g. Al Noor Cooling"></div>' +
         '<div class="field"><label>Company phone (optional)</label><input id="mt-vph" type="tel" inputmode="tel" value="' + e(j.vendorPhone || j.suggestPhone || "") + '"></div>' +
         '<div class="field"><label>Our person who follows up</label><select id="mt-fol" data-nosearch><option value="">Choose…</option>' + opts(j.vendor ? j.assignUid : j.reportedByUid) + "</select></div></div>" +
+      (isChk(j) ? "" : '<div class="field"><label>Cost / service</label><div class="mt-chips">' + ["service", "free", "paid", ""].map(function (k) {
+        return '<label class="mt-pick"><input type="radio" name="mt-cover" value="' + k + '"' + (coverOf(j) === k ? " checked" : "") + "><span>" + e(COVER[k][0]) + "</span></label>"; }).join("") + "</div></div>" +
+        '<div class="field" id="mt-cvn"' + (coverOf(j) === "service" ? "" : " hidden") + '><label>Contract / warranty with (optional)</label><input id="mt-cvnote" value="' + e(j.coverNote || "") + '" placeholder="e.g. Al Noor AMC until Dec 2027, 1-year warranty"></div>') +
       '<div class="field"><label>' + (isChk(j) ? "Report back by" : "Finish by") + '</label><input type="date" id="mt-due" value="' + e(due) + '" min="' + e(A.today()) + '"></div>' +
       '<p class="sub mt-who-note" style="margin:0 0 10px;font-size:12.5px"></p>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Save</button></div>', function (box, close) {
@@ -338,7 +348,7 @@
       box.querySelectorAll("[data-whok]").forEach(function (bt) { bt.onclick = function () {
         kind = bt.getAttribute("data-whok"); box.querySelectorAll("[data-whok]").forEach(function (x) { x.classList.toggle("on", x === bt); });
         box.querySelector("#mt-wstaff").hidden = kind !== "staff"; box.querySelector("#mt-wcomp").hidden = kind !== "comp"; note(); }; });
-      box.addEventListener("change", note); note();
+      box.addEventListener("change", function () { note(); var cv = box.querySelector("[name=mt-cover]:checked"), cn = box.querySelector("#mt-cvn"); if (cn) cn.hidden = !cv || cv.value !== "service"; }); note();
       box.querySelector("#mt-go").onclick = function () {
         var d = box.querySelector("#mt-due").value, uid, vend = "", vph = "", team = [];
         if (kind === "staff") {
@@ -353,15 +363,17 @@
           team = [uid];
         }
         if (!d) { A.toast("Choose the date."); return; }
+        var cvi = box.querySelector("[name=mt-cover]:checked"), cover = cvi ? cvi.value : coverOf(j), cnote = cover === "service" ? (box.querySelector("#mt-cvnote") || { value: "" }).value.trim() : "";
         close();
         var u = ps.filter(function (x) { return x.uid === uid; })[0] || {}, tn = team.map(function (t2) { return (ps.filter(function (y) { return y.uid === t2; })[0] || {}).name || ""; });
         upd(j, { status: j.status === "open" ? "assigned" : j.status, assignUid: uid, assignName: u.name || "", respUid: uid, respName: u.name || "", vendor: vend, vendorPhone: vph,
-          due: d, team: team, teamNames: tn, assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() },
-          (vend ? "Company: " + vend + " · followed up by " + (u.name || "") : "Given to " + (u.name || "") + (team.length > 1 ? " + " + tn.slice(1).join(", ") : "")) + " · by " + A.fmtDate(d),
+          due: d, team: team, teamNames: tn, cover: cover, coverNote: cnote, assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now() },
+          (vend ? "Company: " + vend + " · followed up by " + (u.name || "") : "Given to " + (u.name || "") + (team.length > 1 ? " + " + tn.slice(1).join(", ") : "")) + " · by " + A.fmtDate(d) + (cover ? " · " + coverTxt({ cover: cover, coverNote: cnote }, true) : ""),
           vend ? "Saved – " + (u.name || "") + " follows up with " + vend : "Given to " + (u.name || "")).then(function () {
           var to = team.filter(function (x) { return x !== me(); });
           if (to.length) A.ping(to, { title: (vend ? "🏗️ Follow up with " + vend + ": " : isChk(j) ? "🔍 Check for you: " : "🛠️ Maintenance for you: ") + j.title,
             body: j.no + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · finish by " + A.fmtDate(d), href: "#/mt/j/" + j.id, prio: j.prio === "urgent" ? "high" : "" });
+          if (cover === "paid" && !j.money && canAsk(j)) setTimeout(function () { A.toast("💰 Paid job – tap 💰 Needs money to send the cost for approval.", 6000); }, 900);
         }).catch(function () {});
       };
     });
@@ -869,7 +881,7 @@
       doc.setFontSize(14); doc.setTextColor(20, 20, 20); var tl = doc.splitTextToSize(j.title || "", W - 2 * M); doc.text(tl, M, y); y += tl.length * 6 + 2;
       var kvs = [["Place", placeLabel(j) + (j.area ? " · " + j.area : "")], ["Kind", catName(j.cat)], ["Reported by", (j.reportedBy || "") + " · " + new Date(j.at).toLocaleString()],
         ["Status", (ST[j.status] || [""])[0] + (j.verifiedAt ? " · verified" : "")], ["Company", (j.vendor || j.suggestVendor || "-") + ((j.vendorPhone || j.suggestPhone) ? " · " + (j.vendorPhone || j.suggestPhone) : "")],
-        ["Our contact", (j.assignName || "-") + (j.due ? " · due " + A.fmtDate(j.due) : "")]];
+        ["Our contact", (j.assignName || "-") + (j.due ? " · due " + A.fmtDate(j.due) : "")], ["Cost / service", isChk(j) ? "-" : coverTxt(j, true)]];
       doc.setFontSize(10);
       kvs.forEach(function (r, i) { var x = M + (i % 2) * ((W - 2 * M) / 2); if (i % 2 === 0 && i) y += 11;
         doc.setFont("helvetica", "normal"); doc.setTextColor(110, 110, 110); doc.text(r[0], x, y); doc.setTextColor(20, 20, 20); doc.setFont("helvetica", "bold");
@@ -1050,7 +1062,7 @@
       };
       head();
       list.forEach(function (j, i) {
-        var cells = [j.no || "", j.doneAt ? A.fmtDate(A.dateOf(j.doneAt)) : "", placeLabel(j) + (j.area ? " · " + j.area : ""), (j.planId ? "Service: " : isChk(j) ? "Check: " : "") + (j.title || ""),
+        var cells = [j.no || "", j.doneAt ? A.fmtDate(A.dateOf(j.doneAt)) : "", placeLabel(j) + (j.area ? " · " + j.area : ""), (j.planId ? "Service: " : isChk(j) ? "Check: " : "") + (j.title || "") + (coverOf(j) && !isChk(j) ? "\n(" + coverTxt(j, true) + ")" : ""),
           (j.doneNote || "") + (j.reopened ? " (sent back " + j.reopened + "x)" : ""), (j.vendor || j.assignName || j.doneBy || "") + (j.confirmedBy ? "\nChecked: " + j.confirmedBy : "")];
         if (withKd) cells.push((kdOf(j) ? kd(kdOf(j)) : "-") + (paidOf(j) ? "\npaid " + kd(paidOf(j)) : kdOf(j) ? "\nnot paid" : ""));
         doc.setFontSize(8);
@@ -1091,15 +1103,15 @@
 
   function waText(j) {
     return "🛠️ " + (j.no || "") + " – " + (j.title || "") + "\nPlace: " + placeLabel(j) + (j.area ? " · " + j.area : "") + "\nKind: " + catName(j.cat).replace(/^\S+\s/, "") +
-      (j.prio === "urgent" ? "\nURGENT" : "") + "\nStatus: " + (ST[j.status] || [""])[0] + "\nFixed by: " + whoFix(j).replace(/^\S+\s/, "") + (j.suggestVendor && !j.vendor ? "\nCompany: " + j.suggestVendor : "") + (j.due ? "\nDue: " + A.fmtDate(j.due) : "") +
+      (j.prio === "urgent" ? "\nURGENT" : "") + "\nStatus: " + (ST[j.status] || [""])[0] + "\nFixed by: " + whoFix(j).replace(/^\S+\s/, "") + (j.suggestVendor && !j.vendor ? "\nCompany: " + j.suggestVendor : "") + (j.due ? "\nDue: " + A.fmtDate(j.due) : "") + (coverOf(j) && !isChk(j) ? "\nCost / service: " + coverTxt(j, true) : "") +
       (j.desc ? "\n\n" + j.desc : "") + "\n\n" + (A.C.updateUrl || location.origin + location.pathname).replace(/[#?].*$/, "") + "#/mt/j/" + j.id;
   }
   function xlsx() {
     if (!window.EZBackup) return;
-    var rows = [["No", "Reported", "Reported by", "Place", "Exact spot", "Kind", "Title", "Urgent", "Status", "Fixed by", "Due", "Overdue", "Fixed on", "Work done", "Money", "Checked by", "Checked on", "Sent back"]]
+    var rows = [["No", "Reported", "Reported by", "Place", "Exact spot", "Kind", "Title", "Urgent", "Status", "Fixed by", "Cost / service", "Due", "Overdue", "Fixed on", "Work done", "Money", "Checked by", "Checked on", "Sent back"]]
       .concat(filtered().map(function (j) {
         return [j.no, j.at ? new Date(j.at).toLocaleString() : "", j.reportedBy, placeLabel(j), j.area, catName(j.cat).replace(/^\S+\s/, ""), j.title, j.prio === "urgent" ? "Yes" : "",
-          (ST[j.status] || [""])[0], whoFix(j).replace(/^\S+\s/, ""), j.due || "", overdue(j) ? "Yes" : "", j.doneAt ? new Date(j.doneAt).toLocaleString() : "", j.doneNote || "",
+          (ST[j.status] || [""])[0], whoFix(j).replace(/^\S+\s/, ""), isChk(j) ? "" : coverTxt(j, true), j.due || "", overdue(j) ? "Yes" : "", j.doneAt ? new Date(j.doneAt).toLocaleString() : "", j.doneNote || "",
           ({ waiting: "Waiting for owner", approved: "Approved", rejected: "Not approved" })[j.money] || "", j.confirmedBy || "", j.confirmedAt ? new Date(j.confirmedAt).toLocaleString() : "", j.reopened || ""];
       }));
     var sheets = [{ name: "Maintenance", rows: rows }];

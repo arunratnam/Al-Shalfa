@@ -347,7 +347,7 @@
     "Damage details (e.g. 3 cartons crushed at the bottom, found on arrival)": "تفاصيل الضرر (مثال: 3 كراتين مسحوقة في الأسفل، وُجدت عند الوصول)",
     "No damage photos": "لا توجد صور للضرر", "Damage photo": "صورة الضرر", "New damage photo": "صورة ضرر جديدة",
         "Delivered by (optional)": "سلّمها (اختياري)", "Collected by (optional)": "استلمها (اختياري)", "— Not needed —": "— غير مطلوب —",
-    "Customer's own person / other (type name)": "شخص من طرف العميل / آخر (اكتب الاسم)", "Our staff": "موظفونا", "Name of the person": "اسم الشخص",
+    "Customer's own person / other (type name)": "شخص من طرف العميل / آخر (اكتب الاسم)", "Our staff": "موظفونا", "Cost / service": "التكلفة / الخدمة", "🔁 Under service contract / warranty": "🔁 ضمن عقد صيانة / ضمان", "🆓 Free – no cost": "🆓 مجاني – بدون تكلفة", "💰 Paid job": "💰 عمل مدفوع", "❓ Not decided yet": "❓ لم يُحدد بعد", "Contract / warranty with (optional)": "العقد / الضمان مع (اختياري)", "Company you know (optional)": "شركة تعرفها (اختياري)", "Name of the person": "اسم الشخص",
     "Name (if not the person above)": "الاسم (إذا لم يكن الشخص أعلاه)",
         "Reports": "التقارير", "Daily movement": "الحركة اليومية", "Customers": "العملاء", "No goods IN or OUT on this day.": "لا يوجد دخول أو خروج بضائع في هذا اليوم.",
     "Share daily report": "مشاركة التقرير اليومي", "Daily report PDF": "التقرير اليومي PDF", "Movement reports": "تقارير الحركة",
