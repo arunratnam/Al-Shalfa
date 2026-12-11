@@ -230,6 +230,10 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.33 (owner: "make the move details clear without going too far down, easy to read"): customer page "📦 Goods in store now" item rows
+  (`custStock` in warehouse.js) = line 1 name · package + CBM on the right, line 2 small chips (expiry, "📥 In 11 Dec · today", 🏷️ pallet IDs),
+  line 3 one move line "⇄ MA-GR1-S-9 → here · 11 Dec MV-2026-0003" (short dates without the year this year); the shelf CBM shows only when a shelf
+  has 2+ items ("2 items · 6.480 CBM"). CSS `.cs-l1`, `.cs-chips`, `.cs-c`, `.cs-mv`. About half the height. No rules change.
 - 8.9.32 (owner: "web page full screen display, good resolution, always keep" + "clean and neat, like a global web page"): PC only –
   pages use the whole width beside the menu (`main` max-width none ≥ 900 px, 28 px sides; 16.5 px text ≥ 1600 px; antialiased text); pages with a
   form (`main:has(form.stack)`) stay a centred 1180 px column; ⛶ **Full screen** button in the top bar (`fsOk()` = PC browser, not the Android app;

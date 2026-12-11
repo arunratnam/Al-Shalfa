@@ -1475,12 +1475,16 @@
         w.custs.forEach(function (cc) { cc.list.forEach(function (b) { var g = byShelf.filter(function (x) { return x.loc === b.loc; })[0]; if (!g) byShelf.push(g = { loc: b.loc, list: [], cbm: 0 }); g.list.push(b); g.cbm += b.cbm; }); });
         return '<div class="card cs-wh"><div class="cs-wh-h"><b>🏢 ' + e(w.name) + "</b><span>" + EZInv.fq(w.qty) + " · <b>" + n3(w.cbm) + " CBM</b></span></div>" +
           byShelf.map(function (g) {
-            return '<div class="cs-shelf"><a class="cs-loc" href="#/scan/loc/' + encodeURIComponent(w.id) + "/" + encodeURIComponent(g.loc || "") + '">📍 ' + e(g.loc || "Not on a shelf") + '</a><span class="cs-sc">' + n3(g.cbm) + " CBM</span>" +
+            return '<div class="cs-shelf"><a class="cs-loc" href="#/scan/loc/' + encodeURIComponent(w.id) + "/" + encodeURIComponent(g.loc || "") + '">📍 ' + e(g.loc || "Not on a shelf") + '</a>' + (g.list.length > 1 ? '<span class="cs-sc">' + g.list.length + " items · " + n3(g.cbm) + " CBM</span>" : "") +
               g.list.map(function (b) {
-                var lm = EZInv.lastMove(b);
-                return '<a class="cs-item" href="#/inv/i/' + encodeURIComponent(b.key) + '"><span class="cs-q' + (b.qty < 0 ? " neg" : "") + '">' + e(EZInv.fq(b.qty, b.per)) + '</span><span class="cs-d"><b>' + e(b.desc || "") + "</b> <small>" + e(pkgName(b.pkg)) + " · " + n3(b.cbm) + " CBM</small>" +
-                  "<small>In since " + e(A.fmtDate(b.first)) + " (" + EZInv.ageDays(b.first) + " days)" + ((b.pids || []).length ? " · 🏷️ " + e(b.pids.join(", ")) : "") + "</small>" +
-                  (lm ? '<small class="cs-mv">⇄ Moved here ' + e(A.fmtDate(lm.date)) + " from " + e(lm.from || "") + " (" + e(lm.no || "") + ")</small>" : "") + "</span>" + (b.exp ? EZInv.expChip(b.exp) : "") + "</a>";
+                // 8.9.33 (owner: "clear, not too much downward, easy to read"): one line name + CBM, one row of chips, one short move line
+                var lm = EZInv.lastMove(b), age = EZInv.ageDays(b.first);
+                var sd = function (d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ""); return m ? Number(m[3]) + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[Number(m[2]) - 1] + (m[1] !== A.today().slice(0, 4) ? " " + m[1] : "") : A.fmtDate(d); };
+                return '<a class="cs-item" href="#/inv/i/' + encodeURIComponent(b.key) + '"><span class="cs-q' + (b.qty < 0 ? " neg" : "") + '">' + e(EZInv.fq(b.qty, b.per)) + '</span><span class="cs-d">' +
+                  '<span class="cs-l1"><b>' + e(b.desc || "") + "</b> <small>" + e(pkgName(b.pkg)) + '</small><em>' + n3(b.cbm) + " CBM</em></span>" +
+                  '<span class="cs-chips">' + (b.exp ? EZInv.expChip(b.exp) : "") + '<span class="cs-c">📥 In ' + e(sd(b.first)) + " · " + (age === 0 ? "today" : age + (age === 1 ? " day" : " days")) + "</span>" +
+                  ((b.pids || []).length ? '<span class="cs-c">🏷️ ' + e(b.pids.join(", ")) + "</span>" : "") + "</span>" +
+                  (lm ? '<span class="cs-mv">⇄ <b>' + e(lm.from || "") + "</b> → here · " + e(sd(lm.date)) + ' <i>' + e(lm.no || "") + "</i></span>" : "") + "</span></a>";
               }).join("") + "</div>";
           }).join("") + "</div>";
       }).join("");

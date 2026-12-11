@@ -1144,6 +1144,10 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.33 (owner: "make the move details clear without going too far down, easy to read"): customer page "📦 Goods in store now" item rows
+  (`custStock` in warehouse.js) = line 1 name · package + CBM on the right, line 2 small chips (expiry, "📥 In 11 Dec · today", 🏷️ pallet IDs),
+  line 3 one move line "⇄ MA-GR1-S-9 → here · 11 Dec MV-2026-0003" (short dates without the year this year); the shelf CBM shows only when a shelf
+  has 2+ items ("2 items · 6.480 CBM"). CSS `.cs-l1`, `.cs-chips`, `.cs-c`, `.cs-mv`. About half the height. No rules change.
 - 8.9.32 (owner: "web page full screen display, good resolution, always keep" + "clean and neat, like a global web page"): PC only –
   pages use the whole width beside the menu (`main` max-width none ≥ 900 px, 28 px sides; 16.5 px text ≥ 1600 px; antialiased text); pages with a
   form (`main:has(form.stack)`) stay a centred 1180 px column; ⛶ **Full screen** button in the top bar (`fsOk()` = PC browser, not the Android app;
