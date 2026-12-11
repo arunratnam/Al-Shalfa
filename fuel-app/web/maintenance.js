@@ -385,7 +385,7 @@
   function paidOf(j) { return paysOf(j).reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0); }
   function ownerPays(j) {
     var ps = paysOf(j), ap = approvedOf(j), pd = paidOf(j);
-    return '<div class="card stack mt-cost"><div class="spread"><div class="eyebrow">💵 Payment – only you see this</div><b>' + (pd ? kd(pd) + " KD paid" : "Not paid") + "</b></div>" +
+    return '<div class="card stack mt-cost"><div class="spread"><div class="eyebrow">💵 Payment – only you see this</div><b>' + (pd ? kd(pd) + " KD paid" : ap ? "Not paid yet" : "No cost") + "</b></div>" +
       (ap && pd < ap - 0.0005 ? '<div class="sub" style="margin:0">Approved ' + kd(ap) + " KD · still to pay " + kd(ap - pd) + " KD</div>" : "") +
       ps.map(function (x) {
         return '<div class="mt-cost-row"><div class="spread"><b>' + kd(x.amount) + " KD · " + e(x.method || "") + '</b><span class="sub" style="margin:0">' + e(A.fmtDate(x.date)) + "</span></div>" +
