@@ -41,7 +41,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   in the chat; keep it in the scratchpad, never commit it. The default password in `build.sh` works for it.
 - Tools: `apt-get install -y aapt apksigner zipalign dalvik-exchange` (if missing). Android jar: download
   `https://repo1.maven.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar`.
-- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 110, versionName 8.9.13), then
+- Bump `versionCode` in `fuel-app/android/AndroidManifest.xml` (now 111, versionName 8.9.23), then
   `cd fuel-app/android && ANDROID_ALL=<jar> KEYSTORE=<keystore> ./build.sh`.
 - Check `apksigner verify --print-certs EZ-STORAGES.apk` → SHA-256 `e900a055038465f2af3bdb0522b1a4f9d1c77bb75a6f0dc9397e559c18ab9763`
   (same key = installs over the old app, nobody loses data). Commit the APK and send it to the owner (SendUserFile).
@@ -219,6 +219,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- **APK 8.9.23** (versionCode 111) sent 2026-12-11 – includes everything up to 8.9.23 (maintenance, services, checks, urgent card, reports).
 - 8.9.23 (owner's example: Ardiya staff report the frozen room temperature as urgent with proof and a company name; it shows on Home; the owner sends the
   report to that company; the staff member marks it done and shares the report on WhatsApp): report form "Company to call (optional)" + phone (`suggestVendor`,
   `suggestPhone`); office Home / dashboard red pulsing card "🚨 Urgent maintenance" (`.mt-urgent`, up to 4 rows with the first photo, place, reporter, time,
