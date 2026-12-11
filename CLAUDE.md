@@ -1141,7 +1141,8 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   shown on the job, rows, PDFs, Excel, WhatsApp; staff form / banner "Sent to management – they take it from here".
 
 - 8.9.28 (warehouse): optional 🏭 MFG date per Goods IN line (`items[].mfg`, information only; bucket `b.mfg`), on the note page, PDF, Stock Expiry tab,
-  item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO.
+  item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
+  (`settings/appcfg.mfg`, `W.mfgOn`).
 
 ## Own domain (live 2026-12-02)
 

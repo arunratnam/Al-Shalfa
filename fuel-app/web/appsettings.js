@@ -36,7 +36,7 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      shelfCard() + itemsCard() + qmCard();
+      shelfCard() + mfgCard() + itemsCard() + qmCard();
   }
   // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main owner only; server: functions/quickmove.js)
   var Q = { cfg: null, out: [], log: [], subs: [], uid: "" };
@@ -138,6 +138,15 @@
       '<div class="row" style="gap:8px;align-items:end"><label class="field" style="flex:1;margin:0"><span>CBM per shelf</span><input id="as-shelf" type="number" inputmode="decimal" min="0.1" step="0.1" value="' + cur + '"></label>' +
       '<button class="btn primary" data-as="shelf">Save</button></div></div>';
   }
+  /** 8.9.29 (owner: "too many dates, staff get confused – keep it in App settings"): the 🏭 MFG date box on Goods IN, off by default */
+  function mfgCard() {
+    var on = K.cfg.mfg === true;
+    return '<div class="section-title"><h2>🏭 Manufacturing (MFG) date</h2></div><div class="card stack">' +
+      '<p class="sub" style="margin:0">Shows a 🏭 MFG date box on each Goods IN line (information only – stock age uses the Received date, release order the Expiry). Off = staff see only Received and Expiry.</p>' +
+      '<div class="as-fmts">' + [[false, "Off", "No MFG box on Goods IN."], [true, "On", "Goods IN lines have an optional 🏭 MFG date."]].map(function (f) {
+        return '<button type="button" class="card as-fmt' + (on === f[0] ? " on" : "") + '" data-as="mfg" data-v="' + (f[0] ? "1" : "0") + '"><b class="as-tt">' + f[1] + '</b><span class="as-tx">' + f[2] + '</span><span class="as-pick">' + (on === f[0] ? "✓ In use" : "Use this") + "</span></button>";
+      }).join("") + "</div></div>";
+  }
   function itemsCard() {
     var cur = K.cfg.items === "owner" || K.cfg.items === "all" ? K.cfg.items : "off";
     return '<div class="section-title"><h2>📋 Item list (SKU) per customer <span class="chip">Demo</span></h2></div>' +
@@ -160,6 +169,14 @@
         .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); });
       return;
     }
+    if (el.getAttribute("data-as") === "mfg") {
+      var mv = v === "1";
+      if (((K.cfg || {}).mfg === true) === mv) return;
+      A.S.db().collection("settings").doc("appcfg").set({ mfg: mv, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+        .then(function () { A.toast(mv ? "🏭 MFG date box is on for Goods IN" : "🏭 MFG date box is off"); })
+        .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); });
+      return;
+    }
     if (el.getAttribute("data-as") === "items") {
       if (((K.cfg || {}).items || "off") === v) return;
       A.S.db().collection("settings").doc("appcfg").set({ items: v, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
@@ -177,7 +194,7 @@
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · shelf limit · goods note format · item list · QuickMove" }] : [];
+      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · shelf limit · MFG date · goods note format · item list · QuickMove" }] : [];
     },
     holdRefresh: function () { return false; }
   });

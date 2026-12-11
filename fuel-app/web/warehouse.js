@@ -310,7 +310,7 @@
       // 8.7.34 (owner): received date per line (empty = the note's date) – Goods IN only
       (W.formType !== "out" ? '<label class="wh-rcv">📥 Received<input data-k="rcv" type="date" title="Date the goods came into our warehouse (empty = the note date)" value="' + e(it.rcv || "") + '"></label>' : "") +
       // 8.9.28 (owner): manufacturing date – information only (age / FIFO keep using the received date, FEFO the expiry)
-      (W.formType !== "out" || it.mfg ? '<label class="wh-mfg">🏭 MFG date<input data-k="mfg" type="date" title="Manufacturing date (optional, information only)" value="' + e(it.mfg || "") + '"' + (it.stk ? " readonly" : "") + "></label>" : "") +
+      ((W.mfgOn && W.formType !== "out") || it.mfg ? '<label class="wh-mfg">🏭 MFG date<input data-k="mfg" type="date" title="Manufacturing date (optional, information only)" value="' + e(it.mfg || "") + '"' + (it.stk ? " readonly" : "") + "></label>" : "") +
       '<label class="wh-exp">📅 Expiry' + (skuFefo(it) ? " *" : "") + '<input data-k="exp" type="date" title="Expiry date (if the goods have one)" value="' + e(it.exp || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
@@ -2393,6 +2393,7 @@
       add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) {
         var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
         W.shelfMax = Number(d.shelfMax) > 0 ? Number(d.shelfMax) : 8; // 8.9.15 CBM limit per shelf / pallet
+        W.mfgOn = d.mfg === true; // 8.9.29 MFG date box only when the owner turns it on (App settings)
         if (f !== W.fmt || im !== W.itemsMode) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
       }, function () {}));
       add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; });
