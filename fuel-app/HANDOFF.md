@@ -230,6 +230,11 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.32 (owner: "web page full screen display, good resolution, always keep" + "clean and neat, like a global web page"): PC only –
+  pages use the whole width beside the menu (`main` max-width none ≥ 900 px, 28 px sides; 16.5 px text ≥ 1600 px; antialiased text); pages with a
+  form (`main:has(form.stack)`) stay a centred 1180 px column; ⛶ **Full screen** button in the top bar (`fsOk()` = PC browser, not the Android app;
+  `fsToggle()`, choice in localStorage `ezstaff-fs`; a browser only allows full screen after a click, so with it on the first click on the page
+  re-enters it – one-time click listener); Item list search box styled (`.wh-isearch`). Phones unchanged. No rules change.
 - 8.9.31 (owner, PC: "why can't I move with the arrow keys and see the details?"): wide tables (`markWideTables()` in app.js) on a PC (hover + fine
   pointer) get ‹ › buttons in the hint ("Click the table, then use the ← → keys (or Shift + mouse wheel)…"), `tabindex=0` + keydown on the table
   only (← → 80 px, Shift ×4, Home / End), focus on click; thicker grab-able scrollbar; on screens ≥ 1200 px a page with a wide table grows to 1600 px

@@ -607,8 +607,29 @@
       (!LOCAL && st.user.active !== false && window.EZBell ? (function (n) {
         return '<a class="bell" href="#/notif" aria-label="Notifications' + (n ? ", " + n + " new" : "") + '">' + ICON.bell + (n ? '<span class="bell-n">' + (n > 99 ? "99+" : n) + "</span>" : "") + "</a>";
       })(window.EZBell.count()) : "") +
+      (fsOk() ? '<button type="button" class="bell fs-top" data-fs="1" aria-label="Full screen" title="Full screen (F11)">' + (document.fullscreenElement ? FS_OFF : FS_ON) + "</button>" : "") +
       avatar(st.user, "a", ' href="#/profile" aria-label="Your profile"');
+    var fb = top.querySelector("[data-fs]");
+    if (fb) fb.addEventListener("click", function () { fsToggle(); });
   }
+  // 8.9.32 (owner: "web page full screen display, always keep"): PC only – ⛶ button in the top bar; the choice is remembered,
+  // and since a browser only allows full screen after a click, the first click on the page brings it back.
+  var FS_ON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  var FS_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  function fsOk() { return !window.EZAndroid && document.fullscreenEnabled && window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches; }
+  function fsToggle() {
+    try {
+      if (document.fullscreenElement) { localStorage.setItem("ezstaff-fs", "0"); document.exitFullscreen(); }
+      else { localStorage.setItem("ezstaff-fs", "1"); document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {}); }
+    } catch (x) {}
+  }
+  document.addEventListener("fullscreenchange", function () { var b = document.querySelector("[data-fs]"); if (b) b.innerHTML = document.fullscreenElement ? FS_OFF : FS_ON; });
+  (function () {
+    var again = function () {
+      try { if (fsOk() && !document.fullscreenElement && localStorage.getItem("ezstaff-fs") === "1") document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {}); } catch (x) {}
+    };
+    document.addEventListener("click", function (ev) { if (!ev.target.closest || !ev.target.closest("[data-fs]")) again(); }, { once: true, capture: true });
+  })();
 
   // ------------------------------------------------------------------ "More": sections that don't fit the bottom bar
 

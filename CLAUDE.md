@@ -1144,6 +1144,11 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.32 (owner: "web page full screen display, good resolution, always keep" + "clean and neat, like a global web page"): PC only –
+  pages use the whole width beside the menu (`main` max-width none ≥ 900 px, 28 px sides; 16.5 px text ≥ 1600 px; antialiased text); pages with a
+  form (`main:has(form.stack)`) stay a centred 1180 px column; ⛶ **Full screen** button in the top bar (`fsOk()` = PC browser, not the Android app;
+  `fsToggle()`, choice in localStorage `ezstaff-fs`; a browser only allows full screen after a click, so with it on the first click on the page
+  re-enters it – one-time click listener); Item list search box styled (`.wh-isearch`). Phones unchanged. No rules change.
 - 8.9.31 (owner, PC: "why can't I move with the arrow keys and see the details?"): wide tables (`markWideTables()` in app.js) on a PC (hover + fine
   pointer) get ‹ › buttons in the hint ("Click the table, then use the ← → keys (or Shift + mouse wheel)…"), `tabindex=0` + keydown on the table
   only (← → 80 px, Shift ×4, Home / End), focus on click; thicker grab-able scrollbar; on screens ≥ 1200 px a page with a wide table grows to 1600 px
