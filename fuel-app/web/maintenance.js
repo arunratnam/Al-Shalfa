@@ -20,7 +20,13 @@
   "use strict";
 
   var A;
-  var T = { list: [], loaded: false, tab: "open", place: "all", q: "", ph: [], phCache: {}, costs: [], mtOwner: "", qph: [] };
+  var P = { list: [], loaded: false, ran: 0 };
+  var PAYM = ["Cash", "Link paid", "WAMD transfer", "Bank transfer", "Card"];
+  var T = { pays: [], payM: "", list: [], loaded: false, tab: "open", place: "all", q: "", ph: [], phCache: {}, costs: [], mtOwner: "", qph: [] };
+  var LEAD = 3; // a service job is made this many days before it is due
+  var PRESETS = [["Water dispenser – change the filter", "office", "plumb", 3, "months"], ["Frozen room – service and check", "", "ac", 1, "months"],
+    ["AC – clean the filters", "", "ac", 1, "months"], ["Pest control", "", "clean", 1, "months"], ["Fire extinguishers – check", "", "fire", 12, "months"],
+    ["Forklift – service", "", "equip", 3, "months"], ["Generator – check", "", "elec", 1, "months"]];
   var FOR = ["Parts / materials", "Outside company / labour", "Tools / equipment", "Other"];
   var MAXPH = 6;
   var CATS = [["elec", "⚡ Electrical"], ["plumb", "🚰 Plumbing / water"], ["ac", "❄️ AC / cooling"], ["door", "🚪 Doors / shutters / locks"],
@@ -62,7 +68,13 @@
     if (er && /permission/i.test((er.code || "") + " " + (er.message || ""))) return "Firebase refused this – the new rules for Maintenance are not published yet. Tell the owner.";
     return A.S.friendly(er).message;
   }
-  function chip(j) { var s = ST[j.status] || ["", ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
+  function chip(j) {
+    if (j.status === "closed" && j.submittedAt) return '<span class="status good">📤 Sent to ' + e(j.submittedTo || "accounts") + "</span>";
+    if (j.status === "closed" && j.verifiedAt) return '<span class="status good">✔ Verified</span>';
+    if (j.status === "closed") return '<span class="status warn">✓ Done – to verify</span>';
+    var s = ST[j.status] || ["", ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>";
+  }
+  function toVerify(j) { return j.status === "closed" && !j.verifiedAt; }
   function whoFix(j) { return j.vendor ? "🏗️ " + j.vendor : j.assignName ? "👷 " + j.assignName : "Not assigned yet"; }
 
   // ------------------------------------------------------------------ lists
@@ -76,6 +88,8 @@
       if (live(j) && isWorker(j)) c.mine++;
     });
     c.money = owner() ? waitingMoney().length : 0;
+    c.verify = owner() ? T.list.filter(toVerify).length : 0;
+    c.plansDue = P.list.filter(function (x) { return x.active !== false && x.next && x.next <= A.today(); }).length;
     return c;
   }
   function filtered() {
@@ -85,6 +99,7 @@
       if (T.tab === "open" && !live(j)) return false;
       if (T.tab === "check" && j.status !== "done") return false;
       if (T.tab === "money" && !(j.money === "waiting" && live(j))) return false;
+      if (T.tab === "verify" && !toVerify(j)) return false;
       if (T.tab === "mine" && !(isWorker(j) || j.reportedByUid === me())) return false;
       if (T.tab === "closed" && j.status !== "closed" && j.status !== "cancelled") return false;
       if (q && [j.no, j.title, j.desc, j.area, placeLabel(j), catName(j.cat), j.assignName, j.vendor, j.reportedBy].join(" ").toLowerCase().indexOf(q) < 0) return false;
@@ -103,10 +118,15 @@
   function viewMain() {
     if (!can()) return '<div class="card empty"><b>Maintenance</b>Sign in to report or follow maintenance work.</div>';
     var c = counts(), list = filtered();
-    var tabs = (c.money ? [["money", "💰 Approve (" + c.money + ")"]] : []).concat([["open", "🔧 Open" + (c.open ? " (" + c.open + ")" : "")], ["check", "✅ To check" + (c.check ? " (" + c.check + ")" : "")], ["mine", "👤 Mine"], ["closed", "✓ Done"], ["all", "All"]]);
+    var tabs = (c.money ? [["money", "💰 Approve (" + c.money + ")"]] : []).concat(c.verify ? [["verify", "🔍 Verify (" + c.verify + ")"]] : []).concat([["open", "🔧 Open" + (c.open ? " (" + c.open + ")" : "")], ["check", "✅ To check" + (c.check ? " (" + c.check + ")" : "")], ["mine", "👤 Mine"], ["closed", "✓ Done"], ["all", "All"]]);
     var mk = A.today().slice(0, 7), apprMonth = owner() ? T.costs.filter(function (x) { return x.status === "approved" && x.decidedAt && (A.dateOf ? A.dateOf(x.decidedAt) : "").slice(0, 7) === mk; }) : [];
     return '<div class="mt-hero"><div><div class="mt-hero-t">🛠️ Maintenance</div><div class="mt-hero-s">Report any problem at the warehouses, office or staff accommodation – follow it until it is checked and done.</div></div>' +
       '<a class="btn mt-add" href="#/mt/new">+ Report a problem</a></div>' +
+      '<div class="btn-row" style="margin-top:10px"><a class="btn" href="#/mt/plans">🔁 Services' + (c.plansDue ? ' <b class="warnline">(' + c.plansDue + " due)</b>" : "") + "</a>" +
+      (owner() ? '<button class="btn primary" data-mt="report">📄 Report to accounts / boss</button>' : "") +
+      (owner() ? '<a class="btn" href="#/mt/pay">💵 Maintenance & expenses</a>' : "") +
+      (owner() && c.money ? '<button class="btn" data-mt="ask-all">📨 Ask boss / accounts (' + c.money + ")</button>" : "") + "</div>" +
+      (c.verify ? '<div class="banner warn banner-link" data-mt-tab="verify" style="margin-top:10px">🔍 ' + c.verify + (c.verify > 1 ? " finished jobs wait" : " finished job waits") + " for your verification →</div>" : "") +
       '<div class="kpis" style="margin:12px 0">' + A.kpi("Open", c.open, "", "not fixed yet") + A.kpi("Overdue", c.over, "", "past the due date") +
       A.kpi("To check", c.check, "", "fixed – confirm") + A.kpi("For me", c.mine, "", "jobs to do") + "</div>" +
       (c.money ? '<div class="banner bad banner-link" data-mt-tab="money">💰 ' + c.money + (c.money > 1 ? " jobs need" : " job needs") + " your money approval →</div>" : "") +
@@ -201,8 +221,8 @@
     return (ids || []).length ? '<div class="wh-photos view">' + ids.map(function (id) { return '<div class="wh-ph"><img alt="Photo" data-mtph="' + e(id) + '"' + (T.phCache[id] ? ' src="' + T.phCache[id] + '"' : "") + "></div>"; }).join("") + "</div>" : "";
   }
   function steps(j) {
-    var s = ["open", "assigned", "working", "done", "closed"], at = s.indexOf(j.status);
-    var names = ["Reported", "Assigned", "Working", "Fixed", "Checked ✓"];
+    var s = ["open", "assigned", "working", "done", "closed", "verified"], at = j.verifiedAt ? 5 : s.indexOf(j.status);
+    var names = ["Reported", "Assigned", "Working", "Fixed", "Checked", "Verified ✔"];
     return '<div class="mt-steps">' + s.map(function (x, i) { return '<div class="mt-step' + (i < at ? " past" : i === at ? " now" : "") + '"><i></i><span>' + names[i] + "</span></div>"; }).join("") + "</div>";
   }
   function viewJob(id) {
@@ -217,17 +237,22 @@
     if (canAsk(j)) acts.push('<button class="btn" data-mt="money" data-id="' + e(j.id) + '">💰 Needs money</button>');
     if (canCheck(j)) acts.push('<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">👍 Yes, it is fixed</button><button class="btn bad" data-mt="notok" data-id="' + e(j.id) + '">↩ Not fixed</button>');
     if (office() && live(j)) acts.push('<button class="btn" data-mt="cancel" data-id="' + e(j.id) + '">Cancel job</button>');
-    if (office() && (j.status === "closed" || j.status === "cancelled")) acts.push('<button class="btn" data-mt="reopen" data-id="' + e(j.id) + '">↺ Open again</button>');
+    if (owner() && toVerify(j)) acts.push('<button class="btn primary" data-mt="verify" data-id="' + e(j.id) + '">🔍 Verify – all correct</button><button class="btn bad" data-mt="unverify" data-id="' + e(j.id) + '">↩ Not OK – open again</button>');
+    if (office() && (j.status === "cancelled" || (j.status === "closed" && !j.verifiedAt)) && !(owner() && toVerify(j))) acts.push('<button class="btn" data-mt="reopen" data-id="' + e(j.id) + '">↺ Open again</button>');
     if ((office() || (j.reportedByUid === me() && j.status === "open")) && live(j)) acts.push('<a class="btn" href="#/mt/edit/' + e(j.id) + '">Edit</a>');
     acts.push('<button class="btn" data-mt="wa" data-id="' + e(j.id) + '">Share on WhatsApp</button>');
     var wait = j.status === "done" ? (canCheck(j) ? '<div class="banner warn">✅ ' + e(j.doneBy || "") + " says this is fixed. Please go and check it, then confirm below.</div>" :
       '<div class="banner info">✅ Marked fixed – waiting for ' + e(j.reportedBy || "the reporter") + " or the office to check it.</div>") : "";
-    var mon = hold ? '<div class="banner warn">💰 A cost was sent to the owner for approval – the work waits until he approves.</div>' :
+    var mon = hold ? '<div class="banner warn">💰 ' + (j.moneyAsk ? "The cost is with " + e(j.moneyAsk) + " for approval" : "A cost was sent to the owner for approval") + " – the work waits until it is approved.</div>" :
       j.money === "rejected" ? '<div class="banner bad">💰 The owner did not approve the cost' + (j.moneyNote ? ": " + e(j.moneyNote) : "") + ". Ask again with a new cost, or go on without it.</div>" :
       j.money === "approved" ? '<div class="banner good">💰 The owner approved the cost – go ahead.</div>' : "";
     return back("#/mt", "Maintenance") + '<div class="spread"><h1>' + (j.prio === "urgent" ? "🚨 " : "") + e(j.title || "") + "</h1>" + chip(j) + "</div>" +
       '<p class="sub">' + e(j.no || "") + " · " + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</p>" + steps(j) + wait +
-      mon + (owner() ? ownerCosts(j) : "") +
+      mon + (owner() ? ownerCosts(j) + (j.status !== "cancelled" && (!live(j) || approvedOf(j) || paysOf(j).length) ? ownerPays(j) : "") : "") +
+      (j.planId ? '<div class="banner info">🔁 Regular service' + (planOf(j.planId) ? " – every " + e(everyTxt(planOf(j.planId))) : "") + '. <a href="#/mt/plans">See services →</a></div>' : "") +
+      (j.verifiedAt ? '<div class="banner good">✔ Verified by ' + e(j.verifiedBy || "") + " · " + e(new Date(j.verifiedAt).toLocaleString()) + (j.verifyNote ? " · " + e(j.verifyNote) : "") +
+        (j.submittedAt ? "<br>📤 Sent to " + e(j.submittedTo || "") + " · " + e(j.reportNo || "") + " · " + e(new Date(j.submittedAt).toLocaleString()) : "") + "</div>" :
+        toVerify(j) ? '<div class="banner warn">🔍 Done and checked – waiting for the owner to verify.</div>' : "") +
       (overdue(j) ? '<div class="banner bad">⏰ Overdue – it was due ' + e(A.fmtDate(j.due)) + ".</div>" : "") +
       '<div class="btn-row" style="margin:12px 0">' + acts.join("") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Place", e(placeLabel(j))) + kv("Exact spot", e(j.area || "")) + kv("Kind", e(catName(j.cat))) + kv("Urgent", j.prio === "urgent" ? "🚨 Yes" : "No") +
@@ -314,6 +339,8 @@
         upd(j, data, ok ? "Checked – fixed ✓" + (note ? ": " + note : "") : "Not fixed – sent back: " + note, ok ? "Closed – thank you" : "Sent back to " + (j.assignName || j.vendor || "the office")).then(function () {
           var to = [j.doneByUid, j.assignUid, j.assignedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
           if (!ok && !to.length) to = ["_office"];
+          if (ok && T.mtOwner && T.mtOwner !== me()) A.ping([T.mtOwner], { title: "🔍 Verify: " + j.title, body: j.no + " · " + placeLabel(j) + " · done by " + (j.doneBy || "") + ", checked by " + (user().name || ""), href: "#/mt/j/" + j.id });
+          if (ok) advancePlan(j);
           if (to.length) A.ping(to, { title: ok ? "👍 Confirmed fixed: " + j.title : "↩ Not fixed: " + j.title, body: j.no + " · " + (note || "") + " · " + (user().name || ""), href: "#/mt/j/" + j.id, prio: ok ? "" : "high" });
         }).catch(function () {});
       };
@@ -353,6 +380,169 @@
     if (box) box.innerHTML = T.qph.map(function (d, i) { return '<div class="wh-ph"><img alt="Quotation" src="' + d + '"><button type="button" class="wh-ph-x" data-mt="qph-x" data-i="' + i + '" aria-label="Remove">×</button></div>'; }).join("");
   }
   /** the owner's own card on the job page: every money request with Approve / Not approved */
+  function paysOf(j) { return T.pays.filter(function (x) { return x.jobId === j.id; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }); }
+  function approvedOf(j) { return costsOf(j).filter(function (c) { return c.status === "approved"; }).reduce(function (a, c) { return a + (Number(c.amount) || 0); }, 0); }
+  function paidOf(j) { return paysOf(j).reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0); }
+  function ownerPays(j) {
+    var ps = paysOf(j), ap = approvedOf(j), pd = paidOf(j);
+    return '<div class="card stack mt-cost"><div class="spread"><div class="eyebrow">💵 Payment – only you see this</div><b>' + (pd ? kd(pd) + " KD paid" : "Not paid") + "</b></div>" +
+      (ap && pd < ap - 0.0005 ? '<div class="sub" style="margin:0">Approved ' + kd(ap) + " KD · still to pay " + kd(ap - pd) + " KD</div>" : "") +
+      ps.map(function (x) {
+        return '<div class="mt-cost-row"><div class="spread"><b>' + kd(x.amount) + " KD · " + e(x.method || "") + '</b><span class="sub" style="margin:0">' + e(A.fmtDate(x.date)) + "</span></div>" +
+          "<div>Paid to " + e(x.paidTo || "—") + (x.ref ? " · Ref " + e(x.ref) : "") + (x.note ? " · " + e(x.note) : "") + "</div>" +
+          ((x.photos || []).length ? '<div class="wh-photos view">' + x.photos.map(function (d) { return '<div class="wh-ph"><img alt="Receipt" src="' + d + '" data-mt-qview="1" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") +
+          '<div><button class="link" data-mt="pay-del" data-id="' + e(j.id) + '" data-p="' + e(x.id) + '">Delete this payment</button></div></div>';
+      }).join("") +
+      '<div class="btn-row"><button class="btn' + (ap && !pd ? " primary" : "") + '" data-mt="pay" data-id="' + e(j.id) + '">💵 Mark paid</button><a class="btn" href="#/mt/pay">Maintenance expenses →</a></div></div>';
+  }
+  function paySheet(j) {
+    T.qph = [];
+    var ap = approvedOf(j), pd = paidOf(j);
+    A.sheet('<h2 style="margin:0 0 4px">💵 Mark paid</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – goes to your Maintenance expenses (only you see it).</p>" +
+      '<div class="grid2"><div class="field"><label>Amount KD</label><input id="py-kd" type="number" inputmode="decimal" min="0" step="0.001" value="' + (ap > pd ? kd(ap - pd) : "") + '"></div>' +
+      '<div class="field"><label>Date paid</label><input id="py-d" type="date" value="' + A.today() + '" max="' + A.today() + '"></div></div>' +
+      '<div class="field"><label>How</label><select id="py-m" data-nosearch>' + PAYM.map(function (m) { return "<option>" + e(m) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label>Paid to</label><input id="py-to" value="' + e(j.vendor || "") + '" placeholder="e.g. Al Noor AC Services, shop name, staff name"></div>' +
+      '<div class="field"><label>Invoice / reference (optional)</label><input id="py-ref"></div>' +
+      '<div class="field"><label>Note (optional)</label><input id="py-note"></div>' +
+      '<div class="eyebrow">Receipt / invoice photo (up to 2)</div><div class="wh-photos" id="mt-qph"></div>' +
+      '<div class="row" style="margin-bottom:10px"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-qfile hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" data-mt-qfile hidden></label></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="py-go">Save payment</button></div>', function (box, close) {
+      qDraw();
+      box.querySelector("#py-go").onclick = function () {
+        var amt = Number(box.querySelector("#py-kd").value), d = box.querySelector("#py-d").value;
+        if (!(amt > 0)) { A.toast("Type the amount paid."); return; }
+        if (!d) { A.toast("Choose the date."); return; }
+        var b = box.querySelector("#py-go"); b.disabled = true; b.textContent = "Saving…";
+        db().collection("mtpay").add({ jobId: j.id, jobNo: j.no || "", title: j.title || "", placeName: placeLabel(j), place: j.place || "", cat: j.cat || "", service: !!j.planId,
+          date: d, amount: Math.round(amt * 1000) / 1000, method: box.querySelector("#py-m").value, paidTo: box.querySelector("#py-to").value.trim(), ref: box.querySelector("#py-ref").value.trim(),
+          note: box.querySelector("#py-note").value.trim(), photos: T.qph.slice(), at: Date.now(), by: user().name || "" }).then(function () {
+          close(); T.qph = []; A.toast("Saved in Maintenance expenses"); A.route();
+        }).catch(function (er) { b.disabled = false; b.textContent = "Save payment"; A.toast(errText(er), 6000); });
+      };
+    });
+  }
+  /** 8.9.21 (owner: "paid maintenance and expenses together, what for what, month-wise and overall"): rows from mtpay + paid expenses */
+  function loadExp() {
+    if (T.exp && Date.now() - T.expAt < 60e3) return;
+    T.expAt = Date.now();
+    db().collection("expenses").where("status", "==", "paid").get().then(function (q) {
+      T.exp = q.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); A.refresh();
+    }).catch(function () { T.exp = []; });
+  }
+  function rows() {
+    var out = T.pays.map(function (x) {
+      return { src: "Maintenance", date: String(x.date || ""), no: x.jobNo, kind: x.service ? "Regular service" : catName(x.cat).replace(/^\S+\s/, ""), what: x.title + (x.note ? " - " + x.note : ""),
+        where: x.placeName || "", to: x.paidTo || "", how: x.method || "", ref: x.ref || "", amount: Number(x.amount) || 0, href: "#/mt/j/" + x.jobId };
+    });
+    (T.exp || []).forEach(function (x) {
+      var d = x.paidAt && A.dateOf ? A.dateOf(x.paidAt) : x.date || "";
+      out.push({ src: "Expense", date: d, no: x.no || "", kind: x.category || "Other", what: x.desc || "", where: x.plate ? "Vehicle " + x.plate : x.place || "",
+        to: x.ownerName || "", how: x.paidMethod || "", ref: x.paidRef || "", amount: Number(x.paidAmount || x.amount) || 0, href: "#/exp/x/" + x.id });
+    });
+    return out.sort(function (a, b) { return a.date.localeCompare(b.date); });
+  }
+  function lastMonths(n) { var m = [], d = new Date(); for (var i = 0; i < n; i++) { var x = new Date(d.getFullYear(), d.getMonth() - i, 1); m.push(x.getFullYear() + "-" + ("0" + (x.getMonth() + 1)).slice(-2)); } return m; }
+  function sumBy(list, f) { var o = {}; list.forEach(function (r) { var k = f(r); o[k] = (o[k] || 0) + r.amount; }); return o; }
+  function bars(o) {
+    var ks = Object.keys(o), mx = Math.max.apply(null, ks.map(function (k) { return o[k]; }).concat([1]));
+    return ks.sort(function (a, b) { return o[b] - o[a]; }).map(function (k) { return '<div class="mt-bar"><span>' + e(k) + '</span><i style="width:' + Math.round(o[k] / mx * 100) + '%"></i><b>' + kd(o[k]) + "</b></div>"; }).join("");
+  }
+  function viewPays() {
+    if (!owner()) return back("#/mt", "Maintenance") + '<div class="card empty"><b>Only the owner sees this.</b></div>';
+    loadExp();
+    var mk = T.payM || A.today().slice(0, 7), all = rows(), inc = T.payInc !== false, overall = mk === "all";
+    var use = all.filter(function (r) { return inc || r.src === "Maintenance"; });
+    var head = back("#/mt", "Maintenance") + '<h1>💵 Maintenance & expenses</h1><p class="sub">🔒 Only you. Paid maintenance jobs' + (inc ? " and paid company expenses" : "") + " – what for, where, how paid.</p>" +
+      '<div class="chips" style="margin-bottom:8px"><button class="chip' + (overall ? " on" : "") + '" data-mt-pm="all">📊 Overall (12 months)</button>' + lastMonths(6).map(function (m) {
+        return '<button class="chip' + (m === mk ? " on" : "") + '" data-mt-pm="' + m + '">' + e(A.monthLabel ? A.monthLabel(m) : m) + "</button>"; }).join("") + "</div>" +
+      '<label class="fuel-tog" style="margin-bottom:10px"><input type="checkbox" data-mt-inc' + (inc ? " checked" : "") + "> Add company expenses (Expenses section)</label>" +
+      (T.exp ? "" : '<p class="sub">Loading expenses…</p>') +
+      '<div class="btn-row" style="margin:6px 0 12px"><button class="btn primary" data-mt="pay-pdf">⬇ PDF</button>' + (A.canShare() ? '<button class="btn" data-mt="pay-share">Share PDF</button>' : "") + '<button class="btn" data-mt="pay-xlsx">⬇ Excel</button></div>';
+    if (overall) {
+      var ms = lastMonths(12).reverse(), mt = 0, ex = 0;
+      var tbl = ms.map(function (m) {
+        var r = use.filter(function (x) { return x.date.slice(0, 7) === m; }), a1 = r.filter(function (x) { return x.src === "Maintenance"; }).reduce(function (s2, x) { return s2 + x.amount; }, 0), a2 = r.filter(function (x) { return x.src === "Expense"; }).reduce(function (s2, x) { return s2 + x.amount; }, 0);
+        mt += a1; ex += a2;
+        return '<tr data-mt-pm="' + m + '" style="cursor:pointer"><td>' + e(A.monthLabel ? A.monthLabel(m) : m) + '</td><td class="r">' + kd(a1) + "</td>" + (inc ? '<td class="r">' + kd(a2) + "</td>" : "") + '<td class="r"><b>' + kd(a1 + a2) + "</b></td></tr>";
+      }).join("");
+      var yr = use.filter(function (x) { return ms.indexOf(x.date.slice(0, 7)) >= 0; });
+      return head + '<div class="kpis">' + A.kpi("Maintenance", kd(mt), "KD", "12 months") + (inc ? A.kpi("Expenses", kd(ex), "KD", "12 months") : "") + A.kpi("Total", kd(mt + ex), "KD", "") + "</div>" +
+        '<div class="section-title"><h2>Month by month</h2></div><div class="card flush table-wrap"><table><thead><tr><th>Month</th><th class="r">Maintenance</th>' + (inc ? '<th class="r">Expenses</th>' : "") + '<th class="r">Total KD</th></tr></thead><tbody>' + tbl +
+        '<tr class="tot"><td><b>Total</b></td><td class="r"><b>' + kd(mt) + "</b></td>" + (inc ? '<td class="r"><b>' + kd(ex) + "</b></td>" : "") + '<td class="r"><b>' + kd(mt + ex) + "</b></td></tr></tbody></table></div>" +
+        '<div class="grid2" style="margin-top:12px"><div class="card stack"><div class="eyebrow">What for (12 months)</div>' + bars(sumBy(yr, function (r) { return r.kind; })) + '</div><div class="card stack"><div class="eyebrow">Where</div>' + bars(sumBy(yr, function (r) { return r.where || "—"; })) + "</div></div>";
+    }
+    var list = use.filter(function (r) { return r.date.slice(0, 7) === mk; });
+    var tm = list.filter(function (r) { return r.src === "Maintenance"; }).reduce(function (a2, r) { return a2 + r.amount; }, 0), te = list.filter(function (r) { return r.src === "Expense"; }).reduce(function (a2, r) { return a2 + r.amount; }, 0);
+    var unpaid = T.list.filter(function (j) { return approvedOf(j) > paidOf(j) + 0.0005 && j.status !== "cancelled"; });
+    return head + '<div class="kpis">' + A.kpi("Maintenance", kd(tm), "KD", list.filter(function (r) { return r.src === "Maintenance"; }).length + " paid") + (inc ? A.kpi("Expenses", kd(te), "KD", list.filter(function (r) { return r.src === "Expense"; }).length + " paid") : "") +
+      A.kpi("Total", kd(tm + te), "KD", "") + A.kpi("Approved, not paid", kd(unpaid.reduce(function (a2, j) { return a2 + approvedOf(j) - paidOf(j); }, 0)), "KD", unpaid.length + " job" + (unpaid.length === 1 ? "" : "s")) + "</div>" +
+      (list.length ? '<div class="grid2"><div class="card stack"><div class="eyebrow">What for</div>' + bars(sumBy(list, function (r) { return r.kind; })) + '</div><div class="card stack"><div class="eyebrow">Where</div>' + bars(sumBy(list, function (r) { return r.where || "—"; })) + "</div></div>" +
+        '<div class="section-title"><h2>Every payment</h2></div><div class="card flush list">' + list.map(function (r) {
+          return '<a class="item" href="' + e(r.href) + '"><div class="main"><div class="t">' + (r.src === "Maintenance" ? "🛠️ " : "🧾 ") + e(r.kind) + " · " + e(r.what) + '</div><div class="s">' + e(A.fmtDate(r.date)) + " · " + e(r.no) + (r.where ? " · " + e(r.where) : "") + (r.to ? " · " + (r.src === "Expense" ? "by " : "to ") + e(r.to) : "") + (r.how ? " · " + e(r.how) : "") + "</div></div>" +
+            '<div class="amt"><b>' + kd(r.amount) + "</b></div></a>"; }).join("") + "</div>" : '<div class="card empty"><b>Nothing paid this month</b>Open a finished job and tap 💵 Mark paid.</div>') +
+      (unpaid.length ? '<div class="section-title"><h2>Approved but not paid yet</h2></div><div class="card flush list">' + unpaid.map(function (j) {
+        return '<a class="item" href="#/mt/j/' + e(j.id) + '"><div class="main"><div class="t">' + e(j.title) + '</div><div class="s">' + e(j.no) + " · " + e(placeLabel(j)) + '</div></div><div class="amt">' + kd(approvedOf(j) - paidOf(j)) + "</div></a>"; }).join("") + "</div>" : "");
+  }
+  function payPdf(share) {
+    var jsPDF = window.jspdf && window.jspdf.jsPDF, mk = T.payM || A.today().slice(0, 7), inc = T.payInc !== false, overall = mk === "all";
+    var use = rows().filter(function (r) { return inc || r.src === "Maintenance"; }), ms = overall ? lastMonths(12).reverse() : [mk];
+    var list = use.filter(function (r) { return ms.indexOf(r.date.slice(0, 7)) >= 0; });
+    if (!list.length) { A.toast("Nothing paid in this period."); return; }
+    var doc = safeDoc(new jsPDF({ unit: "mm", format: "a4", compress: true })), W = 210, M = 14, y = 16, red = [200, 16, 46];
+    var label = overall ? (A.monthLabel ? A.monthLabel(ms[0]) + " - " + A.monthLabel(ms[ms.length - 1]) : ms[0] + " - " + ms[ms.length - 1]) : (A.monthLabel ? A.monthLabel(mk) : mk);
+    var tm = 0, te = 0; list.forEach(function (r) { if (r.src === "Maintenance") tm += r.amount; else te += r.amount; });
+    doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.setTextColor(red[0], red[1], red[2]); doc.text(inc ? "MAINTENANCE & EXPENSES REPORT" : "MAINTENANCE EXPENSES", M, y);
+    doc.setFontSize(10); doc.setTextColor(40, 40, 40); doc.text((A.C.companyName || "") + " · " + label, W - M, y, { align: "right" });
+    y += 7; doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.text("Prepared by " + (user().name || "") + " · " + A.fmtDate(A.today()), M, y);
+    y += 5; doc.setDrawColor(red[0], red[1], red[2]); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); y += 7;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Maintenance " + kd(tm) + " KD" + (inc ? "   ·   Expenses " + kd(te) + " KD   ·   Total " + kd(tm + te) + " KD" : ""), M, y); y += 8;
+    var table = function (cols, data, bold) {
+      var hd = function () { doc.setFillColor(red[0], red[1], red[2]); doc.rect(M, y, W - 2 * M, 7, "F"); doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+        var x = M; cols.forEach(function (c) { doc.text(c[0], c[2] ? x + c[1] - 1.5 : x + 1.5, y + 4.8, c[2] ? { align: "right" } : undefined); x += c[1]; }); y += 7; doc.setTextColor(30, 30, 30); doc.setFont("helvetica", "normal"); };
+      hd();
+      data.forEach(function (cells, i) {
+        doc.setFontSize(8); doc.setFont("helvetica", bold && i === data.length - 1 ? "bold" : "normal");
+        var lines = cells.map(function (t, k) { return doc.splitTextToSize(String(t == null ? "" : t), cols[k][1] - 3); }), h = Math.max.apply(null, lines.map(function (l) { return l.length; })) * 3.6 + 3;
+        if (y + h > 280) { doc.addPage(); y = 16; hd(); doc.setFontSize(8); }
+        if (i % 2) { doc.setFillColor(246, 246, 246); doc.rect(M, y, W - 2 * M, h, "F"); }
+        var x = M; lines.forEach(function (l, k) { doc.text(l, cols[k][2] ? x + cols[k][1] - 1.5 : x + 1.5, y + 4, cols[k][2] ? { align: "right" } : undefined); x += cols[k][1]; }); y += h;
+      });
+      y += 6;
+    };
+    var sec = function (t) { if (y > 262) { doc.addPage(); y = 16; } doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text(t, M, y); doc.setTextColor(30, 30, 30); y += 3; };
+    if (overall) {
+      sec("A. MONTH BY MONTH");
+      var rowsM = ms.map(function (m) { var r = list.filter(function (x) { return x.date.slice(0, 7) === m; }), a1 = 0, a2 = 0; r.forEach(function (x) { if (x.src === "Maintenance") a1 += x.amount; else a2 += x.amount; }); return [A.monthLabel ? A.monthLabel(m) : m, kd(a1)].concat(inc ? [kd(a2)] : []).concat([kd(a1 + a2)]); });
+      rowsM.push(["Total", kd(tm)].concat(inc ? [kd(te)] : []).concat([kd(tm + te)]));
+      table([["Month", 60], ["Maintenance KD", 40, 1]].concat(inc ? [["Expenses KD", 40, 1]] : []).concat([["Total KD", inc ? 42 : 82, 1]]), rowsM, true);
+    }
+    sec((overall ? "B" : "A") + ". WHAT FOR");
+    var k = sumBy(list, function (r) { return r.src + " | " + r.kind; });
+    table([["Type", 40], ["What for", 102], ["KD", 40, 1]], Object.keys(k).sort(function (a2, b2) { return k[b2] - k[a2]; }).map(function (x) { var p2 = x.split(" | "); return [p2[0], p2[1], kd(k[x])]; }).concat([["", "Total", kd(tm + te)]]), true);
+    sec((overall ? "C" : "B") + ". EVERY PAYMENT");
+    table([["Date", 18], ["Type", 20], ["No.", 22], ["What for", 50], ["Where", 28], ["To / by · how", 30], ["KD", 14, 1]], list.map(function (r) {
+      return [A.fmtDate(r.date), r.src, r.no, r.kind + ": " + r.what, r.where, (r.to || "") + (r.how ? " · " + r.how : "") + (r.ref ? " · " + r.ref : ""), kd(r.amount)];
+    }).concat([["", "", "", "Total", "", "", kd(tm + te)]]), true);
+    if (y > 250) { doc.addPage(); y = 20; }
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.text("Prepared and verified by", M, y + 4); doc.text("Received by (Accounts / Management)", W / 2 + 4, y + 4);
+    if (user().signature) { try { doc.addImage(user().signature, "PNG", M, y + 6, 40, 15); } catch (er) {} }
+    doc.line(M, y + 24, M + 70, y + 24); doc.line(W / 2 + 4, y + 24, W / 2 + 74, y + 24); doc.text(user().name || "", M, y + 29); doc.text("Name / date", W / 2 + 4, y + 29);
+    var n = doc.getNumberOfPages();
+    for (var pg = 1; pg <= n; pg++) { doc.setPage(pg); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text((inc ? "Maintenance & expenses " : "Maintenance expenses ") + label + " · page " + pg + " of " + n, W / 2, 292, { align: "center" }); }
+    var blob = doc.output("blob"), name = (inc ? "Maintenance and expenses " : "Maintenance expenses ") + (overall ? "12 months " + A.today().slice(0, 7) : mk) + ".pdf";
+    if (share) A.shareFile(blob, name, name.replace(/\.pdf$/, "")); else A.saveFile(blob, name);
+  }
+  function payXlsx() {
+    if (!window.EZBackup) return;
+    var inc = T.payInc !== false, use = rows().filter(function (r) { return inc || r.src === "Maintenance"; }), ms = lastMonths(12).reverse();
+    var month = [["Month", "Maintenance KD", "Expenses KD", "Total KD"]].concat(ms.map(function (m) { var r = use.filter(function (x) { return x.date.slice(0, 7) === m; }), a1 = 0, a2 = 0; r.forEach(function (x) { if (x.src === "Maintenance") a1 += x.amount; else a2 += x.amount; }); return [m, a1, a2, a1 + a2]; }));
+    var k = sumBy(use, function (r) { return r.src + " | " + r.kind; });
+    var what = [["Type", "What for", "KD"]].concat(Object.keys(k).sort().map(function (x) { var p2 = x.split(" | "); return [p2[0], p2[1], k[x]]; }));
+    var all = [["Date", "Month", "Type", "No.", "What for", "Details", "Where", "To / by", "How", "Reference", "KD"]].concat(use.map(function (r) { return [r.date, r.date.slice(0, 7), r.src, r.no, r.kind, r.what, r.where, r.to, r.how, r.ref, r.amount]; }));
+    A.saveFile(window.EZBackup.xlsx([{ name: "Month by month", rows: month }, { name: "What for", rows: what }, { name: "Every payment", rows: all }]), (inc ? "Maintenance and expenses " : "Maintenance expenses ") + A.today() + ".xlsx");
+  }
   function ownerCosts(j) {
     var list = costsOf(j);
     if (!list.length) return "";
@@ -362,20 +552,25 @@
           (c.status === "approved" ? "Approved" : c.status === "rejected" ? "Not approved" : "Waiting for you") + "</span></div>" +
           '<div>' + e(c.forWhat || "") + " · " + e(c.note || "") + '</div><div class="sub" style="margin:0;font-size:12.5px">Asked by ' + e(c.by || "") + " · " + e(new Date(c.at).toLocaleString()) + (c.reason ? " · Reason: " + e(c.reason) : "") + "</div>" +
           ((c.photos || []).length ? '<div class="wh-photos view">' + c.photos.map(function (d, i) { return '<div class="wh-ph"><img alt="Quotation" src="' + d + '" data-mt-qview="' + e(c.id) + '" data-i="' + i + '" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") +
-          (c.status === "waiting" ? '<div class="btn-row"><button class="btn primary" data-mt="cost-ok" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '">✅ Approve</button><button class="btn bad" data-mt="cost-no" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '">❌ Not approved</button></div>' : "") + "</div>";
+          (c.asked ? '<div class="banner info" style="margin:0">📨 Sent to ' + e(c.asked.to) + " for approval · " + e(new Date(c.asked.at).toLocaleString()) + (c.asked.note ? " · " + e(c.asked.note) : "") + "</div>" : "") +
+          (c.status === "waiting" ? '<div class="btn-row">' + (c.asked ? '<button class="btn primary" data-mt="cost-ok" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '" data-by="1">✅ ' + e(c.asked.to) + ' approved</button><button class="btn bad" data-mt="cost-no" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '" data-by="1">❌ ' + e(c.asked.to) + " said no</button>"
+            : '<button class="btn primary" data-mt="cost-ok" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '">✅ Approve</button><button class="btn bad" data-mt="cost-no" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '">❌ Not approved</button>') +
+            '<button class="btn" data-mt="cost-ask" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '">📨 ' + (c.asked ? "Send again" : "Ask boss / accounts") + "</button></div>" : "") + "</div>";
       }).join("") + "</div>";
   }
-  function decide(j, c, ok) {
+  function decide(j, c, ok, byBoss) {
+    var who = byBoss && c.asked ? c.asked.to : "";
     var go = function (reason) {
+      if (who) reason = (ok ? "Approved by " : "Refused by ") + who + (reason ? ": " + reason : "");
       db().collection("mtcost").doc(c.id).update({ status: ok ? "approved" : "rejected", decidedAt: Date.now(), reason: reason || "" }).then(function () {
         c.status = ok ? "approved" : "rejected"; c.decidedAt = Date.now(); c.reason = reason || "";
-        return upd(j, { money: ok ? "approved" : "rejected", moneyNote: reason || "" }, ok ? "💰 Cost approved by the owner" : "💰 Cost not approved by the owner" + (reason ? ": " + reason : ""), ok ? "Approved – they can go ahead" : "Not approved");
+        return upd(j, { money: ok ? "approved" : "rejected", moneyNote: reason || "", moneyAsk: "" }, ok ? "💰 Cost approved" + (who ? " (" + who + ")" : " by the owner") : "💰 Cost not approved" + (reason ? ": " + reason : ""), ok ? "Approved – they can go ahead" : "Not approved");
       }).then(function () {
         var to = [c.byUid, j.assignUid, j.assignedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
         if (to.length) A.ping(to, { title: ok ? "💰 Cost approved – go ahead: " + j.title : "💰 Cost not approved: " + j.title, body: j.no + (reason ? " · " + reason : ""), href: "#/mt/j/" + j.id, prio: ok ? "" : "high" });
       }).catch(function (er) { A.toast(errText(er), 6000); });
     };
-    if (ok) return go("");
+    if (ok) return go(who ? (prompt("Note (optional) – e.g. who approved and how:") || "") : "");
     A.sheet('<h2 style="margin:0 0 8px">❌ Not approved</h2><div class="field"><label>Reason / what to do instead</label><textarea id="mt-why" placeholder="e.g. Too expensive – get another quotation"></textarea></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="mt-go">Send</button></div>', function (box, close) {
       box.querySelector("#mt-go").onclick = function () { var r = box.querySelector("#mt-why").value.trim(); if (!r) { A.toast("Write the reason."); return; } close(); go(r); };
@@ -385,10 +580,354 @@
     if (!A || !A.st.user || !owner()) return;
     // the main owner's app tells the others where money requests go (his uid only, no other detail)
     if (T.mtOwner !== me() && !T.mtSet) { T.mtSet = true; db().collection("settings").doc("appcfg").set({ mtOwner: me() }, { merge: true }).catch(function () { T.mtSet = false; }); }
+    if (!T.payUnsub) T.payUnsub = db().collection("mtpay").onSnapshot(function (s) {
+      T.pays = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); A.refresh();
+    }, function () {});
     if (!T.costUnsub) T.costUnsub = db().collection("mtcost").onSnapshot(function (s) {
       T.costs = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); A.refresh();
     }, function () {});
   }
+  // ------------------------------------------------------------------ 8.9.20 owner verification
+
+  function verifySheet(j, ok) {
+    A.sheet('<h2 style="margin:0 0 4px">' + (ok ? "🔍 Verify – all correct" : "↩ Not OK – open the job again") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + "</p>" +
+      '<div class="field"><label>' + (ok ? "Note (optional)" : "What is wrong") + '</label><textarea id="mt-note"></textarea></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (ok ? "primary" : "bad") + '" id="mt-go">' + (ok ? "Verified" : "Open again") + "</button></div>", function (box, close) {
+      box.querySelector("#mt-go").onclick = function () {
+        var note = box.querySelector("#mt-note").value.trim();
+        if (!ok && !note) { A.toast("Write what is wrong."); return; }
+        close();
+        var data = ok ? { verifiedAt: Date.now(), verifiedBy: user().name || "", verifyNote: note }
+          : { status: j.assignUid || j.vendor ? "assigned" : "open", reopened: (j.reopened || 0) + 1, doneAt: null, confirmedAt: null, verifyNote: note };
+        upd(j, data, ok ? "✔ Verified by the owner" + (note ? ": " + note : "") : "↩ Owner: not OK – opened again: " + note, ok ? "Verified" : "Opened again").then(function () {
+          if (ok) advancePlan(j);
+          var to = [j.doneByUid, j.assignUid, j.assignedByUid, j.confirmedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
+          if (!ok && to.length) A.ping(to, { title: "↩ Owner: not OK – " + j.title, body: j.no + " · " + note, href: "#/mt/j/" + j.id, prio: "high" });
+        }).catch(function () {});
+      };
+    });
+  }
+
+  // ------------------------------------------------------------------ 8.9.20 regular services (plans)
+
+  function planOf(id) { return P.list.filter(function (x) { return x.id === id; })[0] || null; }
+  function everyTxt(p) { var n = Number(p.every) || 1, u = p.unit || "months"; return n + " " + (n === 1 ? u.replace(/s$/, "") : u); }
+  function addTo(ds, n, unit) {
+    var d = new Date(ds + "T12:00:00");
+    if (unit === "days") d.setDate(d.getDate() + n); else if (unit === "weeks") d.setDate(d.getDate() + 7 * n); else d.setMonth(d.getMonth() + n);
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+  function planState(p) {
+    if (p.active === false) return ["Paused", ""];
+    var oj = T.list.filter(function (j) { return j.planId === p.id && live(j); })[0];
+    if (oj) return ["Job open " + (oj.no || ""), "info", oj];
+    if (!p.next) return ["No date", "warn"];
+    if (p.next < A.today()) return ["Overdue", "bad"];
+    if (p.next <= addDays(LEAD)) return ["Due " + A.fmtDate(p.next), "warn"];
+    return ["Next " + A.fmtDate(p.next), "good"];
+  }
+  function viewPlans() {
+    var list = P.list.slice().sort(function (a, b) { return (a.active === false) - (b.active === false) || String(a.next || "9").localeCompare(String(b.next || "9")); });
+    return back("#/mt", "Maintenance") + '<div class="spread"><h1>🔁 Services</h1>' + (office() ? '<a class="btn primary" href="#/mt/plan/new">+ Add a service</a>' : "") + "</div>" +
+      '<p class="sub">Regular work like the water dispenser filter or the frozen room service. ' + LEAD + " days before it is due the app makes the job by itself and gives it to the person; when it is done, checked and verified the next date moves on.</p>" +
+      (!P.loaded ? '<div class="card empty"><b>Loading…</b></div>' : list.length ? '<div class="card flush list">' + list.map(function (p) {
+        var st = planState(p);
+        return '<div class="item"><a class="main" href="#/mt/plan/' + e(p.id) + '" style="color:inherit;text-decoration:none"><div class="t">' + e(p.name) + '</div><div class="s">' + e(p.placeName || "") + (p.area ? " · " + e(p.area) : "") +
+          " · every " + e(everyTxt(p)) + " · " + e(p.vendor ? "🏗️ " + p.vendor : p.assignName ? "👷 " + p.assignName : "no person yet") + (p.lastDone ? " · last done " + e(A.fmtDate(p.lastDone)) : "") + "</div></a>" +
+          '<div class="amt">' + (st[2] ? '<a class="status ' + st[1] + '" href="#/mt/j/' + e(st[2].id) + '">' + e(st[0]) + "</a>" : '<span class="status ' + st[1] + '">' + e(st[0]) + "</span>") +
+          (office() && !st[2] && p.active !== false ? '<br><button class="btn small" style="margin-top:6px" data-mt="plan-job" data-p="' + e(p.id) + '">Make the job now</button>' : "") + "</div></div>";
+      }).join("") + "</div>" : '<div class="card empty"><b>No services yet</b>' + (office() ? "Tap + Add a service – e.g. Water dispenser filter every 3 months, Frozen room service every month." : "The office adds them.") + "</div>");
+  }
+  function viewPlanForm(id) {
+    if (!office()) return back("#/mt/plans", "Services") + '<div class="card empty"><b>Only the office adds or changes services.</b></div>';
+    var p = id && id !== "new" ? planOf(id) : null;
+    if (id && id !== "new" && !p) return back("#/mt/plans", "Services") + '<div class="card empty"><b>' + (P.loaded ? "Not found" : "Loading…") + "</b></div>";
+    p = p || { every: 1, unit: "months", next: A.today(), cat: "", place: "", active: true };
+    var ps = people();
+    return back("#/mt/plans", "Services") + "<h1>" + (p.id ? "Change service" : "Add a service") + "</h1>" +
+      (!p.id ? '<div class="mt-chips" style="margin-bottom:12px">' + PRESETS.map(function (x, i) { return '<button type="button" class="chip" data-mt="preset" data-i="' + i + '">' + e(x[0]) + "</button>"; }).join("") + "</div>" : "") +
+      '<form id="mt-pform" class="stack" novalidate' + (p.id ? ' data-id="' + e(p.id) + '"' : "") + '><div class="card stack">' +
+      A.field("pname", "Service", "text", p.name || "", 'placeholder="e.g. Water dispenser – change the filter"') +
+      '<div class="field"><label>Where</label><div class="mt-chips">' + places().map(function (x) {
+        return '<label class="mt-pick"><input type="radio" name="place" value="' + e(x[0]) + '"' + (p.place === x[0] ? " checked" : "") + "><span>" + e(x[1]) + "</span></label>"; }).join("") + "</div></div>" +
+      '<div class="field" data-mt-other' + (p.place === "other" ? "" : " hidden") + '><label for="f-placeName">Which place</label><input id="f-placeName" name="placeName" value="' + e(p.place === "other" ? p.placeName || "" : "") + '"></div>' +
+      A.field("area", "Exact spot", "text", p.area || "", 'placeholder="e.g. Ground floor pantry, Frozen room 2"') +
+      '<div class="field"><label>What kind</label><div class="mt-chips">' + CATS.map(function (c) {
+        return '<label class="mt-pick"><input type="radio" name="cat" value="' + c[0] + '"' + (p.cat === c[0] ? " checked" : "") + "><span>" + e(c[1]) + "</span></label>"; }).join("") + "</div></div>" +
+      '<div class="grid2"><div class="field"><label for="f-every">Every</label><input id="f-every" name="every" type="number" min="1" step="1" value="' + e(p.every || 1) + '"></div>' +
+      '<div class="field"><label for="f-unit">&nbsp;</label><select id="f-unit" name="unit" data-nosearch>' + [["days", "days"], ["weeks", "weeks"], ["months", "months"]].map(function (u) {
+        return '<option value="' + u[0] + '"' + (p.unit === u[0] ? " selected" : "") + ">" + u[1] + "</option>"; }).join("") + "</select></div></div>" +
+      A.field("next", "Next due date", "date", p.next || A.today(), "") +
+      '<div class="field"><label for="f-who">Who does it</label><select id="f-who" name="who"><option value="">— Outside company / contractor —</option>' + ps.map(function (u) {
+        return '<option value="' + e(u.uid) + '"' + (p.assignUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
+      A.field("vendor", "Company name (if outside)", "text", p.vendor || "", 'placeholder="e.g. Al Noor Water Services"') +
+      '<div class="field"><label for="f-pnotes">What to do (checklist, optional)</label><textarea id="f-pnotes" name="notes" placeholder="e.g. Change both filters, clean the tray, write the date on the sticker">' + e(p.notes || "") + "</textarea></div>" +
+      '<label class="fuel-tog"><input type="checkbox" name="active"' + (p.active !== false ? " checked" : "") + "> In use (untick to pause)</label>" +
+      '</div><div id="mt-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="#/mt/plans">Cancel</a>' +
+      (p.id && A.isAdmin() ? '<button type="button" class="btn bad" data-mt="plan-del" data-p="' + e(p.id) + '">Delete</button>' : "") +
+      '<button class="btn primary" type="submit">' + (p.id ? "Save" : "Add service") + "</button></div></form>";
+  }
+  function presetFill(i) {
+    var x = PRESETS[i], f = document.getElementById("mt-pform");
+    if (!x || !f) return;
+    f.querySelector('[name="pname"]').value = x[0];
+    var c = f.querySelector('input[name="cat"][value="' + x[2] + '"]'); if (c) c.checked = true;
+    if (x[1]) { var pl = f.querySelector('input[name="place"][value="' + x[1] + '"]'); if (pl) pl.checked = true; }
+    f.querySelector('[name="every"]').value = x[3]; f.querySelector('[name="unit"]').value = x[4];
+  }
+  function savePlan(f) {
+    var v = {}, msg = document.getElementById("mt-msg");
+    new FormData(f).forEach(function (val, k) { v[k] = String(val).trim(); });
+    var bad = [];
+    if (!v.pname) bad.push("the service name");
+    if (!v.place) bad.push("where");
+    if (v.place === "other" && !v.placeName) bad.push("which place");
+    if (!v.cat) bad.push("what kind");
+    if (!(Number(v.every) >= 1)) bad.push("how often");
+    if (!v.next) bad.push("the next due date");
+    if (!v.who && !v.vendor) bad.push("who does it (a person or a company)");
+    if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
+    var pl = places().filter(function (x) { return x[0] === v.place; })[0], u = people().filter(function (x) { return x.uid === v.who; })[0];
+    var data = { name: v.pname, place: v.place, placeName: v.place === "other" ? v.placeName : (pl ? pl[1].replace(/^\S+\s/, "") : v.place), area: v.area || "", cat: v.cat,
+      every: Math.round(Number(v.every)), unit: v.unit || "months", next: v.next, assignUid: v.who || "", assignName: u ? u.name : "", vendor: v.who ? "" : v.vendor,
+      notes: v.notes || "", active: !!f.querySelector('[name="active"]').checked, updatedAt: Date.now(), updatedBy: user().name || "" };
+    var id = f.getAttribute("data-id"), ref = id ? db().collection("mtplans").doc(id) : db().collection("mtplans").doc();
+    if (!id) { data.at = Date.now(); data.by = user().name || ""; data.byUid = me(); }
+    (id ? ref.update(data) : ref.set(data)).then(function () { A.toast(id ? "Saved" : "Service added"); location.hash = "#/mt/plans"; })
+      .catch(function (er) { msg.hidden = false; msg.textContent = errText(er); });
+  }
+  /** make the job of a plan's next date (once – the job id is fixed per plan and date, so two office phones can't make it twice) */
+  function makePlanJob(p, now) {
+    if (!office() || !p.next) return Promise.resolve();
+    var ref = db().collection("mtjobs").doc("pl_" + p.id + "_" + p.next), year = A.today().slice(0, 4), cref = db().collection("expcounters").doc("mt-" + year), out = null;
+    return db().runTransaction(function (tx) {
+      return tx.get(ref).then(function (ex) {
+        if (ex.exists) return;
+        return tx.get(cref).then(function (c) {
+          var n = (c.exists ? c.data().n : 0) + 1, no = "MT-" + year + "-" + ("000" + n).slice(-4);
+          out = { no: no, planId: p.id, service: true, place: p.place, placeName: p.placeName, area: p.area || "", cat: p.cat, title: p.name,
+            desc: "🔁 Regular service – every " + everyTxt(p) + (p.notes ? "\n" + p.notes : ""), prio: "normal", photoIds: [],
+            status: p.assignUid || p.vendor ? "assigned" : "open", assignUid: p.assignUid || "", assignName: p.assignName || "", vendor: p.vendor || "", due: p.next,
+            assignedBy: user().name || "", assignedByUid: me(), assignedAt: Date.now(), reportedByUid: me(), reportedBy: "🔁 Service · " + (user().name || ""), at: Date.now(), reopened: 0,
+            history: [{ at: Date.now(), by: user().name || "", what: "🔁 Made from the service plan (due " + p.next + ")" }] };
+          tx.set(cref, { n: n });
+          tx.set(ref, out);
+        });
+      });
+    }).then(function () {
+      if (out) {
+        if (out.assignUid && out.assignUid !== me()) A.ping([out.assignUid], { title: "🔁 Service for you: " + p.name, body: out.no + " · " + p.placeName + (p.area ? " · " + p.area : "") + " · due " + A.fmtDate(p.next), href: "#/mt/j/" + ref.id });
+        if (now) { A.toast("Job " + out.no + " made"); location.hash = "#/mt/j/" + ref.id; }
+      } else if (now) A.toast("The job for " + A.fmtDate(p.next) + " is already there");
+    }).catch(function (er) { if (now) A.toast(errText(er), 6000); });
+  }
+  function runPlans() {
+    if (!office() || !P.loaded || !T.loaded) return;
+    var edge = addDays(LEAD);
+    P.tried = P.tried || {};
+    P.list.forEach(function (p) {
+      if (p.active === false || !p.next || p.next > edge) return;
+      if (T.list.some(function (j) { return j.planId === p.id && (live(j) || j.id === "pl_" + p.id + "_" + p.next || j.due === p.next); })) return;
+      var k = p.id + "_" + p.next;
+      if (P.tried[k] && Date.now() - P.tried[k] < 60e3) return; // one try a minute per plan date (the job id is fixed, so a second phone can't double it)
+      P.tried[k] = Date.now();
+      makePlanJob(p, false);
+    });
+  }
+  /** done + checked (or verified): the plan's next date moves on from the day it was done */
+  function advancePlan(j) {
+    var p = j.planId && planOf(j.planId);
+    if (!p || !office() || (p.next && j.due && p.next !== j.due)) return;
+    var done = (A.dateOf && j.doneAt ? A.dateOf(j.doneAt) : A.today()) || A.today();
+    db().collection("mtplans").doc(p.id).update({ next: addTo(done, Number(p.every) || 1, p.unit || "months"), lastDone: done, lastJobId: j.id, updatedAt: Date.now() }).catch(function () {});
+  }
+
+  // ------------------------------------------------------------------ 8.9.20 report to accounts / boss (owner)
+
+  /** 8.9.20 (owner: "before boss or accountants approve, I send them what has to be done"): an approval request PDF for one or many waiting costs */
+  function askSheet(items) {
+    if (!owner() || !items.length) return;
+    A.sheet('<h2 style="margin:0 0 4px">📨 Ask for approval</h2><p class="sub" style="margin:0 0 10px">' + items.length + " job" + (items.length === 1 ? "" : "s") + " · " +
+      kd(items.reduce(function (a, x) { return a + (Number(x.c.amount) || 0); }, 0)) + " KD – a PDF with what has to be done, the cost and the quotations. Share it, then record their answer on each job.</p>" +
+      '<div class="field"><label>To</label><input id="ak-to" value="Boss" list="ak-tos"><datalist id="ak-tos"><option value="Boss"><option value="Accounts"><option value="Management"></datalist></div>' +
+      '<div class="field"><label>Your note (optional)</label><textarea id="ak-note" placeholder="e.g. Urgent – staff room AC down"></textarea></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn" id="ak-dl">⬇ PDF</button>' + (A.canShare() ? '<button class="btn primary" id="ak-sh">Share</button>' : "") +
+      '<button class="btn primary" id="ak-mark">✅ Mark as sent</button></div>', function (box, close) {
+      var make = function (share) {
+        return askPdf(items, box.querySelector("#ak-to").value.trim() || "Boss", box.querySelector("#ak-note").value.trim()).then(function (o) { if (share) A.shareFile(o.blob, o.name, o.title); else A.saveFile(o.blob, o.name); });
+      };
+      box.querySelector("#ak-dl").onclick = function () { make(false).catch(function (x) { A.toast(x.message); }); };
+      var sh = box.querySelector("#ak-sh"); if (sh) sh.onclick = function () { make(true).catch(function (x) { A.toast(x.message); }); };
+      box.querySelector("#ak-mark").onclick = function () {
+        var to = box.querySelector("#ak-to").value.trim() || "Boss", note = box.querySelector("#ak-note").value.trim(), at = Date.now();
+        close();
+        Promise.all(items.map(function (x) {
+          return db().collection("mtcost").doc(x.c.id).update({ asked: { to: to, at: at, note: note } }).then(function () {
+            x.c.asked = { to: to, at: at, note: note };
+            return db().collection("mtjobs").doc(x.j.id).update({ moneyAsk: to, updatedAt: at, history: hist(x.j, "📨 Cost sent to " + to + " for approval") });
+          });
+        })).then(function () { A.toast("Marked as sent to " + to); A.route(); }).catch(function (er) { A.toast(errText(er), 6000); });
+      };
+    });
+  }
+  function askPdf(items, to, note) {
+    var jsPDF = window.jspdf && window.jspdf.jsPDF;
+    if (!jsPDF) return Promise.reject(new Error("PDF maker not loaded"));
+    return Promise.all(items.map(function (x) { return getPh((x.j.photoIds || [])[0]); })).then(function (before) {
+      var doc = safeDoc(new jsPDF({ unit: "mm", format: "a4", compress: true })), W = 210, M = 14, y = 16, red = [200, 16, 46], total = 0;
+      items.forEach(function (x) { total += Number(x.c.amount) || 0; });
+      doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(red[0], red[1], red[2]); doc.text("MAINTENANCE – APPROVAL REQUEST", M, y);
+      y += 7; doc.setFontSize(10); doc.setTextColor(40, 40, 40); doc.setFont("helvetica", "normal");
+      doc.text("To: " + to + "     From: " + (user().name || "") + "     Date: " + A.fmtDate(A.today()) + "     " + (A.C.companyName || ""), M, y);
+      y += 6; doc.setDrawColor(red[0], red[1], red[2]); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); y += 8;
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text(items.length + " job" + (items.length === 1 ? "" : "s") + " · total " + kd(total) + " KD for approval", M, y); y += 6;
+      if (note) { doc.setFont("helvetica", "normal"); doc.setFontSize(10); var nl = doc.splitTextToSize("Note: " + note, W - 2 * M); doc.text(nl, M, y + 2); y += nl.length * 5 + 3; }
+      items.forEach(function (x, i) {
+        var j = x.j, c = x.c, pics = [before[i]].concat(c.photos || []).filter(Boolean).slice(0, 3);
+        var body = doc.splitTextToSize("What has to be done: " + (c.note || "") + (j.desc ? "\nProblem: " + j.desc : ""), W - 2 * M - 6);
+        var h = 22 + body.length * 4.6 + (pics.length ? 52 : 0);
+        if (y + h > 282) { doc.addPage(); y = 16; }
+        doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.3); doc.roundedRect(M, y, W - 2 * M, h, 2, 2, "S");
+        doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(30, 30, 30); doc.text((i + 1) + ". " + (j.title || ""), M + 3, y + 7);
+        doc.setTextColor(red[0], red[1], red[2]); doc.text(kd(c.amount) + " KD", W - M - 3, y + 7, { align: "right" }); doc.setTextColor(30, 30, 30);
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+        doc.text((j.no || "") + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · " + (c.forWhat || "") + " · asked by " + (c.by || "") + (j.prio === "urgent" ? " · URGENT" : ""), M + 3, y + 13);
+        doc.setFontSize(9.5); doc.text(body, M + 3, y + 19);
+        var py = y + 21 + body.length * 4.6;
+        pics.forEach(function (d, k) { try { var pp = doc.getImageProperties(d), bw = (W - 2 * M - 12) / 3, r = Math.min(bw / pp.width, 46 / pp.height); doc.addImage(d, "JPEG", M + 3 + k * (bw + 3), py, pp.width * r, pp.height * r); } catch (er) {} });
+        y += h + 4;
+      });
+      if (y + 36 > 285) { doc.addPage(); y = 20; } else y += 8;
+      doc.setFontSize(10); doc.setFont("helvetica", "normal");
+      doc.text("Approved  /  Not approved  (" + to + ")", M, y); doc.line(M, y + 18, M + 80, y + 18); doc.text("Name, signature, date", M, y + 23);
+      doc.text("Requested by", W / 2 + 6, y);
+      if (user().signature) { try { doc.addImage(user().signature, "PNG", W / 2 + 6, y + 2, 40, 15); } catch (er) {} }
+      doc.line(W / 2 + 6, y + 18, W - M, y + 18); doc.text(user().name || "", W / 2 + 6, y + 23);
+      return { blob: doc.output("blob"), name: "Maintenance approval request " + A.today() + ".pdf", title: "Maintenance approval request" };
+    });
+  }
+  function reportSheet() {
+    if (!owner()) return;
+    var months = [], d = new Date();
+    for (var i = 0; i < 12; i++) { var x = new Date(d.getFullYear(), d.getMonth() - i, 1); months.push(x.getFullYear() + "-" + ("0" + (x.getMonth() + 1)).slice(-2)); }
+    A.sheet('<h2 style="margin:0 0 4px">📄 Maintenance report</h2><p class="sub" style="margin:0 0 10px">Only jobs you verified go in. Download or share it, then mark them as sent.</p>' +
+      '<div class="field"><label>Month (by the day the work was done)</label><select id="rp-m" data-nosearch>' + months.map(function (m) { return '<option value="' + m + '">' + e(A.monthLabel ? A.monthLabel(m) : m) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label>To</label><input id="rp-to" value="Accounts" list="rp-tos"><datalist id="rp-tos"><option value="Accounts"><option value="Management"><option value="Boss"></datalist></div>' +
+      '<label class="fuel-tog"><input type="checkbox" id="rp-new" checked> Only jobs not sent yet</label>' +
+      '<label class="fuel-tog"><input type="checkbox" id="rp-kd" checked> Show the approved costs (KD)</label>' +
+      '<label class="fuel-tog"><input type="checkbox" id="rp-ph" checked> Add before / after photos</label>' +
+      '<div id="rp-info" class="banner info" style="margin-top:8px"></div>' +
+      '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Close</button><button class="btn" id="rp-dl">⬇ PDF</button>' + (A.canShare() ? '<button class="btn" id="rp-sh">Share</button>' : "") +
+      '<button class="btn primary" id="rp-sent">✅ Mark as sent</button></div>', function (box, close) {
+      var pick = function () {
+        var m = box.querySelector("#rp-m").value, onlyNew = box.querySelector("#rp-new").checked;
+        return T.list.filter(function (j) { var dd = A.dateOf ? A.dateOf(j.doneAt || j.confirmedAt || j.at) : ""; return j.status === "closed" && j.verifiedAt && dd.slice(0, 7) === m && (!onlyNew || !j.submittedAt); })
+          .sort(function (a, b) { return (a.doneAt || 0) - (b.doneAt || 0); });
+      };
+      var info = function () {
+        var l = pick(), waiting = T.list.filter(function (j) { var dd = A.dateOf ? A.dateOf(j.doneAt || j.confirmedAt || j.at) : ""; return toVerify(j) && dd.slice(0, 7) === box.querySelector("#rp-m").value; }).length;
+        box.querySelector("#rp-info").innerHTML = "<b>" + l.length + "</b> verified job" + (l.length === 1 ? "" : "s") + " in the report" + (waiting ? " · ⚠ " + waiting + " finished but not verified yet (left out)" : "");
+      };
+      box.addEventListener("change", info); info();
+      var make = function (share) {
+        var l = pick(); if (!l.length) { A.toast("No verified jobs for this month."); return Promise.reject(); }
+        return buildPdf(l, box.querySelector("#rp-m").value, box.querySelector("#rp-to").value.trim() || "Accounts", box.querySelector("#rp-kd").checked, box.querySelector("#rp-ph").checked).then(function (o) {
+          if (share) A.shareFile(o.blob, o.name, o.title); else A.saveFile(o.blob, o.name);
+          return l;
+        });
+      };
+      box.querySelector("#rp-dl").onclick = function () { make(false).catch(function () {}); };
+      var sh = box.querySelector("#rp-sh"); if (sh) sh.onclick = function () { make(true).catch(function () {}); };
+      box.querySelector("#rp-sent").onclick = function () {
+        var l = pick(), to = box.querySelector("#rp-to").value.trim() || "Accounts", m = box.querySelector("#rp-m").value;
+        if (!l.length) { A.toast("No verified jobs to mark."); return; }
+        if (!confirm("Mark " + l.length + " job" + (l.length === 1 ? "" : "s") + " as sent to " + to + "?")) return;
+        var no = "MR-" + m.replace("-", "") + "-" + new Date().toTimeString().slice(0, 5).replace(":", ""), at = Date.now();
+        Promise.all(l.map(function (j) { return db().collection("mtjobs").doc(j.id).update({ submittedAt: at, submittedTo: to, reportNo: no, updatedAt: at, history: hist(j, "📤 Sent to " + to + " in " + no) }); }))
+          .then(function () { close(); A.toast("Marked as sent to " + to + " (" + no + ")"); A.route(); }).catch(function (er) { A.toast(errText(er), 6000); });
+      };
+    });
+  }
+  /** jsPDF's built-in fonts only draw Latin-1: drop emoji and other symbols so nothing prints as garbage */
+  function safeDoc(doc) {
+    var t = doc.text, sp = doc.splitTextToSize, clean = function (x) {
+      if (Array.isArray(x)) return x.map(clean);
+      return typeof x === "string" ? x.replace(/[\u2013\u2014]/g, "-").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, "...").replace(/\u00b7/g, "\u00b7")
+        .replace(/[^\x00-\xff]/g, "").replace(/^\s+/, "") : x;
+    };
+    doc.text = function (x) { var a = Array.prototype.slice.call(arguments); a[0] = clean(x); return t.apply(doc, a); };
+    doc.splitTextToSize = function (x) { var a = Array.prototype.slice.call(arguments); a[0] = clean(x); return sp.apply(doc, a); };
+    return doc;
+  }
+  function getPh(id) {
+    if (!id) return Promise.resolve(null);
+    if (T.phCache[id]) return Promise.resolve(T.phCache[id]);
+    return db().collection("mtphotos").doc(id).get().then(function (s) { var d = s.exists ? s.data().data : null; if (d) T.phCache[id] = d; return d; }).catch(function () { return null; });
+  }
+  function buildPdf(list, ym, to, withKd, withPh) {
+    var jsPDF = window.jspdf && window.jspdf.jsPDF;
+    if (!jsPDF) return Promise.reject(new Error("PDF maker not loaded"));
+    var kdOf = function (j) { return T.costs.filter(function (c) { return c.jobId === j.id && c.status === "approved"; }).reduce(function (a, c) { return a + (Number(c.amount) || 0); }, 0); };
+    var phs = withPh ? Promise.all(list.map(function (j) { return Promise.all([getPh((j.photoIds || [])[0]), getPh((j.donePhotoIds || [])[0])]); })) : Promise.resolve([]);
+    return phs.then(function (P2) {
+      var doc = safeDoc(new jsPDF({ unit: "mm", format: "a4", compress: true })), W = 210, M = 14, y = 16, red = [200, 16, 46];
+      var label = A.monthLabel ? A.monthLabel(ym) : ym, total = 0, svc = 0;
+      list.forEach(function (j) { total += kdOf(j); if (j.planId) svc++; });
+      doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(red[0], red[1], red[2]); doc.text("MAINTENANCE REPORT", M, y);
+      doc.setFontSize(10); doc.setTextColor(40, 40, 40); doc.text((A.C.companyName || "") + "  ·  " + label, W - M, y, { align: "right" });
+      y += 7; doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+      doc.text("To: " + to + "     Prepared and verified by: " + (user().name || "") + "     Date: " + A.fmtDate(A.today()), M, y);
+      y += 6; doc.setDrawColor(red[0], red[1], red[2]); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); y += 7;
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+      doc.text("Jobs: " + list.length + "   ·   Regular services: " + svc + "   ·   Repairs: " + (list.length - svc) + (withKd ? "   ·   Approved cost: " + kd(total) + " KD" : ""), M, y); y += 8;
+      var cols = withKd ? [["No.", 22], ["Done", 17], ["Place / spot", 30], ["Job", 34], ["Work done", 38], ["Fixed by", 24], ["KD", 0]]
+        : [["No.", 22], ["Done", 18], ["Place / spot", 34], ["Job", 38], ["Work done", 44], ["Fixed by", 26]];
+      var free = W - 2 * M - cols.reduce(function (a, c) { return a + c[1]; }, 0); if (withKd) cols[cols.length - 1][1] += free; else cols[4][1] += free;
+      var head = function () {
+        doc.setFillColor(red[0], red[1], red[2]); doc.rect(M, y, W - 2 * M, 7, "F"); doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+        var x = M; cols.forEach(function (c) { doc.text(c[0], x + 1.5, y + 4.8); x += c[1]; }); y += 7; doc.setTextColor(30, 30, 30); doc.setFont("helvetica", "normal");
+      };
+      head();
+      list.forEach(function (j, i) {
+        var cells = [j.no || "", j.doneAt ? A.fmtDate(A.dateOf(j.doneAt)) : "", placeLabel(j) + (j.area ? " · " + j.area : ""), (j.planId ? "Service: " : "") + (j.title || ""),
+          (j.doneNote || "") + (j.reopened ? " (sent back " + j.reopened + "x)" : ""), (j.vendor || j.assignName || j.doneBy || "") + (j.confirmedBy ? "\nChecked: " + j.confirmedBy : "")];
+        if (withKd) cells.push((kdOf(j) ? kd(kdOf(j)) : "-") + (paidOf(j) ? "\npaid " + kd(paidOf(j)) : kdOf(j) ? "\nnot paid" : ""));
+        doc.setFontSize(8);
+        var lines = cells.map(function (t, k) { return doc.splitTextToSize(String(t), cols[k][1] - 3); }), h = Math.max.apply(null, lines.map(function (l) { return l.length; })) * 3.6 + 3;
+        if (y + h > 280) { doc.addPage(); y = 16; head(); doc.setFontSize(8); }
+        if (i % 2) { doc.setFillColor(246, 246, 246); doc.rect(M, y, W - 2 * M, h, "F"); }
+        var x = M; lines.forEach(function (l, k) { doc.text(l, x + 1.5, y + 4); x += cols[k][1]; });
+        doc.setDrawColor(220, 220, 220); doc.setLineWidth(0.2); doc.line(M, y + h, W - M, y + h); y += h;
+      });
+      if (withKd) { doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.text("Total approved: " + kd(total) + " KD", W - M, y + 6, { align: "right" }); y += 8; }
+      if (withPh && P2.some(function (x) { return x[0] || x[1]; })) {
+        doc.addPage(); y = 16; doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(red[0], red[1], red[2]); doc.text("PHOTOS – before / after", M, y); y += 6; doc.setTextColor(30, 30, 30);
+        list.forEach(function (j, i) {
+          var pr = P2[i] || []; if (!pr[0] && !pr[1]) return;
+          if (y + 62 > 285) { doc.addPage(); y = 16; }
+          doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text((j.no || "") + " · " + (j.title || "") + " · " + placeLabel(j), M, y + 4); y += 6;
+          [0, 1].forEach(function (k) {
+            var x = M + k * ((W - 2 * M) / 2 + 2), bw = (W - 2 * M) / 2 - 2;
+            doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(k ? "After" : "Before", x, y + 3);
+            if (pr[k]) { try { var pp = doc.getImageProperties(pr[k]), r = Math.min(bw / pp.width, 50 / pp.height); doc.addImage(pr[k], "JPEG", x, y + 5, pp.width * r, pp.height * r); } catch (er) {} }
+            else doc.text("No photo", x, y + 12);
+          });
+          y += 58;
+        });
+      }
+      if (y + 40 > 285) { doc.addPage(); y = 20; } else y += 14;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setDrawColor(60, 60, 60);
+      doc.text("Verified and submitted by", M, y); doc.text("Received by (" + to + ")", W / 2 + 4, y);
+      if (user().signature) { try { doc.addImage(user().signature, "PNG", M, y + 2, 40, 16); } catch (er) {} }
+      doc.line(M, y + 20, M + 70, y + 20); doc.line(W / 2 + 4, y + 20, W / 2 + 74, y + 20);
+      doc.text(user().name || "", M, y + 25); doc.text("Name / date", W / 2 + 4, y + 25);
+      var n = doc.getNumberOfPages();
+      for (var pg = 1; pg <= n; pg++) { doc.setPage(pg); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text("Maintenance report " + label + " · " + (A.C.companyName || "") + " · page " + pg + " of " + n, W / 2, 292, { align: "center" }); }
+      var name = "Maintenance report " + ym + ".pdf";
+      return { blob: doc.output("blob"), name: name, title: "Maintenance report " + label };
+    });
+  }
+
   function waText(j) {
     return "🛠️ " + (j.no || "") + " – " + (j.title || "") + "\nPlace: " + placeLabel(j) + (j.area ? " · " + j.area : "") + "\nKind: " + catName(j.cat).replace(/^\S+\s/, "") +
       (j.prio === "urgent" ? "\nURGENT" : "") + "\nStatus: " + (ST[j.status] || [""])[0] + "\nFixed by: " + whoFix(j).replace(/^\S+\s/, "") + (j.due ? "\nDue: " + A.fmtDate(j.due) : "") +
@@ -413,13 +952,21 @@
     if (!A) return;
     var qv = ev.target.closest && ev.target.closest("[data-mt-qview]");
     if (qv && A.photoViewer) { A.photoViewer(qv.getAttribute("src"), "Quotation"); return; }
-    var t = ev.target.closest && ev.target.closest("[data-mt],[data-mt-tab]");
+    var t = ev.target.closest && ev.target.closest("[data-mt],[data-mt-tab],[data-mt-pm]");
     if (!t) return;
+    if (t.hasAttribute("data-mt-pm")) { T.payM = t.getAttribute("data-mt-pm"); A.route(); return; }
     if (t.hasAttribute("data-mt-tab")) { T.tab = t.getAttribute("data-mt-tab"); if (location.hash !== "#/mt") location.hash = "#/mt"; else A.route(); return; }
     var a = t.getAttribute("data-mt"), j = job(t.getAttribute("data-id"));
     if (a === "ph-x") { T.ph.splice(Number(t.getAttribute("data-i")), 1); phDraw(); return; }
     if (a === "qph-x") { T.qph.splice(Number(t.getAttribute("data-i")), 1); qDraw(); return; }
     if (a === "xlsx") return xlsx();
+    if (a === "report") return reportSheet();
+    if (a === "pay-pdf" || a === "pay-share") return payPdf(a === "pay-share");
+    if (a === "pay-xlsx") return payXlsx();
+    if (a === "ask-all") { return askSheet(waitingMoney().map(function (jj) { var cs = costsOf(jj).filter(function (x) { return x.status === "waiting"; })[0]; return cs ? { j: jj, c: cs } : null; }).filter(Boolean)); }
+    if (a === "plan-del") { var pd = t.getAttribute("data-p"); if (confirm("Delete this service plan? Jobs already made stay.")) db().collection("mtplans").doc(pd).delete().then(function () { A.toast("Deleted"); location.hash = "#/mt/plans"; }).catch(function (er) { A.toast(errText(er)); }); return; }
+    if (a === "preset") { presetFill(Number(t.getAttribute("data-i"))); return; }
+    if (a === "plan-job") { var pl = P.list.filter(function (x) { return x.id === t.getAttribute("data-p"); })[0]; if (pl) makePlanJob(pl, true); return; }
     if (a === "share") {
       var txt = "🛠️ Maintenance – open jobs\n" + filtered().filter(live).map(function (x) { return "• " + x.no + " " + x.title + " – " + placeLabel(x) + " – " + whoFix(x).replace(/^\S+\s/, "") + (overdue(x) ? " (OVERDUE)" : ""); }).join("\n");
       window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank"); return;
@@ -429,7 +976,12 @@
     else if (a === "start") upd(j, { status: "working", startedAt: Date.now() }, "Work started", "Started").catch(function () {});
     else if (a === "fixed") fixedSheet(j);
     else if (a === "money") moneySheet(j);
-    else if (a === "cost-ok" || a === "cost-no") { var cc = T.costs.filter(function (x) { return x.id === t.getAttribute("data-c"); })[0]; if (cc && owner()) decide(j, cc, a === "cost-ok"); }
+    else if (a === "pay" && owner()) paySheet(j);
+    else if (a === "pay-del" && owner()) { if (confirm("Delete this payment?")) db().collection("mtpay").doc(t.getAttribute("data-p")).delete().then(function () { A.toast("Deleted"); }).catch(function (er) { A.toast(errText(er)); }); }
+    else if (a === "verify" && owner()) verifySheet(j, true);
+    else if (a === "unverify" && owner()) verifySheet(j, false);
+    else if (a === "cost-ok" || a === "cost-no") { var cc = T.costs.filter(function (x) { return x.id === t.getAttribute("data-c"); })[0]; if (cc && owner()) decide(j, cc, a === "cost-ok", !!t.getAttribute("data-by")); }
+    else if (a === "cost-ask") { var ca = T.costs.filter(function (x) { return x.id === t.getAttribute("data-c"); })[0]; if (ca && owner()) askSheet([{ j: j, c: ca }]); }
     else if (a === "ok") checkSheet(j, true);
     else if (a === "notok") checkSheet(j, false);
     else if (a === "cancel") { var why = prompt("Why cancel this job?"); if (why !== null) upd(j, { status: "cancelled" }, "Cancelled" + (why ? ": " + why : ""), "Cancelled").catch(function () {}); }
@@ -441,7 +993,8 @@
     if (!A) return;
     var t = ev.target;
     if (t.matches && t.matches("[data-mt-place]")) { T.place = t.value; A.route(); return; }
-    if (t.name === "place" && t.closest && t.closest("#mt-form")) { var o = document.querySelector("[data-mt-other]"); if (o) o.hidden = t.value !== "other"; return; }
+    if (t.matches && t.matches("[data-mt-inc]")) { T.payInc = t.checked; A.route(); return; }
+    if (t.name === "place" && t.closest && (t.closest("#mt-form") || t.closest("#mt-pform"))) { var o = document.querySelector("[data-mt-other]"); if (o) o.hidden = t.value !== "other"; return; }
     if (t.hasAttribute && t.hasAttribute("data-mt-qfile") && t.files && t.files.length) {
       if (T.qph.length >= 2) { A.toast("Up to 2 photos"); t.value = ""; return; }
       A.compressImage(t.files[0], 1000, 200000).then(function (d) { T.qph.push(d); qDraw(); }).catch(function (x) { A.toast(x.message); });
@@ -460,7 +1013,10 @@
     T.q = ev.target.value; clearTimeout(T.qt);
     T.qt = setTimeout(function () { A.route(); var s = document.querySelector("[data-mt-q]"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
-  document.addEventListener("submit", function (ev) { if (ev.target.id === "mt-form") { ev.preventDefault(); saveForm(ev.target); } });
+  document.addEventListener("submit", function (ev) {
+    if (ev.target.id === "mt-form") { ev.preventDefault(); saveForm(ev.target); }
+    if (ev.target.id === "mt-pform") { ev.preventDefault(); savePlan(ev.target); }
+  });
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
@@ -471,6 +1027,9 @@
         if (parts[1] === "new") return viewForm();
         if (parts[1] === "edit") return viewForm(parts[2]);
         if (parts[1] === "j") return viewJob(parts[2]);
+        if (parts[1] === "plans") return viewPlans();
+        if (parts[1] === "pay") return viewPays();
+        if (parts[1] === "plan") return viewPlanForm(parts[2]);
         return viewMain();
       }
     },
@@ -478,14 +1037,15 @@
       A = window.EZApp;
       if (!can()) return [];
       ownerSide();
-      var c = counts(), n = (office() ? c.open : 0) + c.check + c.mine + c.money;
+      var c = counts(), n = (office() ? c.open : 0) + c.check + c.mine + c.money + c.verify;
       return [{ href: "#/mt", label: "Maintenance", icon: A.ICON.home, note: "Report a problem, follow it until it is fixed and checked", badge: n || "" }];
     },
     banners: function () {
       A = window.EZApp;
       if (!can() || !T.loaded) return "";
-      ownerSide();
+      ownerSide(); runPlans();
       var c = counts(), out = "";
+      if (c.verify) out += '<a class="banner warn banner-link" href="#/mt" data-mt-tab="verify">🔍 ' + c.verify + " finished maintenance job" + (c.verify > 1 ? "s" : "") + " to verify →</a>";
       if (c.money) out += '<a class="banner bad banner-link" href="#/mt" data-mt-tab="money">💰 ' + c.money + " maintenance cost" + (c.money > 1 ? "s" : "") + " waiting for your approval →</a>";
       if (c.mine) out += '<a class="banner warn banner-link" href="#/mt">🛠️ ' + c.mine + " maintenance job" + (c.mine > 1 ? "s" : "") + " for you →</a>";
       if (c.check) out += '<a class="banner warn banner-link" href="#/mt" data-mt-tab="check">✅ ' + c.check + " maintenance job" + (c.check > 1 ? "s" : "") + " fixed – please check →</a>";
@@ -497,6 +1057,8 @@
       var c = counts(), newOnes = T.list.filter(function (j) { return j.status === "open"; }).length, urgent = T.list.filter(function (j) { return live(j) && j.prio === "urgent"; }).length;
       var acts = [];
       if (newOnes) acts.push({ n: newOnes, text: "maintenance report" + (newOnes > 1 ? "s" : "") + " to assign", href: "#/mt", tone: urgent ? "bad" : "warn", icon: "home" });
+      if (c.verify) acts.push({ n: c.verify, text: "maintenance job" + (c.verify > 1 ? "s" : "") + " to verify", href: "#/mt", tone: "warn", icon: "home" });
+      if (c.plansDue) acts.push({ n: c.plansDue, text: "regular service" + (c.plansDue > 1 ? "s" : "") + " due", href: "#/mt/plans", tone: "warn", icon: "calendar" });
       if (c.money) acts.push({ n: c.money, text: "maintenance cost" + (c.money > 1 ? "s" : "") + " to approve", href: "#/mt", tone: "bad", icon: "money" });
       if (c.over) acts.push({ n: c.over, text: "maintenance job" + (c.over > 1 ? "s" : "") + " overdue", href: "#/mt", tone: "bad", icon: "home" });
       return { actions: acts, stats: [{ label: "Maintenance open", value: c.open, href: "#/mt" }], quick: [{ href: "#/mt/new", label: "Report a problem", icon: "home" }] };
@@ -506,6 +1068,7 @@
       var todo = [], events = [], c = counts();
       if (office()) { var n = T.list.filter(function (j) { return j.status === "open"; }).length; if (n) todo.push({ n: n, text: n > 1 ? "maintenance reports to assign" : "maintenance report to assign", href: "#/mt" }); }
       if (c.mine) todo.push({ n: c.mine, text: c.mine > 1 ? "maintenance jobs for you" : "maintenance job for you", href: "#/mt" });
+      if (c.verify) todo.push({ n: c.verify, text: c.verify > 1 ? "maintenance jobs to verify" : "maintenance job to verify", href: "#/mt" });
       if (c.money) todo.push({ n: c.money, text: c.money > 1 ? "maintenance costs to approve" : "maintenance cost to approve", href: "#/mt" });
       if (c.check) todo.push({ n: c.check, text: c.check > 1 ? "maintenance jobs to check" : "maintenance job to check", href: "#/mt" });
       T.list.forEach(function (j) {
@@ -522,7 +1085,7 @@
           .then(function (d) { if (d) { img.src = d; img.style.cursor = "zoom-in"; img.onclick = function () { if (A.photoViewer) A.photoViewer(d, "Maintenance photo"); }; } }).catch(function () {});
       });
     },
-    holdRefresh: function (hash) { return /^#\/mt\/(new|edit)\b/.test(hash); },
+    holdRefresh: function (hash) { return /^#\/mt\/(new|edit|plan\/)/.test(hash); },
     subscribe: function (st, add) {
       A = window.EZApp;
       T.list = []; T.loaded = false;
@@ -530,15 +1093,19 @@
       var since = Date.now() - 400 * 864e5;
       add(db().collection("mtjobs").where("at", ">=", since).onSnapshot(function (s) {
         T.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
-        T.loaded = true; A.refresh();
+        T.loaded = true; runPlans(); A.refresh();
       }, function () { T.loaded = true; A.refresh(); }));
       add(db().collection("settings").doc("appcfg").onSnapshot(function (d) {
         T.mtOwner = (d.exists && d.data().mtOwner) || "";
         ownerSide();
       }, function () {}));
+      P.list = []; P.loaded = false; P.ran = 0;
+      add(db().collection("mtplans").onSnapshot(function (s2) {
+        P.list = s2.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); P.loaded = true; runPlans(); A.refresh();
+      }, function () { P.loaded = true; }));
       T.costs = [];
       if (T.costUnsub) { T.costUnsub(); T.costUnsub = null; }
-      add(function () { if (T.costUnsub) { T.costUnsub(); T.costUnsub = null; } });
+      add(function () { if (T.costUnsub) { T.costUnsub(); T.costUnsub = null; } if (T.payUnsub) { T.payUnsub(); T.payUnsub = null; } T.pays = []; });
     }
   });
   window.EZMaint = { counts: function () { return counts(); } };

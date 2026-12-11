@@ -2434,3 +2434,5 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mt-cost-row:first-of-type { border-top: 0; }
 .mt-kd { font-size: 20px; }
 .mt-cost-row.rejected .mt-kd { text-decoration: line-through; opacity: .6; }
+.mt-bar { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.mt-bar i { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #ef4444, #c8102e); }

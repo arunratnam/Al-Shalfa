@@ -68,7 +68,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   back-dated move / cancel that would make stock mismatch), customer page **📦 Goods in store now**, Stock page **🏢 Warehouse report** (each warehouse +
   overall, PDF `buildWhStock` / Excel), and access only for the owners + people ticked on People "⇄ Move goods & warehouse reports" (`users.mvgo`,
   `A.canMove()`, any role – owner: "including supervisor and above, only if I allow them").
-- **Waiting on the owner:** publish the latest `firestore.rules` (mtcost 8.9.19, mtjobs + mtphotos 8.9.18, whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
+- **Waiting on the owner:** publish the latest `firestore.rules` (mtplans + mtpay + verify 8.9.20, mtcost 8.9.19, mtjobs + mtphotos 8.9.18, whtransfers + mvgo + clockOn + earlier qmkeys / qmout / qmlog / stockalerts / whitems –
   sent 2026-12-10, not confirmed); tick "⇄ Move goods & warehouse reports" for the chosen people; tick "⏱ Clocks in / out (CEO)" for Harichandra;
   `firebase deploy --only functions` (mailbox, QuickMove); App settings → Item list → Everyone when he decides.
 - Owner's preferences: replies in short simple English; screenshots from him are the usual way he reports issues; he wants modern, attractive,
@@ -219,6 +219,27 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.21 (owner: "paid maintenance and expenses together, details what for, month-wise and overall"): owner page `#/mt/pay` "💵 Maintenance & expenses"
+  (🔒 main owner only): month chips + "📊 Overall (12 months)", tick "Add company expenses" (paid `expenses`, read once / 60 s); KPIs Maintenance / Expenses /
+  Total / Approved not paid; What for + Where bars; every payment; PDF (A. month by month (overall), B. what for, C. every payment, signatures) / Share / Excel
+  (Month by month, What for, Every payment). PDFs use `safeDoc()` (drops emoji / non-Latin-1 so nothing prints as garbage).
+- 8.9.20 (owner: "services like the water dispenser filter, frozen room… report through me, verified and submitted by me to accounts / boss"; "before
+  boss / accounts approve I send them what has to be done"; "if paid, into an expenses list – only me, only I mark paid"):
+  **Services** `mtplans/{id}` {name, place, placeName, area, cat, every, unit days|weeks|months, next, assignUid/Name or vendor, notes, active, lastDone, lastJobId}
+  (`#/mt/plans`, `#/mt/plan/<id|new>`, presets incl. water dispenser filter / frozen room / AC filters / pest control / fire extinguishers / forklift / generator;
+  rules read active, write office). `LEAD` = 3 days before `next` an office app makes the job by itself (`runPlans` → `makePlanJob`, transaction, fixed id
+  `pl_<plan>_<date>`, status assigned, ping the person); done + checked (or verified) moves `next` on from the done day (`advancePlan`).
+  **Owner verification**: closed jobs show "✓ Done – to verify"; owner "🔍 Verify – all correct" (`verifiedAt/By/Note`) or "↩ Not OK – open again"; tab / banner /
+  dashboard / bell "to verify"; steps end with "Verified ✔"; checking a job pings the owner (`settings/appcfg.mtOwner`).
+  **Report to accounts / boss** (owner, `reportSheet` → `buildPdf`): month, To, only not sent, costs (approved + paid), before / after photos, signatures;
+  "✅ Mark as sent" → `submittedAt/To`, `reportNo` MR-YYYYMM-HHMM, chip "📤 Sent to Accounts".
+  **Approval request before work**: on a waiting cost "📨 Ask boss / accounts" (or "📨 Ask … (N)" for all waiting) → PDF (what to do, KD, quotations, problem
+  photo, approve / not approve signature lines) → "Mark as sent" (`mtcost.asked {to, at, note}`, job `moneyAsk` – staff see "The cost is with Boss");
+  then "✅ Boss approved" / "❌ Boss said no" (`decide(…, byBoss)`, reason "Approved by Boss: …").
+  **Paid**: owner "💵 Mark paid" on the job (amount, date, Cash / Link / WAMD / Bank / Card, paid to, ref, note, ≤ 2 receipt photos) → `mtpay/{id}` (rules: main owner only).
+  Rules (publish!): mtplans, mtpay, mtjobs create may be 'assigned' by office, only the main owner changes verifiedAt / submittedAt / moneyAsk.
+  Tested on the emulator: plan → auto job → money asked → sent to Boss → Boss approved → fixed → checked → verified → paid → plan next 3 months on → report → sent;
+  staff reading mtpay / mtcost → permission-denied.
 - 8.9.19 (owner: "any financial thing has to be my side" – chose: every cost, only he sees KD, approval only / no payment record): Maintenance job
   "💰 Needs money" (assigned person or office): amount, for, details, ≤ 2 quotation photos → `mtcost/{id}` (rules: read / decide main owner only, create
   own with status waiting); the job keeps only `money` waiting | approved | rejected (+ `moneyNote`) – Start / Mark fixed hidden while waiting; rules: only the

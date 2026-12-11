@@ -306,13 +306,18 @@ service cloud.firestore {
     // ---- 8.9.18 maintenance: everyone reports and follows; the office assigns; the assigned person fixes; the reporter / office checks ----
     match /mtjobs/{id} {
       allow read: if active();
-      allow create: if active() && request.resource.data.reportedByUid == request.auth.uid && request.resource.data.status == 'open'
-        && request.resource.data.no is string && request.resource.data.title is string;
+      allow create: if active() && request.resource.data.reportedByUid == request.auth.uid
+        && (request.resource.data.status == 'open' || (isOffice() && request.resource.data.status == 'assigned'))
+        && request.resource.data.no is string && request.resource.data.title is string
+        && !request.resource.data.keys().hasAny(['verifiedAt', 'submittedAt']);
       allow update: if (isOffice() || (active() && request.resource.data.no == resource.data.no
         && request.resource.data.reportedByUid == resource.data.reportedByUid
         && (resource.data.get('assignUid', '') == request.auth.uid || resource.data.reportedByUid == request.auth.uid)))
         // 8.9.19: only the main owner approves or refuses money; others may only ask (waiting)
-        && (request.resource.data.get('money', '') == resource.data.get('money', '') || request.resource.data.get('money', '') == 'waiting' || isMainOwner());
+        && (request.resource.data.get('money', '') == resource.data.get('money', '') || request.resource.data.get('money', '') == 'waiting' || isMainOwner())
+        // 8.9.20: only the main owner verifies and sends the report to accounts / boss
+        && ((request.resource.data.get('verifiedAt', 0) == resource.data.get('verifiedAt', 0) && request.resource.data.get('submittedAt', 0) == resource.data.get('submittedAt', 0)
+          && request.resource.data.get('moneyAsk', '') == resource.data.get('moneyAsk', '')) || isMainOwner());
       allow delete: if isAdmin();
     }
     // 8.9.19 maintenance money: the amount and quotation are seen and decided only by the main owner
@@ -320,6 +325,15 @@ service cloud.firestore {
       allow read, update, delete: if isMainOwner();
       allow create: if active() && request.resource.data.byUid == request.auth.uid && request.resource.data.status == 'waiting'
         && (request.resource.data.amount is int || request.resource.data.amount is float) && request.resource.data.amount > 0;
+    }
+    // 8.9.20 regular services (water dispenser filter, frozen room …): everyone reads, the office plans them
+    match /mtplans/{id} {
+      allow read: if active();
+      allow write: if isOffice();
+    }
+    // 8.9.20 maintenance payments – only the main owner ("only me")
+    match /mtpay/{id} {
+      allow read, write: if isMainOwner();
     }
     match /mtphotos/{id} {
       allow read: if active();

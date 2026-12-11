@@ -1118,6 +1118,11 @@ EZ-STORAGES 8.9.13 (APK versionCode 110, versionName 8.9.13 – online versions 
   `mtjobs.money` waiting|approved|rejected + moneyNote (rules: only the main owner sets approved / rejected); work buttons hidden while waiting; owner card
   `ownerCosts(j)`, `decide()`, tab "money"; `settings/appcfg.mtOwner` = main owner uid (written by his app, `ownerSide()`) for the KD pings.
 
+- 8.9.20 **services + owner verification + reports** (see HANDOFF 8.9.20): `mtplans` (regular services, auto jobs `pl_<plan>_<date>` 3 days before, next date moves on),
+  owner verify (`verifiedAt`), "📄 Report to accounts / boss" PDF + mark sent (`submittedAt`, `reportNo`), "📨 Ask boss / accounts" approval-request PDF on waiting
+  costs (`mtcost.asked`, job `moneyAsk`, then record their answer), "💵 Mark paid" → `mtpay` (main owner only).
+- 8.9.21 owner page `#/mt/pay` "💵 Maintenance & expenses": paid maintenance (`mtpay`) + paid company expenses, month / overall 12 months, what for, where, PDF / Excel.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
