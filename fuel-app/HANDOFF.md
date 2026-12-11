@@ -219,6 +219,10 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.28 (owner: "can we use the received date as a manufacturer date?" – no: Received drives age / FIFO): Goods IN lines have an optional
+  **🏭 MFG date** (`it.mfg`, beside Received; Expiry gets its own row on phones; shown on OUT lines only when it already has one, read-only from stock).
+  Information only – age / FIFO still use Received, FEFO the Expiry. Stock buckets keep the earliest `b.mfg` (moves carry it); shown on the note page
+  ("🏭 MFG"), goods note PDF ("MFG: dd/mm/yyyy"), Stock → Expiry tab (MFG column), stock item page (MFG + Expiry KPIs), Stock Excel ("MFG date"). No rules change.
 - APK 8.9.27 (versionCode 112, 2026-12-11): built with the owner's key (same certificate), includes everything up to 8.9.27.
 - 8.9.27 (owner: "everyone reports – staff or supervisors only inform management what happened; management follows up: company or person, paid, or under
   service (regular or not) – management takes over everything"): everyone still reports; the staff form says "Just tell management what happened … you don't

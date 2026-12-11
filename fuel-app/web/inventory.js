@@ -132,6 +132,7 @@
             b.qty += p.q; b.cbm += pc; b.inQ += p.q; b.inC += pc;
             var d0 = expOk(it.rcv) ? it.rcv : m.date; // 8.7.34 the line's received date
             if (!b.first || d0 < b.first) b.first = d0;
+            if (expOk(it.mfg) && (!b.mfg || it.mfg < b.mfg)) b.mfg = it.mfg; // 8.9.28 MFG date (information only)
             b.last = m.date;
             if (!b.l && it.l) { b.l = it.l; b.w = it.w; b.h = it.h; }
             if (!b.per && Number(it.per) > 1) b.per = Number(it.per);
@@ -183,6 +184,7 @@
         var dst = bucket(t, { desc: src.desc || ln.desc, pkg: src.pkg || ln.pkg, per: src.per || ln.per, sku: src.sku || ln.sku }, tw, ln.ik, tl);
         dst.qty += q; dst.cbm += mc;
         if (src.first && (!dst.first || src.first < dst.first)) dst.first = src.first;
+        if (src.mfg && (!dst.mfg || src.mfg < dst.mfg)) dst.mfg = src.mfg;
         dst.last = t.date;
         if (!dst.l && src.l) { dst.l = src.l; dst.w = src.w; dst.h = src.h; }
         if (!dst.per && src.per) dst.per = src.per;
@@ -587,10 +589,10 @@
     if (!all.length) return h + '<div class="card empty"><b>No goods with an expiry date in stock</b>Type the expiry date on the Goods IN lines (📅 Expiry date).</div>';
     var sec = function (title, list) {
       if (!list.length) return "";
-      return '<div class="section-title"><h2>' + title + '</h2><span class="sub" style="margin:0">' + list.length + '</span></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Expiry</th><th>Customer</th><th>Item</th><th>Location</th><th>Received</th>' +
+      return '<div class="section-title"><h2>' + title + '</h2><span class="sub" style="margin:0">' + list.length + '</span></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Expiry</th><th>Customer</th><th>Item</th><th>Location</th><th>Received</th><th>MFG</th>' +
         (I.wh === "all" ? "<th>Warehouse</th>" : "") + '<th class="r">Qty</th><th class="r">CBM</th></tr></thead><tbody>' + list.map(function (b) {
           return '<tr data-href="#/inv/i/' + encodeURIComponent(b.key) + '" style="cursor:pointer"><td>' + expChip(b.exp) + "</td><td>" + e(b.custName) + "</td><td><b>" + e(b.desc) + '</b> <span class="sub" style="display:inline;margin:0">' + e(pkgName(b.pkg)) + "</span></td><td>" +
-            (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : "—") + "</td><td>" + e(A.fmtDate(b.first)) + "</td>" + (I.wh === "all" ? "<td>" + e(whName(b.wh)) + "</td>" : "") + '<td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td></tr>";
+            (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : "—") + "</td><td>" + e(A.fmtDate(b.first)) + "</td><td>" + (b.mfg ? e(A.fmtDate(b.mfg)) : "—") + "</td>" + (I.wh === "all" ? "<td>" + e(whName(b.wh)) + "</td>" : "") + '<td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     };
     return h + sec("⛔ Expired – still in stock", grp.bad) + sec("🟠 Expires within 30 days", grp.soon) + sec("🟡 Expires within 60 days", grp.warn) + sec("🟢 Later", grp.ok);
@@ -658,7 +660,7 @@
     });
     return back("#/inv", "Stock") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
       '<div class="kpis">' + A.kpi("In stock", e(fq(b.qty, b.per)), "", e(pkgName(b.pkg)) + (b.per > 1 ? " of " + b.per + " pcs" : "") + " · " + n3(b.cbm) + " CBM") + A.kpi("Received", e(fq(b.inQ, b.per)), "", "since " + A.fmtDate(b.first)) + A.kpi("Delivered", e(fq(b.outQ, b.per)), "", b.last ? "last move " + A.fmtDate(b.last) : "") +
-      (b.l ? A.kpi("Size", e(q0(b.l) + "×" + q0(b.w) + "×" + q0(b.h)), "cm", "per piece") : "") + "</div>" +
+      (b.mfg ? A.kpi("MFG date", e(A.fmtDate(b.mfg)), "", "manufactured") : "") + (b.exp ? A.kpi("Expiry", e(A.fmtDate(b.exp)), "", daysTo(b.exp) < 0 ? "expired" : daysTo(b.exp) + " days left") : "") + (b.l ? A.kpi("Size", e(q0(b.l) + "×" + q0(b.w) + "×" + q0(b.h)), "cm", "per piece") : "") + "</div>" +
       '<div class="section-title"><h2>Movements</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Date</th><th>Note</th><th></th><th class="r">IN</th><th class="r">OUT</th><th class="r">Balance</th><th class="r">CBM</th></tr></thead><tbody>' +
       rows.join("") + "</tbody></table></div>";
   }
@@ -688,8 +690,8 @@
     if (!window.EZBackup) return;
     var sheets = [];
     var rowsNow = stockRows(), sm = sums(rowsNow);
-    var stock = [["Customer", "Warehouse", "Item", "Package", "Location", "Pallet IDs", "Qty", "CBM", "Expiry date", "Days left", "First IN", "Last move"]].concat(sortB(rowsNow).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
-      return [b.custName, whName(b.wh), b.desc, pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, (b.pids || []).join(", "), fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, b.exp || "", b.exp ? daysTo(b.exp) : "", b.first, b.last];
+    var stock = [["Customer", "Warehouse", "Item", "Package", "Location", "Pallet IDs", "Qty", "CBM", "MFG date", "Expiry date", "Days left", "First IN", "Last move"]].concat(sortB(rowsNow).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
+      return [b.custName, whName(b.wh), b.desc, pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, (b.pids || []).join(", "), fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, b.mfg || "", b.exp || "", b.exp ? daysTo(b.exp) : "", b.first, b.last];
     }));
     var byC = [["Customer", "Items", "Qty", "CBM", "Warehouses"]].concat(sm.custs.map(function (x) { return [x.name, x.items, r3(x.qty), r3(x.cbm), Object.keys(x.whs).map(whName).join(", ")]; }));
     var byW = [["Warehouse", "Customers", "Items", "Qty", "CBM"]].concat(sm.whs.map(function (x) { return [x.name, Object.keys(x.custs).length, x.items, r3(x.qty), r3(x.cbm)]; }));

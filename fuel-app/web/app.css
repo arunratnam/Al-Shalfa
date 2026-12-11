@@ -2460,3 +2460,7 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mt-whob small { color: var(--muted); font-size: 11.5px; text-align: center; }
 .mt-whob.on { border-color: #c8102e; background: rgba(200, 16, 46, .07); box-shadow: 0 0 0 3px rgba(200, 16, 46, .12); }
 .mt-who-note { color: #c8102e !important; font-weight: 600; }
+/* 8.9.28 MFG date on Goods IN lines */
+.wh-item-grid .wh-mfg input { min-width: 0; }
+.wh-item-grid:has(.wh-mfg) { grid-template-columns: 1.3fr .6fr 1.1fr 1.1fr 1.1fr .6fr .6fr .6fr .9fr; }
+@media (max-width: 620px) { .wh-item-grid:has(.wh-mfg) { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid label.wh-mfg { grid-column: span 2; } .wh-item-grid:has(.wh-mfg) label.wh-exp { grid-column: span 4; } }

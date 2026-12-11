@@ -308,7 +308,9 @@
       '<label><span data-qlab>' + (it.pkg === "pq" ? "Pcs" : "Qty") + '</span><input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
       // 8.7.32 (owner): expiry date per line, right beside the quantity – stock keeps each date apart, Goods OUT takes the earliest first (FEFO)
       // 8.7.34 (owner): received date per line (empty = the note's date) – Goods IN only
-      (W.formType !== "out" ? '<label class="wh-rcv">📥 Received<input data-k="rcv" type="date" title="Date the goods were received (empty = the note date)" value="' + e(it.rcv || "") + '"></label>' : "") +
+      (W.formType !== "out" ? '<label class="wh-rcv">📥 Received<input data-k="rcv" type="date" title="Date the goods came into our warehouse (empty = the note date)" value="' + e(it.rcv || "") + '"></label>' : "") +
+      // 8.9.28 (owner): manufacturing date – information only (age / FIFO keep using the received date, FEFO the expiry)
+      (W.formType !== "out" || it.mfg ? '<label class="wh-mfg">🏭 MFG date<input data-k="mfg" type="date" title="Manufacturing date (optional, information only)" value="' + e(it.mfg || "") + '"' + (it.stk ? " readonly" : "") + "></label>" : "") +
       '<label class="wh-exp">📅 Expiry' + (skuFefo(it) ? " *" : "") + '<input data-k="exp" type="date" title="Expiry date (if the goods have one)" value="' + e(it.exp || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"></label>' +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"></label>' +
@@ -989,6 +991,7 @@
         if (window.EZInv && EZInv.expOk(it.exp)) o.exp = it.exp; // 8.7.32 expiry date (FEFO)
         if (!isInF && (it.expRet === true || it.expRet === "1")) o.expRet = true; // 8.9.2 expired goods returned to the customer
         if (isInF) o.rcv = window.EZInv && EZInv.expOk(it.rcv) ? it.rcv : v.date; // 8.7.34 received date per line
+        if (window.EZInv && EZInv.expOk(it.mfg)) o.mfg = it.mfg; // 8.9.28 manufacturing date (information only)
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
         if (Number(it.per) > 1) o.per = Number(it.per);
@@ -1101,7 +1104,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.mfg ? '<div class="sub" style="margin:3px 0 0">🏭 MFG ' + e(A.fmtDate(it.mfg)) + "</div>" : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +

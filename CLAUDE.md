@@ -1140,6 +1140,9 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
 - 8.9.27 everyone reports, management takes over: assign sheet "Cost / service" (`cover` service|free|paid, `coverNote`; office only in rules – publish!),
   shown on the job, rows, PDFs, Excel, WhatsApp; staff form / banner "Sent to management – they take it from here".
 
+- 8.9.28 (warehouse): optional 🏭 MFG date per Goods IN line (`items[].mfg`, information only; bucket `b.mfg`), on the note page, PDF, Stock Expiry tab,
+  item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO.
+
 ## Own domain (live 2026-12-02)
 
 - **LIVE:** https://app.ez-storages.com (Firebase Hosting, SSL OK). `config.js` `updateUrl` = https://app.ez-storages.com/ (new APKs and online
