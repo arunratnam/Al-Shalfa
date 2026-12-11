@@ -1,8 +1,8 @@
 {
- "version": "8.9.27-ce18473a",
+ "version": "8.9.27-c064b58c",
  "files": {
-  "app.css": "ab16ae74448359688d2afc6c7f49fc1290d34eadf043fe0f6c0907d5a3992f27",
-  "app.js": "e180967300e82f286d9c162a2f159007055072a4c6cdb6ff2dc1cf25b4ec266f",
+  "app.css": "cd0c88128addb7f0097ee252ade08ff8cbfaf2b0a32fa8a4c5008336960edb44",
+  "app.js": "7c40df6f26f50eea40713884ce1b41102af6c7b4da6ba4eef84cfcb596ee5ea5",
   "appsettings.js": "467f7c9009193980402c3bce646a29275b2a6dd4af68a489b64cb75d94a1df48",
   "backup.js": "20a5108d0c26e39f26d28169625759f46ddf242d9eb59726fb9a4cb4591fef2a",
   "capacity.js": "f348cf9de633bfed8abf513432fbdd98a6a14dbd16cd3ee6fa6c4734718533c0",
@@ -11,7 +11,7 @@
   "docs.js": "1e9984f6f81ae23635951123db60a44090d3223429f6d321ca1c60fd115454a7",
   "expiry.js": "8d8f1bc69a03bf285b897f395a2e5555ea2eed7b1a7b6bf1367779996227394c",
   "generator.js": "9ed84bcd18b800a5fcd215a6e53b39dee41b03210ba45a0acfcf092383d2456f",
-  "i18n.js": "cbc0a9e8f6be42ba6efca77bd5e4da819415776d03e0d631dd991aae612fc2b8",
+  "i18n.js": "3244f4d663da0a1516d2b2aef7004338958ae44988d4b94f5e05ea6614e6e4e6",
   "img/apple-touch-icon.png": "93a38183a6331143f6590796f1a6b7b4f1d909e2f6fdb84cbb2b381c1f2d9810",
   "img/icon-192.png": "c35a733f2ed0dd009bc72cdb056cd9166c4cef074baeaffd35b7298ae64ea1aa",
   "img/icon-512.png": "bbb6b30db53b132538bd465a1099f750de6ef76f1198b37d61f454d1cd5d2185",

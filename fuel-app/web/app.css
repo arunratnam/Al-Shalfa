@@ -2477,3 +2477,17 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .exp-pulse { animation: none; } }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .exp-soon { background: #5a1219 !important; color: #ffb3bb !important; } :root:not([data-theme="light"]) .exp-alert.red > .spread b { color: #ff6b78; } }
 :root[data-theme="dark"] .exp-soon { background: #5a1219 !important; color: #ffb3bb !important; } :root[data-theme="dark"] .exp-alert.red > .spread b { color: #ff6b78; }
+
+/* 8.9.31: wide tables on a PC – arrow keys, ‹ › buttons, a wider page, a scrollbar you can grab */
+.table-wrap[tabindex]:focus { outline: none; }
+.table-wrap[tabindex]:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.swipe-hint { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.tw-btn { width: 34px; height: 30px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
+.tw-btn:hover { border-color: var(--brand); color: var(--brand); }
+@media (hover: hover) and (pointer: fine) {
+  .table-wrap.wide::-webkit-scrollbar { height: 12px; }
+  .table-wrap.wide::-webkit-scrollbar-thumb { background: #b9bfc8; border-radius: 6px; border: 3px solid var(--surface); }
+  .table-wrap.wide::-webkit-scrollbar-thumb:hover { background: var(--brand); }
+}
+@media (min-width: 1200px) { main:has(.table-wrap.wt) { max-width: min(1600px, 100%); } }
+.wh-items-tbl td:nth-child(2) { white-space: normal; min-width: 180px; }

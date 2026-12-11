@@ -1144,6 +1144,10 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.31 (owner, PC: "why can't I move with the arrow keys and see the details?"): wide tables (`markWideTables()` in app.js) on a PC (hover + fine
+  pointer) get ‹ › buttons in the hint ("Click the table, then use the ← → keys (or Shift + mouse wheel)…"), `tabindex=0` + keydown on the table
+  only (← → 80 px, Shift ×4, Home / End), focus on click; thicker grab-able scrollbar; on screens ≥ 1200 px a page with a wide table grows to 1600 px
+  (`main:has(.table-wrap.wt)`); Item list names wrap. Phones unchanged ("Swipe"). No rules change.
 - 8.9.30 (owner: "within 30 days of expiry show higher, in red"): inventory.js `bannersHigh: true` → app.js `banners()` puts it right after the
   `bannersFirst` sliders; card `.exp-alert.red` (pulsing `.exp-pulse`), chips ≤ 30 days red (`.exp-soon`), expired solid red (`.exp-bad`).
 

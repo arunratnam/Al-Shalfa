@@ -1751,17 +1751,34 @@
       var prev = w.previousElementSibling, hint = prev && prev.classList && prev.classList.contains("swipe-hint") ? prev : null;
       var wide = w.scrollWidth > w.clientWidth + 4;
       w.classList.toggle("wide", wide);
+      if (wide) w.classList.add("wt"); // 8.9.31: lets the PC page grow wider (CSS main:has(.wt)), kept so it never flickers
+      var pc = window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches;
       if (wide && !hint) {
         hint = document.createElement("div");
         hint.className = "swipe-hint";
-        hint.textContent = "← Swipe the table to see all columns →";
+        // 8.9.31 (owner: "on the computer I can't move with the arrow keys"): PC gets ‹ › buttons and the ← → keys
+        if (pc) hint.innerHTML = '<button type="button" class="tw-btn" data-tw="-1" aria-label="Scroll left">‹</button><span>Click the table, then use the ← → keys (or Shift + mouse wheel) to see all columns</span><button type="button" class="tw-btn" data-tw="1" aria-label="Scroll right">›</button>';
+        else hint.textContent = "← Swipe the table to see all columns →";
         w.parentNode.insertBefore(hint, w);
+        hint.querySelectorAll("[data-tw]").forEach(function (b) {
+          b.addEventListener("click", function () { w.scrollBy({ left: Number(b.getAttribute("data-tw")) * Math.max(200, w.clientWidth * 0.6), behavior: "smooth" }); w.focus({ preventScroll: true }); });
+        });
       } else if (!wide && hint) hint.remove();
       if (wide && !w.__swipe) {
         w.__swipe = true;
         var upd = function () { w.classList.toggle("at-end", w.scrollLeft + w.clientWidth >= w.scrollWidth - 4); w.classList.toggle("at-start", w.scrollLeft <= 4); };
         w.addEventListener("scroll", upd, { passive: true });
         upd();
+        // keyboard: the table can take focus (click on it / Tab); ← → move sideways, Home / End jump to the first / last column
+        w.setAttribute("tabindex", "0");
+        w.addEventListener("keydown", function (ev) {
+          var t = ev.target; if (t !== w && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(t.tagName)) return;
+          var k = ev.key, dx = k === "ArrowRight" ? 80 : k === "ArrowLeft" ? -80 : 0;
+          if (k === "Home" || k === "End") { if (ev.ctrlKey) return; w.scrollTo({ left: k === "Home" ? 0 : w.scrollWidth, behavior: "smooth" }); ev.preventDefault(); return; }
+          if (!dx) return;
+          w.scrollBy({ left: dx * (ev.shiftKey ? 4 : 1) }); ev.preventDefault();
+        });
+        w.addEventListener("mousedown", function (ev) { if (!/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(ev.target.tagName) && !ev.target.closest("button,a,input,select,textarea")) setTimeout(function () { w.focus({ preventScroll: true }); }, 0); });
       }
     });
   }

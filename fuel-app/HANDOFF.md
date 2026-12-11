@@ -230,6 +230,10 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.31 (owner, PC: "why can't I move with the arrow keys and see the details?"): wide tables (`markWideTables()` in app.js) on a PC (hover + fine
+  pointer) get ‹ › buttons in the hint ("Click the table, then use the ← → keys (or Shift + mouse wheel)…"), `tabindex=0` + keydown on the table
+  only (← → 80 px, Shift ×4, Home / End), focus on click; thicker grab-able scrollbar; on screens ≥ 1200 px a page with a wide table grows to 1600 px
+  (`main:has(.table-wrap.wt)`); Item list names wrap. Phones unchanged ("Swipe"). No rules change.
 - 8.9.30 (owner: "within 30 days of expiry have to show higher, with red"): the Home / dashboard "Customer goods expiring" card (inventory.js `banners()`)
   is now a red card with a pulsing dot ("⚠ Customer goods expiring within 30 days" / "expired / expiring") and sits right under the announcement and
   expiry sliders, above the task board (module flag `bannersHigh`, app.js `banners()`: top + high + rest). Expiry chips ≤ 30 days are red (`.exp-soon`),
