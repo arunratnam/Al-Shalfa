@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-11, online 8.9.29 (update.json 8.9.27-8c8b85be) / APK 8.9.27 versionCode 112)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.36 (update.json 8.9.27-0a796da2) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -60,7 +60,22 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-08)
 
-### Where we stopped (2026-12-11, latest) – START HERE
+### Where we stopped (2026-12-12, latest) – START HERE
+- Latest web: **8.9.36** (commit 0235ae5, published; update.json 8.9.27-0a796da2, sw.js cache **ezfuel-v50**). APK still **8.9.27 (versionCode 112)**.
+- Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
+  ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
+  shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
+  people on its own Access tab (`commcfg/main.uids`; never on People), agents / customer deals (fixed KD, KD per CBM, % of rent; daily-average or
+  month-end CBM from the goods notes), finished months saved by themselves, adjust with reason, mark paid, confirm (locks; only the main owner reopens),
+  PDF / Excel, record of changes. Umami example: 150 CBM → 150 KD; owner should set Umami = KD per CBM 1.000 + **Month-end CBM** from November (194 KD);
+  173.467 was only my test data (44 CBM on 15 Nov with daily average).
+- Accuracy check (`fuel-app/tests/accuracy.js`) run 2026-12-12: OT 23.250, hours 33h 47m, km/L, CBM, Kuwait dates PASS; the payroll / payslip checks FAIL
+  only because those pages were removed in 7.16 – the test still needs updating to read the Hours & OT report (not done yet).
+- **Waiting on the owner:** publish the latest `firestore.rules` (8.9.36 commOk / commcfg / commagents / commdeals / commmonths + all earlier ones),
+  then More → Agent commission → 🔒 Access → allow **Asma** (only her, owner's choice); set up Umami's agent; tap Release in Profile;
+  `firebase deploy --only functions`; fuel prices / vehicles.
+
+### Where we stopped (2026-12-11)
 - Latest web: **8.9.29** (commit 66574f4, published). APK **8.9.27 (versionCode 112)** built, committed, sent to the owner.
 - Built 2026-12-10/11 (details in section 8 and CLAUDE.md "Maintenance" + 8.9.27–8.9.29): maintenance module 8.9.18–8.9.27 (everyone reports,
   management decides "Cost / service" = under contract / free / paid, `mtjobs.cover`, office-only in rules), 🏭 MFG date per Goods IN line (8.9.28),
