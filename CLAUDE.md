@@ -1144,6 +1144,15 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.38 (owner: "Subair created a maintenance job – give him (the person who raised it) the job from here: when the maintenance team came, started, until
+  finished; then Subair checks, after that I verify; signatures of Subair and the maintenance team, picture proof, report to share / download"): maintenance.js –
+  the reporter (`isRep`, `canFollow`: not a check job, live, no cost waiting) gets **🚚 Maintenance team arrived** (`arrivedAt`, `arrivedBy`; an open job becomes
+  assigned), **▶ Work started** (`startedAt`, `startedBy`), **✅ Work finished** (fixedSheet in reporter mode: what was done, at least 1 photo, the maintenance
+  team's name + signature required → `vendorSig` / `vendorSigName`, label `teamName(j)` = company or "Maintenance team"; status done), then **👍 Yes, it is fixed**
+  (canCheck: the reporter may always check, own signature) → closed → the owner verifies. Each step pings the owner, the assigner and the person in charge
+  (`followPing`). Job page timeline card (`steps2`, `.mt-tl`: reported / arrived / started / finished / checked / verified + "On site 1h 20m"); job PDF has a
+  TIMELINE section and "Checked and signed: <reporter>" + "<team>: <name>" signatures. The assigned person keeps their own buttons. No rules change
+  (reporters could already update their jobs). sw.js cache v52.
 - 8.9.37 (owner: "agent commission is confusing – simple: fixed a month or a week, or per CBM / per SQM of the month's holding; which month; start from a CBM
   I give"): commission.js simplified. Pay types `month` (fixed a month; old `fixed` = month), `week` (KD a week × days in the month ÷ 7), `cbm`, `sqm` (old `pct`
   still worked out, not offered). Always the **month-end holding** (today for this month; no daily average). Deal `startCbm` / `startSqm` / `startDate` ("as on"):

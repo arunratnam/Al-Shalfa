@@ -2654,3 +2654,8 @@ html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 @media (max-width: 420px) { .cm-g3 { grid-template-columns: 1fr 1fr; } .cm-g3 .field:last-child { grid-column: 1 / -1; } }
 .cm-prev .cm-pv b { color: #fff; }
 .chips.cm-ty { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; overflow: visible; } .chips.cm-ty .chip { justify-content: center; text-align: center; margin: 0; }
+/* 8.9.38 maintenance timeline */
+.mt-tl { padding: 10px 14px; margin: 10px 0; display: grid; gap: 6px; }
+.mt-tl > div { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; border-left: 3px solid var(--brand); padding-left: 10px; }
+.mt-tl > div span { color: var(--muted); font-size: 12.5px; text-align: right; }
+.mt-tl .mt-tl-sum { border-left-color: transparent; font-weight: 700; justify-content: flex-start; }

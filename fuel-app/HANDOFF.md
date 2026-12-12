@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.37 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.38 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -61,7 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.37** (simple agent commission: fixed month / week, per CBM / SQM, start CBM + date, month-end holding; update.json 8.9.27-b8822171, sw.js cache **ezfuel-v51**). APK still **8.9.27 (versionCode 112)**.
+- Latest web: **8.9.38** (maintenance: the reporter follows the job – team arrived / started / finished with photos + team signature, checks and signs; before that 8.9.37 simple agent commission: fixed month / week, per CBM / SQM, start CBM + date, month-end holding; update.json 8.9.27-b8822171, sw.js cache **ezfuel-v51**). APK still **8.9.27 (versionCode 112)**.
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
@@ -244,6 +244,15 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.38 (owner: "Subair created a maintenance job – give him (the person who raised it) the job from here: when the maintenance team came, started, until
+  finished; then Subair checks, after that I verify; signatures of Subair and the maintenance team, picture proof, report to share / download"): maintenance.js –
+  the reporter (`isRep`, `canFollow`: not a check job, live, no cost waiting) gets **🚚 Maintenance team arrived** (`arrivedAt`, `arrivedBy`; an open job becomes
+  assigned), **▶ Work started** (`startedAt`, `startedBy`), **✅ Work finished** (fixedSheet in reporter mode: what was done, at least 1 photo, the maintenance
+  team's name + signature required → `vendorSig` / `vendorSigName`, label `teamName(j)` = company or "Maintenance team"; status done), then **👍 Yes, it is fixed**
+  (canCheck: the reporter may always check, own signature) → closed → the owner verifies. Each step pings the owner, the assigner and the person in charge
+  (`followPing`). Job page timeline card (`steps2`, `.mt-tl`: reported / arrived / started / finished / checked / verified + "On site 1h 20m"); job PDF has a
+  TIMELINE section and "Checked and signed: <reporter>" + "<team>: <name>" signatures. The assigned person keeps their own buttons. No rules change
+  (reporters could already update their jobs). sw.js cache v52.
 - 8.9.37 (owner: "agent commission is confusing – simple: fixed a month or a week, or per CBM / per SQM of the month's holding; which month; start from a CBM
   I give"): commission.js simplified. Pay types `month` (fixed a month; old `fixed` = month), `week` (KD a week × days in the month ÷ 7), `cbm`, `sqm` (old `pct`
   still worked out, not offered). Always the **month-end holding** (today for this month; no daily average). Deal `startCbm` / `startSqm` / `startDate` ("as on"):

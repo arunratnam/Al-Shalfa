@@ -66,8 +66,13 @@
       j.money === "rejected" ? '<span class="status bad">💰 Not approved</span>' : "";
   }
   // 8.9.24 (owner: "a responsible person – after the job is done he marks and submits everything"): j.respUid checks the work and submits it as done
+  // 8.9.38 (owner: "Subair raised it – give him the job: team came, started, finished, then he checks, then I verify; signatures of Subair and the
+  // maintenance team, photo proof, report to share / download"): the person who reported a job follows it on the spot
+  function isRep(j) { return !!j.reportedByUid && j.reportedByUid === me(); }
+  function canFollow(j) { return isRep(j) && !isChk(j) && live(j) && j.money !== "waiting"; }
   function canCheck(j) {
     if (j.status !== "done") return false;
+    if (isRep(j) && !isChk(j)) return true; // the reporter checks the finished work and signs
     if (j.respUid) return j.respUid === me(); // only the in-charge person submits it (the owner can change who is in charge)
     if (j.doneByUid === me()) return false;
     return isChk(j) ? (j.reportedByUid === me() || owner()) : (j.reportedByUid === me() || office());
@@ -251,6 +256,17 @@
     var names = isChk(j) ? ["Given", "Assigned", "Working", "Report sent", "Reviewed", "Verified ✔"] : ["Reported", "Assigned", "Working", "Fixed", "Checked", "Verified ✔"];
     return '<div class="mt-steps">' + s.map(function (x, i) { return '<div class="mt-step' + (i < at ? " past" : i === at ? " now" : "") + '"><i></i><span>' + names[i] + "</span></div>"; }).join("") + "</div>";
   }
+  function steps2(j) {
+    return [["📣 Reported", j.at, j.reportedBy], ["🚚 Team arrived", j.arrivedAt, j.arrivedBy], ["▶ Work started", j.startedAt, j.startedBy], ["✅ Work finished", j.doneAt, j.doneBy],
+      ["👍 Checked and signed", j.confirmedAt, j.confirmedBy], ["🔍 Verified", j.verifiedAt, j.verifiedBy]].filter(function (x) { return x[1]; });
+  }
+  function timeline(j) {
+    var t = steps2(j);
+    if (t.length < 2) return "";
+    return '<div class="card mt-tl">' + t.map(function (x) { return '<div><b>' + x[0] + "</b><span>" + e(new Date(x[1]).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + (x[2] ? " · " + e(x[2]) : "") + "</span></div>"; }).join("") +
+      (j.arrivedAt && j.doneAt ? '<div class="mt-tl-sum">⏱ On site ' + dur(j.doneAt - j.arrivedAt) + "</div>" : "") + "</div>";
+  }
+  function dur(ms) { var m = Math.max(0, Math.round(ms / 6e4)), h = Math.floor(m / 60); return (h ? h + "h " : "") + (m % 60) + "m"; }
   function viewJob(id) {
     var j = job(id);
     if (!j) return back("#/mt", "Maintenance") + '<div class="card empty"><b>' + (T.loaded ? "Not found" : "Loading…") + "</b></div>";
@@ -258,7 +274,10 @@
     var acts = [];
     if (office() && live(j)) acts.push('<button class="btn' + (j.status === "open" ? " primary" : "") + '" data-mt="assign" data-id="' + e(j.id) + '">👷 ' + (j.status === "open" ? "Assign" : "Change who / cost / due") + "</button>");
     var hold = j.money === "waiting";
-    if (canWork(j) && j.status === "assigned" && !hold) acts.push('<button class="btn primary" data-mt="start" data-id="' + e(j.id) + '">▶ Start work</button>');
+    var fol = canFollow(j) && !canWork(j);
+    if ((canWork(j) || fol) && !j.arrivedAt && j.status !== "working" && !hold && !isChk(j)) acts.push('<button class="btn' + (fol ? " primary" : "") + '" data-mt="arrived" data-id="' + e(j.id) + '">🚚 Maintenance team arrived</button>');
+    if ((canWork(j) || (fol && j.arrivedAt)) && (j.status === "assigned" || (fol && j.status === "open")) && !hold) acts.push('<button class="btn primary" data-mt="start" data-id="' + e(j.id) + '">▶ ' + (fol ? "Work started" : "Start work") + '</button>');
+    if (fol && j.status === "working") acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">✅ Work finished – photos + team signature</button>');
     if (canWork(j) && (j.status === "assigned" || j.status === "working") && !hold) acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">' + (j.respUid === me() ? "✅ Done – sign and submit" : isChk(j) ? "📝 Submit report" : "✅ Mark as fixed") + "</button>");
     if (canAsk(j)) acts.push('<button class="btn" data-mt="money" data-id="' + e(j.id) + '">💰 Needs money</button>');
     if (canCheck(j)) acts.push(isChk(j) ? '<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">✅ Mark done</button><button class="btn" data-mt="notok" data-id="' + e(j.id) + '">↩ Keep open – follow more</button>'
@@ -288,6 +307,8 @@
       (office() && !isChk(j) && live(j) && j.status !== "open" && !coverOf(j) ? '<div class="banner info">❓ Cost / service not decided yet – tap 👷 Change who / cost / due to set it (under service, free or paid).</div>' : "") +
       (office() && coverOf(j) === "paid" && !j.money && live(j) ? '<div class="banner warn">💰 Paid job – send the cost with 💰 Needs money so the owner approves it.</div>' : "") +
       (j.status === "open" && !office() && j.reportedByUid === me() ? '<div class="banner info">📣 Sent to management – they take it from here: who fixes it, which company, under service or paid. You will be told when it moves.</div>' : "") +
+      (canFollow(j) && !canWork(j) ? '<div class="banner info">👁 You reported this job – follow it here: tap 🚚 when the maintenance team arrives, ▶ when they start, ✅ when they finish (photos + their signature). Then check it and sign; the owner verifies.</div>' : "") +
+      timeline(j) +
       (overdue(j) ? '<div class="banner bad">⏰ Overdue – it was due ' + e(A.fmtDate(j.due)) + ".</div>" : "") +
       '<div class="btn-row" style="margin:12px 0">' + acts.join("") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Place", e(placeLabel(j))) + kv("Exact spot", e(j.area || "")) + kv("Kind", e(catName(j.cat))) + kv("Urgent", j.prio === "urgent" ? "🚨 Yes" : "No") + (isChk(j) ? "" : kv("Cost / service", e(coverTxt(j)))) +
@@ -302,7 +323,7 @@
       (j.confirmedAt || j.vendorSig ? '<div class="section-title"><h2>' + (j.confirmedAt ? "Checked and signed" : "Signed") + '</h2></div><div class="card sig-row">' +
         (j.confirmedAt ? '<div><div class="eyebrow">✅ ' + e(j.confirmedBy || "") + " · " + e(new Date(j.confirmedAt).toLocaleString()) + "</div>" + (j.confirmNote ? "<div>" + e(j.confirmNote) + "</div>" : "") +
           (j.confirmSig ? '<img class="sig-img" alt="Signature" src="' + e(j.confirmSig) + '">' : "") + "</div>" : "") +
-        (j.vendorSig ? '<div><div class="eyebrow">🏗️ ' + e(j.vendor || "") + " · " + e(j.vendorSigName || "") + "</div>" + '<img class="sig-img" alt="Company signature" src="' + e(j.vendorSig) + '"></div>' : "") + "</div>" : "") +
+        (j.vendorSig ? '<div><div class="eyebrow">🏗️ ' + e(teamName(j)) + " · " + e(j.vendorSigName || "") + "</div>" + '<img class="sig-img" alt="Company signature" src="' + e(j.vendorSig) + '"></div>' : "") + "</div>" : "") +
       '<div class="section-title"><h2>History</h2></div><div class="card flush list">' + (j.history || []).slice().reverse().map(function (h) {
         return '<div class="item"><div class="main"><div class="t">' + e(h.what) + '</div><div class="s">' + e(h.by || "") + " · " + e(new Date(h.at).toLocaleString()) + "</div></div></div>"; }).join("") + "</div>" +
       (A.isAdmin() ? '<button class="btn bad block" style="margin-top:12px" data-mt="del" data-id="' + e(j.id) + '">Delete job</button>' : "");
@@ -380,14 +401,16 @@
   }
   function fixedSheet(j) {
     T.ph = [];
-    var ck = isChk(j), one = j.respUid === me(); // 8.9.26: the one person in charge finishes, signs and submits in one step
-    A.sheet('<h2 style="margin:0 0 4px">' + (one ? "✅ Done – sign and submit" : ck ? "📝 Submit report" : "✅ Mark as fixed") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – " +
-      (one ? "it goes to the owner to verify." : e(j.reportedBy || "the reporter") + (ck ? " will review it." : " will be asked to check it.")) + "</p>" +
+    var ck = isChk(j), one = j.respUid === me(), rp = isRep(j) && !canWork(j) && !ck; // 8.9.26: the one person in charge finishes, signs and submits in one step
+    if (rp) one = false; // 8.9.38 the reporter records the finish with the team's signature, then checks and signs
+    var tsig = j.vendor || rp;
+    A.sheet('<h2 style="margin:0 0 4px">' + (rp ? "✅ Work finished" : one ? "✅ Done – sign and submit" : ck ? "📝 Submit report" : "✅ Mark as fixed") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – " +
+      (rp ? "photos of the finished work and the maintenance team's signature. Then you check it and sign." : one ? "it goes to the owner to verify." : e(j.reportedBy || "the reporter") + (ck ? " will review it." : " will be asked to check it.")) + "</p>" +
       '<div class="field"><label>' + (ck ? "What you found / did" : "What was done") + '</label><textarea id="mt-note" placeholder="' + (ck ? "e.g. Frozen room at -18 °C, door seal OK, ice on fan 2 – cleaned" : "e.g. Changed the capacitor, AC cooling again") + '"></textarea></div>' +
       '<div class="eyebrow">' + (ck ? "Evidence photos (at least 1)" : "Photo after the work") + '</div><div class="wh-photos" id="mt-ph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-file hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-mt-file hidden></label></div>' +
-      (j.vendor ? compSigHtml(j) : "") +
+      (tsig ? compSigHtml(j) : "") +
       (one ? '<div class="eyebrow" style="margin-top:8px">✍️ Your signature (' + e(user().name || "") + ")</div>" + (user().signature ? '<label class="fuel-tog"><input type="checkbox" id="mt-mysig" checked> Use my saved signature <img class="sig-img" alt="" src="' + e(user().signature) + '" style="height:34px;vertical-align:middle"></label>' : "") +
         '<div id="mt-sigwrap"' + (user().signature ? " hidden" : "") + ">" + sigBox("mt-sig", "Sign here") + "</div>" : "") +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">' + (one ? "Sign and submit" : "Send – fixed") + "</button></div>", function (box, close) {
@@ -399,6 +422,8 @@
         var note = box.querySelector("#mt-note").value.trim();
         if (ck && (!note || !T.ph.length)) { A.toast("Write what you found and add at least one photo as evidence."); return; }
         if (!note && !T.ph.length) { A.toast("Write what was done or add a photo."); return; }
+        if (rp && !T.ph.length) { A.toast("Add at least one photo of the finished work (proof)."); return; }
+        if (rp && (!vpad || vpad.isEmpty() || !(box.querySelector("#mt-vsn").value || "").trim())) { A.toast("The maintenance team person writes their name and signs."); return; }
         var sig = "";
         if (one) {
           if (!T.ph.length) { A.toast("Add at least one photo of the finished work."); return; }
@@ -419,6 +444,7 @@
             advancePlan(j);
             return;
           }
+          if (rp) { followPing(j, "✅ Work finished"); return; }
           var to = (j.respUid ? [j.respUid] : [j.reportedByUid, j.assignedByUid]).filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
           A.ping(to.length ? to : ["_office"], { title: (ck ? "📝 Report back: " : "✅ Fixed – please check: ") + j.title, body: j.no + " · " + placeLabel(j) + " · by " + (user().name || ""), href: "#/mt/j/" + j.id });
         }).catch(function (er) { b.disabled = false; b.textContent = "Send – fixed"; A.toast(errText(er), 6000); });
@@ -428,9 +454,15 @@
   // 8.9.25 (owner: "with his signature; if a company did it, their side also signs")
   function sigBox(id, ph) { return '<div class="sig" id="' + id + '"><canvas></canvas><div class="base"></div><div class="ph">' + e(ph) + "</div></div>" +
     '<button type="button" class="link" data-sigclr="' + id + '">Clear</button>'; }
+  function teamName(j) { return j.vendor || "Maintenance team"; }
   function compSigHtml(j) {
-    return '<div class="eyebrow" style="margin-top:8px">🏗️ ' + e(j.vendor) + " – their person signs</div>" +
-      '<div class="field"><label>Their name</label><input id="mt-vsn" placeholder="e.g. Ahmed (technician)"></div>' + sigBox("mt-vsig", e(j.vendor) + " signs here");
+    return '<div class="eyebrow" style="margin-top:8px">🏗️ ' + e(teamName(j)) + " – their person signs</div>" +
+      '<div class="field"><label>Their name</label><input id="mt-vsn" placeholder="e.g. Ahmed (technician)"></div>' + sigBox("mt-vsig", e(teamName(j)) + " signs here");
+  }
+  /** 8.9.38 progress the reporter records goes to the owner and whoever assigned it */
+  function followPing(j, what) {
+    var to = [T.mtOwner, j.assignedByUid, j.respUid, j.assignUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
+    A.ping(to.length ? to : ["_office"], { title: what + ": " + j.title, body: j.no + " · " + placeLabel(j) + " · " + (user().name || ""), href: "#/mt/j/" + j.id });
   }
   function checkSheet(j, ok) {
     var ck = isChk(j);
@@ -898,6 +930,8 @@
         y += bh + 8;
       };
       para(isChk(j) ? "WHAT TO CHECK" : "THE PROBLEM", j.desc || "");
+      var tt = steps2(j);
+      if (tt.length > 1) para("TIMELINE", tt.map(function (x) { return x[0].replace(/^\S+\s/, "") + ": " + new Date(x[1]).toLocaleString() + (x[2] ? " - " + x[2] : ""); }).join("\n") + (j.arrivedAt && j.doneAt ? "\nOn site: " + dur(j.doneAt - j.arrivedAt) : ""));
       pics("PHOTOS – PROBLEM", ph[0]);
       if (j.doneAt) para(isChk(j) ? "REPORT – FOUND / DONE" : "WORK DONE", (j.doneBy || "") + " · " + new Date(j.doneAt).toLocaleString() + "\n" + (j.doneNote || ""));
       pics("PHOTOS – AFTER / EVIDENCE", ph[1]);
@@ -905,7 +939,7 @@
       if (j.confirmSig || j.vendorSig) {
         if (y > 245) { doc.addPage(); y = 16; }
         doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text("SIGNATURES", M, y); y += 4; doc.setTextColor(20, 20, 20);
-        [[j.confirmSig, "Checked and submitted: " + (j.confirmedBy || "")], [j.vendorSig, (j.vendor || "Company") + ": " + (j.vendorSigName || "")]].forEach(function (sg, k) {
+        [[j.confirmSig, "Checked and signed: " + (j.confirmedBy || "")], [j.vendorSig, teamName(j) + ": " + (j.vendorSigName || "")]].forEach(function (sg, k) {
           var x = M + k * ((W - 2 * M) / 2 + 2);
           if (sg[0]) { try { doc.addImage(sg[0], "PNG", x, y, 55, 20); } catch (er) {} doc.setDrawColor(80, 80, 80); doc.line(x, y + 22, x + 70, y + 22); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(sg[1], x, y + 27); }
         });
@@ -1146,7 +1180,8 @@
     }
     if (!j) return;
     if (a === "assign") assignSheet(j);
-    else if (a === "start") upd(j, { status: "working", startedAt: Date.now() }, "Work started", "Started").catch(function () {});
+    else if (a === "start") upd(j, { status: "working", startedAt: Date.now(), startedBy: user().name || "" }, "▶ Work started", "Started").then(function () { followPing(j, "▶ Work started"); }).catch(function () {});
+    else if (a === "arrived") upd(j, { arrivedAt: Date.now(), arrivedBy: user().name || "", status: j.status === "open" ? "assigned" : j.status }, "🚚 Maintenance team arrived", "Team arrival saved").then(function () { followPing(j, "🚚 Team arrived"); }).catch(function () {});
     else if (a === "fixed") fixedSheet(j);
     else if (a === "money") moneySheet(j);
     else if (a === "pay" && owner()) paySheet(j);
