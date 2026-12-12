@@ -649,7 +649,7 @@
       doc.setFont("helvetica", "normal");
       var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", (PKG[it.pkg] || it.pkg || "-") + (per ? " (" + per + " each)" : ""));
       var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[1][1] - 3).slice(0, 2) : [];
-      var skuT = (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? ["Item code: " + it.sku] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.rcv || "") && it.rcv !== noteDate ? ["Received: " + it.rcv.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.mfg || "") ? ["MFG: " + it.mfg.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.exp || "") ? ["Expiry: " + it.exp.split("-").reverse().join("/")] : []).concat(it.expRet ? ["EXPIRED - returned to customer"] : []); // 8.7.29: only while the item list is on for this person // 8.7.19 item list (SKU)
+      var skuT = (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? ["Item code: " + it.sku] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.rcv || "") && it.rcv !== noteDate ? ["Received: " + it.rcv.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.mfg || "") ? ["MFG: " + it.mfg.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.exp || "") ? ["Expiry: " + it.exp.split("-").reverse().join("/")] : []).concat(it.dmgRet ? ["DAMAGED - returned to customer"] : []).concat(it.expRet ? ["EXPIRED - returned to customer"] : []); // 8.7.29: only while the item list is on for this person // 8.7.19 item list (SKU)
       var nLines = Math.max(dl.length + dmgT.length + skuT.length, ll.length + pl.length, kl.length, 1);
       var rh = Math.max(anyPh && imgs.length ? 34 : 8.5, nLines * 3.8 + 4);
       if (y + rh > 282) { doc.addPage(); y = 16; head(); }
@@ -863,6 +863,173 @@
       }
     });
     footer(doc, { claimNo: m.no + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
+  /**
+   * 8.9.40 Damage report (owner's paper "Damage Report – Ibiza", in the standard EZ layout).
+   * m: goods note; rep: {type, summary, obs, by, rcv}; photos: [{img, caption}]
+   */
+  function buildDamageReport(m, rep, cfg, photos) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var clean = function (t) { return String(t == null ? "" : t).replace(/[–—−]/g, "-").replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, ""); };
+    rep = rep || {};
+    var items = (m.items || []).filter(function (it) { return it.dmg; });
+    var tq = items.reduce(function (a, it) { return a + (Number(it.dmgQty) || 0); }, 0);
+    doc.setProperties({ title: "Damage Report " + (m.customerName || ""), author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("DAMAGE REPORT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(10);
+    fit(doc, clean(m.customerName || ""), M + W, 22.5, 120, 10, { align: "right" });
+    doc.setFontSize(11.5);
+    doc.text(clean(m.no || ""), M + W, 30, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.setDrawColor(RED[0], RED[1], RED[2]); doc.setLineWidth(0.6); doc.line(M, 35, M + W, 35); doc.setLineWidth(0.25);
+
+    var y = 40;
+    section(doc, "A. DETAILS", y);
+    y += 2;
+    [[["Date", d(m.date) + (m.time ? "  " + m.time : "")], ["Customer", clean(m.customerName)]],
+      [["Report type", clean(rep.type || "Damaged goods")], ["Goods note", clean(m.no) + (m.type === "in" ? " (IN)" : " (OUT)")]],
+      [["Warehouse", clean(m.warehouseName)], ["Customer Ref.", clean(m.customerRef || m.jobNo || "")]],
+      [["Vehicle No.", clean(m.vehicleNo)], ["Container No.", clean(m.containerNo)]],
+      [["Items affected", String(items.length)], ["Damaged units", String(tq)]],
+      [["Photos attached", photos && photos.length ? photos.length + " photo" + (photos.length === 1 ? "" : "s") + " (following pages)" : "None"], ["", ""]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+
+    function para(title, text) {
+      doc.setFontSize(10);
+      var lines = doc.splitTextToSize(clean(text), W - 4);
+      if (y + 16 + lines.length * 4.8 > 280) { doc.addPage(); y = 16; } else y += 8;
+      section(doc, title, y);
+      y += 3;
+      doc.setFontSize(10);
+      doc.text(lines, M + 1, y + 4.5);
+      y += lines.length * 4.8 + 2;
+    }
+    para("B. SUMMARY", rep.summary || "");
+
+    // C. damaged items: No. / Description / Qty / Type / Remarks – rows grow with the text (evidence is never cut)
+    if (y + 30 > 280) { doc.addPage(); y = 16; } else y += 8;
+    section(doc, "C. DAMAGED ITEMS", y);
+    y += 2;
+    var cols = [["No.", 11], ["Description", 58], ["Qty", 16], ["Damage", 32], ["Remarks", 65]];
+    function head() {
+      var x = M;
+      cols.forEach(function (c) {
+        doc.setFillColor(RED[0], RED[1], RED[2]); doc.setDrawColor(RED[0], RED[1], RED[2]);
+        doc.rect(x, y, c[1], 8, "FD");
+        doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(8.8);
+        doc.text(c[0], c[0] === "Description" || c[0] === "Remarks" ? x + 2 : x + c[1] / 2, y + 5.3, c[0] === "Description" || c[0] === "Remarks" ? {} : { align: "center" });
+        x += c[1];
+      });
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+      y += 8;
+    }
+    head();
+    items.forEach(function (it, i) {
+      doc.setFontSize(9);
+      var dsc = doc.splitTextToSize(clean(it.desc || ""), cols[1][1] - 4);
+      var sub = [];
+      if (it.loc) sub.push("Loc: " + clean(it.loc));
+      if (it.exp) sub.push("Exp: " + String(it.exp).split("-").reverse().join("/"));
+      var subL = sub.length ? doc.splitTextToSize(sub.join("  ·  "), cols[1][1] - 4) : [];
+      var rem = doc.splitTextToSize(clean((it.dmgNote || "").replace(/[.\s]*$/, it.dmgNote ? "." : "") + (it.dmgRet ? (it.dmgNote ? " " : "") + "Returned to the customer." : "")), cols[4][1] - 4);
+      var typ = doc.splitTextToSize(clean(it.dmgType || ""), cols[3][1] - 4);
+      var h = Math.max(9, 2.6 + Math.max(dsc.length * 4.2 + subL.length * 3.6, rem.length * 4.2, typ.length * 4.2) + 1.6);
+      if (y + h > 280) { doc.addPage(); y = 16; head(); }
+      var x = M;
+      if (i % 2) { doc.setFillColor(248, 244, 244); doc.rect(M, y, W, h, "F"); }
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      cols.forEach(function (c) { doc.rect(x, y, c[1], h); x += c[1]; });
+      x = M;
+      doc.setFontSize(9);
+      doc.text(String(i + 1), x + cols[0][1] / 2, y + 5.5, { align: "center" }); x += cols[0][1];
+      doc.setFont("helvetica", "bold"); doc.text(dsc, x + 2, y + 5.5); doc.setFont("helvetica", "normal");
+      if (subL.length) { doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text(subL, x + 2, y + 5.5 + dsc.length * 4.2); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(9); }
+      x += cols[1][1];
+      doc.setFont("helvetica", "bold"); doc.setTextColor(185, 28, 28);
+      doc.text(String(Number(it.dmgQty) || 0), x + cols[2][1] / 2, y + 5.5, { align: "center" });
+      doc.setFont("helvetica", "normal"); doc.setTextColor(INK[0], INK[1], INK[2]);
+      x += cols[2][1];
+      doc.text(typ, x + 2, y + 5.5); x += cols[3][1];
+      doc.text(rem, x + 2, y + 5.5);
+      y += h;
+    });
+    // total row
+    doc.setFillColor(FILL[0], FILL[1], FILL[2]); doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+    doc.rect(M, y, W, 8, "FD");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+    doc.text("Total", M + cols[0][1] + 2, y + 5.4);
+    doc.setTextColor(185, 28, 28);
+    doc.text(String(tq), M + cols[0][1] + cols[1][1] + cols[2][1] / 2, y + 5.4, { align: "center" });
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.text(items.length + (items.length === 1 ? " item" : " items"), M + cols[0][1] + cols[1][1] + cols[2][1] + 2, y + 5.4);
+    y += 8;
+
+    var obs = String(rep.obs || "").split(/\n+/).map(function (t) { return t.trim(); }).filter(Boolean);
+    if (obs.length) {
+      doc.setFontSize(10);
+      var bl = obs.map(function (t) { return doc.splitTextToSize(clean(t), W - 10); });
+      var need = bl.reduce(function (a, l) { return a + l.length * 4.8 + 1.5; }, 0);
+      if (y + 16 + need > 280) { doc.addPage(); y = 16; } else y += 8;
+      section(doc, "D. OBSERVATIONS", y);
+      y += 3;
+      doc.setFontSize(10);
+      bl.forEach(function (l) {
+        doc.setFillColor(RED[0], RED[1], RED[2]); doc.circle(M + 2.5, y + 3.3, 0.9, "F");
+        doc.text(l, M + 6, y + 4.5);
+        y += l.length * 4.8 + 1.5;
+      });
+    }
+
+    if (y + 46 > 282) { doc.addPage(); y = 16; } else { y += 10; }
+    section(doc, (obs.length ? "E" : "D") + ". SIGN-OFF", y);
+    y += 3;
+    [["Prepared by (" + clean(cfg.companyName || "warehouse") + ")", rep.by || m.createdBy, m.staffSig],
+      ["Received by (" + clean(m.customerName || "customer") + ")", rep.rcv || "", m.type === "out" ? m.otherSig : ""]].forEach(function (b, i) {
+      var x = M + i * 93, bw = 89, bh = 34;
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      doc.rect(x, y, bw, bh);
+      doc.setFontSize(8.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      fit(doc, b[0], x + 2, y + 4.5, bw - 4, 8.5);
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+      if (b[2]) {
+        try {
+          var props = doc.getImageProperties(b[2]);
+          var ih = 14, iw = Math.min(bw - 6, ih * props.width / props.height);
+          ih = iw * props.height / props.width;
+          doc.addImage(b[2], "PNG", x + 3, y + 7, iw, ih);
+        } catch (e) {}
+      }
+      doc.line(x + 2, y + 24, x + bw - 2, y + 24);
+      doc.setFontSize(9);
+      fit(doc, "Name: " + clean(b[1] || ""), x + 2, y + 28.5, bw - 4, 9);
+      doc.text("Date: " + (i === 0 || b[2] ? d(m.date) : "____________"), x + 2, y + 32.5);
+    });
+
+    (photos || []).forEach(function (ph, i) {
+      var slot = i % 2;
+      if (slot === 0) { doc.addPage(); section(doc, "PHOTO PROOF - " + clean(m.customerName || "") + " - " + clean(m.no || ""), 16); }
+      var top = slot === 0 ? 22 : 152;
+      doc.setFontSize(8.5);
+      if (ph.caption) { doc.setTextColor(185, 28, 28); doc.setFont("helvetica", "bold"); } else doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      fit(doc, "Photo " + (i + 1) + " of " + photos.length + (ph.caption ? "  ·  " + clean(ph.caption) : ""), M, top + 3, W, 8.5);
+      doc.setFont("helvetica", "normal"); doc.setTextColor(INK[0], INK[1], INK[2]);
+      try {
+        var props = doc.getImageProperties(ph.img);
+        var sc = Math.min(W / props.width, 122 / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.addImage(ph.img, "JPEG", M + (W - iw) / 2, top + 5, iw, ih);
+        doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+        doc.rect(M + (W - iw) / 2, top + 5, iw, ih);
+      } catch (x) { doc.text("(photo could not be added)", M, top + 12); }
+    });
+    footer(doc, { claimNo: "Damage Report  ·  " + clean(m.no || "") + "  ·  " + clean(cfg.companyName || "") });
     return doc;
   }
 
@@ -2542,5 +2709,5 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

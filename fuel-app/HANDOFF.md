@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.39 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.40 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -61,7 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.39** (LIVE "Maintenance in progress" card on every Home; 8.9.38 maintenance: the reporter follows the job – team arrived / started / finished with photos + team signature, checks and signs; before that 8.9.37 simple agent commission: fixed month / week, per CBM / SQM, start CBM + date, month-end holding; update.json 8.9.27-b8822171, sw.js cache **ezfuel-v51**). APK still **8.9.27 (versionCode 112)**.
+- Latest web: **8.9.40** (damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 8.9.27-8228a5bd, sw.js cache **ezfuel-v54**). APK still **8.9.27 (versionCode 112)**.
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
@@ -244,6 +244,15 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.40 (owner sent his paper "Damage Report – Ibiza": return damaged items to the customer, ready-made damage remarks, photos, report from dispatch): warehouse.js –
+  Warehouse page "⚠ Damage return" (`W.dmgNext` → `W.dmgMode` on a new Goods OUT; an edited note with `dmgReturn` keeps it): banner, every new line (typed, Pick from
+  stock, scan) starts Damaged + "↩ Returned to the customer (damaged goods)" (`items[].dmgRet`, OUT only, also a tick on any OUT line); damaged qty empty = the line qty.
+  Damage box "Quick remarks" chips (`DMG_NOTES`, `data-wa="dmg-pre"`, append to dmgNote, set What is wrong). Note `dmgReturn: true`; list "· ↩ returned to the customer";
+  note page "📄 Damage report" (any note with damage) → sheet: report type, 1. summary (`dmgAuto`), observations (one per line, chips `OBS`), prepared by, received by
+  (customer) → ⬇ / ↗ PDF; saved on the note `dmgRep` {type, summary, obs, by, rcv, at} when you may edit it. PDF `EZPdf.buildDamageReport(m, rep, cfg, photos)`
+  in the standard EZ layout: logo, red DAMAGE REPORT / customer / note no., A. DETAILS, B. SUMMARY, C. DAMAGED ITEMS (No. / Description / Qty / Damage / Remarks,
+  red header, rows grow with the text, total), D. OBSERVATIONS (bullets), E. SIGN-OFF (prepared by + signature, received by customer + signature on OUT), then
+  PHOTO PROOF pages (damage photos captioned "Item N: … – 3 damaged", item photos, note photos). Goods note PDF says "DAMAGED - returned to customer". No rules change. sw.js cache v54.
 - 8.9.39 (owner: "when work starts, the main display has to show maintenance on going, with details, professional animated"): maintenance.js registers a
   second module `{bannersHigh: true, banners: liveCard}` so the card sits right under the sliders on every Home / office dashboard (everyone). `liveCard()` lists
   jobs on site (`onSite`: status working, or team arrived while assigned / open), urgent first, up to 4 + "N more": dark red → orange flowing card (`.mtl`,

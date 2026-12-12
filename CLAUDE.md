@@ -1144,6 +1144,15 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.40 (owner sent his paper "Damage Report – Ibiza": return damaged items to the customer, ready-made damage remarks, photos, report from dispatch): warehouse.js –
+  Warehouse page "⚠ Damage return" (`W.dmgNext` → `W.dmgMode` on a new Goods OUT; an edited note with `dmgReturn` keeps it): banner, every new line (typed, Pick from
+  stock, scan) starts Damaged + "↩ Returned to the customer (damaged goods)" (`items[].dmgRet`, OUT only, also a tick on any OUT line); damaged qty empty = the line qty.
+  Damage box "Quick remarks" chips (`DMG_NOTES`, `data-wa="dmg-pre"`, append to dmgNote, set What is wrong). Note `dmgReturn: true`; list "· ↩ returned to the customer";
+  note page "📄 Damage report" (any note with damage) → sheet: report type, 1. summary (`dmgAuto`), observations (one per line, chips `OBS`), prepared by, received by
+  (customer) → ⬇ / ↗ PDF; saved on the note `dmgRep` {type, summary, obs, by, rcv, at} when you may edit it. PDF `EZPdf.buildDamageReport(m, rep, cfg, photos)`
+  in the standard EZ layout: logo, red DAMAGE REPORT / customer / note no., A. DETAILS, B. SUMMARY, C. DAMAGED ITEMS (No. / Description / Qty / Damage / Remarks,
+  red header, rows grow with the text, total), D. OBSERVATIONS (bullets), E. SIGN-OFF (prepared by + signature, received by customer + signature on OUT), then
+  PHOTO PROOF pages (damage photos captioned "Item N: … – 3 damaged", item photos, note photos). Goods note PDF says "DAMAGED - returned to customer". No rules change. sw.js cache v54.
 - 8.9.39 (owner: "when work starts, the main display has to show maintenance on going, with details, professional animated"): maintenance.js registers a
   second module `{bannersHigh: true, banners: liveCard}` so the card sits right under the sliders on every Home / office dashboard (everyone). `liveCard()` lists
   jobs on site (`onSite`: status working, or team arrived while assigned / open), urgent first, up to 4 + "N more": dark red → orange flowing card (`.mtl`,

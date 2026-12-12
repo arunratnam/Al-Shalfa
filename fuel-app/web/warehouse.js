@@ -11,6 +11,8 @@
     f: { type: "all", month: "", wh: "all", cust: "all", q: "" }, pad: null, cq: "",
     ph: { keep: [], add: [] }, dph: {}, lph: {}, photoCache: {}, day: "", months: {}, rwh: "all" };
   var MAX_PHOTOS = 12, MAX_DMG_PHOTOS = 6, MAX_LINE_PHOTOS = 3;
+  // 8.9.40 (owner): ready-made damage remarks – one tap adds them to the line's damage details
+  var DMG_NOTES = ["Damage found in the bottom layer of the pallet", "Crushed / deformed outer carton", "Torn shrink wrap", "Leaking / wet carton", "Damaged on arrival (before storage)", "Damaged during handling", "Expired / near expiry", "Customer refused – damaged"];
   var DAMAGES = ["Crushed / dented", "Wet / water damage", "Torn / open packing", "Broken", "Missing / short", "Scratched", "Leaking", "Other"];
 
   // package types, with usual sizes in cm used to fill empty boxes (all can be changed)
@@ -120,7 +122,7 @@
     return '<a class="item mv-' + (m.type === "in" ? "in" : "out") + '" href="#/wh/m/' + e(m.id) + '"><div class="main"><b>' + badge(m) + " " + e(m.no) + " · " + e(m.customerName || "") + "</b>" +
       "<span>" + e(m.warehouseName || "") + " · " + e(A.fmtDate(m.date)) + (m.time ? " " + e(m.time) : "") +
       (m.vehicleNo ? " · " + e(m.vehicleNo) : "") + ((m.photoIds || []).length ? " · 📷 " + m.photoIds.length : "") + "</span>" +
-      (m.hasDamage ? '<span class="warnline">⚠ Damaged: ' + ((m.totals || {}).dmgQty || 0) + " pcs</span>" : "") + "</div>" +
+      (m.hasDamage ? '<span class="warnline">⚠ Damaged: ' + ((m.totals || {}).dmgQty || 0) + " pcs" + (m.dmgReturn ? " · ↩ returned to the customer" : "") + "</span>" : "") + "</div>" +
       '<div class="side"><span class="amt">' + n3(t.cbm) + " CBM</span><span class=\"sub\" style=\"margin:0;font-size:12px\">" + (Number(t.qty) || 0) + " pcs</span></div></a>";
   }
 
@@ -244,7 +246,7 @@
     var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
     var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
-      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + (window.EZLocs ? '<a class="btn" href="#/locs">📍 Shelf locations</a>' : "") + "</div>" +
+      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a><button class="btn bad" data-wa="dmg-return">⚠ Damage return</button>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + (window.EZLocs ? '<a class="btn" href="#/locs">📍 Shelf locations</a>' : "") + "</div>" +
       draftCard(allDrafts(), true) +
       dayBoard() +
       '<div class="section-title"><h2>All notes</h2></div>' +
@@ -296,6 +298,7 @@
   }
   function itemRow(it) {
     it = it || {};
+    if (W.dmgMode && W.formType === "out" && it.dmg === undefined) { it.dmg = true; it.dmgRet = true; } // 8.9.40 damage return: every new line is damaged + returned
     calc(it);
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
@@ -336,9 +339,11 @@
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="line" hidden></label></div>' : "") + "</div>" : "") +
       '<label class="wh-dmg-tog"><input type="checkbox" data-k="dmg"' + (it.dmg ? " checked" : "") + "> Damaged</label>" +
       '<div class="wh-dmg"' + (it.dmg ? "" : " hidden") + '><div class="wh-dmg-grid">' +
-      '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.dmgQty || "") + '"></label>' +
+      '<label>Damaged qty<input data-k="dmgQty" type="number" inputmode="numeric" min="0" step="1"' + (it.dmgRet ? ' placeholder="= Qty"' : "") + ' value="' + e(it.dmgQty || "") + '"></label>' +
       '<label>What is wrong<select data-k="dmgType">' + DAMAGES.map(function (d) { return "<option" + (it.dmgType === d ? " selected" : "") + ">" + d + "</option>"; }).join("") + "</select></label></div>" +
       '<input data-k="dmgNote" placeholder="Damage details (e.g. 3 cartons crushed at the bottom, found on arrival)" aria-label="Damage details" value="' + e(it.dmgNote || "") + '">' +
+      '<div class="wh-dpre"><span>Quick remarks:</span>' + DMG_NOTES.map(function (t) { return '<button type="button" class="wh-dpre-b" data-wa="dmg-pre" data-t="' + e(t) + '">+ ' + e(t) + "</button>"; }).join("") + "</div>" +
+      (W.formType === "out" ? '<label class="wh-dret"><input type="checkbox" data-k="dmgRet"' + (it.dmgRet ? " checked" : "") + "> ↩ Returned to the customer (damaged goods)</label>" : "") +
       '<div class="wh-photos" data-dph="' + key + '"></div>' +
       '<div class="row"><label class="btn small bad">' + A.ICON.camera + 'Damage photo<input type="file" accept="image/*" capture="environment" data-wa-file="dmg" hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="dmg" hidden></label></div></div></div>';
@@ -425,6 +430,8 @@
     W.lph = {}; // 8.7.8: each line's own photos
     type = m ? m.type : type === "out" ? "out" : "in";
     W.formType = type;
+    W.dmgMode = type === "out" && (m ? !!m.dmgReturn : !!W.dmgNext); // 8.9.40 "⚠ Damage return" from the Warehouse page
+    W.dmgNext = false;
     W.formCust = (m && m.customerId) || custId || "";
     m = m || { type: type, date: A.today(), time: nowHM(), warehouse: (whList()[0] || {}).id, customerId: custId || "", items: [{ pkg: "pallet" }] };
     // 7.8: opened from a schedule order – fill the note from the booking (expected goods, containers, truck)
@@ -445,6 +452,7 @@
     W.dirty = false;
     if (dr) {
       var df = dr.f || {};
+      if (type === "out" && (dr.items || []).some(function (x) { return x.dmgRet === true; })) W.dmgMode = true;
       m = Object.assign({}, m, { date: df.date || m.date, time: df.time, warehouse: df.warehouse || m.warehouse, customerId: df.customerId || "", jobId: df.jobId || "",
         vehicleNo: df.vehicleNo, containerNo: df.containerNo, customerRef: df.customerRef, notes: df.notes, otherName: df.otherName,
         driverType: df.driverSel === "cust" ? "customer" : df.driverSel && df.driverSel.indexOf("u:") === 0 ? "staff" : "",
@@ -460,6 +468,7 @@
     var h = back(id ? "#/wh/m/" + e(id) : "#/wh", id ? m.no : "Warehouse") +
       "<h1>" + (id ? "Edit " + e(m.no) : isIn ? "Goods IN" : "Goods OUT") + '</h1><p class="sub">' +
       (isIn ? "Goods received into the warehouse." : "Goods delivered or collected from the warehouse.") + "</p>" +
+      (W.dmgMode ? '<div class="banner bad wh-dret-ban">⚠ <span><b>Damage return to the customer</b> – add each damaged item from stock or type it, with the damaged qty, a quick remark and photos. Save, then make the 📄 Damage report on the note.</span></div>' : "") +
       (pf || schedId ? '<div class="banner info">🗓️ From schedule order ' + e(W.draftSchedNo) + ": check the goods as they really are – counts, sizes, damages – then save.</div>" : "") +
       (dr ? '<div class="banner ok wh-restored">📝 <span><b>Your unsaved note is back</b> – ' + A.plural(draftLines(dr), "line") + ", last change " + e(hm(dr.at)) +
         (dr.photosLost ? ". ⚠ " + A.plural(dr.photosLost, "photo") + " did not fit on the phone – take them again" : "") +
@@ -943,6 +952,7 @@
     items.forEach(function (it, i) {
       if (!it.desc) bad.push("description on line " + (i + 1));
       if (!(it.qty > 0) && !(it.loose > 0)) bad.push("quantity on line " + (i + 1));
+      if (it.dmg && it.dmgRet === true && !(it.dmgQty > 0) && it.qty > 0) it.dmgQty = it.qty; // 8.9.40 damage return: the whole line unless told otherwise
       if (it.dmg && !(it.dmgQty > 0)) bad.push("damaged quantity on line " + (i + 1));
       if (it.dmg && it.dmgQty > it.qty) bad.push("damaged quantity on line " + (i + 1) + " (not more than " + it.qty + ")");
     });
@@ -997,11 +1007,13 @@
         if (Number(it.per) > 1) o.per = Number(it.per);
         if (Number(it.per) > 1 && Number(it.loose) > 0) o.loose = Number(it.loose);
         if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
+        if (it.dmg && !isInF && it.dmgRet === true) { o.dmgRet = true; if (!o.dmgQty) o.dmgQty = it.qty || 0; } // 8.9.40 damaged goods returned to the customer
         return o;
       }),
       totals: { qty: t.qty, loose: t.loose || 0, cbm: Math.round(t.cbm * 1000) / 1000, sqm: Math.round(t.sqm * 100) / 100, lines: items.length,
-        dmgQty: A.sum(items, function (it) { return it.dmg ? it.dmgQty || 0 : 0; }) },
+        dmgQty: A.sum(items, function (it) { return it.dmg ? it.dmgQty || (it.dmgRet === true && !isInF ? it.qty || 0 : 0) : 0; }) },
       hasDamage: items.some(function (it) { return it.dmg; }),
+      dmgReturn: !isInF && items.some(function (it) { return it.dmg && it.dmgRet === true; }),
       notes: v.notes, otherName: v.otherName || v.driverName
     };
     if (isInF) {
@@ -1104,7 +1116,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.mfg ? '<div class="sub" style="margin:3px 0 0">🏭 MFG ' + e(A.fmtDate(it.mfg)) + "</div>" : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.mfg ? '<div class="sub" style="margin:3px 0 0">🏭 MFG ' + e(A.fmtDate(it.mfg)) + "</div>" : "") + (it.dmgRet ? '<div class="wh-expret">↩ Damaged – returned to customer</div>' : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +
@@ -1130,6 +1142,7 @@
       (A.canShare() ? '<button class="btn primary" data-wa="pdf-share" data-id="' + e(m.id) + '">Share on WhatsApp</button>' : "") +
       '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="pdf" data-id="' + e(m.id) + '">Download PDF</button>' +
       (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") +
+      (damaged(m).length ? '<button class="btn bad" data-wa="dmg-rep" data-id="' + e(m.id) + '">📄 Damage report</button>' : "") +
       (isIn && window.EZScan ? '<button class="btn" data-wa="labels" data-id="' + e(m.id) + '">🏷️ Pallet labels (QR)</button>' : "") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
       (m.jobNo ? kv("Job order", m.jobNo) : "") + (m.qmNo ? kv("QuickMove no.", m.qmNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
@@ -1139,7 +1152,7 @@
       goodsTableHtml(m, isIn) +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
         var ln = (m.items || []).indexOf(it) + 1;
-        return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged</span></div>" +
+        return '<div class="card stack wh-dmg-card"><div class="spread"><b>Line ' + ln + ": " + e(it.desc) + '</b><span class="status bad">' + (it.dmgQty || 0) + " of " + (it.qty || 0) + " damaged" + (it.dmgRet ? " · ↩ returned" : "") + "</span></div>" +
           '<div class="sub" style="margin:0">' + e(it.dmgType || "") + (it.dmgNote ? " · " + e(it.dmgNote) : "") + "</div>" +
           ((it.dmgPhotoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.dmgPhotoIds, false) + "</div>" : '<span class="sub" style="margin:0;font-size:12.5px">No damage photos</span>') + "</div>";
       }).join("") : "") +
@@ -1379,6 +1392,63 @@
         return { kind: "b", cust: b.cust, wh: b.wh, ik: b.ik, loc: b.loc, key: b.key, pid: code };
       });
     }, function () { return null; });
+  }
+
+  // 8.9.40 (owner's paper "Damage Report – Ibiza"): a damage report from a note – summary, damaged items, observations, sign-off, photos
+  var OBS = ["All damaged units came from the bottom layer of the pallet, which points to crushing from the weight of the layers above.",
+    "The damage was found on arrival, before the goods were stored.", "The outer cartons were crushed / deformed; the products inside were checked.",
+    "The shrink wrap was torn; some packs were loose.", "The damaged goods were kept apart and returned to the customer.",
+    "Photos of every damaged item are attached."];
+  function dmgAuto(m) {
+    var d = damaged(m), q = A.sum(d, function (it) { return Number(it.dmgQty) || 0; }), ret = d.some(function (it) { return it.dmgRet; });
+    return "Damaged products were found " + (m.type === "in" ? "on the goods received from " : "on the goods prepared for ") + (m.customerName || "the customer") +
+      ". A total of " + q + (q === 1 ? " unit" : " units") + " across " + d.length + (d.length === 1 ? " item were" : " items were") + " affected" +
+      (ret ? " and returned to the customer" : "") + ". The photos show the damage on each item.";
+  }
+  function dmgReport(m) {
+    var r = m.dmgRep || {}, d = damaged(m), ret = d.some(function (it) { return it.dmgRet; });
+    var type = r.type || (ret ? "Damaged goods returned to the customer" : m.type === "in" ? "Damaged goods found on arrival" : "Damaged goods found on pallet");
+    A.sheet('<div class="eyebrow">⚠ ' + e(m.no) + " · " + e(m.customerName || "") + '</div><h2 style="margin:0 0 6px">📄 Damage report</h2>' +
+      '<p class="sub" style="margin-top:0">' + d.length + " damaged item" + (d.length === 1 ? "" : "s") + " · " + A.sum(d, function (it) { return Number(it.dmgQty) || 0; }) + " units · photos from the note are added</p>" +
+      '<div class="stack"><label class="field"><span>Report type</span><input id="dr-type" value="' + e(type) + '"></label>' +
+      '<label class="field"><span>1. Summary</span><textarea id="dr-sum" rows="4">' + e(r.summary || dmgAuto(m)) + "</textarea></label>" +
+      '<label class="field"><span>Observations (one per line)</span><textarea id="dr-obs" rows="3">' + e(r.obs || "") + "</textarea></label>" +
+      '<div class="wh-dpre">' + OBS.map(function (t, i) { return '<button type="button" class="wh-dpre-b" data-obs="' + i + '">+ ' + e(t) + "</button>"; }).join("") + "</div>" +
+      '<div class="grid2"><label class="field"><span>Prepared by</span><input id="dr-by" value="' + e(r.by || (A.st.user || {}).name || m.createdBy || "") + '"></label>' +
+      '<label class="field"><span>Received by (customer)</span><input id="dr-rcv" value="' + e(r.rcv || (m.type === "out" ? m.otherName || "" : "")) + '"></label></div>' +
+      '<div class="btn-row" style="margin-top:6px">' + (A.canShare() ? '<button class="btn primary" id="dr-share">↗ Share PDF</button>' : "") +
+      '<button class="btn' + (A.canShare() ? "" : " primary") + '" id="dr-dl">⬇ Download PDF</button></div></div>', function (box, close) {
+      box.querySelectorAll("[data-obs]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var ta = box.querySelector("#dr-obs"), t = OBS[+b.getAttribute("data-obs")];
+          if (ta.value.indexOf(t) < 0) ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t;
+        });
+      });
+      function go(share) {
+        var rep = { type: box.querySelector("#dr-type").value.trim(), summary: box.querySelector("#dr-sum").value.trim(), obs: box.querySelector("#dr-obs").value.trim(),
+          by: box.querySelector("#dr-by").value.trim(), rcv: box.querySelector("#dr-rcv").value.trim(), at: Date.now() };
+        if (canEdit(m)) { m.dmgRep = rep; A.S.updateMove(m.id, { dmgRep: rep }).catch(function () {}); }
+        A.toast("Preparing the damage report…");
+        var list = [];
+        (m.items || []).forEach(function (it, i) {
+          if (!it.dmg) return;
+          (it.dmgPhotoIds || []).forEach(function (id) { list.push({ id: id, caption: "Item " + (d.indexOf(it) + 1) + ": " + (it.desc || "") + " – " + (it.dmgQty || 0) + " damaged" + (it.dmgType ? " (" + it.dmgType + ")" : "") }); });
+          (it.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "Item " + (d.indexOf(it) + 1) + ": " + (it.desc || "") }); });
+        });
+        (m.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "" }); });
+        Promise.all(list.map(function (x) { return photo(x.id); })).then(function (data) {
+          var photos = [];
+          data.forEach(function (p, i) { if (p) photos.push({ img: p, caption: list[i].caption }); });
+          var doc = A.P.buildDamageReport(m, rep, A.C, photos), blob = doc.output("blob"),
+            name = "Damage Report " + (m.customerName || "") + " " + (m.date || "") + ".pdf";
+          if (share) A.shareFile(blob, name, "Damage report · " + (m.customerName || "") + " · " + m.no); else A.saveFile(blob, name);
+          close();
+        }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
+      }
+      var sb = box.querySelector("#dr-share");
+      if (sb) sb.addEventListener("click", function () { go(true); });
+      box.querySelector("#dr-dl").addEventListener("click", function () { go(false); });
+    });
   }
 
   function pdfOf(m) {
@@ -2109,6 +2179,17 @@
     else if (a === "shelf-del") { var dm = findMove(el.getAttribute("data-id")); if (dm) shelfDel(dm, el.getAttribute("data-loc")); }
     else if (a === "labels") window.EZScan.labels(findMove(el.getAttribute("data-id")));
     else if (a === "qm-fill") qmFill(el.getAttribute("data-id"));
+    else if (a === "dmg-return") { W.dmgNext = true; if (location.hash === "#/wh/new/out") A.refresh(); else location.hash = "#/wh/new/out"; }
+    else if (a === "dmg-pre") {
+      var dn = el.closest(".wh-dmg").querySelector('[data-k="dmgNote"]'), tx = el.getAttribute("data-t");
+      if (dn.value.indexOf(tx) < 0) dn.value = dn.value ? dn.value.replace(/[.\s]*$/, "") + ". " + tx : tx;
+      var dty = el.closest(".wh-dmg").querySelector('[data-k="dmgType"]');
+      if (dty && dty.selectedIndex === 0 && /crush|deform/i.test(tx)) dty.value = "Crushed / dented";
+      else if (dty && /shrink/i.test(tx)) dty.value = "Torn / open packing";
+      else if (dty && /leak|wet/i.test(tx)) dty.value = "Leaking";
+      dn.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    else if (a === "dmg-rep") { var drm = findMove(el.getAttribute("data-id")); if (drm) dmgReport(drm); }
     else if (a === "item-add") {
       var box = document.getElementById("wh-items"), rows = box.querySelectorAll(".wh-item"), lastPkg = rows.length ? rows[rows.length - 1].querySelector('[data-k="pkg"]').value : "pallet";
       box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
