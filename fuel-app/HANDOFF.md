@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.36 (update.json 8.9.27-0a796da2) / APK 8.9.27 versionCode 112)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.37 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -61,14 +61,13 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.36** (commit 0235ae5, published; update.json 8.9.27-0a796da2, sw.js cache **ezfuel-v50**). APK still **8.9.27 (versionCode 112)**.
+- Latest web: **8.9.37** (simple agent commission: fixed month / week, per CBM / SQM, start CBM + date, month-end holding; update.json 8.9.27-b8822171, sw.js cache **ezfuel-v51**). APK still **8.9.27 (versionCode 112)**.
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
   people on its own Access tab (`commcfg/main.uids`; never on People), agents / customer deals (fixed KD, KD per CBM, % of rent; daily-average or
   month-end CBM from the goods notes), finished months saved by themselves, adjust with reason, mark paid, confirm (locks; only the main owner reopens),
-  PDF / Excel, record of changes. Umami example: 150 CBM → 150 KD; owner should set Umami = KD per CBM 1.000 + **Month-end CBM** from November (194 KD);
-  173.467 was only my test data (44 CBM on 15 Nov with daily average).
+  PDF / Excel, record of changes. 8.9.37 made it simple (see 8.9.37 note): Umami = Per CBM 1.000, start 150 CBM as on its date → Nov / Dec 194 KD.
 - Accuracy check (`fuel-app/tests/accuracy.js`) run 2026-12-12: OT 23.250, hours 33h 47m, km/L, CBM, Kuwait dates PASS; the payroll / payslip checks FAIL
   only because those pages were removed in 7.16 – the test still needs updating to read the Hours & OT report (not done yet).
 - **Waiting on the owner:** publish the latest `firestore.rules` (8.9.36 commOk / commcfg / commagents / commdeals / commmonths + all earlier ones),
@@ -245,6 +244,15 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.37 (owner: "agent commission is confusing – simple: fixed a month or a week, or per CBM / per SQM of the month's holding; which month; start from a CBM
+  I give"): commission.js simplified. Pay types `month` (fixed a month; old `fixed` = month), `week` (KD a week × days in the month ÷ 7), `cbm`, `sqm` (old `pct`
+  still worked out, not offered). Always the **month-end holding** (today for this month; no daily average). Deal `startCbm` / `startSqm` / `startDate` ("as on"):
+  holding = start + goods IN − goods OUT dated after it (`holdAt`; empty = the app's own stock); SQM from goods lines' L × W × qty (bucket sizes). One sheet
+  "+ Add customer commission": 1 customer, 2 agent (pick or "＋ New agent…" typed), 3 how paid (4 chips), 4 starting CBM / SQM + date ("The app has now …"),
+  5 paid from month, live red preview "December: holding 194 CBM · 140 SQM → 194.000 KD". Month rows: type pill, 📦 CBM / ⬛ SQM chips "held on 30 Nov",
+  the sum ("194.000 CBM × 1.000 KD = 194.000 KD"), ✏️ Adjust (typed CBM or SQM + KD, reason), 📈 Monthly holding sheet (month, CBM, SQM, commission, last
+  12 months from the start). Tab "Customers & agents". PDF / Excel with CBM + SQM columns. No rules change. sw.js cache v51.
+  Tested: Umami start 150 CBM on 1 Oct + 44 CBM on 15 Nov at 1.000/CBM → Oct 150, Nov 194, Dec 194; per SQM 0.5 → 70.000; 35 KD a week → 155.000.
 - 8.9.36 **Agent commission** (owner: "customers through agents – fixed amount or by the customer's CBM; worked out every month; adjust / change;
   records kept; very confidential – only people I allow, nobody else even sees it"): `web/commission.js` (More → "Agent commission", `#/comm`; only the
   **main owner** and the people he adds on the page's 🔒 Access tab – `commcfg/main` {uids, names}; nothing on People). Agents `commagents`, customer deals
