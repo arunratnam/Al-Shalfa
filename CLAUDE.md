@@ -1144,6 +1144,10 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.41 (owner: "I need this format pics report" – App settings "Photo for each item"): the Damage Report PDF's C. DAMAGED ITEMS table has a **Photo** column
+  (42 mm, rows 40 mm, `buildDamageReport(m, rep, cfg, photos, itemPh)`): up to 3 photos of each damaged item (damage photos, then the line's own photos) beside it –
+  1 = fitted big, 2–3 = big + small ones under, "No photo"; a 4th+ photo and the note's common photos follow on photo pages. Details row "Photos: N beside the items
+  + N on the next pages". No rules change. sw.js cache v55.
 - 8.9.40 (owner sent his paper "Damage Report – Ibiza": return damaged items to the customer, ready-made damage remarks, photos, report from dispatch): warehouse.js –
   Warehouse page "⚠ Damage return" (`W.dmgNext` → `W.dmgMode` on a new Goods OUT; an edited note with `dmgReturn` keeps it): banner, every new line (typed, Pick from
   stock, scan) starts Damaged + "↩ Returned to the customer (damaged goods)" (`items[].dmgRet`, OUT only, also a tick on any OUT line); damaged qty empty = the line qty.

@@ -1429,17 +1429,18 @@
           by: box.querySelector("#dr-by").value.trim(), rcv: box.querySelector("#dr-rcv").value.trim(), at: Date.now() };
         if (canEdit(m)) { m.dmgRep = rep; A.S.updateMove(m.id, { dmgRep: rep }).catch(function () {}); }
         A.toast("Preparing the damage report…");
+        // 8.9.41 (owner: "this format" = Photo for each item): up to 3 photos of each damaged item sit beside it in the table; more photos + the common ones follow on pages
         var list = [];
-        (m.items || []).forEach(function (it, i) {
-          if (!it.dmg) return;
-          (it.dmgPhotoIds || []).forEach(function (id) { list.push({ id: id, caption: "Item " + (d.indexOf(it) + 1) + ": " + (it.desc || "") + " – " + (it.dmgQty || 0) + " damaged" + (it.dmgType ? " (" + it.dmgType + ")" : "") }); });
-          (it.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "Item " + (d.indexOf(it) + 1) + ": " + (it.desc || "") }); });
+        d.forEach(function (it, k) {
+          (it.dmgPhotoIds || []).concat(it.photoIds || []).forEach(function (id, j) {
+            list.push(j < 3 ? { id: id, item: k } : { id: id, caption: "Item " + (k + 1) + ": " + (it.desc || "") + " – " + (it.dmgQty || 0) + " damaged" + (it.dmgType ? " (" + it.dmgType + ")" : "") });
+          });
         });
         (m.photoIds || []).forEach(function (id) { list.push({ id: id, caption: "" }); });
         Promise.all(list.map(function (x) { return photo(x.id); })).then(function (data) {
-          var photos = [];
-          data.forEach(function (p, i) { if (p) photos.push({ img: p, caption: list[i].caption }); });
-          var doc = A.P.buildDamageReport(m, rep, A.C, photos), blob = doc.output("blob"),
+          var photos = [], itemPh = d.map(function () { return []; });
+          data.forEach(function (p, i) { if (!p) return; if (list[i].item !== undefined) itemPh[list[i].item].push(p); else photos.push({ img: p, caption: list[i].caption }); });
+          var doc = A.P.buildDamageReport(m, rep, A.C, photos, itemPh), blob = doc.output("blob"),
             name = "Damage Report " + (m.customerName || "") + " " + (m.date || "") + ".pdf";
           if (share) A.shareFile(blob, name, "Damage report · " + (m.customerName || "") + " · " + m.no); else A.saveFile(blob, name);
           close();

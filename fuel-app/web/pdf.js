@@ -868,9 +868,10 @@
 
   /**
    * 8.9.40 Damage report (owner's paper "Damage Report – Ibiza", in the standard EZ layout).
-   * m: goods note; rep: {type, summary, obs, by, rcv}; photos: [{img, caption}]
+   * m: goods note; rep: {type, summary, obs, by, rcv}; photos: [{img, caption}] (pages after); itemPh: [[img, ...]] per damaged item (8.9.41: beside the line)
    */
-  function buildDamageReport(m, rep, cfg, photos) {
+  function buildDamageReport(m, rep, cfg, photos, itemPh) {
+    itemPh = itemPh || [];
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
     var clean = function (t) { return String(t == null ? "" : t).replace(/[–—−]/g, "-").replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, ""); };
@@ -896,7 +897,7 @@
       [["Warehouse", clean(m.warehouseName)], ["Customer Ref.", clean(m.customerRef || m.jobNo || "")]],
       [["Vehicle No.", clean(m.vehicleNo)], ["Container No.", clean(m.containerNo)]],
       [["Items affected", String(items.length)], ["Damaged units", String(tq)]],
-      [["Photos attached", photos && photos.length ? photos.length + " photo" + (photos.length === 1 ? "" : "s") + " (following pages)" : "None"], ["", ""]]].forEach(function (r) {
+      [["Photos", (function () { var n = itemPh.reduce(function (a, x) { return a + (x ? x.length : 0); }, 0), o = photos ? photos.length : 0; return (n ? n + " beside the items" : "") + (n && o ? " + " : "") + (o ? o + " on the next pages" : "") || "None"; })()], ["", ""]]].forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
       y += 8;
     });
@@ -917,7 +918,15 @@
     if (y + 30 > 280) { doc.addPage(); y = 16; } else y += 8;
     section(doc, "C. DAMAGED ITEMS", y);
     y += 2;
-    var cols = [["No.", 11], ["Description", 58], ["Qty", 16], ["Damage", 32], ["Remarks", 65]];
+    var anyPh = itemPh.some(function (a) { return a && a.length; });
+    var cols = anyPh ? [["No.", 9], ["Description", 44], ["Qty", 13], ["Damage", 26], ["Remarks", 48], ["Photo", 42]] : [["No.", 11], ["Description", 58], ["Qty", 16], ["Damage", 32], ["Remarks", 65]];
+    function putImg(img, x0, y0, bw, bh) {
+      try {
+        var pr = doc.getImageProperties(img), sc = Math.min(bw / pr.width, bh / pr.height), iw = pr.width * sc, ih = pr.height * sc;
+        doc.addImage(img, "JPEG", x0 + (bw - iw) / 2, y0 + (bh - ih) / 2, iw, ih);
+        doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.rect(x0 + (bw - iw) / 2, y0 + (bh - ih) / 2, iw, ih);
+      } catch (er) {}
+    }
     function head() {
       var x = M;
       cols.forEach(function (c) {
@@ -940,7 +949,8 @@
       var subL = sub.length ? doc.splitTextToSize(sub.join("  ·  "), cols[1][1] - 4) : [];
       var rem = doc.splitTextToSize(clean((it.dmgNote || "").replace(/[.\s]*$/, it.dmgNote ? "." : "") + (it.dmgRet ? (it.dmgNote ? " " : "") + "Returned to the customer." : "")), cols[4][1] - 4);
       var typ = doc.splitTextToSize(clean(it.dmgType || ""), cols[3][1] - 4);
-      var h = Math.max(9, 2.6 + Math.max(dsc.length * 4.2 + subL.length * 3.6, rem.length * 4.2, typ.length * 4.2) + 1.6);
+      var ph = itemPh[i] || [];
+      var h = Math.max(anyPh ? 40 : 9, 2.6 + Math.max(dsc.length * 4.2 + subL.length * 3.6, rem.length * 4.2, typ.length * 4.2) + 1.6);
       if (y + h > 280) { doc.addPage(); y = 16; head(); }
       var x = M;
       if (i % 2) { doc.setFillColor(248, 244, 244); doc.rect(M, y, W, h, "F"); }
@@ -958,6 +968,18 @@
       x += cols[2][1];
       doc.text(typ, x + 2, y + 5.5); x += cols[3][1];
       doc.text(rem, x + 2, y + 5.5);
+      if (anyPh) {
+        x += cols[4][1];
+        var pw = cols[5][1] - 3, py = y + 1.5, avail = h - 3;
+        if (!ph.length) { doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("No photo", x + cols[5][1] / 2, y + h / 2 + 1, { align: "center" }); doc.setTextColor(INK[0], INK[1], INK[2]); }
+        else if (ph.length === 1) putImg(ph[0], x + 1.5, py, pw, avail);
+        else {
+          var big = avail - 12.5;
+          putImg(ph[0], x + 1.5, py, pw, big);
+          var sw = (pw - 1.5) / 2;
+          ph.slice(1, 3).forEach(function (im, k) { putImg(im, x + 1.5 + k * (sw + 1.5), py + big + 1.5, sw, 11); });
+        }
+      }
       y += h;
     });
     // total row

@@ -1,5 +1,5 @@
 {
- "version": "8.9.27-8228a5bd",
+ "version": "8.9.27-2c412ced",
  "files": {
   "app.css": "2688d0a5c09f767fd2100a6fd6dbb3a5358d9083754ed8ca0d38e9ca9817045a",
   "app.js": "608453f326ec3b127fa84b8f8b3097e28fb0ed02ae504f1df1e22a4eefbd60ed",
@@ -30,13 +30,13 @@
   "maintenance.js": "8ccb5d401c1a732b9bc379a6add4889807d04dc51220c90b5a845c70fcc28c92",
   "manifest.webmanifest": "30dcf36e94f32af2025ec3c0279b282913ddca16dcd237aff555f7b5e4b563c5",
   "notify.js": "183b09c5d3eeced35fdf25ab04a50faa2c3750f46d645a1bc966d83510e8909a",
-  "pdf.js": "4e7b71fd21ee9d4b95ea0c02adb37d3783347c222beba3982ec0a59a8dab1bd0",
+  "pdf.js": "63c3fa75b4a15cdcea117efeb65b5b9209995d4186f444d4938e9981bfe31430",
   "privacy.html": "cb9c41d40c628346c57153c85392ca842004e5f64ba477d4140c93da95169191",
   "sales.js": "44abaf26f16b6f2529ca060c81d5f104fd18dfde2770724d96d1bebeb82a3a15",
   "scan.js": "1bd620c02df80c74130b2152ab080ac4acc99c9ad9df7a411b638cb97c329006",
   "schedule.js": "3c4ac6cf8d89e3b8becb7937d843afa0ef856fcabe831c1875f477317d8c380e",
   "store.js": "cc232309f32e6dfdf8cccaa269c87ae57a555e5d507ef342017dd7f234b2093e",
-  "sw.js": "09f71026b5e8a6e0f205ea1b34acd0fcf01c4d1b595514895826937830926c69",
+  "sw.js": "01fee292e0dbc4d4c6969dfa0bfddf96d1bdf8f5ef9e4388896d4b8385c563dc",
   "tasks.js": "88ac411669ac816b1349ed48ac5313283b3fdce4fdeffe21bee42b888f2a19dd",
   "transfer.js": "e1c7b765c653c14d9e410c8ed1273e458268bc3299719d5e3ce84b8b823a29d7",
   "vehicles.js": "e1706e2bc8cfb619a6c5a31387707b22f581518e57f22d145683aac8455dcf44",
@@ -56,7 +56,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "warehouse.js": "47d298c97250d899b78284766c12ebc9f2322e4cd68f2bbcad1298bdc7e8f094",
+  "warehouse.js": "b4065b8b379e2edffe34a2ece47e8a9c5b58623889efd1bd404f29c2a39ffffb",
   "whmap.js": "b6c1e00df0a9550acb0b3d1d1c9b3248560c7cc21fdb1c03fc4c9192367014d9",
   "zebra/test-pallet-65x36-203dpi.zpl": "ff44eb3cae6592d8deb85270c71eb4dd73474426d0427eda90c6b3bf513c97fe",
   "zebra/test-pallet-65x36-300dpi.zpl": "7e059b2421ca80d163eff418ad5cb8cb21f8cdec35cfb0c2399e2146b5f13ac0"
