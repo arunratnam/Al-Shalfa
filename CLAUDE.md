@@ -1144,6 +1144,15 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.46 (owner: "clock in only at the added warehouse location; out of range only LIVE; no random location; forgot to switch → after 15 min it
+  switches itself"): `whRange(whId, loc)` (app.js) = inside the warehouse's radius + the phone's accuracy (max 150 m); clock in (`attIn`) and Switch warehouse
+  (`attSwitch` / `switchTo`) at a warehouse need it – otherwise sheet "📍 You are not at Ardiya – 5.9 km (allowed 300 m)", "your location shows you at
+  Shuaiba" button, ↻ Try again, LIVE (`outOfRange`). No location = no clock-in (LIVE too). A warehouse without GPS saved in Company settings can't be
+  checked (allowed). `getLocation` takes fresh fixes (maximumAge 5 s GPS / 60 s network). **Auto switch** (`autoSwitchWatch` from `syncTracking`,
+  `autoSwitch`): the person's own app watches `route/{uid}_{today}` (Android service points, also from while the app was closed, and web points); the
+  first place (another warehouse, or outside every warehouse = LIVE when all warehouses have GPS; points with accuracy > 300 m ignored) where they
+  stayed 15 min (`AUTO_MIN`) switches the open clock-in, dated when they got there (`S.switchWarehouse(…, at)`; rules allow 12 h back), `inLoc.auto`
+  → "🔄 switched by itself" tag, not "Sent late". Runs when the app is open / next opened. No rules change. sw.js cache v60.
 - 8.9.45 (owner: "staff display must show their own OT only, not others"): checked – staff load only their own `attendance` / `ot` (queries by
   ownerUid; rules read `mine() || isOffice()`), the office Time / Hours / OT pages are office-only. Staff Home "This month" now shows Regular hours (not total
   worked) + "My overtime approved / waiting". Tested as staff: no other person on Home, My time, Time entries, Hours, OT. sw.js cache v59.

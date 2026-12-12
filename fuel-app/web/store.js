@@ -1110,8 +1110,9 @@
         return db.collection("attendance").doc(id).update(f).catch(function (e) { throw clockError(e); });
       },
       /** Leave one warehouse and start at another in one step. */
-      switchWarehouse: function (openId, warehouse, loc, date) {
-        var batch = db.batch(), t = now(), ref = db.collection("attendance").doc();
+      switchWarehouse: function (openId, warehouse, loc, date, at) {
+        // 8.9.46: at = when they really arrived (auto switch after 15 min there); the rules allow up to 12 hours back
+        var batch = db.batch(), t = at || now(), ref = db.collection("attendance").doc();
         var ts = firebase.firestore.FieldValue.serverTimestamp();
         batch.update(db.collection("attendance").doc(openId), { outAt: t, outServer: ts, outLoc: loc || null, updatedAt: t });
         batch.set(ref, { ownerUid: current.uid, staffName: current.name, date: date, warehouse: warehouse, inAt: t, inServer: ts,

@@ -2785,6 +2785,31 @@
     tcfg().warehouses.forEach(function (w) { if (w.lat) { var d = distM(loc, w); if (!best || d < best.d) best = { d: d, w: w }; } });
     return best ? (best.d >= 1000 ? (best.d / 1000).toFixed(1) + " km" : best.d + " m") + " from " + best.w.name : "";
   }
+  /** 8.9.46 (owner: "only at the added warehouse location; out of range only LIVE"): is this location inside the warehouse's range?
+   *  A little of the phone's accuracy (up to 150 m) is allowed, so a weak signal inside the building still works. A warehouse without a saved GPS
+   *  location can't be checked (allowed – set its location in Company settings). */
+  function whRange(whId, loc) {
+    var w = tcfg().warehouses.filter(function (x) { return x.id === whId; })[0];
+    if (!w || !w.lat) return { ok: true, noGps: true, w: w };
+    if (!loc || !loc.lat) return { ok: false, noLoc: true, w: w };
+    var d = distM(loc, w), r = Number(w.radius) || 300;
+    return { ok: d <= r + Math.min(Number(loc.acc) || 0, 150), d: d, r: r, w: w, near: nearestWarehouse(loc) };
+  }
+  function farTxt(d) { return d >= 1000 ? (d / 1000).toFixed(1) + " km" : d + " m"; }
+  /** Out of range: says where they are and offers LIVE (working outside) instead. */
+  function outOfRange(whId, rg, loc, retry) {
+    var near = rg.near && rg.near !== whId ? whName(rg.near) : "";
+    sheet('<h2 style="margin:0 0 6px">📍 You are not at ' + esc(rg.w ? rg.w.name : whName(whId)) + "</h2>" +
+      '<div class="banner bad" style="font-size:14px">' + (rg.noLoc ? "Your location could not be found. " + esc(locHelp()) + "<br>You can clock in only at the warehouse, with location on."
+        : "You are <b>" + farTxt(rg.d) + "</b> from " + esc(rg.w.name) + " (allowed: " + rg.r + " m)." + (near ? "<br>Your location shows you at <b>" + esc(near) + "</b> – tap " + esc(near) + " instead." : "")) + "</div>" +
+      '<p class="sub" style="margin:10px 0">Working outside a warehouse (delivery, customer site, errand)? Clock in on <b>LIVE</b> – your location is shared with the office.</p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn" id="oor-again">↻ Try again</button>' +
+      (near ? '<button class="btn primary" id="oor-near">' + esc(near) + "</button>" : "") + '<button class="btn bad" id="oor-live"><i class="lv-dot"></i>LIVE</button></div>', function (box, close) {
+      box.querySelector("#oor-again").onclick = function () { close(); retry(whId); };
+      var nb = box.querySelector("#oor-near"); if (nb) nb.onclick = function () { close(); retry(rg.near); };
+      box.querySelector("#oor-live").onclick = function () { close(); retry(LIVE_WH); };
+    });
+  }
   function mapLink(loc) { return loc && loc.lat ? "https://www.google.com/maps?q=" + loc.lat + "," + loc.lng : ""; }
   function userById(uid) { return uid === st.user.uid ? st.user : st.users.filter(function (u) { return u.uid === uid; })[0] || { uid: uid, name: "" }; }
   function shiftOf(u) { var sh = tcfg().shifts; return sh.filter(function (x) { return x.id === (u && u.shiftId); })[0] || sh[0]; }
@@ -2857,7 +2882,7 @@
           done = true; clearTimeout(timer);
           res({ loc: { lat: Math.round(p.coords.latitude * 1e6) / 1e6, lng: Math.round(p.coords.longitude * 1e6) / 1e6, acc: Math.round(p.coords.accuracy) } });
         }, function (e) { if (!done) { done = true; clearTimeout(timer); res({ err: e && e.code }); } },
-        { enableHighAccuracy: high, timeout: wait, maximumAge: high ? 60000 : 600000 });
+        { enableHighAccuracy: high, timeout: wait, maximumAge: high ? 5000 : 60000 });
       });
     }
     if (!navigator.geolocation) { locWhy = "off"; return Promise.resolve(null); }
@@ -2889,6 +2914,7 @@
     return d <= radius ? { text: "At site (" + d + " m)", warn: false } : { text: (d >= 1000 ? (d / 1000).toFixed(1) + " km" : d + " m") + " from " + w.name, warn: true };
   }
   function lateSync(e, which) {
+    if ((e[which + "Loc"] || {}).auto) return false; // 8.9.46: an automatic switch is dated when they arrived, on purpose
     var srv = e[which + "Server"], t = e[which + "At"];
     var ms = srv && srv.toMillis ? srv.toMillis() : srv && srv.seconds ? srv.seconds * 1000 : null;
     return ms && t && ms - t > 10 * 60000;
@@ -3008,8 +3034,9 @@
         liveAsk("Clock in on LIVE", function (place) {
           toast("Getting your location…");
           return getLocation().then(function (loc) {
-            return S.clockIn(LIVE_WH, Object.assign({}, loc || {}, { place: place }), today()).then(function () {
-              toast("Clocked in on LIVE" + (place ? ": " + place : "") + (loc ? "" : ". " + locHelp()), loc ? 0 : 9000);
+            if (!loc) throw new Error("LIVE needs your location: " + locHelp() + ". Then try again."); // 8.9.46: no clock-in without a location
+            return S.clockIn(LIVE_WH, Object.assign({}, loc, { place: place }), today()).then(function () {
+              toast("Clocked in on LIVE" + (place ? ": " + place : ""));
             });
           });
         });
@@ -3021,8 +3048,16 @@
     btn.disabled = true;
     toast("Getting your location…");
     getLocation().then(function (loc) {
+      var rg = whRange(wh, loc);
+      if (!rg.ok) {
+        btn.disabled = false;
+        return outOfRange(wh, rg, loc, function (to) {
+          var b2 = document.createElement("button"); b2.setAttribute("data-noticed", "1");
+          attIn(to, b2);
+        });
+      }
       return S.clockIn(wh, loc, today()).then(function () {
-        toast("Clocked in at " + whName(wh) + (loc ? "" : ". " + locHelp()), loc ? 0 : 9000);
+        toast("Clocked in at " + whName(wh));
       });
     }).catch(function (e) { btn.disabled = false; toast(e.message); });
   }
@@ -3097,7 +3132,10 @@
         ev.stopPropagation();
         close();
         liveAsk("Go out on LIVE", function (place) {
-          return getLocation().then(function (loc) { return S.switchWarehouse(open.id, LIVE_WH, Object.assign({}, loc || {}, { place: place }), today()); })
+          return getLocation().then(function (loc) {
+            if (!loc) throw new Error("LIVE needs your location: " + locHelp() + ". Then try again.");
+            return S.switchWarehouse(open.id, LIVE_WH, Object.assign({}, loc, { place: place }), today());
+          })
             .then(function () { toast("Now on LIVE" + (place ? ": " + place : "")); });
         });
       };
@@ -3105,12 +3143,83 @@
         b.onclick = function () {
           var to = b.getAttribute("data-to");
           b.disabled = true;
-          getLocation().then(function (loc) { return S.switchWarehouse(open.id, to, loc, today()); })
-            .then(function () { close(); toast("Now at " + whName(to)); })
-            .catch(function (e) { toast(e.message); });
+          getLocation().then(function (loc) {
+            var rg = whRange(to, loc);
+            if (!rg.ok) {
+              b.disabled = false; close();
+              return outOfRange(to, rg, loc, function (to2) { if (to2 === LIVE_WH) attSwitch(); else switchTo(open, to2); });
+            }
+            return S.switchWarehouse(open.id, to, loc, today()).then(function () { close(); toast("Now at " + whName(to)); });
+          }).catch(function (e) { b.disabled = false; toast(e.message); });
         };
       });
     });
+  }
+
+  function switchTo(open, to) {
+    toast("Getting your location…");
+    getLocation().then(function (loc) {
+      var rg = whRange(to, loc);
+      if (!rg.ok) return outOfRange(to, rg, loc, function (t2) { if (t2 === LIVE_WH) attSwitch(); else switchTo(open, t2); });
+      return S.switchWarehouse(open.id, to, loc, today()).then(function () { toast("Now at " + whName(to)); });
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  /** 8.9.46 (owner: "if they forget to switch, after 15 min the warehouse switches itself"): the person's own app follows their location trail
+   *  (route/{uid}_{date}: points from the Android service, also while the app was closed, and from the web while open). The first place
+   *  (another warehouse, or outside every warehouse = LIVE) where they stayed 15 minutes switches the open clock-in, dated when they got there. */
+  var AUTO_MIN = 15, AS = { busy: false, key: "", pts: [], unsub: null };
+  function autoSwitchWatch() {
+    var open = st.user && st.attLoaded && !LOCAL ? openEntry(st.att, st.user.uid) : null;
+    var key = open ? st.user.uid + "_" + today() : "";
+    if (key !== AS.key) {
+      if (AS.unsub) { try { AS.unsub(); } catch (e) {} }
+      AS.unsub = null; AS.pts = []; AS.key = key;
+      if (key && S.watchRoute) AS.unsub = S.watchRoute(st.user.uid, today(), function (r) { AS.pts = (r && r.points) || []; autoSwitch(); });
+    }
+    if (open) autoSwitch();
+  }
+  function placeOf(p, allGps) {
+    if (!p || !p.lat || (Number(p.acc) || 0) > 300) return "?";
+    var best = null;
+    tcfg().warehouses.forEach(function (w) {
+      if (!w.lat) return;
+      var d = distM(p, w);
+      if (d <= (Number(w.radius) || 300) + Math.min(Number(p.acc) || 0, 150) && (!best || d < best.d)) best = { id: w.id, d: d };
+    });
+    if (best) return best.id;
+    return allGps ? LIVE_WH : "?"; // outside only when every warehouse has its GPS saved
+  }
+  function autoSwitch() {
+    var open = openEntry(st.att, st.user.uid);
+    if (!open || AS.busy || !AS.pts.length) return;
+    var allGps = tcfg().warehouses.every(function (w) { return w.lat; });
+    var pts = AS.pts.filter(function (p) { return p && p.t > open.inAt + 60000; }).sort(function (a, b) { return a.t - b.t; });
+    var cur = open.warehouse, now = Date.now(), lim = AUTO_MIN * 60000;
+    for (var i = 0; i < pts.length; i++) {
+      var c = placeOf(pts[i], allGps);
+      if (c === "?" || c === cur) continue;
+      // how long did they stay at c from here? (unknown points don't break the stay; another place does)
+      var j = i, end = pts[i].t;
+      for (var k = i + 1; k < pts.length; k++) {
+        var ck = placeOf(pts[k], allGps);
+        if (ck === "?") continue;
+        if (ck !== c) break;
+        end = pts[k].t; j = k;
+      }
+      var stillThere = j === pts.length - 1 && now - pts[j].t < 20 * 60000;
+      var stay = (k >= pts.length ? (stillThere ? now : end) : pts[k].t) - pts[i].t;
+      if (stay >= lim && (j > i || stillThere)) {
+        var at = pts[i].t, p = pts[i];
+        AS.busy = true;
+        var loc = { lat: p.lat, lng: p.lng, acc: p.acc, auto: true };
+        if (c === LIVE_WH) loc.place = "Left " + whName(cur) + " (auto)";
+        return S.switchWarehouse(open.id, c, loc, dateOf(at), at).then(function () {
+          toast("🔄 " + (c === LIVE_WH ? "You left " + whName(cur) + " – now on LIVE" : "Moved to " + whName(c)) + " since " + clock(at) + " (you were there 15+ min)", 8000);
+        }, function () {}).then(function () { AS.busy = false; });
+      }
+      i = k - 1;
+    }
   }
 
   /** EZ Scan (7.14): the warehouse's clock-in QR poster was scanned. Not clocked in → clock in here; clocked in elsewhere → move here;
@@ -3179,7 +3288,7 @@
       var c = dayCalc(days[d], st.user, d, false), o = ots.filter(function (x) { return x.date === d; })[0];
       return '<div class="day-row"><div class="main"><b>' + esc(fmtDate(d)) + (c.type !== "normal" ? ' <span class="status info">' + esc(holidayName(d) || DAY_LABEL[c.type]) + "</span>" : "") + "</b>" +
         days[d].sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
-          return "<span>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · " + clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "now") + (e.source === "supervisor" || e.editedBy ? " · by " + esc(e.editedBy || "supervisor") : "") + "</span>";
+          return "<span>" + (e.inLoc && e.inLoc.auto ? "🔄 " : "") + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · " + clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "now") + (e.source === "supervisor" || e.editedBy ? " · by " + esc(e.editedBy || "supervisor") : "") + "</span>";
         }).join("") + (o && o.manual ? "<span>✍ Overtime added by " + esc(o.manualBy || "the office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + "</span>" : "") +
         '</div><div class="side te-split"><span class="te-reg">Regular <b>' + hm(c.regular) + "</b></span>" + (o ? otChip(o) : c.ot ? '<span class="status muted">OT ' + hm(c.ot) + "</span>" : "") + "</div></div>";
     }).join("") + "</div>";
@@ -3434,7 +3543,7 @@
         r.entries.map(function (e) {
           return '<span class="te-ent">' + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · <b>" + clock(e.inAt) + " – " + (e.outAt ? clock(e.outAt) : '<em class="good">in</em>') + "</b>" +
             (e.source === "supervisor" ? ' <i class="te-tag">✍ added by ' + esc(e.editedBy || "office") + "</i>" : e.editedBy ? ' <i class="te-tag">edited by ' + esc(e.editedBy) + "</i>" : "") +
-            (e.note ? ' <i class="te-tag">' + esc(e.note) + "</i>" : "") + (e.inLoc && e.inLoc.qr ? ' <span class="qr-chip"><i class="qi">' + ICON.qr + "</i>QR</span>" : "") +
+            (e.note ? ' <i class="te-tag">' + esc(e.note) + "</i>" : "") + (e.inLoc && e.inLoc.auto ? ' <i class="te-tag">🔄 switched by itself</i>' : "") + (e.inLoc && e.inLoc.qr ? ' <span class="qr-chip"><i class="qi">' + ICON.qr + "</i>QR</span>" : "") +
             (e.outAt && e.outLoc && e.outLoc.lat && (e.outWarehouse === "other" || locNote(e.outWarehouse || e.warehouse, e.outLoc).warn) ? ' <a href="' + esc(mapLink(e.outLoc)) + '" target="_blank" rel="noopener">Map</a>' : "") +
             (e.ownerUid !== st.user.uid ? ' <button class="te-edit" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button>' : "") + "</span>";
         }).join("") +
@@ -4524,6 +4633,7 @@
 
   /** Starts sharing location at clock in and stops at clock out (or sign out, or when the admin switches it off). */
   function syncTracking() {
+    try { autoSwitchWatch(); } catch (e) {}
     if (!canTrackHere()) return webLive();
     var open = st.user && st.attLoaded ? openEntry(st.att, st.user.uid) : null, live = !!(open && open.warehouse === LIVE_WH);
     var on = !!(st.user && st.user.active !== false && (hasTrack(st.user) || live) && open);
