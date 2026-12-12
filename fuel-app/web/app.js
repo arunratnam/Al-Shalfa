@@ -3451,11 +3451,12 @@
 
   /** 8.9.43 the office types a person's overtime by hand (forgot to clock in / out, phone broken or repaired, worked outside the app). */
   function otAddSheet(uidPreset, datePreset) {
+    if (!isOffice()) { toast("Only supervisors and above add overtime by hand."); return; }
     var staff = staffList().filter(function (u) { return u.uid !== st.user.uid && !noOtRole(u); });
     if (!staff.length) { toast("There is nobody to add overtime for."); return; }
     var uid = uidPreset || (st.office.timeStaff && st.office.timeStaff !== "all" ? st.office.timeStaff : staff[0].uid), date = datePreset || today();
     var REASONS = ["Forgot to clock in / out", "Phone repaired / no phone", "No signal / app problem", "Worked outside the app", "Correction"];
-    var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. It still goes through the approval steps.</p><div class="stack">' +
+    var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. Only supervisors and above can do this, never for themselves. It still goes through the approval steps.</p><div class="stack">' +
       '<div class="field"><label for="oa-staff">Staff</label><select id="oa-staff">' + staff.map(function (u) { return '<option value="' + esc(u.uid) + '"' + (u.uid === uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="oa-date">Date</label><input id="oa-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div id="oa-info" class="banner" style="font-size:13.5px"></div>' +
@@ -3561,6 +3562,7 @@
 
   /** Supervisor adds or corrects a time entry (never their own). */
   function entrySheet(id, uidPreset) {
+    if (!isOffice()) { toast("Only supervisors and above add or change attendance."); return; }
     var e = id ? st.allAtt.filter(function (x) { return x.id === id; })[0] : null;
     var staff = staffList().filter(function (u) { return u.uid !== st.user.uid; });
     if (!staff.length) { toast("There is nobody else to add time for yet."); return; }

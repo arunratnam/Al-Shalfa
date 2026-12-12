@@ -171,11 +171,13 @@ service cloud.firestore {
       // 8.6.3 (owner): managers and admins never get overtime – only staff (drivers / team leaders) and supervisors
       function otPerson() { return get(/databases/$(database)/documents/users/$(request.resource.data.ownerUid)).data.get('role', 'driver') in ['driver', 'supervisor']; }
       allow create: if ((mine(request.resource.data) && id == request.auth.uid + '_' + request.resource.data.date
-                        && request.resource.data.status == 'pending' && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt']))
+                        && request.resource.data.status == 'pending' && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt', 'manual', 'manualBy', 'manualByUid', 'manualAt', 'manualNote']))
         || (isOffice() && request.resource.data.ownerUid != request.auth.uid)) && otPerson();
       allow update: if (mine(resource.data) && resource.data.status == 'pending' && request.resource.data.status == 'pending'
                         && request.resource.data.ownerUid == request.auth.uid
-                        && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt']))
+                        && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt', 'manual', 'manualBy', 'manualByUid', 'manualAt', 'manualNote'])
+                        && resource.data.get('manual', false) != true)
+        // 8.9.43: overtime / attendance by hand only by supervisors and above, never for yourself (staff can't add or change it)
         // three steps, never your own: supervisor / manager checks → CEO approves → HR / admin adds to payroll; reject at any step;
         // the office may also set it back to waiting when the hours change
         || (isOffice() && resource.data.ownerUid != request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid

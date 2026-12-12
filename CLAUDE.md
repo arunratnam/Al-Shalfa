@@ -1144,6 +1144,10 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.44 (owner: "manual add only by supervisors and above, not staff themselves"): `otAddSheet` / `entrySheet` refuse anyone but office
+  (`isOffice()`) and never list yourself. Rules (publish!): a person's own `ot` create / update may not carry `manual`, `manualBy…` fields and can't change a
+  day the office added by hand (`resource.data.manual`); attendance by hand was already office-only for others (`source: "supervisor"`). Tested on the
+  emulator: staff own manual OT 403, change the office's manual day 403, own attendance by hand 403, normal own OT 200. sw.js cache v58.
 - 8.9.43 (owner: "overtime not mixed with the regular hours – show OT separately; add OT and attendance by hand when someone forgot or the phone was
   repaired; whoever works on Friday comes under OT automatically; easy format, accurate calculation, OT amount"): Time → **Time entries** is now one row per
   person per day, grouped by date (`teDays`, `timeEntries` in app.js): the clock-ins (Edit each), **Regular** box (blue) and **Overtime** box (orange, KD under
