@@ -1228,6 +1228,31 @@
     if (ev.target.id === "mt-pform") { ev.preventDefault(); savePlan(ev.target); }
   });
 
+  // 8.9.39 (owner: "when work starts, the main display shows maintenance on going with details – professional, animated")
+  var GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.3 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
+  function onSite(j) { return j.status === "working" || (j.arrivedAt && (j.status === "assigned" || j.status === "open")); }
+  function liveCard() {
+    var list = T.list.filter(onSite).sort(function (a, b) { return (b.prio === "urgent") - (a.prio === "urgent") || (a.startedAt || a.arrivedAt || 0) - (b.startedAt || b.arrivedAt || 0); });
+    if (!list.length) return "";
+    var hm = function (t) { return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
+    return '<div class="mtl"><div class="mtl-h"><span class="mtl-live"><i></i>LIVE</span><b>Maintenance in progress</b><em>' + list.length + "</em></div>" + list.slice(0, 4).map(function (j) {
+      var st = j.status === "working", since = st ? j.startedAt || j.arrivedAt : j.arrivedAt, who = j.vendor || j.assignName || "Maintenance team";
+      var steps = [["Arrived", !!j.arrivedAt], ["Working", st], ["Finished", false], ["Checked", false]];
+      return '<a class="mtl-job' + (j.prio === "urgent" ? " urg" : "") + '" href="#/mt/j/' + e(j.id) + '"><div class="mtl-gear">' + GEAR + "</div>" +
+        '<div class="mtl-body"><div class="mtl-t1"><b>' + e(j.title || "") + "</b>" + (j.prio === "urgent" ? '<span class="mtl-u">URGENT</span>' : "") + "</div>" +
+        '<div class="mtl-t2">📍 ' + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</div>" +
+        '<div class="mtl-t2">👷 ' + e(who) + (j.reportedBy ? " · reported by " + e(j.reportedBy) : "") + "</div>" +
+        '<div class="mtl-st">' + steps.map(function (x) { return '<span class="' + (x[1] ? "on" : "") + '">' + x[0] + "</span>"; }).join("") + "</div>" +
+        '<div class="mtl-bar"><i></i></div>' +
+        '<div class="mtl-t3">' + (st ? "▶ Started " : "🚚 Team arrived ") + e(hm(since)) + ' · <b class="mtl-run" data-since="' + since + '">' + dur(Date.now() - since) + "</b> " + (st ? "working" : "on site") + "</div></div></a>";
+    }).join("") + (list.length > 4 ? '<a class="mtl-more" href="#/mt">+ ' + (list.length - 4) + " more →</a>" : "") + "</div>";
+  }
+  setInterval(function () { // keep the running time fresh without redrawing the page
+    var els = document.querySelectorAll(".mtl-run[data-since]");
+    for (var i = 0; i < els.length; i++) els[i].textContent = dur(Date.now() - Number(els[i].getAttribute("data-since")));
+  }, 30000);
+  (window.EZModules = window.EZModules || []).push({ bannersHigh: true, banners: function () { A = window.EZApp; return can() && T.loaded ? liveCard() : ""; } });
+
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {

@@ -1144,6 +1144,12 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.39 (owner: "when work starts, the main display has to show maintenance on going, with details, professional animated"): maintenance.js registers a
+  second module `{bannersHigh: true, banners: liveCard}` so the card sits right under the sliders on every Home / office dashboard (everyone). `liveCard()` lists
+  jobs on site (`onSite`: status working, or team arrived while assigned / open), urgent first, up to 4 + "N more": dark red → orange flowing card (`.mtl`,
+  light sweep), red "● LIVE" pill, count; each job = glass row with a spinning gear tile, title + URGENT tag, place · spot · kind, who (company / person) +
+  reporter, step chips Arrived / Working / Finished / Checked (green when done), running bar, "▶ Started 12:13 · 1h 15m working" (`.mtl-run[data-since]`,
+  refreshed every 30 s by one timer, no redraw); tap = the job. Reduced-motion turns animations off. No rules change. sw.js cache v53.
 - 8.9.38 (owner: "Subair created a maintenance job – give him (the person who raised it) the job from here: when the maintenance team came, started, until
   finished; then Subair checks, after that I verify; signatures of Subair and the maintenance team, picture proof, report to share / download"): maintenance.js –
   the reporter (`isRep`, `canFollow`: not a check job, live, no cost waiting) gets **🚚 Maintenance team arrived** (`arrivedAt`, `arrivedBy`; an open job becomes
