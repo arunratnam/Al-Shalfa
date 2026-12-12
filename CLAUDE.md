@@ -1144,6 +1144,15 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.37 (owner: "agent commission is confusing – simple: fixed a month or a week, or per CBM / per SQM of the month's holding; which month; start from a CBM
+  I give"): commission.js simplified. Pay types `month` (fixed a month; old `fixed` = month), `week` (KD a week × days in the month ÷ 7), `cbm`, `sqm` (old `pct`
+  still worked out, not offered). Always the **month-end holding** (today for this month; no daily average). Deal `startCbm` / `startSqm` / `startDate` ("as on"):
+  holding = start + goods IN − goods OUT dated after it (`holdAt`; empty = the app's own stock); SQM from goods lines' L × W × qty (bucket sizes). One sheet
+  "+ Add customer commission": 1 customer, 2 agent (pick or "＋ New agent…" typed), 3 how paid (4 chips), 4 starting CBM / SQM + date ("The app has now …"),
+  5 paid from month, live red preview "December: holding 194 CBM · 140 SQM → 194.000 KD". Month rows: type pill, 📦 CBM / ⬛ SQM chips "held on 30 Nov",
+  the sum ("194.000 CBM × 1.000 KD = 194.000 KD"), ✏️ Adjust (typed CBM or SQM + KD, reason), 📈 Monthly holding sheet (month, CBM, SQM, commission, last
+  12 months from the start). Tab "Customers & agents". PDF / Excel with CBM + SQM columns. No rules change. sw.js cache v51.
+  Tested: Umami start 150 CBM on 1 Oct + 44 CBM on 15 Nov at 1.000/CBM → Oct 150, Nov 194, Dec 194; per SQM 0.5 → 70.000; 35 KD a week → 155.000.
 - 8.9.36 **Agent commission** (owner: "customers through agents – fixed amount or by the customer's CBM; worked out every month; adjust / change;
   records kept; very confidential – only people I allow, nobody else even sees it"): `web/commission.js` (More → "Agent commission", `#/comm`; only the
   **main owner** and the people he adds on the page's 🔒 Access tab – `commcfg/main` {uids, names}; nothing on People). Agents `commagents`, customer deals

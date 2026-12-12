@@ -13,7 +13,11 @@
  *   commmonths/{ym}   {ym, lines [{dealId, agentId, agentName, customerId, customerName, type, amount, rentType, rent, basis, cbm, cbmSet,
  *                      rentKD, calc, adj, adjNote, total}], total, status open|confirmed, paid {agentId: {amount, method, note, at, by}},
  *                      history [...], autoAt, updatedAt, confirmedAt/By}
- * CBM of a customer = its stock from the goods notes (all warehouses, moves cancel out): daily average over the month (default) or the
+ * 8.9.37 (owner: "too confusing – simple: fixed a month or a week, or per CBM / per SQM of the month's holding; start from a CBM I give"):
+ *   pay types month | week | cbm | sqm (old fixed = month, old pct still worked out); deal startCbm / startSqm / startDate = the customer's
+ *   holding on that date; holding at a month's end = start + goods IN − goods OUT after that date (no start typed = the app's own stock).
+ *   SQM from the goods lines' L × W. Always the month-end holding (today for this month) – no daily average any more.
+ * (older note) CBM of a customer = its stock from the goods notes (all warehouses, moves cancel out): daily average over the month (default) or the
  * month-end CBM. Open months follow the stock by themselves; a finished month is saved automatically; "Confirm" locks a month
  * (only the main owner reopens it).
  */
@@ -48,8 +52,14 @@
   function FV() { return firebase.firestore.FieldValue; }
   function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell the owner)." : m; }
 
-  var TYPES = { fixed: "Fixed amount", cbm: "KD per CBM", pct: "% of the rent" };
-  var BASIS = { avg: "Daily average CBM", end: "Month-end CBM" };
+  var TYPES = { month: "Fixed a month", week: "Fixed a week", cbm: "Per CBM", sqm: "Per SQM", fixed: "Fixed a month", pct: "% of the rent" };
+  var NEWT = ["month", "week", "cbm", "sqm"];
+  function tyOf(t) { return t === "fixed" ? "month" : t; }
+  function r2(x) { return Math.round(num(x) * 100) / 100; }
+  function c2(x) { return r2(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function daysIn(ym) { return Number(lastDay(ym).slice(8)); }
+  function endOf(ym) { return ym === ymNow() ? A.today() : lastDay(ym); }
+  function endLabel(ym) { return ym === ymNow() ? "today" : A.fmtDate(lastDay(ym)); }
 
   /* ---------- rates ---------- */
   function rates(d) { return (d.rates || []).slice().sort(function (a, b) { return (a.from || "").localeCompare(b.from || ""); }); }
@@ -61,16 +71,31 @@
   }
   function rateText(r) {
     if (!r) return "—";
-    if (r.type === "fixed") return kd3(r.amount) + " KD a month";
-    if (r.type === "cbm") return kd3(r.amount) + " KD per CBM · " + (r.basis === "end" ? "month-end CBM" : "daily average CBM");
+    var t = tyOf(r.type);
+    if (t === "month") return kd3(r.amount) + " KD a month (fixed)";
+    if (t === "week") return kd3(r.amount) + " KD a week (fixed)";
+    if (t === "cbm") return kd3(r.amount) + " KD per CBM a month";
+    if (t === "sqm") return kd3(r.amount) + " KD per SQM a month";
     return num(r.amount) + " % of the rent (" + (r.rentType === "fixed" ? kd3(r.rent) + " KD a month" : kd3(r.rent) + " KD per CBM") + ")";
   }
-  function amountOf(r, cbm) {
+  /** commission of a month from the rate and the month-end holding */
+  function amountOf(r, cbm, sqm, ym) {
     if (!r) return { rentKD: 0, calc: 0 };
-    if (r.type === "fixed") return { rentKD: 0, calc: r3(r.amount) };
-    if (r.type === "cbm") return { rentKD: 0, calc: r3(cbm * num(r.amount)) };
-    var rent = r.rentType === "fixed" ? num(r.rent) : cbm * num(r.rent);
+    var t = tyOf(r.type);
+    if (t === "month") return { rentKD: 0, calc: r3(r.amount) };
+    if (t === "week") return { rentKD: 0, calc: r3(num(r.amount) * daysIn(ym || ymNow()) / 7) };
+    if (t === "cbm") return { rentKD: 0, calc: r3(num(cbm) * num(r.amount)) };
+    if (t === "sqm") return { rentKD: 0, calc: r3(num(sqm) * num(r.amount)) };
+    var rent = r.rentType === "fixed" ? num(r.rent) : num(cbm) * num(r.rent);
     return { rentKD: r3(rent), calc: r3(rent * num(r.amount) / 100) };
+  }
+  function calcText(l) {
+    var t = tyOf(l.type), c = l.cbmSet != null ? l.cbmSet : l.cbm, q = l.sqmSet != null ? l.sqmSet : l.sqm;
+    if (t === "month") return "Fixed " + kd3(l.amount) + " KD a month";
+    if (t === "week") return kd3(l.amount) + " KD a week × " + daysIn(l.ym || C.ym) + " days ÷ 7 = " + kd3(l.calc) + " KD";
+    if (t === "cbm") return c3(c) + " CBM × " + kd3(l.amount) + " KD = " + kd3(l.calc) + " KD";
+    if (t === "sqm") return c2(q) + " SQM × " + kd3(l.amount) + " KD = " + kd3(l.calc) + " KD";
+    return "Rent " + kd3(l.rentKD) + " KD × " + num(l.amount) + " % = " + kd3(l.calc) + " KD";
   }
 
   /* ---------- customer CBM from the goods notes ---------- */
@@ -81,28 +106,30 @@
     C.busy[cid] = true;
     window.EZInv.stockCust(cid).then(function (bs) {
       var ev = [];
-      bs.forEach(function (b) { (b.ev || []).forEach(function (v) { ev.push([v.date || "", (v.type === "out" || v.type === "mvout" ? -1 : 1) * num(v.cbm)]); }); });
+      bs.forEach(function (b) {
+        var a = num(b.l) * num(b.w) / 1e4; // floor area of one package (m²)
+        (b.ev || []).forEach(function (v) { var sg = v.type === "out" || v.type === "mvout" ? -1 : 1; ev.push([v.date || "", sg * num(v.cbm), sg * num(v.qty) * a]); });
+      });
       ev.sort(function (a, b) { return a[0].localeCompare(b[0]); });
       C.stock[cid] = { at: Date.now(), ev: ev };
       C.busy[cid] = false;
       A.refresh();
     }).catch(function () { C.busy[cid] = false; C.stock[cid] = C.stock[cid] || { at: Date.now(), ev: [], err: true }; A.refresh(); });
   }
-  /** CBM of a customer for a month: daily average (days 1 … last, or today for this month) or the CBM on the last day */
-  function cbmFor(cid, ym, basis) {
-    var s = C.stock[cid];
+  function hasV(x) { return x != null && x !== ""; }
+  /** the customer's holding on a day: the start CBM / SQM typed for the deal + goods IN − OUT after its date (none typed = the app's stock) */
+  function holdAt(d, D) {
+    var s = C.stock[d.customerId];
     if (!s) return null;
-    var first = ym + "-01", last = ym === ymNow() ? A.today() : lastDay(ym);
-    if (last < first) return 0;
-    var ev = s.ev, i = 0, bal = 0;
-    while (i < ev.length && ev[i][0] < first) { bal += ev[i][1]; i++; }
-    if (basis === "end") { while (i < ev.length && ev[i][0] <= last) { bal += ev[i][1]; i++; } return r3(Math.max(0, bal)); }
-    var sum = 0, days = 0;
-    for (var d = first; d <= last; d = addDay(d)) {
-      while (i < ev.length && ev[i][0] <= d) { bal += ev[i][1]; i++; }
-      sum += Math.max(0, bal); days++;
-    }
-    return days ? r3(sum / days) : 0;
+    var sd = d.startDate || "", c = 0, q = 0, c1 = 0, q1 = 0;
+    s.ev.forEach(function (x) { if (x[0] > D) return; c += x[1]; q += x[2]; if (sd && x[0] > sd) { c1 += x[1]; q1 += x[2]; } });
+    var cbm = hasV(d.startCbm) && sd ? num(d.startCbm) + (D < sd ? 0 : c1) : c;
+    var sqm = hasV(d.startSqm) && sd ? num(d.startSqm) + (D < sd ? 0 : q1) : q;
+    return { cbm: r3(Math.max(0, cbm)), sqm: r2(Math.max(0, sqm)) };
+  }
+  function startText(d) {
+    if (!d.startDate || (!hasV(d.startCbm) && !hasV(d.startSqm))) return "Start: the app's own stock (goods notes)";
+    return "Start " + A.fmtDate(d.startDate) + ": " + [hasV(d.startCbm) ? c3(d.startCbm) + " CBM" : "", hasV(d.startSqm) ? c2(d.startSqm) + " SQM" : ""].filter(Boolean).join(" · ") + " + goods IN − OUT after it";
   }
 
   /* ---------- a month's lines ---------- */
@@ -110,12 +137,12 @@
   function needStock(ym) { var miss = false; dealsFor(ym).forEach(function (d) { var r = rateFor(d, ym); if (r && !C.stock[d.customerId]) { miss = true; loadCust(d.customerId); } }); return miss; }
   function lineCalc(d, ym, keep) {
     var r = rateFor(d, ym), a = agent(d.agentId) || {};
-    var cbm = cbmFor(d.customerId, ym, r.basis || "avg");
-    var cset = keep && keep.cbmSet != null && keep.cbmSet !== "" ? num(keep.cbmSet) : null;
-    var am = amountOf(r, cset != null ? cset : num(cbm));
+    var h = holdAt(d, endOf(ym)) || { cbm: 0, sqm: 0 };
+    var cset = keep && hasV(keep.cbmSet) ? num(keep.cbmSet) : null, qset = keep && hasV(keep.sqmSet) ? num(keep.sqmSet) : null;
+    var am = amountOf(r, cset != null ? cset : h.cbm, qset != null ? qset : h.sqm, ym);
     var adj = keep ? num(keep.adj) : 0;
-    return { dealId: d.id, agentId: d.agentId, agentName: a.name || "", customerId: d.customerId, customerName: d.customerName || custName(d.customerId),
-      type: r.type, amount: num(r.amount), rentType: r.rentType || "", rent: num(r.rent), basis: r.basis || "avg", cbm: num(cbm), cbmSet: cset,
+    return { dealId: d.id, agentId: d.agentId, agentName: a.name || "", customerId: d.customerId, customerName: d.customerName || custName(d.customerId), ym: ym,
+      type: tyOf(r.type), amount: num(r.amount), rentType: r.rentType || "", rent: num(r.rent), basis: "end", cbm: h.cbm, sqm: h.sqm, cbmSet: cset, sqmSet: qset,
       rentKD: am.rentKD, calc: am.calc, adj: r3(adj), adjNote: keep ? keep.adjNote || "" : "", total: r3(am.calc + adj) };
   }
   /** {lines, total, doc, live, loading} – confirmed months come from the saved record; open ones are worked out now (saved adjustments kept) */
@@ -130,7 +157,7 @@
     var total = r3(lines.reduce(function (s, l) { return s + l.total; }, 0));
     return { ym: ym, doc: doc, lines: lines, total: total, live: true };
   }
-  function sigOf(m) { return JSON.stringify(m.lines.map(function (l) { return [l.dealId, l.agentName, l.customerName, l.type, l.amount, l.rent, l.basis, l.cbm, l.cbmSet, l.calc, l.adj, l.adjNote]; })); }
+  function sigOf(m) { return JSON.stringify(m.lines.map(function (l) { return [l.dealId, l.agentName, l.customerName, l.type, l.amount, l.rent, l.cbm, l.sqm, l.cbmSet, l.sqmSet, l.calc, l.adj, l.adjNote]; })); }
   /** keep the saved record of an open month in step (finished months are saved by themselves; this month only once something was saved) */
   function sync(m, force) {
     if (!m.live || m.loading) return Promise.resolve();
@@ -210,31 +237,31 @@
       '<div class="cm-k"><div><small>Agents</small><b>' + Object.keys(agents).length + '</b></div><div><small>Customers</small><b>' + m.lines.length + '</b></div><div><small>Paid</small><b>' + kd3(paid) + '</b></div><div><small>To pay</small><b>' + kd3(Math.max(0, m.total - paid)) + "</b></div></div></div>";
   }
   function tabs() {
-    var t = [["month", "📅 Month"], ["agents", "🤝 Agents & customers"], ["hist", "🗂 All months"]];
+    var t = [["month", "📅 Month"], ["agents", "👥 Customers & agents"], ["hist", "🗂 All months"]];
     if (isMain()) t.push(["access", "🔒 Access"]);
     return '<div class="chips cm-tabs">' + t.map(function (x) { return '<button class="chip' + (C.tab === x[0] ? " on" : "") + '" data-cm="tab" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
   }
-  function basisLine(l) {
-    var c = l.cbmSet != null ? l.cbmSet : l.cbm;
-    if (l.type === "fixed") return "Fixed " + kd3(l.amount) + " KD · CBM " + c3(c);
-    var cb = c3(c) + " CBM" + (l.cbmSet != null ? " (typed)" : " (" + (l.basis === "end" ? "month end" : "daily average") + ")");
-    if (l.type === "cbm") return cb + " × " + kd3(l.amount) + " KD";
-    return (l.rentType === "fixed" ? "Rent " + kd3(l.rentKD) + " KD" : cb + " × " + kd3(l.rent) + " = rent " + kd3(l.rentKD) + " KD") + " × " + num(l.amount) + " %";
+  function holdChips(l) {
+    var c = l.cbmSet != null ? l.cbmSet : l.cbm, q = l.sqmSet != null ? l.sqmSet : l.sqm;
+    return '<div class="cm-hold"><span>📦 <b>' + c3(c) + "</b> CBM" + (l.cbmSet != null ? " (typed)" : "") + '</span><span>⬛ <b>' + c2(q) + "</b> SQM" + (l.sqmSet != null ? " (typed)" : "") + "</span><em>held on " + e(endLabel(l.ym || C.ym)) + "</em></div>";
   }
   function viewMonth(m) {
-    if (m.loading) return '<div class="card empty"><b>Working out the CBM from the goods notes…</b></div>';
-    if (!m.lines.length) return '<div class="card empty"><b>No commission in ' + e(monName(m.ym)) + "</b>" + (C.agents.length ? "Add a customer to an agent on the Agents & customers tab." : "Start with “+ Add agent” on the Agents & customers tab.") + "</div>";
+    var add = '<div class="row cm-acts"><button class="btn small primary" data-cm="deal">+ Add customer commission</button></div>';
+    if (m.loading) return '<div class="card empty"><b>Working out the holding from the goods notes…</b></div>';
+    if (!m.lines.length) return '<div class="card empty"><b>No commission in ' + e(monName(m.ym)) + "</b>Tap “+ Add customer commission”: choose the customer, the agent, how the agent is paid and the customer’s starting CBM.</div>" + add;
     var locked = m.doc && m.doc.status === "confirmed", by = {}, order = [];
     m.lines.forEach(function (l) { if (!by[l.agentId]) { by[l.agentId] = []; order.push(l.agentId); } by[l.agentId].push(l); });
     var p = (m.doc && m.doc.paid) || {};
     var h = order.map(function (aid) {
       var ls = by[aid], tot = r3(ls.reduce(function (s, l) { return s + l.total; }, 0)), pd = p[aid], a = agent(aid) || {};
       return '<div class="card cm-ag"><div class="cm-ag-h"><div><b>🤝 ' + e(ls[0].agentName || a.name || "Agent") + "</b>" + (a.phone ? "<span>" + e(a.phone) + "</span>" : "") + '</div><div class="cm-ag-t">' + kd3(tot) + " <small>KD</small></div></div>" +
-        ls.map(function (l, i) {
-          return '<div class="cm-ln"><div class="cm-ln1"><b>' + e(l.customerName || "Customer") + "</b><em>" + kd3(l.total) + "</em></div>" +
-            '<div class="cm-ln2">' + e(basisLine(l)) + (l.type !== "fixed" || l.adj ? " = " + kd3(l.calc) : "") + "</div>" +
+        ls.map(function (l) {
+          return '<div class="cm-ln"><div class="cm-ln1"><b>' + e(l.customerName || "Customer") + "</b><em>" + kd3(l.total) + " KD</em></div>" +
+            '<div class="cm-ty-pill">' + e(TYPES[l.type] || l.type) + "</div>" + holdChips(Object.assign({ ym: m.ym }, l)) +
+            '<div class="cm-ln2">' + e(calcText(Object.assign({ ym: m.ym }, l))) + "</div>" +
             (l.adj ? '<div class="cm-adj">' + (l.adj > 0 ? "+ " : "− ") + kd3(Math.abs(l.adj)) + " KD adjustment" + (l.adjNote ? " · " + e(l.adjNote) : "") + "</div>" : "") +
-            (!locked && m.ym <= ymNow() ? '<button class="link cm-edit" data-cm="adj" data-v="' + e(l.dealId) + '">✏️ Adjust</button>' : "") + "</div>";
+            '<div class="row cm-lnb">' + (!locked && m.ym <= ymNow() ? '<button class="link" data-cm="adj" data-v="' + e(l.dealId) + '">✏️ Adjust</button>' : "") +
+            '<button class="link" data-cm="holding" data-v="' + e(l.dealId) + '">📈 Monthly holding</button></div></div>';
         }).join("") +
         '<div class="cm-ag-f">' + (pd ? '<span class="status good">✅ Paid ' + kd3(pd.amount) + " KD · " + e(A.fmtDate(A.dateOf(pd.at))) + (pd.method ? " · " + e(pd.method) : "") + "</span>" + (isMain() || !locked ? '<button class="link" data-cm="unpay" data-v="' + e(aid) + '">Undo</button>' : "")
           : m.ym <= ymNow() ? '<button class="btn small good" data-cm="pay" data-v="' + e(aid) + '">💵 Mark paid</button>' : "") + "</div></div>";
@@ -245,23 +272,24 @@
       '<button class="btn small" data-cm="pdf">⬇ PDF</button>' + (A.canShare() ? '<button class="btn small" data-cm="share">↗ Share</button>' : "") +
       '<button class="btn small" data-cm="xls">⬇ Excel</button><button class="btn small" data-cm="reload">↻ Recalculate</button></div>';
     var note = locked ? '<p class="sub cm-note">🔒 Confirmed ' + e(A.fmtDate(A.dateOf(m.doc.confirmedAt))) + " by " + e(m.doc.confirmedBy || "") + " – kept as it is." + (isMain() ? " Reopen to change it." : "") + "</p>"
-      : '<p class="sub cm-note">Worked out from the goods notes (all warehouses). The figures follow the stock by themselves until you confirm the month.</p>';
+      : '<p class="sub cm-note">Holding = the starting CBM / SQM you gave + goods IN − goods OUT up to the month end (all warehouses). It follows the goods notes by itself until you confirm the month.</p>';
     var hh = (m.doc && m.doc.history) || [];
     var log = hh.length ? '<details class="card cm-log"><summary>🗂 Record of changes (' + hh.length + ")</summary>" + hh.slice().reverse().map(function (x) { return "<div><b>" + e(A.fmtDate(A.dateOf(x.at))) + "</b> · " + e(x.by || "") + " – " + e(x.text || "") + "</div>"; }).join("") + "</details>" : "";
-    return h + acts + note + log;
+    return h + acts + add + note + log;
   }
   function viewAgents() {
-    var h = '<div class="row cm-acts"><button class="btn small primary" data-cm="agent">+ Add agent</button></div>';
-    if (!C.agents.length) return h + '<div class="card empty"><b>No agents yet</b>Add an agent, then add the customers they brought and how they are paid.</div>';
+    var h = '<div class="row cm-acts"><button class="btn small primary" data-cm="deal">+ Add customer commission</button><button class="btn small" data-cm="agent">+ Add agent</button></div>';
+    if (!C.agents.length) return h + '<div class="card empty"><b>Nothing yet</b>Tap “+ Add customer commission” – you can type a new agent’s name there.</div>';
     return h + C.agents.map(function (a) {
       var ds = C.deals.filter(function (d) { return d.agentId === a.id; });
       return '<div class="card cm-ag' + (a.active === false ? " off" : "") + '"><div class="cm-ag-h"><div><b>🤝 ' + e(a.name) + "</b><span>" + e([a.phone, a.note].filter(Boolean).join(" · ")) + '</span></div><button class="link" data-cm="agent" data-v="' + e(a.id) + '">Edit</button></div>' +
         (ds.length ? ds.map(function (d) {
-          var r = rateFor(d, ymNow()), rs = rates(d), ended = d.to && d.to < ymNow();
-          return '<div class="cm-ln"><div class="cm-ln1"><b>' + e(d.customerName || custName(d.customerId)) + "</b>" + (ended ? '<span class="status muted">Ended ' + e(monName(d.to)) + "</span>" : "") + "</div>" +
-            '<div class="cm-ln2">' + e(r ? rateText(r) : rs.length ? "Starts " + monName(rs[0].from) + " · " + rateText(rs[0]) : "—") + "</div>" +
-            (rs.length > 1 ? '<div class="cm-rates">' + rs.map(function (x) { return "From " + e(monName(x.from)) + ": " + e(rateText(x)) + (x.note ? " (" + e(x.note) + ")" : ""); }).join("<br>") + "</div>" : '<div class="cm-rates">From ' + e(monName((rs[0] || {}).from || ymNow())) + "</div>") +
-            '<div class="row cm-dbtn"><button class="btn small" data-cm="change" data-v="' + e(d.id) + '">✏️ Change commission</button>' + (!ended ? '<button class="btn small" data-cm="end" data-v="' + e(d.id) + '">⏹ End</button>' : '<button class="btn small" data-cm="unend" data-v="' + e(d.id) + '">▶ Start again</button>') +
+          var r = rateFor(d, ymNow()), rs = rates(d), ended = d.to && d.to < ymNow(), hn = holdAt(d, A.today());
+          return '<div class="cm-ln"><div class="cm-ln1"><b>' + e(d.customerName || custName(d.customerId)) + "</b>" + (ended ? '<span class="status muted">Ended ' + e(monName(d.to)) + "</span>" : "<em>" + e(r ? rateText(r) : "") + "</em>") + "</div>" +
+            (!r && rs.length && !ended ? '<div class="cm-ln2">Starts ' + e(monName(rs[0].from)) + " · " + e(rateText(rs[0])) + "</div>" : "") +
+            (hn ? '<div class="cm-hold"><span>📦 <b>' + c3(hn.cbm) + '</b> CBM</span><span>⬛ <b>' + c2(hn.sqm) + "</b> SQM</span><em>holding today</em></div>" : "") +
+            '<div class="cm-rates">' + e(startText(d)) + (rs.length > 1 ? "<br>" + rs.map(function (x) { return "From " + e(monName(x.from)) + ": " + e(rateText(x)); }).join("<br>") : "<br>Paid from " + e(monName((rs[0] || {}).from || ymNow()))) + "</div>" +
+            '<div class="row cm-dbtn"><button class="btn small" data-cm="holding" data-v="' + e(d.id) + '">📈 Monthly holding</button><button class="btn small" data-cm="change" data-v="' + e(d.id) + '">✏️ Change</button>' + (!ended ? '<button class="btn small" data-cm="end" data-v="' + e(d.id) + '">⏹ End</button>' : '<button class="btn small" data-cm="unend" data-v="' + e(d.id) + '">▶ Start again</button>') +
             ((d.history || []).length ? '<button class="link" data-cm="dhist" data-v="' + e(d.id) + '">Record</button>' : "") + "</div></div>";
         }).join("") : '<p class="sub" style="margin:8px 0">No customers yet.</p>') +
         '<div class="cm-ag-f"><button class="btn small primary" data-cm="deal" data-v="' + e(a.id) + '">+ Add customer</button></div></div>';
@@ -311,70 +339,89 @@
       };
     });
   }
-  function rateForm(r, withCust, aid) {
-    r = r || { type: "cbm", basis: "avg", rentType: "cbm", from: ymNow() };
-    var custs = custList().filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
-    var used = C.deals.filter(function (d) { return d.agentId === aid; }).map(function (d) { return d.customerId; });
+  var AMT_LBL = { month: "KD a month", week: "KD a week", cbm: "KD per CBM (a month)", sqm: "KD per SQM (a month)", pct: "Percent of the rent (%)" };
+  /** the simple form: [customer + agent], how paid, amount, starting CBM / SQM + date, from month, live preview */
+  function rateForm(r, deal, aid) {
+    r = r || { type: "cbm", from: ymNow() };
+    var t0 = tyOf(r.type);
+    if (NEWT.indexOf(t0) < 0) t0 = "cbm";
     var months = [];
     for (var i = -24; i <= 3; i++) months.push(addYm(ymNow(), i));
-    return (withCust ? '<div class="field"><label>Customer (brought by this agent)</label><select id="cm-cu"><option value="">Choose…</option>' + custs.filter(function (c) { return used.indexOf(c.id) < 0; }).map(function (c) { return '<option value="' + e(c.id) + '">' + e(c.name) + "</option>"; }).join("") + "</select></div>" : "") +
-      '<div class="field"><label>How is the agent paid?</label><div class="chips cm-ty">' + Object.keys(TYPES).map(function (k) { return '<button type="button" class="chip' + (r.type === k ? " on" : "") + '" data-ty="' + k + '">' + TYPES[k] + "</button>"; }).join("") + "</div></div>" +
-      '<div class="field"><label id="cm-aml">' + (r.type === "fixed" ? "KD a month" : r.type === "cbm" ? "KD per CBM a month" : "Percent of the rent (%)") + '</label><input id="cm-am" type="number" step="0.001" min="0" inputmode="decimal" value="' + (r.amount != null ? e(r.amount) : "") + '"></div>' +
-      '<div class="cm-pct"' + (r.type === "pct" ? "" : " hidden") + '><div class="field"><label>The customer\'s rent</label><div class="chips cm-rt"><button type="button" class="chip' + (r.rentType !== "fixed" ? " on" : "") + '" data-rt="cbm">KD per CBM</button><button type="button" class="chip' + (r.rentType === "fixed" ? " on" : "") + '" data-rt="fixed">Fixed KD a month</button></div></div>' +
-      '<div class="field"><label id="cm-rnl">' + (r.rentType === "fixed" ? "Rent KD a month" : "Rent KD per CBM a month") + '</label><input id="cm-rn" type="number" step="0.001" min="0" inputmode="decimal" value="' + (r.rent != null ? e(r.rent) : "") + '"></div></div>' +
-      '<div class="field cm-bs"' + (r.type === "fixed" ? " hidden" : "") + '><label>Which CBM?</label><div class="chips cm-bsc">' + Object.keys(BASIS).map(function (k) { return '<button type="button" class="chip' + ((r.basis || "avg") === k ? " on" : "") + '" data-bs="' + k + '">' + BASIS[k] + "</button>"; }).join("") + '</div><p class="sub" style="margin:4px 0 0;font-size:12.5px">Daily average = fair when goods come in or go out during the month.</p></div>' +
-      '<div class="field"><label>From month</label><select id="cm-fm" data-nosearch>' + months.map(function (x) { return '<option value="' + x + '"' + (x === (r.from || ymNow()) ? " selected" : "") + ">" + monName(x) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field"><label>Note (optional)</label><input id="cm-nt" placeholder="e.g. agreed by phone" value=""></div><div class="cm-prev sub"></div>';
-  }
-  function wireRate(el, cidFn) {
-    var st = { type: (el.querySelector(".cm-ty .on") || {}).getAttribute("data-ty"), rt: (el.querySelector(".cm-rt .on") || {}).getAttribute("data-rt") || "cbm", bs: (el.querySelector(".cm-bsc .on") || {}).getAttribute("data-bs") || "avg" };
-    function prev() {
-      var r = read(), cid = cidFn(), box = el.querySelector(".cm-prev");
-      if (!cid || !r) { box.textContent = ""; return; }
-      if (!C.stock[cid]) { loadCust(cid); box.textContent = "Reading the customer's CBM…"; setTimeout(prev, 1200); return; }
-      var cb = cbmFor(cid, ymNow(), r.basis), am = amountOf(r, cb);
-      box.innerHTML = "This month so far: <b>" + c3(cb) + " CBM</b> → commission <b>" + kd3(am.calc) + " KD</b>";
+    var h = "";
+    if (!deal) {
+      var custs = custList().filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+      var used = C.deals.map(function (d) { return d.customerId; });
+      h += '<div class="field"><label>1 · Customer</label><select id="cm-cu"><option value="">Choose…</option>' + custs.filter(function (c) { return used.indexOf(c.id) < 0; }).map(function (c) { return '<option value="' + e(c.id) + '">' + e(c.name) + "</option>"; }).join("") + "</select></div>" +
+        '<div class="field"><label>2 · Agent who brought them</label><select id="cm-ag" data-nosearch><option value="">Choose…</option>' + C.agents.filter(function (a) { return a.active !== false; }).map(function (a) { return '<option value="' + e(a.id) + '"' + (a.id === aid ? " selected" : "") + ">" + e(a.name) + "</option>"; }).join("") +
+        '<option value="_new"' + (!C.agents.length ? " selected" : "") + '>＋ New agent…</option></select><input id="cm-agn" placeholder="New agent\'s name" style="margin-top:6px"' + (C.agents.length ? " hidden" : "") + "></div>";
     }
-    function read() { var am = el.querySelector("#cm-am").value; if (am === "") return null; return { type: st.type, amount: num(am), rentType: st.rt, rent: num(el.querySelector("#cm-rn").value), basis: st.bs }; }
+    var sd = deal || {};
+    h += '<div class="field"><label>' + (deal ? "" : "3 · ") + 'How is the agent paid?</label><div class="chips cm-ty">' + NEWT.map(function (k) { return '<button type="button" class="chip' + (t0 === k ? " on" : "") + '" data-ty="' + k + '">' + TYPES[k] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="field"><label id="cm-aml">' + AMT_LBL[t0] + '</label><input id="cm-am" type="number" step="0.001" min="0" inputmode="decimal" value="' + (r.amount != null ? e(r.amount) : "") + '"></div>' +
+      '<div class="card cm-start"><b>' + (deal ? "" : "4 · ") + "Customer's starting volume</b><p class=\"sub\">What the customer holds on the date below. After it the app adds goods IN and takes off goods OUT by itself. Leave empty to use the app’s own stock.</p>" +
+      '<div class="cm-g3"><div class="field"><label>CBM</label><input id="cm-sc" type="number" step="0.001" min="0" inputmode="decimal" value="' + (hasV(sd.startCbm) ? e(sd.startCbm) : "") + '"></div>' +
+      '<div class="field"><label>SQM</label><input id="cm-ss" type="number" step="0.01" min="0" inputmode="decimal" value="' + (hasV(sd.startSqm) ? e(sd.startSqm) : "") + '"></div>' +
+      '<div class="field"><label>As on</label><input id="cm-sd" type="date" value="' + e(sd.startDate || A.today()) + '"></div></div><div class="cm-now sub"></div></div>' +
+      '<div class="field"><label>' + (deal ? "Paid from month" : "5 · Paid from month") + '</label><select id="cm-fm" data-nosearch>' + months.map(function (x) { return '<option value="' + x + '"' + (x === (r.from || ymNow()) ? " selected" : "") + ">" + monName(x) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label>Note (optional)</label><input id="cm-nt" placeholder="e.g. agreed by phone" value=""></div><div class="cm-prev"></div>';
+    return h;
+  }
+  function wireRate(el, cidFn, deal) {
+    var st = { type: (el.querySelector(".cm-ty .on") || {}).getAttribute("data-ty") };
+    function startOf() {
+      var c = el.querySelector("#cm-sc").value, q = el.querySelector("#cm-ss").value, d = el.querySelector("#cm-sd").value;
+      return { startCbm: c === "" ? "" : r3(c), startSqm: q === "" ? "" : r2(q), startDate: c === "" && q === "" ? "" : d || A.today() };
+    }
+    function read() { var am = el.querySelector("#cm-am").value; if (am === "") return null; return { type: st.type, amount: num(am) }; }
+    function prev() {
+      var cid = cidFn(), box = el.querySelector(".cm-prev"), now = el.querySelector(".cm-now");
+      if (!cid) { box.innerHTML = ""; now.textContent = ""; return; }
+      if (!C.stock[cid]) { loadCust(cid); now.textContent = "Reading the goods notes…"; setTimeout(prev, 1200); return; }
+      var app = holdAt({ customerId: cid }, A.today());
+      now.innerHTML = "The app has now: <b>" + c3(app.cbm) + " CBM · " + c2(app.sqm) + " SQM</b> (from the goods notes)";
+      var r = read();
+      if (!r) { box.innerHTML = ""; return; }
+      var hd = holdAt(Object.assign({ customerId: cid }, startOf()), endOf(ymNow())), am = amountOf(r, hd.cbm, hd.sqm, ymNow());
+      box.innerHTML = '<div class="cm-pv"><span>' + e(monName(ymNow())) + ": holding <b>" + c3(hd.cbm) + " CBM · " + c2(hd.sqm) + " SQM</b></span><b class=\"cm-pv-k\">" + kd3(am.calc) + " KD</b><small>" + e(calcText({ type: r.type, amount: r.amount, cbm: hd.cbm, sqm: hd.sqm, calc: am.calc, ym: ymNow() })) + "</small></div>";
+    }
     el.addEventListener("click", function (ev) {
-      var b = ev.target.closest("[data-ty],[data-rt],[data-bs]");
+      var b = ev.target.closest("[data-ty]");
       if (!b) return;
-      var grp = b.parentNode; Array.prototype.forEach.call(grp.children, function (x) { x.classList.toggle("on", x === b); });
-      if (b.hasAttribute("data-ty")) {
-        st.type = b.getAttribute("data-ty");
-        el.querySelector("#cm-aml").textContent = st.type === "fixed" ? "KD a month" : st.type === "cbm" ? "KD per CBM a month" : "Percent of the rent (%)";
-        el.querySelector(".cm-pct").hidden = st.type !== "pct";
-        el.querySelector(".cm-bs").hidden = st.type === "fixed";
-      }
-      if (b.hasAttribute("data-rt")) { st.rt = b.getAttribute("data-rt"); el.querySelector("#cm-rnl").textContent = st.rt === "fixed" ? "Rent KD a month" : "Rent KD per CBM a month"; }
-      if (b.hasAttribute("data-bs")) st.bs = b.getAttribute("data-bs");
+      Array.prototype.forEach.call(b.parentNode.children, function (x) { x.classList.toggle("on", x === b); });
+      st.type = b.getAttribute("data-ty");
+      el.querySelector("#cm-aml").textContent = AMT_LBL[st.type];
       prev();
     });
+    var ag = el.querySelector("#cm-ag");
+    if (ag) ag.addEventListener("change", function () { el.querySelector("#cm-agn").hidden = ag.value !== "_new"; if (ag.value === "_new") el.querySelector("#cm-agn").focus(); });
     el.addEventListener("input", prev);
     el.addEventListener("change", prev);
     prev();
     return function () {
       var r = read();
       if (!r) { A.toast("Type the amount"); return null; }
-      if (r.type === "pct" && !(r.rent > 0)) { A.toast("Type the customer's rent"); return null; }
-      if (r.type !== "pct") { r.rentType = ""; r.rent = 0; }
-      if (r.type === "fixed") r.basis = "avg";
+      var so = startOf();
+      if (so.startDate && so.startDate > A.today()) { A.toast("The “as on” date can't be in the future"); return null; }
       r.from = el.querySelector("#cm-fm").value; r.note = el.querySelector("#cm-nt").value.trim(); r.at = Date.now(); r.by = me().name || "";
-      return r;
+      return { rate: r, start: so };
     };
   }
   function dealSheet(aid) {
-    var a = agent(aid) || {};
-    A.sheet('<h2>Add customer</h2><p class="sub" style="margin:-4px 0 10px">Agent: <b>' + e(a.name || "") + '</b></p><div class="stack">' + rateForm(null, true, aid) +
+    A.sheet('<h2>Add customer commission</h2><div class="stack">' + rateForm(null, null, aid) +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-dgo">Save</button></div></div>', function (el, close) {
       var get = wireRate(el, function () { return el.querySelector("#cm-cu").value; });
       el.querySelector("#cm-dgo").onclick = function () {
-        var cid = el.querySelector("#cm-cu").value;
+        var cid = el.querySelector("#cm-cu").value, ag = el.querySelector("#cm-ag").value, agn = el.querySelector("#cm-agn").value.trim();
         if (!cid) { A.toast("Choose the customer"); return; }
-        var r = get(); if (!r) return;
-        var d = { agentId: aid, customerId: cid, customerName: custName(cid), rates: [r], to: "", note: r.note, at: Date.now(), by: me().name || "", byUid: me().uid,
-          history: [hist("Added: " + rateText(r) + " from " + monName(r.from))] };
-        db().collection("commdeals").add(d).then(function () { close(); A.toast("Customer added"); C.sig = {}; }).catch(function (er) { A.toast(errText(er)); });
+        if (!ag || (ag === "_new" && !agn)) { A.toast(ag === "_new" ? "Type the new agent's name" : "Choose the agent"); return; }
+        var x = get(); if (!x) return;
+        var btn = this; btn.disabled = true;
+        var pa = ag === "_new" ? db().collection("commagents").add({ name: agn, phone: "", note: "", active: true, at: Date.now(), by: me().name || "", byUid: me().uid, updatedAt: Date.now() }).then(function (ref) { return ref.id; }) : Promise.resolve(ag);
+        pa.then(function (aidN) {
+          var d = Object.assign({ agentId: aidN, customerId: cid, customerName: custName(cid), rates: [x.rate], to: "", note: x.rate.note, at: Date.now(), by: me().name || "", byUid: me().uid,
+            history: [hist("Added: " + rateText(x.rate) + " from " + monName(x.rate.from) + " · " + startText(Object.assign({ customerId: cid }, x.start)))] }, x.start);
+          return db().collection("commdeals").add(d);
+        }).then(function () { close(); A.toast("Customer commission added"); C.sig = {}; C.tab = "month"; A.refresh(); }).catch(function (er) { btn.disabled = false; A.toast(errText(er)); });
       };
     });
   }
@@ -382,17 +429,37 @@
     var d = C.deals.filter(function (x) { return x.id === id; })[0]; if (!d) return;
     var cur = rateFor(d, ymNow()) || rates(d).slice(-1)[0] || {};
     var r0 = Object.assign({}, cur, { from: ymNow() });
-    A.sheet('<h2>Change commission</h2><p class="sub" style="margin:-4px 0 10px"><b>' + e(d.customerName || custName(d.customerId)) + "</b> · now: " + e(rateText(cur)) + '</p><div class="stack">' + rateForm(r0, false) +
-      '<p class="sub" style="margin:0;font-size:12.5px">Months before the “From month” keep the old commission. Confirmed months never change.</p>' +
+    A.sheet('<h2>Change commission</h2><p class="sub" style="margin:-4px 0 10px"><b>' + e(d.customerName || custName(d.customerId)) + "</b> · now: " + e(rateText(cur)) + '</p><div class="stack">' + rateForm(r0, d) +
+      '<p class="sub" style="margin:0;font-size:12.5px">Months before “Paid from month” keep the old commission. Confirmed months never change.</p>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-cgo">Save change</button></div></div>', function (el, close) {
       var get = wireRate(el, function () { return d.customerId; });
       el.querySelector("#cm-cgo").onclick = function () {
-        var r = get(); if (!r) return;
-        var rs = rates(d).filter(function (x) { return x.from !== r.from; }).concat([r]);
-        db().collection("commdeals").doc(id).update({ rates: rs, updatedAt: Date.now(), history: FV().arrayUnion(hist("Changed from " + monName(r.from) + ": " + rateText(r) + (r.note ? " (" + r.note + ")" : ""))) })
-          .then(function () { close(); A.toast("Commission changed from " + monName(r.from)); C.sig = {}; }).catch(function (er) { A.toast(errText(er)); });
+        var x = get(); if (!x) return;
+        var r = x.rate, same = tyOf(cur.type) === r.type && num(cur.amount) === r.amount;
+        var rs = same ? rates(d) : rates(d).filter(function (y) { return y.from !== r.from; }).concat([r]);
+        var stCh = String(d.startCbm == null ? "" : d.startCbm) !== String(x.start.startCbm) || String(d.startSqm == null ? "" : d.startSqm) !== String(x.start.startSqm) || (d.startDate || "") !== x.start.startDate;
+        var txt = (same ? "" : "Changed from " + monName(r.from) + ": " + rateText(r)) + (stCh ? (same ? "" : " · ") + startText(Object.assign({}, d, x.start)) : "") + (r.note ? " (" + r.note + ")" : "");
+        if (!txt) { close(); return; }
+        db().collection("commdeals").doc(id).update(Object.assign({ rates: rs, updatedAt: Date.now(), history: FV().arrayUnion(hist(txt)) }, x.start))
+          .then(function () { close(); A.toast("Saved"); C.sig = {}; }).catch(function (er) { A.toast(errText(er)); });
       };
     });
+  }
+  /** 📈 the customer's month-end holding and commission, last 12 months */
+  function holdingSheet(id) {
+    var d = C.deals.filter(function (x) { return x.id === id; })[0]; if (!d) return;
+    if (!C.stock[d.customerId]) { loadCust(d.customerId); A.toast("Reading the goods notes…"); setTimeout(function () { if (C.stock[d.customerId]) holdingSheet(id); }, 1500); return; }
+    var rows = [], first = ((rates(d)[0] || {}).from || ymNow());
+    if (d.startDate && d.startDate.slice(0, 7) < first) first = d.startDate.slice(0, 7);
+    for (var i = 0; i < 12; i++) {
+      if (addYm(ymNow(), -i) < first) break;
+      var ym = addYm(ymNow(), -i), r = rateFor(d, ym), m = C.months[ym], sv = m && m.status === "confirmed" ? (m.lines || []).filter(function (l) { return l.dealId === id; })[0] : null;
+      var hd = holdAt(d, endOf(ym)), l = sv || (r ? lineCalc(d, ym, m && (m.lines || []).filter(function (x) { return x.dealId === id; })[0]) : null);
+      rows.push('<tr><td><b>' + e(monName(ym)) + "</b>" + (ym === ymNow() ? " <small>(so far)</small>" : "") + '</td><td class="r">' + c3(l && l.cbmSet != null ? l.cbmSet : sv ? sv.cbm : hd.cbm) + '</td><td class="r">' + c2(l && l.sqmSet != null ? l.sqmSet : sv && sv.sqm != null ? sv.sqm : hd.sqm) + '</td><td class="r">' + (l ? "<b>" + kd3(l.total) + "</b>" + (sv ? " 🔒" : "") : "—") + "</td></tr>");
+    }
+    A.sheet("<h2>📈 " + e(d.customerName || custName(d.customerId)) + '</h2><p class="sub" style="margin:-4px 0 8px">Agent: <b>' + e((agent(d.agentId) || {}).name || "") + "</b> · " + e(rateText(rateFor(d, ymNow()) || rates(d).slice(-1)[0])) + "<br>" + e(startText(d)) + "</p>" +
+      '<div class="table-wrap"><table class="cm-tbl"><thead><tr><th>Month (held at month end)</th><th class="r">CBM</th><th class="r">SQM</th><th class="r">Commission KD</th></tr></thead><tbody>' + rows.join("") + "</tbody></table></div>" +
+      '<div class="btn-row"><button class="btn" data-close>Close</button></div>');
   }
   function endSheet(id, again) {
     var d = C.deals.filter(function (x) { return x.id === id; })[0]; if (!d) return;
@@ -414,21 +481,22 @@
   function adjSheet(dealId) {
     var m = monthData(C.ym), l = m.lines.filter(function (x) { return x.dealId === dealId; })[0]; if (!l) return;
     A.sheet('<h2>Adjust commission</h2><p class="sub" style="margin:-4px 0 10px"><b>' + e(l.customerName) + "</b> · " + e(l.agentName) + " · " + e(monName(C.ym)) + "</p>" +
-      '<div class="stack">' + (l.type !== "fixed" ? '<div class="field"><label>CBM to use (empty = from the goods notes: ' + c3(l.cbm) + ')</label><input id="cm-xc" type="number" step="0.001" min="0" inputmode="decimal" value="' + (l.cbmSet != null ? e(l.cbmSet) : "") + '"></div>' : "") +
+      '<div class="stack">' + (l.type === "cbm" ? '<div class="field"><label>CBM to use (empty = from the goods notes: ' + c3(l.cbm) + ')</label><input id="cm-xc" type="number" step="0.001" min="0" inputmode="decimal" value="' + (l.cbmSet != null ? e(l.cbmSet) : "") + '"></div>' : "") +
+      (l.type === "sqm" ? '<div class="field"><label>SQM to use (empty = from the goods notes: ' + c2(l.sqm) + ')</label><input id="cm-xq" type="number" step="0.01" min="0" inputmode="decimal" value="' + (l.sqmSet != null ? e(l.sqmSet) : "") + '"></div>' : "") +
       '<div class="field"><label>Add or take off (KD, use − to take off)</label><input id="cm-xa" type="number" step="0.001" inputmode="decimal" value="' + (l.adj ? e(l.adj) : "") + '"></div>' +
       '<div class="field"><label>Reason</label><input id="cm-xn" value="' + e(l.adjNote || "") + '" placeholder="e.g. agreed extra for November"></div><div class="cm-prev sub"></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-xgo">Save</button></div></div>', function (el, close) {
-      function vals() { var c = el.querySelector("#cm-xc"); return { cbmSet: c && c.value !== "" ? num(c.value) : null, adj: num(el.querySelector("#cm-xa").value), adjNote: el.querySelector("#cm-xn").value.trim() }; }
+      function vals() { var c = el.querySelector("#cm-xc"), q = el.querySelector("#cm-xq"); return { cbmSet: c && c.value !== "" ? num(c.value) : null, sqmSet: q && q.value !== "" ? num(q.value) : null, adj: num(el.querySelector("#cm-xa").value), adjNote: el.querySelector("#cm-xn").value.trim() }; }
       function prev() { var v = vals(), d = C.deals.filter(function (x) { return x.id === dealId; })[0]; if (!d) return; var n = lineCalc(d, C.ym, v); el.querySelector(".cm-prev").innerHTML = "New total: <b>" + kd3(n.total) + " KD</b> (was " + kd3(l.total) + ")"; }
       el.addEventListener("input", prev); prev();
       el.querySelector("#cm-xgo").onclick = function () {
         var v = vals();
-        if ((v.adj || v.cbmSet != null) && !v.adjNote) { A.toast("Write the reason"); return; }
+        if ((v.adj || v.cbmSet != null || v.sqmSet != null) && !v.adjNote) { A.toast("Write the reason"); return; }
         var d = C.deals.filter(function (x) { return x.id === dealId; })[0]; if (!d) return;
         var keep = {}; m.lines.forEach(function (x) { keep[x.dealId] = x; }); keep[dealId] = Object.assign({}, l, v);
         var lines = dealsFor(C.ym).map(function (dd) { return lineCalc(dd, C.ym, keep[dd.id]); });
         var total = r3(lines.reduce(function (s, x) { return s + x.total; }, 0)), n = lineCalc(d, C.ym, v);
-        var txt = l.customerName + ": " + (v.cbmSet != null ? "CBM " + c3(v.cbmSet) + ", " : "") + (v.adj ? (v.adj > 0 ? "+" : "") + kd3(v.adj) + " KD, " : "") + "total " + kd3(l.total) + " → " + kd3(n.total) + " KD" + (v.adjNote ? " (" + v.adjNote + ")" : "");
+        var txt = l.customerName + ": " + (v.cbmSet != null ? "CBM " + c3(v.cbmSet) + ", " : "") + (v.sqmSet != null ? "SQM " + c2(v.sqmSet) + ", " : "") + (v.adj ? (v.adj > 0 ? "+" : "") + kd3(v.adj) + " KD, " : "") + "total " + kd3(l.total) + " → " + kd3(n.total) + " KD" + (v.adjNote ? " (" + v.adjNote + ")" : "");
         var data = { ym: C.ym, lines: lines, total: total, status: "open", updatedAt: Date.now(), history: FV().arrayUnion(hist(txt)) };
         if (!m.doc) { data.paid = {}; data.autoAt = Date.now(); }
         C.sig[C.ym] = "";
@@ -472,14 +540,14 @@
     var p = (m.doc && m.doc.paid) || {}, by = {}, paid = 0;
     m.lines.forEach(function (l) { by[l.agentId] = (by[l.agentId] || 0) + l.total; });
     Object.keys(p).forEach(function (k) { paid += num(p[k].amount); });
-    var rows = m.lines.map(function (l) { return [l.agentName, l.customerName, TYPES[l.type] || l.type, l.type === "fixed" ? "-" : c3(l.cbmSet != null ? l.cbmSet : l.cbm), l.type === "fixed" ? kd3(l.amount) : l.type === "cbm" ? kd3(l.amount) + "/CBM" : num(l.amount) + "%", kd3(l.calc), l.adj ? kd3(l.adj) : "-", kd3(l.total)]; });
-    rows.push(["Total", "", "", "", "", "", "", kd3(m.total)]);
+    var rows = m.lines.map(function (l) { var t = tyOf(l.type); return [l.agentName, l.customerName, TYPES[t] || t, c3(l.cbmSet != null ? l.cbmSet : l.cbm), l.sqm == null && l.sqmSet == null ? "-" : c2(l.sqmSet != null ? l.sqmSet : l.sqm), kd3(l.amount) + (t === "cbm" ? "/CBM" : t === "sqm" ? "/SQM" : t === "week" ? "/week" : t === "pct" ? "%" : "/month"), kd3(l.calc), l.adj ? kd3(l.adj) : "-", kd3(l.total)]; });
+    rows.push(["Total", "", "", "", "", "", "", "", kd3(m.total)]);
     var ag = Object.keys(by).map(function (k) { var a = agent(k) || {}, nm = a.name || (m.lines.filter(function (l) { return l.agentId === k; })[0] || {}).agentName || ""; return [nm, kd3(by[k]), p[k] ? kd3(p[k].amount) : "-", p[k] ? A.fmtDate(A.dateOf(p[k].at)) + (p[k].method ? " · " + p[k].method : "") : "Not paid"]; });
     return { title: "AGENT COMMISSION – MONTH", sub: "Confidential", foot: "Agent commission", period: monName(m.ym), by: me().name || "",
-      kpis: [["Total commission", kd3(m.total) + " KD"], ["Paid", kd3(paid) + " KD"], ["Agents", String(ag.length)], ["Customers", String(m.lines.length)], ["Status", m.doc && m.doc.status === "confirmed" ? "Confirmed" : "Open"], ["CBM from", "Goods notes, all warehouses"]],
+      kpis: [["Total commission", kd3(m.total) + " KD"], ["Paid", kd3(paid) + " KD"], ["Agents", String(ag.length)], ["Customers", String(m.lines.length)], ["Status", m.doc && m.doc.status === "confirmed" ? "Confirmed" : "Open"], ["Holding on", endLabel(m.ym)]],
       sections: [
-        { title: "BY CUSTOMER", boldLast: true, rows: rows, cols: [["Agent", 30, "left"], ["Customer", 40, "left"], ["Type", 24, "left"], ["CBM", 17, "right"], ["Rate", 19, "right"], ["Calculated", 20, "right"], ["Adjust", 15, "right"], ["Total KD", 17, "right"]],
-          note: "CBM = daily average of the customer's stock over the month (or month-end CBM where agreed). Adjustments: " + (m.lines.filter(function (l) { return l.adj || l.cbmSet != null; }).map(function (l) { return l.customerName + " – " + (l.adjNote || ""); }).join("; ") || "none") + "." },
+        { title: "BY CUSTOMER", boldLast: true, rows: rows, cols: [["Agent", 27, "left"], ["Customer", 36, "left"], ["Type", 22, "left"], ["CBM", 17, "right"], ["SQM", 15, "right"], ["Rate KD", 20, "right"], ["Worked out", 17, "right"], ["Adjust", 13, "right"], ["Total KD", 15, "right"]],
+          note: "Holding = the customer's starting CBM / SQM + goods IN - goods OUT up to the month end (all warehouses). Adjustments: " + (m.lines.filter(function (l) { return l.adj || l.cbmSet != null || l.sqmSet != null; }).map(function (l) { return l.customerName + " – " + (l.adjNote || ""); }).join("; ") || "none") + "." },
         { title: "BY AGENT", rows: ag, cols: [["Agent", 60, "left"], ["Commission KD", 35, "right"], ["Paid KD", 30, "right"], ["Paid on", 57, "left"]] }
       ] };
   }
@@ -491,13 +559,13 @@
   function xls(all) {
     var list = all ? Object.keys(C.months).sort() : [C.ym];
     if (all && list.indexOf(ymNow()) < 0) list.push(ymNow());
-    var head = ["Month", "Agent", "Customer", "Type", "Rate", "Rent / CBM or month", "Which CBM", "CBM (app)", "CBM used", "Rent KD", "Calculated KD", "Adjustment KD", "Reason", "Total KD"];
+    var head = ["Month", "Agent", "Customer", "Type", "Rate KD", "Holding CBM (month end)", "CBM used", "Holding SQM (month end)", "SQM used", "Worked out KD", "Adjustment KD", "Reason", "Total KD"];
     var rows = [head], sum = [["Month", "Commission KD", "Paid KD", "Status"]];
     list.forEach(function (ym) {
       var m = monthData(ym); if (m.loading) return;
       var paid = 0, p = (m.doc && m.doc.paid) || {}; Object.keys(p).forEach(function (k) { paid += num(p[k].amount); });
       sum.push([monName(ym), r3(m.total), r3(paid), m.doc && m.doc.status === "confirmed" ? "Confirmed" : "Open"]);
-      m.lines.forEach(function (l) { rows.push([monName(ym), l.agentName, l.customerName, TYPES[l.type] || l.type, l.amount, l.rent || "", l.type === "fixed" ? "" : BASIS[l.basis] || "", l.cbm, l.cbmSet != null ? l.cbmSet : l.cbm, l.rentKD || "", l.calc, l.adj || 0, l.adjNote || "", l.total]); });
+      m.lines.forEach(function (l) { rows.push([monName(ym), l.agentName, l.customerName, TYPES[l.type] || l.type, l.amount, l.cbm, l.cbmSet != null ? l.cbmSet : l.cbm, l.sqm || 0, l.sqmSet != null ? l.sqmSet : l.sqm || 0, l.calc, l.adj || 0, l.adjNote || "", l.total]); });
     });
     try { A.saveFile(window.EZBackup.xlsx([{ name: "Summary", rows: sum }, { name: "Commission", rows: rows }]), "Agent commission " + (all ? "all months" : C.ym) + ".xlsx"); }
     catch (er) { A.toast("Couldn't make the Excel file: " + er.message); }
@@ -517,6 +585,7 @@
     else if (a === "end") endSheet(v);
     else if (a === "unend") endSheet(v, true);
     else if (a === "adj") adjSheet(v);
+    else if (a === "holding") holdingSheet(v);
     else if (a === "pay") paySheet(v);
     else if (a === "unpay") {
       var up = {}; up["paid." + v] = FV().delete(); up.history = FV().arrayUnion(hist("Paid mark removed for " + ((agent(v) || {}).name || "")));
@@ -556,7 +625,7 @@
     pages: { comm: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/comm", label: "Agent commission", icon: A.ICON.list, note: "🔒 Confidential · worked out every month" }] : [];
+      return can() ? [{ href: "#/comm", label: "Agent commission", icon: A.ICON.list, note: "🔒 Confidential · fixed or per CBM / SQM, every month" }] : [];
     },
     subscribe: function (st, add) {
       A = window.EZApp;
