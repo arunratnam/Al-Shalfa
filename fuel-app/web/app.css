@@ -2561,3 +2561,29 @@ html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .mvx-shelf-h .mvx-loc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mvx-shelf-h small { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .mvx-shelf-h .mvx-whole { flex: none; padding: 4px 10px; font-size: 12px; }
+
+/* 8.9.35 overtime approval rows: tidy card (name + OT on top, details full width, buttons at the bottom) */
+.day-row.ot-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 14px; }
+.ot-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ot-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ot-who b { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.ot-who > span { font-size: 13px; color: var(--muted); }
+.ot-amt { text-align: right; display: flex; flex-direction: column; gap: 2px; flex: none; }
+.ot-amt b { font-size: 16px; white-space: nowrap; }
+.ot-amt span { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.ot-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ot-facts span { font-size: 12.5px; color: var(--muted); background: rgba(127,127,127,.12); border-radius: 999px; padding: 3px 10px; }
+.ot-facts b { color: var(--fg); }
+.ot-job { border-left: 3px solid var(--brand); padding: 4px 0 4px 10px; display: flex; flex-direction: column; gap: 2px; }
+.ot-job b { font-size: 13.5px; }
+.ot-job span { font-size: 13px; color: var(--muted); }
+.ot-trail { font-size: 12.5px; color: var(--muted); }
+.ot-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
+.ot-foot .link { font-size: 13px; }
+.ot-btns { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 520px) {
+  .ot-foot { flex-direction: column-reverse; align-items: stretch; }
+  .ot-foot .link { text-align: center; }
+  .ot-btns { display: flex; flex-wrap: nowrap; }
+  .ot-btns .btn { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; }
+}

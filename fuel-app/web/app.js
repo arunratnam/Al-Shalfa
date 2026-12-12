@@ -3262,12 +3262,13 @@
     var btns = step === "check" ? '<button class="btn small good" data-act="ot-check" data-id="' + esc(o.id) + '">Check</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>'
       : step === "ceo" ? '<button class="btn small good" data-act="ot-ceo" data-id="' + esc(o.id) + '">Approve</button><button class="btn small" data-act="ot-ceo-change" data-id="' + esc(o.id) + '">Change</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>'
       : step === "pay" ? '<button class="btn small good" data-act="ot-pay" data-id="' + esc(o.id) + '">✔ Final approve</button><button class="btn small bad" data-act="ot-no" data-id="' + esc(o.id) + '">Reject</button>' : otChip(o);
-    return '<div class="day-row"><div class="main"><b>' + esc(o.staffName) + " · " + esc(fmtDate(o.date)) + (o.dayType !== "normal" ? ' <span class="status info">' + esc(holidayName(o.date) || DAY_LABEL[o.dayType]) + "</span>" : "") + "</b>" +
-      "<span>Worked " + hm(o.workedMin) + " · " + esc(o.shift || "") + "</span>" +
-      (o.customer || o.details ? "<span><b>" + esc(o.customer || "") + "</b>" + (o.details ? " · " + esc(o.details) : "") + "</span>" : "") +
-      (trail ? '<span class="sub" style="margin:0;font-size:12.5px">' + esc(trail) + "</span>" : "") + (o.note ? '<span class="warnline">' + esc(o.note) + "</span>" : "") +
-      '<a class="link" href="#/time/entries/' + monthOf(o.date) + '" style="text-align:left;font-size:13px">See time entries</a></div>' +
-      '<div class="side"><b>OT ' + hm(min) + "</b>" + (showKD ? '<span class="sub" style="margin:0;font-size:12.5px">' + kd(otKD(min)) + " KD · " + kd(tcfg().ot.hourKD) + "/h</span>" : "") + '<div class="row">' + btns + "</div></div></div>";
+    return '<div class="day-row ot-row"><div class="ot-top"><div class="ot-who"><b>' + esc(o.staffName) + "</b><span>" + esc(fmtDate(o.date)) +
+      (o.dayType !== "normal" ? ' <span class="status info">' + esc(holidayName(o.date) || DAY_LABEL[o.dayType]) + "</span>" : "") + "</span></div>" +
+      '<div class="ot-amt"><b>OT ' + hm(min) + "</b>" + (showKD ? "<span>" + kd(otKD(min)) + " KD · " + kd(tcfg().ot.hourKD) + "/h</span>" : "") + "</div></div>" +
+      '<div class="ot-facts"><span>⏱ Worked <b>' + hm(o.workedMin) + "</b></span>" + (o.shift ? "<span>🕘 " + esc(o.shift) + "</span>" : "") + "</div>" +
+      (o.customer || o.details ? '<div class="ot-job">' + (o.customer ? "<b>" + esc(o.customer) + "</b>" : "") + (o.details ? "<span>" + esc(o.details) + "</span>" : "") + "</div>" : "") +
+      (trail ? '<div class="ot-trail">✔ ' + esc(trail) + "</div>" : "") + (o.note ? '<span class="warnline">' + esc(o.note) + "</span>" : "") +
+      '<div class="ot-foot"><a class="link" href="#/time/entries/' + monthOf(o.date) + '">See time entries</a><div class="row ot-btns">' + btns + "</div></div></div>";
   }
 
   /** The three steps (and reject at any of them). */

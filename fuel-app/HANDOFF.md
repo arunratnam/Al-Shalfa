@@ -230,6 +230,9 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.35 (owner: overtime approval row looked collapsed – name / details squeezed into a narrow column beside 3 buttons): Time → Overtime to approve rows
+  (`otRow` in app.js) are now cards `.day-row.ot-row`: name + date | OT + KD on top, Worked / shift chips, customer + details full width (red bar), checked-by line,
+  buttons along the bottom (equal width on phones, See time entries under them). CSS `.ot-*`. No rules change, no APK.
 - 8.9.34 (owner: "I'm talking about internal shelves / location moving" – clear, not too far down, easy to read): Move goods (transfer.js)
   – form lines: name + "Pallet · 2 here · 3.240 CBM" with the − 2 + All stepper on the same row (also on phones, smaller), one chip row (expiry,
   "📥 In 11 Dec", pallet ID buttons), "🏷️ + New Pallet ID (optional)" is a small link that opens the box (`npopen`, `.mvx-np.open`); shelf header

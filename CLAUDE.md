@@ -1144,6 +1144,9 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.35 (owner: OT approval row squeezed into a narrow column by the 3 buttons): `otRow` (app.js) is a card `.day-row.ot-row` – name + date left, "OT 2h 30m" + KD right
+  on top; chips "⏱ Worked 12h 48m" / "🕘 shift"; customer + work details full width with a red left bar; "✔ Checked by …"; buttons along the bottom (equal width on
+  phones, "See time entries" under them; right-aligned on PC). CSS `.ot-*`. No rules change.
 - 8.9.34 (owner: "I'm talking about internal shelves / location moving" – clear, not too far down, easy to read): Move goods (transfer.js)
   – form lines: name + "Pallet · 2 here · 3.240 CBM" with the − 2 + All stepper on the same row (also on phones, smaller), one chip row (expiry,
   "📥 In 11 Dec", pallet ID buttons), "🏷️ + New Pallet ID (optional)" is a small link that opens the box (`npopen`, `.mvx-np.open`); shelf header
