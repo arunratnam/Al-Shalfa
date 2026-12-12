@@ -874,12 +874,12 @@
       var mk = monthOf(today()), myAtt = st.att.filter(function (e) { return monthOf(e.date) === mk; }), dset = {};
       myAtt.forEach(function (e) { dset[e.date] = 1; });
       var wk = 0;
-      Object.keys(dset).forEach(function (d) { wk += dayCalc(myAtt, st.user, d, false).worked; });
+      Object.keys(dset).forEach(function (d) { wk += dayCalc(myAtt, st.user, d, false).regular; }); // 8.9.45: regular hours; overtime in its own boxes
       var myOt = st.ot.filter(function (o) { return monthOf(o.date) === mk; });
       return h + '<div class="section-title" style="margin-top:18px"><h2>This month</h2><a href="' + myHref("time") + '">Details</a></div><div class="kpis">' +
-        kpi("Days worked", Object.keys(dset).length, "", "") + kpi("Hours worked", hm(wk), "", "") +
-        kpi("Overtime approved", hm(sum(myOt.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; })), "", "") +
-        kpi("Overtime waiting", hm(sum(myOt.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; })), "", "") + "</div>";
+        kpi("Days worked", Object.keys(dset).length, "", "") + kpi("Regular hours", hm(wk), "", "") +
+        kpi("My overtime approved", hm(sum(myOt.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; })), "", "") +
+        kpi("My overtime waiting", hm(sum(myOt.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; })), "", "") + "</div>";
     }
     if (!LOCAL) h += '<div class="section-title" style="margin-top:18px"><h2>Fuel</h2></div>';
 

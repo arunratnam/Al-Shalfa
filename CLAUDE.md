@@ -1144,6 +1144,9 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.45 (owner: "staff display must show their own OT only, not others"): checked – staff load only their own `attendance` / `ot` (queries by
+  ownerUid; rules read `mine() || isOffice()`), the office Time / Hours / OT pages are office-only. Staff Home "This month" now shows Regular hours (not total
+  worked) + "My overtime approved / waiting". Tested as staff: no other person on Home, My time, Time entries, Hours, OT. sw.js cache v59.
 - 8.9.44 (owner: "manual add only by supervisors and above, not staff themselves"): `otAddSheet` / `entrySheet` refuse anyone but office
   (`isOffice()`) and never list yourself. Rules (publish!): a person's own `ot` create / update may not carry `manual`, `manualBy…` fields and can't change a
   day the office added by hand (`resource.data.manual`); attendance by hand was already office-only for others (`source: "supervisor"`). Tested on the
