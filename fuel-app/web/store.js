@@ -1137,10 +1137,10 @@
         return q.onSnapshot(function (snap) { cb(list(snap)); }, function (e) { cb([], friendly(e)); });
       },
       /** Records the worked time and OT for a day (waiting for approval). */
-      saveOtDay: function (day) {
+      saveOtDay: function (day, strict) {
         var id = day.ownerUid + "_" + day.date, d = clean(day);
         d.updatedAt = now();
-        return db.collection("ot").doc(id).set(d).catch(function () { /* already decided: leave it */ });
+        return db.collection("ot").doc(id).set(d).catch(function (e) { if (strict) throw friendly(e); /* already decided: leave it */ });
       },
       /** step = true for the in-between steps (checked, CEO): they don't count as the final decision. */
       decideOt: function (id, fields, step) {

@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.42 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.43 (update.json 8.9.27-8c10e3e8) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -61,7 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.42** (maintenance ⏸ Pause / ▶ Resume with reason and team-back date; 8.9.41 Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 8.9.27-95c94ed4, sw.js cache **ezfuel-v56**). APK still **8.9.27 (versionCode 112)**.
+- Latest web: **8.9.43** (Time entries: regular hours and overtime apart, OT amount, ⏱ add overtime by hand, Friday OT for everyone; 8.9.42 maintenance ⏸ Pause / ▶ Resume with reason and team-back date; 8.9.41 Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 8.9.27-8c10e3e8, sw.js cache **ezfuel-v57**). APK still **8.9.27 (versionCode 112)**.
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
@@ -244,6 +244,19 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.43 (owner: "overtime not mixed with the regular hours – show OT separately; add OT and attendance by hand when someone forgot or the phone was
+  repaired; whoever works on Friday comes under OT automatically; easy format, accurate calculation, OT amount"): Time → **Time entries** is now one row per
+  person per day, grouped by date (`teDays`, `timeEntries` in app.js): the clock-ins (Edit each), **Regular** box (blue) and **Overtime** box (orange, KD under
+  it for the CEO / HR / owner) side by side, OT status, "Set OT by hand"; Friday / holiday dates and rows in orange "all hours are overtime". Top boxes:
+  Regular hours, Overtime (Friday / holiday part), OT approved (+ waiting), OT amount (all OT × 1.500 KD / h, approved part). `dayCalc` returns `regular`
+  (= worked − the time that counts for OT, before rounding) and `otRaw`. **⏱ + Add overtime** (`otAddSheet`, office, never yourself): staff, date, hours +
+  minutes, reason chips (forgot / phone repaired / no signal / outside the app / correction), customer, details → `ot/{uid_date}` pending with `manual: true`,
+  `manualBy/ByUid/At/Note` (shows "✍ Added by hand" everywhere; `syncOtDay` never overwrites a manual day; replaces only a pending / rejected day); ping
+  `_office`. "+ Add attendance" (was "+ Add entry") has reason chips and a live preview of regular / OT / KD. **Friday OT for everyone**: `otDay(u, date)` =
+  clocks, not manager / admin (`noOtRole`), and a Regular (no-OT) shift gets OT on Friday / holidays (`regShift`); `dropMgmt` keeps Regular-shift OT.
+  `otSweep()` (office phones, 8 s after data loads): makes the missing pending OT day for closed clock-ins from the last 31 days (not before 2026-12-01) –
+  never changes an existing one. My time: "Regular hours" KPI and Regular / OT per day. Hours & OT report: "Regular h" column (summary, person page, Excel).
+  CSV = one line per person per day with Regular / Overtime / status / KD. `S.saveOtDay(day, strict)`. No rules change. sw.js cache v57.
 - 8.9.42 (owner: "maintenance not finished – they did the work and we watch if it works properly, or the team comes back tomorrow – need a pause option"):
   maintenance.js **⏸ Pause – continue later** (job page, while the team is on site / working; whoever may start / finish it, the reporter, or office): sheet with
   reasons `PAUSE` (👁 Observation – checking it works properly, 📅 Team comes back tomorrow, 🗓️ another day, 🔩 waiting for spare parts, 💰 waiting for

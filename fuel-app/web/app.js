@@ -85,13 +85,19 @@
   /** 8.6.3 (owner): managers and admins (CEO and second owners included) never get overtime, however long they work. */
   //  8.6.4: and anyone on a "Regular" shift (a shift with noOt: fixed working time, no overtime payment).
   function noOt(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin" || !!(u.shiftId && shiftOf(u).noOt)); }
+  /** 8.9.43 (owner: "whoever works on Friday, it comes under OT automatically"): managers / admins never get OT; a Regular (no-OT) shift
+   *  gets no OT on normal days, but Friday (rest day) and public holidays are overtime for everyone who clocks in. */
+  function noOtRole(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin"); }
+  function regShift(u) { return !!(u && u.shiftId && shiftOf(u).noOt); }
+  function otDay(u, date) { return LOCAL || (clocks(u) && !noOtRole(u) && (!regShift(u) || dayType(date) !== "normal")); }
   /** Management's own clock-ins (e.g. from before they were marked management) and overtime never show anywhere: Who's in, counts, OT, payroll. */
   function dropMgmt() {
     var mg = {}, no = {};
-    (st.users || []).forEach(function (u) { if (!clocks(u)) mg[u.uid] = true; if (!clocks(u) || noOt(u)) no[u.uid] = true; });
+    (st.users || []).forEach(function (u) { if (!clocks(u)) mg[u.uid] = true; if (!clocks(u) || noOtRole(u)) no[u.uid] = true; });
     if (st.owner && !st.owner.hidden && st.owner.uid) mg[st.owner.uid] = no[st.owner.uid] = true;
     if (st.allAttRaw) st.allAtt = st.allAttRaw.filter(function (e) { return !mg[e.ownerUid]; });
     if (st.allOtRaw) st.allOt = st.allOtRaw.filter(function (o) { return !no[o.ownerUid]; });
+    otSweepSoon();
   }
   function staffOnly(list) { return (list || []).filter(function (u) { return !isMgmt(u); }); }
   /** A management person's number is shown only to the owner and to themselves. */
@@ -2825,12 +2831,15 @@
     });
     worked = Math.round(worked);
     if (fixedOt()) {
-      var ty = dayType(date), rt = Math.max(1, Number(tcfg().ot.roundTo) || 30), rawF = ty === "normal" ? Math.round(after) : worked;
-      return { worked: worked, scheduled: 0, ot: Math.floor(rawF / rt) * rt, type: ty, shift: shiftLabel(sh0), otFrom: otFromOf(sh0) };
+      var ty = dayType(date), rt = Math.max(1, Number(tcfg().ot.roundTo) || 30), rawF = ty === "normal" ? Math.min(worked, Math.round(after)) : worked;
+      if (!otDay(u, date)) rawF = 0;
+      // 8.9.43: regular = worked − the time that counts for overtime (before rounding), so regular + OT time = worked
+      return { worked: worked, scheduled: 0, regular: worked - rawF, otRaw: rawF, ot: Math.floor(rawF / rt) * rt, round: rt, type: ty, shift: shiftLabel(sh0), otFrom: otFromOf(sh0) };
     }
     var sh = sh0, sched = standardMin(), type = dayType(date), round = Math.max(1, tcfg().ot.roundMin);
     var raw = type === "normal" ? Math.max(0, worked - sched) : worked;
-    return { worked: worked, scheduled: type === "normal" ? sched : 0, ot: Math.floor(raw / round) * round, type: type, shift: shiftLabel(sh) };
+    if (!otDay(u, date)) raw = 0;
+    return { worked: worked, scheduled: type === "normal" ? sched : 0, regular: worked - raw, otRaw: raw, ot: Math.floor(raw / round) * round, round: round, type: type, shift: shiftLabel(sh) };
   }
 
   function openEntry(entries, uid) {
@@ -2888,10 +2897,11 @@
   /** Saves the day's worked time and OT so a supervisor can approve it. */
   function syncOtDay(uid, date, entries) {
     var u = userById(uid);
-    if (noOt(u) || !clocks(u)) return Promise.resolve(); // 8.6.3: managers / admins / owners: no overtime
+    if (!otDay(u, date)) return Promise.resolve(); // 8.6.3: managers / admins / owners: no overtime; 8.9.43 Regular shift: Friday / holidays only
     var c = dayCalc(entries.filter(function (e) { return e.ownerUid === uid; }), u, date, true);
-    var pool = uid === st.user.uid ? st.ot : st.allOt;
+    var pool = uid === st.user.uid ? st.ot : st.allOtRaw || st.allOt;
     var ex = pool.filter(function (o) { return o.id === uid + "_" + date; })[0];
+    if (ex && ex.manual) return Promise.resolve(); // 8.9.43: overtime the office typed in by hand stays as they typed it
     if (ex && ex.workedMin === c.worked && ex.otMin === c.ot && ex.dayType === c.type) return Promise.resolve();
     if (!ex && c.ot <= 0) return Promise.resolve();
     if (ex && ex.status !== "pending" && uid === st.user.uid) return Promise.resolve();
@@ -2914,10 +2924,10 @@
       h += (open.warehouse === LIVE_WH ? '<div class="att-where"><b class="live-tag">● LIVE</b> outside' + (open.inLoc && open.inLoc.place ? " · " + esc(open.inLoc.place) : "") + " since " + clock(open.inAt) + "</div></div>"
         : '<div class="att-where">At <b>' + esc(whName(open.warehouse)) + '</b> since ' + clock(open.inAt) + "</div></div>") +
         '<span class="status good">Clocked in</span></div>' +
-        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (noOt(st.user) ? "<div><span>Overtime</span><b>" + (shiftOf(st.user).noOt && st.user.shiftId ? "None – Regular shift" : "Not for managers / admins") + "</b></div></div>" :
+        '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (!otDay(st.user, td) ? "<div><span>Overtime</span><b>" + (regShift(st.user) && !noOtRole(st.user) ? "None – Regular shift (Friday counts)" : "Not for managers / admins") + "</b></div></div>" :
         (fixedOt() ? "<div><span>Overtime from</span><b>" + esc(otFromOf(sh)) + "</b></div>" : "<div><span>Normal day</span><b>" + hm(standardMin()) + "</b></div>") +
         "<div><span>Overtime</span><b>" + (dc.ot ? hm(dc.ot) : "—") + "</b></div></div>") +
-        (type !== "normal" && !noOt(st.user) ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") +
+        (type !== "normal" && otDay(st.user, td) ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") +
         '<div class="btn-row"><button class="btn" data-act="att-switch">Switch warehouse</button><button class="btn bad" data-act="att-out">Clock out</button></div>';
     } else {
       h += '<div class="att-where">' + (dc.worked ? "Clocked out · worked " + hm(dc.worked) + " today" : "Not clocked in") + "</div></div>" +
@@ -3154,13 +3164,14 @@
     var days = {};
     entries.forEach(function (e) { (days[e.date] = days[e.date] || []).push(e); });
     var ots = st.ot.filter(function (o) { return monthOf(o.date) === m; });
-    var worked = 0;
-    Object.keys(days).forEach(function (d) { worked += dayCalc(days[d], st.user, d, false).worked; });
+    ots.forEach(function (o) { days[o.date] = days[o.date] || []; }); // 8.9.43: a day with overtime the office added by hand
+    var worked = 0, regular = 0;
+    Object.keys(days).forEach(function (d) { var dc = dayCalc(days[d], st.user, d, false); worked += dc.worked; regular += dc.regular; });
     var appr = sum(ots.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; });
     var wait = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; });
     var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
-      '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Hours worked", hm(worked), "", "") +
-      (noOt(st.user) ? kpi("Overtime", "None", "", shiftOf(st.user).noOt && st.user.shiftId ? "Regular shift" : "managers / admins") : kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0)) + "</div>";
+      '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Regular hours", hm(regular), "", "total worked " + hm(worked)) +
+      (noOtRole(st.user) ? kpi("Overtime", "None", "", "managers / admins") : kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0)) + "</div>";
     var list = Object.keys(days).sort().reverse();
     h += '<div class="section-title"><h2>Days</h2></div>';
     if (!list.length) return h + '<div class="card empty"><b>No time recorded this month</b>Clock in on the Home screen when you start work.</div>';
@@ -3169,7 +3180,8 @@
       return '<div class="day-row"><div class="main"><b>' + esc(fmtDate(d)) + (c.type !== "normal" ? ' <span class="status info">' + esc(holidayName(d) || DAY_LABEL[c.type]) + "</span>" : "") + "</b>" +
         days[d].sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
           return "<span>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · " + clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "now") + (e.source === "supervisor" || e.editedBy ? " · by " + esc(e.editedBy || "supervisor") : "") + "</span>";
-        }).join("") + '</div><div class="side"><b>' + hm(c.worked) + "</b>" + (o ? otChip(o) : c.ot && !noOt(st.user) ? '<span class="status muted">OT ' + hm(c.ot) + "</span>" : "") + "</div></div>";
+        }).join("") + (o && o.manual ? "<span>✍ Overtime added by " + esc(o.manualBy || "the office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + "</span>" : "") +
+        '</div><div class="side te-split"><span class="te-reg">Regular <b>' + hm(c.regular) + "</b></span>" + (o ? otChip(o) : c.ot ? '<span class="status muted">OT ' + hm(c.ot) + "</span>" : "") + "</div></div>";
     }).join("") + "</div>";
     return h;
   }
@@ -3184,7 +3196,7 @@
     tab = tab || "now";
     var tabs = [["now", "Who's in"], ["map", "Live map"], ["ot", "Overtime to approve"], ["entries", "Time entries"], ["sites", "Warehouses"]].filter(function (t) { return t[0] !== "map" || canSeeStaff(); });
     if (tab === "map" && !canSeeStaff()) tab = "now";
-    var h = '<div class="spread"><h1>Time</h1><button class="btn small primary" data-act="entry-add">+ Add entry</button></div><p class="sub">Live attendance from all warehouses · ' + esc(fmtDate(today())) + "</p>" +
+    var h = '<div class="spread"><h1>Time</h1><button class="btn small primary" data-act="entry-add">+ Add attendance</button></div><p class="sub">Live attendance from all warehouses · ' + esc(fmtDate(today())) + "</p>" +
       '<div class="chips" style="margin-bottom:14px">' + tabs.map(function (t) {
         var n = t[0] === "ot" ? st.allOt.filter(function (o) { return !!otStep(o); }).length : 0;
         return '<a class="chip' + (tab === t[0] ? " on" : "") + '" href="#/time/' + t[0] + '">' + t[1] + (n ? '<span class="n">' + n + "</span>" : "") + "</a>";
@@ -3267,6 +3279,7 @@
       '<div class="ot-amt"><b>OT ' + hm(min) + "</b>" + (showKD ? "<span>" + kd(otKD(min)) + " KD · " + kd(tcfg().ot.hourKD) + "/h</span>" : "") + "</div></div>" +
       '<div class="ot-facts"><span>⏱ Worked <b>' + hm(o.workedMin) + "</b></span>" + (o.shift ? "<span>🕘 " + esc(o.shift) + "</span>" : "") + "</div>" +
       (o.customer || o.details ? '<div class="ot-job">' + (o.customer ? "<b>" + esc(o.customer) + "</b>" : "") + (o.details ? "<span>" + esc(o.details) + "</span>" : "") + "</div>" : "") +
+      (o.manual ? '<div class="ot-trail">✍ Added by hand by ' + esc(o.manualBy || "office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + "</div>" : "") +
       (trail ? '<div class="ot-trail">✔ ' + esc(trail) + "</div>" : "") + (o.note ? '<span class="warnline">' + esc(o.note) + "</span>" : "") +
       '<div class="ot-foot"><a class="link" href="#/time/entries/' + monthOf(o.date) + '">See time entries</a><div class="row ot-btns">' + btns + "</div></div></div>";
   }
@@ -3351,30 +3364,178 @@
     ping(to, { title: "CEO approved overtime: " + o.staffName, body: fmtDate(o.date) + " · " + hm(min) + " · " + kd(otKD(min)) + " KD – approved by " + st.user.name + ". Please give the final approval.", href: "#/time/ot", prio: "high" });
   }
 
+  /** 8.9.43 one row per person per day: the clock-ins, regular hours, overtime (separate), its status and amount. */
+  function teDays(m, who) {
+    var g = {};
+    st.allAtt.forEach(function (e) {
+      if (monthOf(e.date) !== m || (who !== "all" && e.ownerUid !== who)) return;
+      var k = e.ownerUid + "_" + e.date;
+      (g[k] = g[k] || { uid: e.ownerUid, date: e.date, name: e.staffName, entries: [] }).entries.push(e);
+    });
+    st.allOt.forEach(function (o) {
+      if (monthOf(o.date) !== m || (who !== "all" && o.ownerUid !== who)) return;
+      var k = o.ownerUid + "_" + o.date;
+      g[k] = g[k] || { uid: o.ownerUid, date: o.date, name: o.staffName, entries: [] };
+      g[k].ot = o;
+    });
+    return Object.keys(g).map(function (k) {
+      var d = g[k], u = userById(d.uid), c = dayCalc(d.entries, u, d.date, false), o = d.ot, can = otDay(u, d.date);
+      var open = d.entries.some(function (e) { return !e.outAt; });
+      // the overtime of the day: the approval's hours when there is one, otherwise what the clock-ins give
+      var otm = o ? (o.status === "rejected" ? 0 : otMinOf(o) || 0) : can ? c.ot : 0;
+      var reg = o && o.manual && !d.entries.length ? 0 : c.regular;
+      return { uid: d.uid, date: d.date, name: d.name || u.name || "", u: u, entries: d.entries.sort(function (a, b) { return a.inAt - b.inAt; }), c: c, ot: o, otMin: otm, regMin: reg, can: can, open: open,
+        approved: o && o.status === "approved" ? o.approvedMin || 0 : 0, type: c.type };
+    }).sort(function (a, b) { return b.date.localeCompare(a.date) || a.name.localeCompare(b.name); });
+  }
+  function teStatus(r) {
+    if (r.ot) return otChip(r.ot);
+    if (!r.can) return '<span class="status muted">' + (noOtRole(r.u) ? "No OT · manager / admin" : "No OT · Regular shift") + "</span>";
+    if (r.open) return '<span class="status good">still in</span>';
+    return r.c.ot ? '<span class="status muted">not sent yet</span>' : "";
+  }
   function timeEntries(m) {
     var keys = lastMonths(2);
     if (!m || keys.indexOf(m) < 0) m = keys[0];
-    var who = st.office.timeStaff || "all";
-    var list = st.allAtt.filter(function (e) { return monthOf(e.date) === m && (who === "all" || e.ownerUid === who); })
-      .sort(function (a, b) { return b.inAt - a.inAt; });
-    var h = monthChips("#/time/entries/", m, keys) + '<div class="spread" style="margin-bottom:10px"><select id="time-staff" aria-label="Staff"><option value="all">Everyone</option>' +
+    var who = st.office.timeStaff || "all", showKD = isCEO() || isHR(), fx = fixedOt();
+    var rows = teDays(m, who);
+    var T = function (f) { return sum(rows, f); };
+    var regT = T(function (r) { return r.regMin; }), otT = T(function (r) { return r.otMin; }), apT = T(function (r) { return r.approved; });
+    var friT = T(function (r) { return r.type !== "normal" ? r.otMin : 0; }), waitT = T(function (r) { return r.ot && OT_WAIT.indexOf(r.ot.status) >= 0 ? r.otMin : 0; });
+    var h = monthChips("#/time/entries/", m, keys) + '<div class="spread" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><select id="time-staff" aria-label="Staff"><option value="all">Everyone</option>' +
       staffList().map(function (u) { return '<option value="' + esc(u.uid) + '"' + (who === u.uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") +
-      '</select><button class="btn small" data-act="att-csv" data-m="' + m + '">' + ICON.pdf + "Excel (CSV)</button></div>" +
+      '</select><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-act="ot-add">⏱ + Add overtime</button><button class="btn small" data-act="att-csv" data-m="' + m + '">' + ICON.pdf + "Excel (CSV)</button></div></div>";
+    h += '<div class="te-sum"><div class="te-box reg"><span>Regular hours</span><b>' + hm(regT) + "</b><em>" + plural(rows.filter(function (r) { return r.entries.length; }).length, "day") + " worked</em></div>" +
+      '<div class="te-box ot"><span>Overtime</span><b>' + hm(otT) + "</b><em>" + (friT ? "Friday / holiday " + hm(friT) : "normal days") + "</em></div>" +
+      '<div class="te-box ap"><span>OT approved</span><b>' + hm(apT) + "</b><em>" + (waitT ? hm(waitT) + " waiting" : "nothing waiting") + "</em></div>" +
+      (showKD && fx ? '<div class="te-box kd"><span>OT amount</span><b>' + kd(otKD(otT)) + " KD</b><em>" + hm(otT) + " × " + kd(tcfg().ot.hourKD) + " KD / h · approved " + kd(otKD(apT)) + "</em></div>" : "") + "</div>" +
+      '<p class="sub te-rule">' + (fx ? "Overtime = time after the shift's overtime time, rounded down to " + tcfg().ot.roundTo + " min. " : "Overtime = time over " + hm(standardMin()) + " a day. ") +
+      "<b>Friday and public holidays: every hour is overtime.</b> Managers / admins: no overtime.</p>" +
       (canHours() ? '<a class="btn block" style="margin-bottom:12px" href="#/hours/' + m + '">📊 Hours &amp; OT report (for HR)</a>' : "");
-    if (!list.length) return h + '<div class="card empty"><b>No time entries</b></div>';
-    return h + '<div class="card flush table-wrap"><table><thead><tr><th>Date</th><th>Staff</th><th>Warehouse</th><th>In</th><th>Out</th><th class="r">Hours</th><th>Check</th><th></th></tr></thead><tbody>' +
-      list.map(function (e) {
-        var li = locNote(e.warehouse, e.inLoc), flags = [];
-        if (e.source === "supervisor") flags.push("Added by " + (e.editedBy || "supervisor"));
-        else if (e.editedBy) flags.push("Edited by " + e.editedBy);
-        if (li.warn) flags.push("In: " + li.text);
+    if (!rows.length) return h + '<div class="card empty"><b>No time entries</b>Use “+ Add attendance” for someone who forgot to clock in.</div>';
+    var last = "";
+    h += '<div class="te-list">';
+    rows.forEach(function (r) {
+      if (r.date !== last) {
+        last = r.date;
+        var ty = dayType(r.date);
+        h += '<div class="te-date' + (ty !== "normal" ? " fri" : "") + '"><b>' + esc(fmtDate(r.date)) + "</b>" + (ty !== "normal" ? '<span>' + esc(holidayName(r.date) || "Friday") + " · all hours are overtime</span>" : "") + "</div>";
+      }
+      var flags = [];
+      r.entries.forEach(function (e) {
+        var li = locNote(e.warehouse, e.inLoc);
+        if (li.warn && e.source !== "supervisor") flags.push("In: " + li.text);
         if (e.outAt && e.source !== "supervisor" && e.outWarehouse === "other") flags.push("Out at LIVE" + (nearestText(e.outLoc) ? " (" + nearestText(e.outLoc) + ")" : e.outLoc && e.outLoc.lat ? "" : " – no location"));
         else if (e.outAt && e.source !== "supervisor") { var lo = locNote(e.outWarehouse || e.warehouse, e.outLoc); if (lo.warn) flags.push("Out: " + lo.text); }
         if (lateSync(e, "in") || lateSync(e, "out")) flags.push("Sent late (no signal?)");
-        return "<tr><td>" + esc(fmtDate(e.date)) + "</td><td>" + esc(e.staffName) + "</td><td>" + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + "</td><td>" + clock(e.inAt) + "</td><td>" + (e.outAt ? clock(e.outAt) : '<span class="status good">in</span>') +
-          '</td><td class="r">' + hm(((e.outAt || Date.now()) - e.inAt) / 60000) + '</td><td style="white-space:normal;font-size:12.5px;color:' + (flags.length ? "var(--warn)" : "var(--muted)") + '">' + esc(flags.join(" · ") || "OK") + (e.inLoc && e.inLoc.qr ? ' <span class="qr-chip" title="Clocked in by scanning the warehouse QR"><i class="qi">' + ICON.qr + '</i>QR</span>' : "") + (e.outAt && e.outLoc && e.outLoc.lat && (e.outWarehouse === "other" || locNote(e.outWarehouse || e.warehouse, e.outLoc).warn) ? ' <a href="' + esc(mapLink(e.outLoc)) + '" target="_blank" rel="noopener">Map</a>' : "") + "</td><td>" +
-          (e.ownerUid !== st.user.uid ? '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button>' : "") + "</td></tr>";
-      }).join("") + "</tbody></table></div>";
+      });
+      var o = r.ot, kdTxt = showKD && fx && r.otMin ? kd(otKD(r.otMin)) + " KD" : "";
+      h += '<div class="te-row' + (r.type !== "normal" ? " fri" : "") + '"><div class="te-who"><b>' + esc(r.name) + "</b>" +
+        r.entries.map(function (e) {
+          return '<span class="te-ent">' + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · <b>" + clock(e.inAt) + " – " + (e.outAt ? clock(e.outAt) : '<em class="good">in</em>') + "</b>" +
+            (e.source === "supervisor" ? ' <i class="te-tag">✍ added by ' + esc(e.editedBy || "office") + "</i>" : e.editedBy ? ' <i class="te-tag">edited by ' + esc(e.editedBy) + "</i>" : "") +
+            (e.note ? ' <i class="te-tag">' + esc(e.note) + "</i>" : "") + (e.inLoc && e.inLoc.qr ? ' <span class="qr-chip"><i class="qi">' + ICON.qr + "</i>QR</span>" : "") +
+            (e.outAt && e.outLoc && e.outLoc.lat && (e.outWarehouse === "other" || locNote(e.outWarehouse || e.warehouse, e.outLoc).warn) ? ' <a href="' + esc(mapLink(e.outLoc)) + '" target="_blank" rel="noopener">Map</a>' : "") +
+            (e.ownerUid !== st.user.uid ? ' <button class="te-edit" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button>' : "") + "</span>";
+        }).join("") +
+        (!r.entries.length ? '<span class="te-ent muted">No clock-in – overtime only</span>' : "") +
+        (o && o.manual ? '<span class="te-tag">✍ Overtime added by ' + esc(o.manualBy || "office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + "</span>" : "") +
+        (flags.length ? '<span class="te-flag">⚠ ' + esc(flags.join(" · ")) + "</span>" : "") + "</div>" +
+        '<div class="te-nums"><div class="te-n reg"><span>Regular</span><b>' + (r.entries.length ? hm(r.regMin) : "—") + "</b></div>" +
+        '<div class="te-n ot' + (r.otMin ? " on" : "") + '"><span>Overtime</span><b>' + (r.otMin ? hm(r.otMin) : "—") + "</b>" + (kdTxt ? "<em>" + kdTxt + "</em>" : "") + "</div></div>" +
+        '<div class="te-st">' + teStatus(r) + (r.uid !== st.user.uid && otDay(r.u, r.date) && (!o || o.status === "pending" || o.status === "rejected") ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">' + (o && o.manual ? "Change OT" : "Set OT by hand") + "</button>" : "") + "</div></div>";
+    });
+    h += "</div>";
+    return h;
+  }
+
+  /** 8.9.43 the office types a person's overtime by hand (forgot to clock in / out, phone broken or repaired, worked outside the app). */
+  function otAddSheet(uidPreset, datePreset) {
+    var staff = staffList().filter(function (u) { return u.uid !== st.user.uid && !noOtRole(u); });
+    if (!staff.length) { toast("There is nobody to add overtime for."); return; }
+    var uid = uidPreset || (st.office.timeStaff && st.office.timeStaff !== "all" ? st.office.timeStaff : staff[0].uid), date = datePreset || today();
+    var REASONS = ["Forgot to clock in / out", "Phone repaired / no phone", "No signal / app problem", "Worked outside the app", "Correction"];
+    var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. It still goes through the approval steps.</p><div class="stack">' +
+      '<div class="field"><label for="oa-staff">Staff</label><select id="oa-staff">' + staff.map(function (u) { return '<option value="' + esc(u.uid) + '"' + (u.uid === uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label for="oa-date">Date</label><input id="oa-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
+      '<div id="oa-info" class="banner" style="font-size:13.5px"></div>' +
+      '<div class="grid2"><div class="field"><label for="oa-h">Overtime hours</label><input id="oa-h" type="number" min="0" max="24" inputmode="numeric" value="0"></div>' +
+      '<div class="field"><label for="oa-m">Minutes</label><input id="oa-m" type="number" min="0" max="59" step="5" inputmode="numeric" value="0"></div></div>' +
+      '<div id="oa-kd" class="sub" style="margin:-4px 0 0;font-size:13px"></div>' +
+      '<div class="field"><label>Why by hand?</label><div class="chips">' + REASONS.map(function (x) { return '<button type="button" class="chip" data-oar="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + "</div>" +
+      '<input id="oa-note" maxlength="120" placeholder="Reason" style="margin-top:6px"></div>' +
+      '<div class="field"><label for="oa-cust">Customer / for whom (optional)</label><input id="oa-cust" maxlength="80" placeholder="e.g. Gulf Foods, or Internal"></div>' +
+      '<div class="field"><label for="oa-det">Work details (optional)</label><input id="oa-det" maxlength="200" placeholder="e.g. Offloading 2 containers"></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="oa-save">Save overtime</button></div></div>';
+    sheet(h, function (el, close) {
+      var ex = null, cur = null;
+      function look() {
+        var u = userById(el.querySelector("#oa-staff").value), d = el.querySelector("#oa-date").value, info = el.querySelector("#oa-info");
+        ex = (st.allOtRaw || st.allOt).filter(function (o) { return o.id === u.uid + "_" + d; })[0] || null;
+        var es = st.allAtt.filter(function (e) { return e.ownerUid === u.uid && e.date === d; });
+        cur = dayCalc(es, u, d, true);
+        var ty = dayType(d), t = (ty !== "normal" ? "<b>" + esc(holidayName(d) || "Friday") + ": all hours are overtime.</b> " : "") +
+          (es.length ? "Clock-ins that day: " + es.map(function (e) { return clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "open"); }).join(", ") + " · regular " + hm(cur.regular) + " · app overtime " + hm(cur.ot) + "." : "No clock-in that day. You can also add the attendance with “+ Add attendance”.") +
+          (ex ? "<br>Already: " + otChip(ex) + (ex.status !== "pending" && ex.status !== "rejected" ? " – it is past the first step, change it in the approval steps." : " – saving replaces it.") : "");
+        if (!otDay(u, d)) t += "<br><b>" + esc(u.name) + " doesn't get overtime on this day</b> (" + (noOtRole(u) ? "manager / admin" : "Regular shift – only Friday and holidays") + ").";
+        info.innerHTML = t;
+        var v = ex && ex.status === "pending" ? ex.otMin || 0 : cur.ot;
+        el.querySelector("#oa-h").value = Math.floor(v / 60); el.querySelector("#oa-m").value = v % 60;
+        if (ex && ex.manualNote) el.querySelector("#oa-note").value = ex.manualNote;
+        if (ex && ex.customer) el.querySelector("#oa-cust").value = ex.customer;
+        if (ex && ex.details) el.querySelector("#oa-det").value = ex.details;
+        kdLine();
+      }
+      function mins() { return Math.min(1440, (Number(el.querySelector("#oa-h").value) || 0) * 60 + (Number(el.querySelector("#oa-m").value) || 0)); }
+      function kdLine() { var v = mins(); el.querySelector("#oa-kd").textContent = "= " + hm(v) + ((isCEO() || isHR()) && fixedOt() ? " · " + kd(otKD(v)) + " KD" : ""); }
+      el.querySelector("#oa-staff").onchange = look; el.querySelector("#oa-date").onchange = look;
+      el.querySelector("#oa-h").oninput = kdLine; el.querySelector("#oa-m").oninput = kdLine;
+      el.querySelectorAll("[data-oar]").forEach(function (b) { b.onclick = function () { el.querySelector("#oa-note").value = b.getAttribute("data-oar"); el.querySelectorAll("[data-oar]").forEach(function (x) { x.classList.toggle("on", x === b); }); }; });
+      look();
+      el.querySelector("#oa-save").onclick = function () {
+        var u = userById(el.querySelector("#oa-staff").value), d = el.querySelector("#oa-date").value, v = mins(), note = el.querySelector("#oa-note").value.trim();
+        if (!d || d > today()) { toast("Choose the date (today or before)."); return; }
+        if (!otDay(u, d)) { toast(u.name + " doesn't get overtime on this day."); return; }
+        if (!v) { toast("Type the overtime hours / minutes."); return; }
+        if (!note) { toast("Write why it is added by hand."); return; }
+        if (ex && ex.status !== "pending" && ex.status !== "rejected") { toast("This day is already " + ex.status + " – change it in the approval steps."); return; }
+        var doc = { ownerUid: u.uid, staffName: u.name || "", date: d, workedMin: cur.worked, scheduledMin: cur.scheduled || 0, otMin: v, dayType: dayType(d), shift: shiftLabel(shiftOf(u)), status: "pending",
+          manual: true, manualBy: st.user.name || "", manualByUid: st.user.uid, manualAt: Date.now(), manualNote: note };
+        var cu = el.querySelector("#oa-cust").value.trim(), de = el.querySelector("#oa-det").value.trim();
+        if (cu) doc.customer = cu;
+        if (de) doc.details = de;
+        this.disabled = true;
+        var btn = this;
+        S.saveOtDay(doc, true).then(function () {
+          close(); toast("Overtime saved: " + u.name + " · " + fmtDate(d) + " · " + hm(v) + " – waiting for the check");
+          ping(["_office"], { title: "Overtime added by hand: " + (u.name || ""), body: fmtDate(d) + " · " + hm(v) + " · " + note + " (by " + st.user.name + ")", href: "#/time/ot" });
+        }).catch(function (x) { btn.disabled = false; toast(x.message); });
+      };
+    });
+  }
+
+  /** 8.9.43: an office phone makes the overtime day for anyone whose closed clock-ins give overtime but who has no overtime record yet
+   *  (e.g. Friday, or they clocked out on an old app). Only creates missing ones – never changes a decision. */
+  var otSweepT = null, otSwept = {};
+  function otSweepSoon() {
+    if (LOCAL || !isOffice() || !st.allAttRaw || !st.allOtRaw || !(st.users || []).length) return;
+    clearTimeout(otSweepT);
+    otSweepT = setTimeout(otSweep, 8000);
+  }
+  function otSweep() {
+    var has = {}, g = {}, td = today();
+    var from = dateOf(Date.now() - 31 * 86400000); if (from < "2026-12-01") from = "2026-12-01";
+    st.allOtRaw.forEach(function (o) { has[o.id] = 1; });
+    st.allAtt.forEach(function (e) { if (e.date >= from && e.date <= td) (g[e.ownerUid + "_" + e.date] = g[e.ownerUid + "_" + e.date] || []).push(e); });
+    Object.keys(g).forEach(function (k) {
+      if (has[k] || otSwept[k]) return;
+      var es = g[k], e0 = es[0], u = userById(e0.ownerUid);
+      if (u.uid === st.user.uid || !u.name || !otDay(u, e0.date) || es.some(function (e) { return !e.outAt; })) return;
+      var c = dayCalc(es, u, e0.date, true);
+      if (c.ot <= 0) return;
+      otSwept[k] = 1;
+      S.saveOtDay({ ownerUid: u.uid, staffName: u.name || "", date: e0.date, workedMin: c.worked, scheduledMin: c.scheduled, otMin: c.ot, dayType: c.type, shift: c.shift, status: "pending" });
+    });
   }
 
   function timeSites(m) {
@@ -3417,9 +3578,27 @@
       }).join("") + '<option value="other"' + (e && e.outWarehouse === "other" ? " selected" : "") + ">LIVE (not a warehouse)</option></select></div>" +
       '<div class="grid2"><div class="field"><label for="en-in">Clock in</label><input id="en-in" type="time" value="' + (e ? clock(e.inAt) : shiftOf(userById(uid)).start) + '"></div>' +
       '<div class="field"><label for="en-out">Clock out</label><input id="en-out" type="time" value="' + (e && e.outAt ? clock(e.outAt) : e ? clock(Date.now()) : shiftOf(userById(uid)).end) + '"><span class="hint">Leave empty if still working.</span></div></div>' +
-      '<div class="field"><label for="en-note">Note</label><input id="en-note" value="' + esc(e && e.note || "") + '" placeholder="e.g. forgot to clock out"></div>' +
+      '<div id="en-calc" class="te-prev"></div>' +
+      '<div class="field"><label for="en-note">Reason / note</label><div class="chips" style="margin-bottom:6px">' + ["Forgot to clock in", "Forgot to clock out", "Phone repaired / no phone", "No signal / app problem"].map(function (x) {
+        return '<button type="button" class="chip" data-enr="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + '</div><input id="en-note" value="' + esc(e && e.note || "") + '" placeholder="e.g. forgot to clock out"></div>' +
       '<div class="btn-row">' + (e ? '<button class="btn bad" id="en-del">Delete</button>' : '<button class="btn" data-close>Cancel</button>') + '<button class="btn primary" id="en-save">Save</button></div></div>';
     sheet(h, function (el, close) {
+      // 8.9.43: show at once how the day comes out – regular hours and overtime apart (Friday: all overtime)
+      function prev() {
+        var u = userById(el.querySelector("#en-staff").value), d = el.querySelector("#en-date").value, tin = el.querySelector("#en-in").value, tout = el.querySelector("#en-out").value, box = el.querySelector("#en-calc");
+        if (!d || !tin || !tout) { box.innerHTML = ""; return; }
+        var inAt = new Date(d + "T" + tin + ":00").getTime(), outAt = new Date(d + "T" + tout + ":00").getTime();
+        if (outAt <= inAt) outAt += 86400000;
+        var others = st.allAtt.filter(function (x) { return x.ownerUid === u.uid && x.date === d && (!e || x.id !== e.id); });
+        var c = dayCalc(others.concat([{ date: d, inAt: inAt, outAt: outAt }]), u, d, true), ty = dayType(d);
+        box.innerHTML = (ty !== "normal" ? '<div class="te-prev-fri">' + esc(holidayName(d) || "Friday") + ": all hours are overtime</div>" : "") +
+          '<div class="te-nums"><div class="te-n reg"><span>Regular</span><b>' + hm(c.regular) + '</b></div><div class="te-n ot' + (c.ot ? " on" : "") + '"><span>Overtime</span><b>' + (c.ot ? hm(c.ot) : "—") + "</b>" +
+          ((isCEO() || isHR()) && fixedOt() && c.ot ? "<em>" + kd(otKD(c.ot)) + " KD</em>" : "") + "</div></div>" +
+          (!otDay(u, d) ? '<div class="sub" style="margin:4px 0 0;font-size:12.5px">' + esc(u.name) + ": no overtime (" + (noOtRole(u) ? "manager / admin" : "Regular shift") + ")</div>" : others.length ? '<div class="sub" style="margin:4px 0 0;font-size:12.5px">Whole day, with the other ' + plural(others.length, "clock-in") + "</div>" : "");
+      }
+      ["#en-staff", "#en-date", "#en-in", "#en-out"].forEach(function (q) { var x = el.querySelector(q); x.addEventListener("change", prev); x.addEventListener("input", prev); });
+      el.querySelectorAll("[data-enr]").forEach(function (b) { b.onclick = function () { el.querySelector("#en-note").value = b.getAttribute("data-enr"); }; });
+      prev();
       var del = el.querySelector("#en-del");
       if (del) del.onclick = function () {
         S.deleteAttendance(e.id).then(function () {
@@ -3461,14 +3640,20 @@
     });
   }
 
+  /** 8.9.43 one line per person per day: clock-ins, regular hours and overtime in their own columns. */
   function exportAttendanceCsv(m) {
-    var rows = [["Date", "Staff", "Employee ID", "Warehouse (in)", "Warehouse (out)", "Clock in", "Clock out", "Hours", "In location", "Out location", "Source", "Edited by", "Note"]];
-    st.allAtt.filter(function (e) { return monthOf(e.date) === m; }).sort(function (a, b) { return a.inAt - b.inAt; }).forEach(function (e) {
-      var u = userById(e.ownerUid);
-      rows.push([e.date, e.staffName, u.employeeId || "", whName(e.warehouse), e.outWarehouse ? outName(e) : whName(e.warehouse), clock(e.inAt), e.outAt ? clock(e.outAt) : "", e.outAt ? hours((e.outAt - e.inAt) / 60000) : "",
-        e.inLoc ? e.inLoc.lat + " " + e.inLoc.lng : "", e.outLoc ? e.outLoc.lat + " " + e.outLoc.lng : "", e.source, e.editedBy || "", e.note || ""]);
+    var showKD = (isCEO() || isHR()) && fixedOt();
+    var rows = [["Date", "Day", "Staff", "Employee ID", "Clock-ins", "Worked", "Regular hours", "Regular (decimal)", "Overtime", "Overtime (decimal)", "OT status", "OT approved (decimal)"].concat(showKD ? ["OT KD (approved)"] : []).concat(["Added / edited by", "Note"])];
+    teDays(m, st.office.timeStaff || "all").reverse().forEach(function (r) {
+      var o = r.ot, ty = r.type;
+      rows.push([r.date, ty === "normal" ? new Date(r.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" }) : holidayName(r.date) || "Friday (all overtime)", r.name, r.u.employeeId || "",
+        r.entries.map(function (e) { return whName(e.warehouse) + " " + clock(e.inAt) + "-" + (e.outAt ? clock(e.outAt) : "open"); }).join(" / "),
+        hm(r.c.worked), hm(r.regMin), Math.round(r.regMin / 60 * 100) / 100, r.otMin ? hm(r.otMin) : "", Math.round(r.otMin / 60 * 100) / 100, o ? o.status + (o.manual ? " (added by hand)" : "") : r.can ? (r.c.ot ? "not sent yet" : "") : "no OT",
+        Math.round(r.approved / 60 * 100) / 100].concat(showKD ? [otKD(r.approved)] : [])
+        .concat([r.entries.map(function (e) { return e.source === "supervisor" ? "added by " + (e.editedBy || "office") : e.editedBy ? "edited by " + e.editedBy : ""; }).filter(Boolean).concat(o && o.manual ? ["OT by " + (o.manualBy || "")] : []).join(" / "),
+          r.entries.map(function (e) { return e.note || ""; }).concat(o && o.manualNote ? [o.manualNote] : []).filter(Boolean).join(" / ")]));
     });
-    saveFile(new Blob(["﻿" + rows.map(csvLine).join("\r\n")], { type: "text/csv" }), "Attendance " + monthLabel(m) + ".csv");
+    saveFile(new Blob(["\ufeff" + rows.map(csvLine).join("\r\n")], { type: "text/csv" }), "Attendance and OT " + monthLabel(m) + ".csv");
   }
 
   // ---- Hours & OT report for HR (7.16: replaces payroll – HR makes the payroll themselves from these numbers) ----
@@ -3483,11 +3668,13 @@
       var days = {}, open = 0;
       att.forEach(function (e) { days[e.date] = 1; if (!e.outAt) open++; });
       var ots = st.allOt.filter(function (o) { return o.ownerUid === u.uid && monthOf(o.date) === m; });
-      var mins = { normal: 0, rest: 0, holiday: 0 };
+      var mins = { normal: 0, rest: 0, holiday: 0 }, reg = 0, dd = {};
+      att.forEach(function (e) { if (e.outAt) (dd[e.date] = dd[e.date] || []).push(e); });
+      Object.keys(dd).forEach(function (d) { reg += dayCalc(dd[d], u, d, true).regular; });
       ots.filter(function (o) { return o.status === "approved"; }).forEach(function (o) { mins[o.dayType || "normal"] += o.approvedMin || 0; });
       var ot = mins.normal + mins.rest + mins.holiday;
       var pend = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || o.otMin || 0; });
-      return { uid: u.uid, name: u.name, employeeId: u.employeeId || "", shift: shiftOf(u).name, days: Object.keys(days).length, workedMin: sum(att, attMin), open: open,
+      return { uid: u.uid, name: u.name, employeeId: u.employeeId || "", shift: shiftOf(u).name, days: Object.keys(days).length, workedMin: sum(att, attMin), regMin: reg, open: open,
         mins: mins, ot: ot, pending: pend, otKD: Number(c.calc) === 1 ? Math.round(ot / 60 * Number(c.hourKD) * 1000) / 1000 : null };
     });
   }
@@ -3501,20 +3688,20 @@
     var otTot = T(function (r) { return r.ot; }), pend = T(function (r) { return r.pending; }), open = T(function (r) { return r.open; });
     var h = '<a class="link back-link" href="#/time">← Time</a><h1>Hours &amp; OT report</h1><p class="sub">For HR: days and hours worked and the overtime approved in ' + esc(monthLabel(m)) +
       ". Only finally approved overtime counts; the rest shows as waiting.</p>" + monthChips("#/hours/", m, keys) +
-      '<div class="kpis">' + kpi("Staff", rows.length, "") + kpi("Hours worked", hours(T(function (r) { return r.workedMin; })), "h") +
+      '<div class="kpis">' + kpi("Staff", rows.length, "") + kpi("Regular hours", hours(T(function (r) { return r.regMin; })), "h", "worked " + hours(T(function (r) { return r.workedMin; })) + " h") +
       kpi("Overtime approved", hours(otTot), "h", fx ? kd(otTot / 60 * Number(c.hourKD)) + " KD at " + kd(c.hourKD) + " KD/h" : "", true) + kpi("OT waiting", hm(pend), "", "not approved yet", pend > 0) + "</div>";
     if (pend) h += '<div class="banner warn" style="margin-top:12px">' + hm(pend) + ' of overtime is still waiting for approval and isn\'t counted yet. <a href="#/time/ot">Approve overtime</a></div>';
     if (open) h += '<div class="banner warn" style="margin-top:8px">' + plural(open, "clock-in") + ' without a clock-out this month (not counted in the hours). <a href="#/time/entries/' + m + '">Check time entries</a></div>';
     h += '<div class="btn-row" style="margin:14px 0"><button class="btn primary" data-act="hrs-share" data-m="' + m + '">' + (canShare() ? ICON.whatsapp + "Share PDF" : ICON.share + "Share PDF") + "</button>" +
       '<button class="btn" data-act="hrs-pdf" data-m="' + m + '">' + ICON.pdf + 'PDF</button><button class="btn" data-act="hrs-xls" data-m="' + m + '">' + ICON.pdf + "Excel</button></div>" +
       '<p class="sub" style="font-size:12.5px;margin:-6px 0 10px">Tap a name to see every day: clock in / out, hours and overtime.</p>';
-    h += '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th><th>Emp. ID</th><th class="r">Days</th><th class="r">Hours worked</th><th class="r">OT h</th><th class="r">Friday h</th><th class="r">Holiday h</th><th class="r">OT total</th>' +
+    h += '<div class="card flush table-wrap"><table><thead><tr><th>Staff</th><th>Emp. ID</th><th class="r">Days</th><th class="r">Regular h</th><th class="r">Worked h</th><th class="r">OT h</th><th class="r">Friday h</th><th class="r">Holiday h</th><th class="r">OT total</th>' +
       (fx ? '<th class="r">OT KD</th>' : "") + '<th class="r">Waiting</th></tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr><td><a href="#/hours/' + m + "/" + esc(r.uid) + '"><b>' + esc(r.name) + "</b></a></td><td>" + esc(r.employeeId) + '</td><td class="r">' + r.days + '</td><td class="r">' + hours(r.workedMin) +
+        return '<tr><td><a href="#/hours/' + m + "/" + esc(r.uid) + '"><b>' + esc(r.name) + "</b></a></td><td>" + esc(r.employeeId) + '</td><td class="r">' + r.days + '</td><td class="r"><b>' + hours(r.regMin) + '</b></td><td class="r">' + hours(r.workedMin) +
           '</td><td class="r">' + hours(r.mins.normal) + '</td><td class="r">' + hours(r.mins.rest) + '</td><td class="r">' + hours(r.mins.holiday) + '</td><td class="r"><b>' + hours(r.ot) + "</b></td>" +
           (fx ? '<td class="r">' + kd(r.otKD) + "</td>" : "") + '<td class="r">' + (r.pending ? '<span class="warnline">' + hm(r.pending) + "</span>" : "—") + "</td></tr>";
-      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td class="r"><b>' + T(function (r) { return r.days; }) + '</b></td><td class="r"><b>' + hours(T(function (r) { return r.workedMin; })) +
+      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td class="r"><b>' + T(function (r) { return r.days; }) + '</b></td><td class="r"><b>' + hours(T(function (r) { return r.regMin; })) + '</b></td><td class="r"><b>' + hours(T(function (r) { return r.workedMin; })) +
       '</b></td><td class="r">' + hours(T(function (r) { return r.mins.normal; })) + '</td><td class="r">' + hours(T(function (r) { return r.mins.rest; })) + '</td><td class="r">' + hours(T(function (r) { return r.mins.holiday; })) +
       '</td><td class="r"><b>' + hours(otTot) + "</b></td>" + (fx ? '<td class="r"><b>' + kd(otTot / 60 * Number(c.hourKD)) + "</b></td>" : "") + '<td class="r">' + (pend ? hm(pend) : "—") + "</td></tr></tbody></table></div>";
     return h;
@@ -3530,7 +3717,7 @@
     Object.keys(ots).forEach(function (d) { dates[d] = dates[d] || []; });
     return Object.keys(dates).sort().map(function (d) {
       var es = dates[d], o = ots[d];
-      return { date: d, entries: es, worked: sum(es, attMin), ot: o || null, type: o ? o.dayType || "normal" : "" };
+      return { date: d, entries: es, worked: sum(es, attMin), reg: dayCalc(es.filter(function (e) { return e.outAt; }), userById(uid), d, true).regular, ot: o || null, type: o ? o.dayType || "normal" : dayType(d) };
     });
   }
   function viewHoursPerson(m, uid) {
@@ -3541,16 +3728,16 @@
       '<p class="sub">' + esc(u.employeeId || "No employee ID") + " · " + esc(u.department || "") + " · " + esc(shiftLabel(shiftOf(u))) + "</p>" +
       '<div class="btn-row" style="margin-bottom:14px"><button class="btn primary" data-act="hrs-share" data-m="' + m + '" data-uid="' + esc(uid) + '">' + ICON.share + "Share PDF</button>" +
       '<button class="btn" data-act="hrs-pdf" data-m="' + m + '" data-uid="' + esc(uid) + '">' + ICON.pdf + "PDF</button></div>" +
-      '<div class="kpis">' + kpi("Days worked", r.days, "") + kpi("Hours worked", hours(r.workedMin), "h", hm(r.workedMin)) + kpi("Overtime approved", hours(r.ot), "h", r.otKD != null ? kd(r.otKD) + " KD" : "", true) +
+      '<div class="kpis">' + kpi("Days worked", r.days, "") + kpi("Regular hours", hours(r.regMin), "h", "worked " + hm(r.workedMin)) + kpi("Overtime approved", hours(r.ot), "h", r.otKD != null ? kd(r.otKD) + " KD" : "", true) +
       kpi("OT waiting", hm(r.pending), "", "", r.pending > 0) + "</div>";
     if (!days.length) return h + '<div class="card empty" style="margin-top:12px"><b>No attendance this month</b></div>';
-    h += '<div class="section-title"><h2>Every day</h2></div><div class="card flush table-wrap"><table><thead><tr><th>Date</th><th>Warehouse</th><th>In</th><th>Out</th><th class="r">Hours</th><th class="r">OT asked</th><th class="r">OT approved</th><th>Status</th></tr></thead><tbody>' +
+    h += '<div class="section-title"><h2>Every day</h2></div><div class="card flush table-wrap"><table><thead><tr><th>Date</th><th>Warehouse</th><th>In</th><th>Out</th><th class="r">Worked</th><th class="r">Regular</th><th class="r">OT asked</th><th class="r">OT approved</th><th>Status</th></tr></thead><tbody>' +
       days.map(function (d) {
         var o = d.ot, wh = d.entries.map(function (e) { return whName(e.warehouse) + (e.outWarehouse && e.outWarehouse !== e.warehouse ? " → " + outName(e) : ""); }).join(", ");
         return "<tr><td>" + esc(fmtDate(d.date)) + (d.type && d.type !== "normal" ? '<br><span class="warnline">' + esc(holidayName(d.date) || DAY_LABEL[d.type]) + "</span>" : "") + "</td><td>" + esc(wh || "—") + "</td><td>" +
           d.entries.map(function (e) { return clock(e.inAt); }).join("<br>") + "</td><td>" + d.entries.map(function (e) { return e.outAt ? clock(e.outAt) : '<span class="warnline">open</span>'; }).join("<br>") +
-          '</td><td class="r">' + hm(d.worked) + '</td><td class="r">' + (o ? hm(o.otMin || 0) : "—") + '</td><td class="r">' + (o && o.status === "approved" ? "<b>" + hm(o.approvedMin || 0) + "</b>" : "—") + "</td><td>" + (o ? otChip(o) : "") + "</td></tr>";
-      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td class="r"><b>' + hm(r.workedMin) + '</b></td><td></td><td class="r"><b>' + hm(r.ot) + "</b></td><td></td></tr></tbody></table></div>";
+          '</td><td class="r">' + hm(d.worked) + '</td><td class="r"><b>' + hm(d.reg) + '</b></td><td class="r">' + (o ? hm(o.otMin || 0) + (o.manual ? " ✍" : "") : "—") + '</td><td class="r">' + (o && o.status === "approved" ? "<b>" + hm(o.approvedMin || 0) + "</b>" : "—") + "</td><td>" + (o ? otChip(o) : "") + "</td></tr>";
+      }).join("") + '<tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td class="r"><b>' + hm(r.workedMin) + '</b></td><td class="r"><b>' + hm(r.regMin) + '</b></td><td></td><td class="r"><b>' + hm(r.ot) + "</b></td><td></td></tr></tbody></table></div>";
     return h;
   }
 
@@ -3572,9 +3759,9 @@
     if (!window.EZBackup) { toast("Excel isn't available."); return; }
     var c = tcfg().ot, fx = Number(c.calc) === 1, rows = hoursRows(m);
     var sheets = [
-      { name: "Summary", rows: [["Month", "Staff", "Employee ID", "Shift", "Days worked", "Hours worked", "Hours (decimal)", "OT normal h", "OT Friday h", "OT holiday h", "OT total h"].concat(fx ? ["OT KD"] : []).concat(["OT waiting h", "Open clock-ins"])]
+      { name: "Summary", rows: [["Month", "Staff", "Employee ID", "Shift", "Days worked", "Hours worked", "Hours (decimal)", "Regular h", "OT normal h", "OT Friday h", "OT holiday h", "OT total h"].concat(fx ? ["OT KD"] : []).concat(["OT waiting h", "Open clock-ins"])]
         .concat(rows.map(function (r) {
-          return [monthLabel(m), r.name, r.employeeId, r.shift, r.days, hm(r.workedMin), Math.round(r.workedMin / 60 * 100) / 100, Number(hours(r.mins.normal)), Number(hours(r.mins.rest)), Number(hours(r.mins.holiday)), Number(hours(r.ot))]
+          return [monthLabel(m), r.name, r.employeeId, r.shift, r.days, hm(r.workedMin), Math.round(r.workedMin / 60 * 100) / 100, Math.round(r.regMin / 60 * 100) / 100, Number(hours(r.mins.normal)), Number(hours(r.mins.rest)), Number(hours(r.mins.holiday)), Number(hours(r.ot))]
             .concat(fx ? [r.otKD] : []).concat([Number(hours(r.pending)), r.open]);
         })) },
       { name: "Attendance", rows: [["Date", "Staff", "Employee ID", "Clock-in warehouse", "Clock-out warehouse", "In", "Out", "Hours", "Hours (decimal)", "Source", "Edited by", "Note"]]
@@ -3921,6 +4108,7 @@
       case "att-out": attOut(); break;
       case "att-switch": attSwitch(); break;
       case "entry-add": entrySheet(null, el.getAttribute("data-uid")); break;
+      case "ot-add": otAddSheet(el.getAttribute("data-uid"), el.getAttribute("data-date")); break;
       case "entry-edit": entrySheet(el.getAttribute("data-id")); break;
       case "ot-check": otDecide(el.getAttribute("data-id"), "check"); break;
       case "ot-ceo": otDecide(el.getAttribute("data-id"), "ceo"); break;

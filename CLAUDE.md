@@ -1144,6 +1144,19 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.43 (owner: "overtime not mixed with the regular hours – show OT separately; add OT and attendance by hand when someone forgot or the phone was
+  repaired; whoever works on Friday comes under OT automatically; easy format, accurate calculation, OT amount"): Time → **Time entries** is now one row per
+  person per day, grouped by date (`teDays`, `timeEntries` in app.js): the clock-ins (Edit each), **Regular** box (blue) and **Overtime** box (orange, KD under
+  it for the CEO / HR / owner) side by side, OT status, "Set OT by hand"; Friday / holiday dates and rows in orange "all hours are overtime". Top boxes:
+  Regular hours, Overtime (Friday / holiday part), OT approved (+ waiting), OT amount (all OT × 1.500 KD / h, approved part). `dayCalc` returns `regular`
+  (= worked − the time that counts for OT, before rounding) and `otRaw`. **⏱ + Add overtime** (`otAddSheet`, office, never yourself): staff, date, hours +
+  minutes, reason chips (forgot / phone repaired / no signal / outside the app / correction), customer, details → `ot/{uid_date}` pending with `manual: true`,
+  `manualBy/ByUid/At/Note` (shows "✍ Added by hand" everywhere; `syncOtDay` never overwrites a manual day; replaces only a pending / rejected day); ping
+  `_office`. "+ Add attendance" (was "+ Add entry") has reason chips and a live preview of regular / OT / KD. **Friday OT for everyone**: `otDay(u, date)` =
+  clocks, not manager / admin (`noOtRole`), and a Regular (no-OT) shift gets OT on Friday / holidays (`regShift`); `dropMgmt` keeps Regular-shift OT.
+  `otSweep()` (office phones, 8 s after data loads): makes the missing pending OT day for closed clock-ins from the last 31 days (not before 2026-12-01) –
+  never changes an existing one. My time: "Regular hours" KPI and Regular / OT per day. Hours & OT report: "Regular h" column (summary, person page, Excel).
+  CSV = one line per person per day with Regular / Overtime / status / KD. `S.saveOtDay(day, strict)`. No rules change. sw.js cache v57.
 - 8.9.42 (owner: "maintenance not finished – they did the work and we watch if it works properly, or the team comes back tomorrow – need a pause option"):
   maintenance.js **⏸ Pause – continue later** (job page, while the team is on site / working; whoever may start / finish it, the reporter, or office): sheet with
   reasons `PAUSE` (👁 Observation – checking it works properly, 📅 Team comes back tomorrow, 🗓️ another day, 🔩 waiting for spare parts, 💰 waiting for
