@@ -2498,13 +2498,13 @@
     doc.setFont("helvetica", "bold");
     doc.setFontSize(15);
     doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text("GENERATOR DIESEL – MONTH SUMMARY", M + W, 16, { align: "right" });
+    doc.text(d.title || "GENERATOR DIESEL – MONTH SUMMARY", M + W, 16, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setFontSize(10.5);
     doc.text(String(d.period || ""), M + W, 23, { align: "right" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.text(fitText(doc, "Generators: " + (d.gens || ""), W * 0.7), M + W, 29, { align: "right" });
+    doc.text(fitText(doc, d.sub != null ? d.sub : "Generators: " + (d.gens || ""), W * 0.7), M + W, 29, { align: "right" });
     var y = 40, letters = "ABCDEFGH";
     section(doc, "A. SUMMARY", y);
     y += 2;
@@ -2537,7 +2537,7 @@
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
     });
-    footer(doc, { claimNo: "Generator diesel · " + (d.period || "") });
+    footer(doc, { claimNo: (d.foot || "Generator diesel") + " · " + (d.period || "") });
     return doc;
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }

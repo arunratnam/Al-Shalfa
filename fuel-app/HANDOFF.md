@@ -230,6 +230,18 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.36 **Agent commission** (owner: "customers through agents – fixed amount or by the customer's CBM; worked out every month; adjust / change;
+  records kept; very confidential – only people I allow, nobody else even sees it"): `web/commission.js` (More → "Agent commission", `#/comm`; only the
+  **main owner** and the people he adds on the page's 🔒 Access tab – `commcfg/main` {uids, names}; nothing on People). Agents `commagents`, customer deals
+  `commdeals` {agentId, customerId, rates [{from YYYY-MM, type fixed | cbm | pct, amount, rentType cbm | fixed, rent, basis avg | end, note}], to, history} –
+  "Change commission" adds a rate from a month (older months keep the old one), "End" sets the last month. CBM = the customer's stock from the goods notes
+  (all warehouses, `EZInv.stockCust` events): **daily average** over the month (default) or month-end. Months `commmonths/{ym}` {lines [{…, cbm, cbmSet, calc, adj,
+  adjNote, total}], total, status open | confirmed, paid {agentId: {amount, method, note, at, by}}, history}: finished months are saved by the app by themselves
+  (`autoRun`, last 24 months), open months follow the stock (`sync`), ✏️ Adjust (typed CBM and / or + / − KD with a reason), 💵 Mark paid per agent, ✅ Confirm
+  locks the month (only the main owner reopens), PDF (`buildGenMonthly` with `title / sub / foot`), Excel month / all months, record of changes.
+  Example tested: UMAMI 150 CBM from 1 Oct + 44 CBM on 15 Nov at 1.000 KD / CBM → Oct 150.000, Nov 173.467, Dec 194.000 (1.200 from Dec → 232.800).
+  Rules (publish!): `commOk()` = isMainOwner or uid in commcfg/main.uids; commcfg write main owner; delete main owner; confirmed months only the main owner.
+  Tested on the emulator: staff 403 on every collection and on adding themselves; allowed person 200; allowed person can't change a confirmed month. sw.js cache v50.
 - 8.9.35 (owner: overtime approval row looked collapsed – name / details squeezed into a narrow column beside 3 buttons): Time → Overtime to approve rows
   (`otRow` in app.js) are now cards `.day-row.ot-row`: name + date | OT + KD on top, Worked / shift chips, customer + details full width (red bar), checked-by line,
   buttons along the bottom (equal width on phones, See time entries under them). CSS `.ot-*`. No rules change, no APK.

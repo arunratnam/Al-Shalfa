@@ -1144,6 +1144,18 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.36 **Agent commission** (owner: "customers through agents – fixed amount or by the customer's CBM; worked out every month; adjust / change;
+  records kept; very confidential – only people I allow, nobody else even sees it"): `web/commission.js` (More → "Agent commission", `#/comm`; only the
+  **main owner** and the people he adds on the page's 🔒 Access tab – `commcfg/main` {uids, names}; nothing on People). Agents `commagents`, customer deals
+  `commdeals` {agentId, customerId, rates [{from YYYY-MM, type fixed | cbm | pct, amount, rentType cbm | fixed, rent, basis avg | end, note}], to, history} –
+  "Change commission" adds a rate from a month (older months keep the old one), "End" sets the last month. CBM = the customer's stock from the goods notes
+  (all warehouses, `EZInv.stockCust` events): **daily average** over the month (default) or month-end. Months `commmonths/{ym}` {lines [{…, cbm, cbmSet, calc, adj,
+  adjNote, total}], total, status open | confirmed, paid {agentId: {amount, method, note, at, by}}, history}: finished months are saved by the app by themselves
+  (`autoRun`, last 24 months), open months follow the stock (`sync`), ✏️ Adjust (typed CBM and / or + / − KD with a reason), 💵 Mark paid per agent, ✅ Confirm
+  locks the month (only the main owner reopens), PDF (`buildGenMonthly` with `title / sub / foot`), Excel month / all months, record of changes.
+  Example tested: UMAMI 150 CBM from 1 Oct + 44 CBM on 15 Nov at 1.000 KD / CBM → Oct 150.000, Nov 173.467, Dec 194.000 (1.200 from Dec → 232.800).
+  Rules (publish!): `commOk()` = isMainOwner or uid in commcfg/main.uids; commcfg write main owner; delete main owner; confirmed months only the main owner.
+  Tested on the emulator: staff 403 on every collection and on adding themselves; allowed person 200; allowed person can't change a confirmed month. sw.js cache v50.
 - 8.9.35 (owner: OT approval row squeezed into a narrow column by the 3 buttons): `otRow` (app.js) is a card `.day-row.ot-row` – name + date left, "OT 2h 30m" + KD right
   on top; chips "⏱ Worked 12h 48m" / "🕘 shift"; customer + work details full width with a red left bar; "✔ Checked by …"; buttons along the bottom (equal width on
   phones, "See time entries" under them; right-aligned on PC). CSS `.ot-*`. No rules change.

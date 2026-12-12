@@ -445,6 +445,29 @@ service cloud.firestore {
       allow read, write: if isOwner();
     }
     // ---- 8.7.2 warehouse capacity: total CBM / SQM per warehouse + customers' start CBM – the MAIN owner only ----
+    // ---- 8.9.36 agent commission: confidential – the main owner and only the people he lists in commcfg/main.uids ----
+    function commOk() {
+      return isMainOwner() || (active() && exists(/databases/$(database)/documents/commcfg/main)
+        && request.auth.uid in get(/databases/$(database)/documents/commcfg/main).data.get('uids', []));
+    }
+    match /commcfg/{id} {
+      allow read: if commOk();
+      allow write: if isMainOwner();
+    }
+    match /commagents/{id} {
+      allow read, create, update: if commOk();
+      allow delete: if isMainOwner();
+    }
+    match /commdeals/{id} {
+      allow read, create, update: if commOk();
+      allow delete: if isMainOwner();
+    }
+    match /commmonths/{id} {
+      allow read, create: if commOk();
+      // a confirmed month is kept as it is – only the main owner changes (reopens) it
+      allow update: if isMainOwner() || (commOk() && resource.data.get('status', '') != 'confirmed');
+      allow delete: if isMainOwner();
+    }
     match /whcap/{id} {
       allow read, write: if isMainOwner();
     }

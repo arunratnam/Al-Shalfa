@@ -1,0 +1,570 @@
+/*
+ * 8.9.36 Agent commission (owner: "some customers came through agents – some agents a fixed amount, some by the customer's CBM;
+ * calculated automatically every month; adjust / change when needed; records always kept; very confidential – only people I allow,
+ * nobody else even sees the option").
+ *
+ * More → "Agent commission" (#/comm) – shown ONLY to the main owner and the people he adds on the page's 🔒 Access tab.
+ * Nothing about it is on People or anywhere else; for everyone else the data is refused by the rules (commOk()).
+ *   commcfg/main      {uids [], names {uid: name}, at, by}                       – who may use it (main owner writes)
+ *   commagents/{id}   {name, phone, note, active, at, by, byUid}
+ *   commdeals/{id}    {agentId, customerId, customerName, rates [{from "YYYY-MM", type fixed|cbm|pct, amount, rentType cbm|fixed, rent,
+ *                      basis avg|end, note, at, by}], to "YYYY-MM" | "", note, history [{at, by, text}], at, by, byUid}
+ *                      – a change of commission adds a rate "from month" (older months keep the old rate)
+ *   commmonths/{ym}   {ym, lines [{dealId, agentId, agentName, customerId, customerName, type, amount, rentType, rent, basis, cbm, cbmSet,
+ *                      rentKD, calc, adj, adjNote, total}], total, status open|confirmed, paid {agentId: {amount, method, note, at, by}},
+ *                      history [...], autoAt, updatedAt, confirmedAt/By}
+ * CBM of a customer = its stock from the goods notes (all warehouses, moves cancel out): daily average over the month (default) or the
+ * month-end CBM. Open months follow the stock by themselves; a finished month is saved automatically; "Confirm" locks a month
+ * (only the main owner reopens it).
+ */
+(function () {
+  "use strict";
+  var A = null;
+  var C = { ok: false, cfg: null, agents: [], deals: [], months: {}, ym: "", tab: "month", stock: {}, busy: {}, unsub: [], retry: null, sig: {}, autoRan: "" };
+
+  function e(s) { return A.esc(s); }
+  function num(x) { return Number(x) || 0; }
+  function r3(x) { return Math.round(num(x) * 1000) / 1000; }
+  function kd3(x) { return r3(x).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
+  function c3(x) { return r3(x).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
+  function db() { return A.S.db(); }
+  function me() { return A.st.user || {}; }
+  function ymNow() { return A.today().slice(0, 7); }
+  function addYm(ym, n) { var d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2); }
+  function monName(ym) { return new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" }); }
+  function lastDay(ym) { return ym + "-" + ("0" + new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate()).slice(-2); }
+  function addDay(ds) { var d = new Date(ds + "T12:00:00"); d.setDate(d.getDate() + 1); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function isMain() { return !!(A && A.isMainOwner && A.isMainOwner()); }
+  function can() {
+    A = A || window.EZApp;
+    if (!A || !A.st.user) return false;
+    if (isMain() && !C.dataOn) { C.ok = true; watchData(); } // the owner's details may arrive after the start
+    return isMain() || C.ok;
+  }
+  function custList() { return (window.EZWh && window.EZWh.customers && window.EZWh.customers()) || []; }
+  function custName(id) { var c = custList().filter(function (x) { return x.id === id; })[0]; return c ? c.name : ""; }
+  function agent(id) { return C.agents.filter(function (a) { return a.id === id; })[0] || null; }
+  function hist(text) { return { at: Date.now(), by: me().name || "", byUid: me().uid || "", text: text }; }
+  function FV() { return firebase.firestore.FieldValue; }
+  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell the owner)." : m; }
+
+  var TYPES = { fixed: "Fixed amount", cbm: "KD per CBM", pct: "% of the rent" };
+  var BASIS = { avg: "Daily average CBM", end: "Month-end CBM" };
+
+  /* ---------- rates ---------- */
+  function rates(d) { return (d.rates || []).slice().sort(function (a, b) { return (a.from || "").localeCompare(b.from || ""); }); }
+  function rateFor(d, ym) {
+    if (d.to && ym > d.to) return null;
+    var r = null;
+    rates(d).forEach(function (x) { if ((x.from || "") <= ym) r = x; });
+    return r;
+  }
+  function rateText(r) {
+    if (!r) return "—";
+    if (r.type === "fixed") return kd3(r.amount) + " KD a month";
+    if (r.type === "cbm") return kd3(r.amount) + " KD per CBM · " + (r.basis === "end" ? "month-end CBM" : "daily average CBM");
+    return num(r.amount) + " % of the rent (" + (r.rentType === "fixed" ? kd3(r.rent) + " KD a month" : kd3(r.rent) + " KD per CBM") + ")";
+  }
+  function amountOf(r, cbm) {
+    if (!r) return { rentKD: 0, calc: 0 };
+    if (r.type === "fixed") return { rentKD: 0, calc: r3(r.amount) };
+    if (r.type === "cbm") return { rentKD: 0, calc: r3(cbm * num(r.amount)) };
+    var rent = r.rentType === "fixed" ? num(r.rent) : cbm * num(r.rent);
+    return { rentKD: r3(rent), calc: r3(rent * num(r.amount) / 100) };
+  }
+
+  /* ---------- customer CBM from the goods notes ---------- */
+  function loadCust(cid, force) {
+    var s = C.stock[cid];
+    if (C.busy[cid] || (!force && s && Date.now() - s.at < 120000)) return;
+    if (!window.EZInv || !window.EZInv.stockCust) return;
+    C.busy[cid] = true;
+    window.EZInv.stockCust(cid).then(function (bs) {
+      var ev = [];
+      bs.forEach(function (b) { (b.ev || []).forEach(function (v) { ev.push([v.date || "", (v.type === "out" || v.type === "mvout" ? -1 : 1) * num(v.cbm)]); }); });
+      ev.sort(function (a, b) { return a[0].localeCompare(b[0]); });
+      C.stock[cid] = { at: Date.now(), ev: ev };
+      C.busy[cid] = false;
+      A.refresh();
+    }).catch(function () { C.busy[cid] = false; C.stock[cid] = C.stock[cid] || { at: Date.now(), ev: [], err: true }; A.refresh(); });
+  }
+  /** CBM of a customer for a month: daily average (days 1 … last, or today for this month) or the CBM on the last day */
+  function cbmFor(cid, ym, basis) {
+    var s = C.stock[cid];
+    if (!s) return null;
+    var first = ym + "-01", last = ym === ymNow() ? A.today() : lastDay(ym);
+    if (last < first) return 0;
+    var ev = s.ev, i = 0, bal = 0;
+    while (i < ev.length && ev[i][0] < first) { bal += ev[i][1]; i++; }
+    if (basis === "end") { while (i < ev.length && ev[i][0] <= last) { bal += ev[i][1]; i++; } return r3(Math.max(0, bal)); }
+    var sum = 0, days = 0;
+    for (var d = first; d <= last; d = addDay(d)) {
+      while (i < ev.length && ev[i][0] <= d) { bal += ev[i][1]; i++; }
+      sum += Math.max(0, bal); days++;
+    }
+    return days ? r3(sum / days) : 0;
+  }
+
+  /* ---------- a month's lines ---------- */
+  function dealsFor(ym) { return C.deals.filter(function (d) { return !!rateFor(d, ym); }); }
+  function needStock(ym) { var miss = false; dealsFor(ym).forEach(function (d) { var r = rateFor(d, ym); if (r && !C.stock[d.customerId]) { miss = true; loadCust(d.customerId); } }); return miss; }
+  function lineCalc(d, ym, keep) {
+    var r = rateFor(d, ym), a = agent(d.agentId) || {};
+    var cbm = cbmFor(d.customerId, ym, r.basis || "avg");
+    var cset = keep && keep.cbmSet != null && keep.cbmSet !== "" ? num(keep.cbmSet) : null;
+    var am = amountOf(r, cset != null ? cset : num(cbm));
+    var adj = keep ? num(keep.adj) : 0;
+    return { dealId: d.id, agentId: d.agentId, agentName: a.name || "", customerId: d.customerId, customerName: d.customerName || custName(d.customerId),
+      type: r.type, amount: num(r.amount), rentType: r.rentType || "", rent: num(r.rent), basis: r.basis || "avg", cbm: num(cbm), cbmSet: cset,
+      rentKD: am.rentKD, calc: am.calc, adj: r3(adj), adjNote: keep ? keep.adjNote || "" : "", total: r3(am.calc + adj) };
+  }
+  /** {lines, total, doc, live, loading} – confirmed months come from the saved record; open ones are worked out now (saved adjustments kept) */
+  function monthData(ym) {
+    var doc = C.months[ym] || null;
+    if (doc && doc.status === "confirmed") return { ym: ym, doc: doc, lines: doc.lines || [], total: num(doc.total), live: false };
+    if (needStock(ym)) return { ym: ym, doc: doc, lines: [], total: 0, loading: true };
+    var keep = {};
+    ((doc && doc.lines) || []).forEach(function (l) { keep[l.dealId] = l; });
+    var lines = dealsFor(ym).map(function (d) { return lineCalc(d, ym, keep[d.id]); });
+    lines.sort(function (a, b) { return (a.agentName || "").localeCompare(b.agentName || "") || (a.customerName || "").localeCompare(b.customerName || ""); });
+    var total = r3(lines.reduce(function (s, l) { return s + l.total; }, 0));
+    return { ym: ym, doc: doc, lines: lines, total: total, live: true };
+  }
+  function sigOf(m) { return JSON.stringify(m.lines.map(function (l) { return [l.dealId, l.agentName, l.customerName, l.type, l.amount, l.rent, l.basis, l.cbm, l.cbmSet, l.calc, l.adj, l.adjNote]; })); }
+  /** keep the saved record of an open month in step (finished months are saved by themselves; this month only once something was saved) */
+  function sync(m, force) {
+    if (!m.live || m.loading) return Promise.resolve();
+    var finished = m.ym < ymNow();
+    if (!m.doc && !finished && !force) return Promise.resolve();
+    var sg = sigOf(m);
+    if (!force && m.doc && C.sig[m.ym] === sg) return Promise.resolve();
+    if (!force && m.doc && sigOf({ lines: m.doc.lines || [] }) === sg) { C.sig[m.ym] = sg; return Promise.resolve(); }
+    C.sig[m.ym] = sg;
+    var data = { ym: m.ym, lines: m.lines, total: m.total, status: "open", updatedAt: Date.now() };
+    if (!m.doc) { data.autoAt = Date.now(); data.paid = {}; data.history = [hist(finished ? "Worked out by the app at the end of the month" : "Saved")]; }
+    return db().collection("commmonths").doc(m.ym).set(data, { merge: true }).catch(function () { C.sig[m.ym] = ""; });
+  }
+  /** every finished month since the first deal: worked out and kept (last 24 months) */
+  function autoRun() {
+    if (!can() || !C.loaded) return;
+    var first = "";
+    C.deals.forEach(function (d) { rates(d).forEach(function (r) { if (r.from && (!first || r.from < first)) first = r.from; }); });
+    if (!first) return;
+    var stop = ymNow(), from = addYm(stop, -24);
+    if (first < from) first = from;
+    for (var ym = first; ym <= stop; ym = addYm(ym, 1)) {
+      var m = monthData(ym);
+      if (!m.loading) sync(m);
+    }
+  }
+
+  /* ---------- data ---------- */
+  function unsubAll() { C.unsub.forEach(function (f) { try { f(); } catch (x) {} }); C.unsub = []; C.dataOn = false; }
+  function watchData() {
+    unsubAll();
+    C.dataOn = true;
+    var n = 0, done = function () { if (++n >= 3) { C.loaded = true; setTimeout(autoRun, 1500); } A.refresh(); }, f = [true, true, true];
+    function w(col, set, i) {
+      C.unsub.push(db().collection(col).onSnapshot(function (s) {
+        set(s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }));
+        if (f[i]) { f[i] = false; done(); } else { A.refresh(); if (C.loaded) setTimeout(autoRun, 800); }
+      }, function () { if (f[i]) { f[i] = false; done(); } }));
+    }
+    w("commagents", function (l) { C.agents = l.sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }); }, 0);
+    w("commdeals", function (l) { C.deals = l; }, 1);
+    w("commmonths", function (l) { var m = {}; l.forEach(function (x) { m[x.id] = x; }); C.months = m; }, 2);
+  }
+  function start() {
+    A = window.EZApp;
+    var u = me();
+    if (!u.uid || u.pending || u.active === false) return;
+    clearTimeout(C.retry);
+    var off = db().collection("commcfg").doc("main").onSnapshot(function (s) {
+      C.cfg = s.exists ? s.data() : { uids: [] };
+      var was = C.ok;
+      C.ok = isMain() || (C.cfg.uids || []).indexOf(u.uid) >= 0;
+      if (C.ok && !C.dataOn) watchData();
+      if (!C.ok && was) { unsubAll(); C.loaded = false; }
+      A.refresh();
+    }, function () {
+      // not allowed (yet): look again every 2 minutes, so a newly allowed person gets it without reopening the app
+      var was = C.ok;
+      if (isMain()) { C.cfg = { uids: [] }; return; }
+      C.ok = false; C.cfg = null; unsubAll(); C.loaded = false;
+      if (was) A.refresh();
+      C.retry = setTimeout(start, 120000);
+    });
+    C.unsubCfg = off;
+  }
+
+  /* ---------- views ---------- */
+  function hero(m) {
+    var agents = {}, paid = 0;
+    m.lines.forEach(function (l) { agents[l.agentId] = 1; });
+    var p = (m.doc && m.doc.paid) || {};
+    Object.keys(p).forEach(function (k) { paid += num(p[k].amount); });
+    var st = m.doc && m.doc.status === "confirmed" ? "🔒 Confirmed" : m.ym === ymNow() ? "⏱ This month so far – updates by itself" : m.ym > ymNow() ? "Coming month (estimate)" : "Worked out by the app – open";
+    return '<div class="cm-hero"><div class="cm-h1"><span>🔒 Agent commission</span><em>Only you' + (isMain() ? "" : " and the owner") + "</em></div>" +
+      '<div class="cm-mon"><button class="cm-nav" data-cm="prev" aria-label="Previous month">‹</button><b>' + e(monName(m.ym)) + '</b><button class="cm-nav" data-cm="next" aria-label="Next month">›</button></div>' +
+      '<div class="cm-big">' + kd3(m.total) + " <small>KD</small></div><div class=\"cm-st\">" + st + "</div>" +
+      '<div class="cm-k"><div><small>Agents</small><b>' + Object.keys(agents).length + '</b></div><div><small>Customers</small><b>' + m.lines.length + '</b></div><div><small>Paid</small><b>' + kd3(paid) + '</b></div><div><small>To pay</small><b>' + kd3(Math.max(0, m.total - paid)) + "</b></div></div></div>";
+  }
+  function tabs() {
+    var t = [["month", "📅 Month"], ["agents", "🤝 Agents & customers"], ["hist", "🗂 All months"]];
+    if (isMain()) t.push(["access", "🔒 Access"]);
+    return '<div class="chips cm-tabs">' + t.map(function (x) { return '<button class="chip' + (C.tab === x[0] ? " on" : "") + '" data-cm="tab" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
+  }
+  function basisLine(l) {
+    var c = l.cbmSet != null ? l.cbmSet : l.cbm;
+    if (l.type === "fixed") return "Fixed " + kd3(l.amount) + " KD · CBM " + c3(c);
+    var cb = c3(c) + " CBM" + (l.cbmSet != null ? " (typed)" : " (" + (l.basis === "end" ? "month end" : "daily average") + ")");
+    if (l.type === "cbm") return cb + " × " + kd3(l.amount) + " KD";
+    return (l.rentType === "fixed" ? "Rent " + kd3(l.rentKD) + " KD" : cb + " × " + kd3(l.rent) + " = rent " + kd3(l.rentKD) + " KD") + " × " + num(l.amount) + " %";
+  }
+  function viewMonth(m) {
+    if (m.loading) return '<div class="card empty"><b>Working out the CBM from the goods notes…</b></div>';
+    if (!m.lines.length) return '<div class="card empty"><b>No commission in ' + e(monName(m.ym)) + "</b>" + (C.agents.length ? "Add a customer to an agent on the Agents & customers tab." : "Start with “+ Add agent” on the Agents & customers tab.") + "</div>";
+    var locked = m.doc && m.doc.status === "confirmed", by = {}, order = [];
+    m.lines.forEach(function (l) { if (!by[l.agentId]) { by[l.agentId] = []; order.push(l.agentId); } by[l.agentId].push(l); });
+    var p = (m.doc && m.doc.paid) || {};
+    var h = order.map(function (aid) {
+      var ls = by[aid], tot = r3(ls.reduce(function (s, l) { return s + l.total; }, 0)), pd = p[aid], a = agent(aid) || {};
+      return '<div class="card cm-ag"><div class="cm-ag-h"><div><b>🤝 ' + e(ls[0].agentName || a.name || "Agent") + "</b>" + (a.phone ? "<span>" + e(a.phone) + "</span>" : "") + '</div><div class="cm-ag-t">' + kd3(tot) + " <small>KD</small></div></div>" +
+        ls.map(function (l, i) {
+          return '<div class="cm-ln"><div class="cm-ln1"><b>' + e(l.customerName || "Customer") + "</b><em>" + kd3(l.total) + "</em></div>" +
+            '<div class="cm-ln2">' + e(basisLine(l)) + (l.type !== "fixed" || l.adj ? " = " + kd3(l.calc) : "") + "</div>" +
+            (l.adj ? '<div class="cm-adj">' + (l.adj > 0 ? "+ " : "− ") + kd3(Math.abs(l.adj)) + " KD adjustment" + (l.adjNote ? " · " + e(l.adjNote) : "") + "</div>" : "") +
+            (!locked && m.ym <= ymNow() ? '<button class="link cm-edit" data-cm="adj" data-v="' + e(l.dealId) + '">✏️ Adjust</button>' : "") + "</div>";
+        }).join("") +
+        '<div class="cm-ag-f">' + (pd ? '<span class="status good">✅ Paid ' + kd3(pd.amount) + " KD · " + e(A.fmtDate(A.dateOf(pd.at))) + (pd.method ? " · " + e(pd.method) : "") + "</span>" + (isMain() || !locked ? '<button class="link" data-cm="unpay" data-v="' + e(aid) + '">Undo</button>' : "")
+          : m.ym <= ymNow() ? '<button class="btn small good" data-cm="pay" data-v="' + e(aid) + '">💵 Mark paid</button>' : "") + "</div></div>";
+    }).join("");
+    var acts = '<div class="row cm-acts">' +
+      (!locked && m.ym < ymNow() ? '<button class="btn small primary" data-cm="confirm">✅ Confirm ' + e(monName(m.ym)) + "</button>" : "") +
+      (locked && isMain() ? '<button class="btn small" data-cm="reopen">↩ Reopen</button>' : "") +
+      '<button class="btn small" data-cm="pdf">⬇ PDF</button>' + (A.canShare() ? '<button class="btn small" data-cm="share">↗ Share</button>' : "") +
+      '<button class="btn small" data-cm="xls">⬇ Excel</button><button class="btn small" data-cm="reload">↻ Recalculate</button></div>';
+    var note = locked ? '<p class="sub cm-note">🔒 Confirmed ' + e(A.fmtDate(A.dateOf(m.doc.confirmedAt))) + " by " + e(m.doc.confirmedBy || "") + " – kept as it is." + (isMain() ? " Reopen to change it." : "") + "</p>"
+      : '<p class="sub cm-note">Worked out from the goods notes (all warehouses). The figures follow the stock by themselves until you confirm the month.</p>';
+    var hh = (m.doc && m.doc.history) || [];
+    var log = hh.length ? '<details class="card cm-log"><summary>🗂 Record of changes (' + hh.length + ")</summary>" + hh.slice().reverse().map(function (x) { return "<div><b>" + e(A.fmtDate(A.dateOf(x.at))) + "</b> · " + e(x.by || "") + " – " + e(x.text || "") + "</div>"; }).join("") + "</details>" : "";
+    return h + acts + note + log;
+  }
+  function viewAgents() {
+    var h = '<div class="row cm-acts"><button class="btn small primary" data-cm="agent">+ Add agent</button></div>';
+    if (!C.agents.length) return h + '<div class="card empty"><b>No agents yet</b>Add an agent, then add the customers they brought and how they are paid.</div>';
+    return h + C.agents.map(function (a) {
+      var ds = C.deals.filter(function (d) { return d.agentId === a.id; });
+      return '<div class="card cm-ag' + (a.active === false ? " off" : "") + '"><div class="cm-ag-h"><div><b>🤝 ' + e(a.name) + "</b><span>" + e([a.phone, a.note].filter(Boolean).join(" · ")) + '</span></div><button class="link" data-cm="agent" data-v="' + e(a.id) + '">Edit</button></div>' +
+        (ds.length ? ds.map(function (d) {
+          var r = rateFor(d, ymNow()), rs = rates(d), ended = d.to && d.to < ymNow();
+          return '<div class="cm-ln"><div class="cm-ln1"><b>' + e(d.customerName || custName(d.customerId)) + "</b>" + (ended ? '<span class="status muted">Ended ' + e(monName(d.to)) + "</span>" : "") + "</div>" +
+            '<div class="cm-ln2">' + e(r ? rateText(r) : rs.length ? "Starts " + monName(rs[0].from) + " · " + rateText(rs[0]) : "—") + "</div>" +
+            (rs.length > 1 ? '<div class="cm-rates">' + rs.map(function (x) { return "From " + e(monName(x.from)) + ": " + e(rateText(x)) + (x.note ? " (" + e(x.note) + ")" : ""); }).join("<br>") + "</div>" : '<div class="cm-rates">From ' + e(monName((rs[0] || {}).from || ymNow())) + "</div>") +
+            '<div class="row cm-dbtn"><button class="btn small" data-cm="change" data-v="' + e(d.id) + '">✏️ Change commission</button>' + (!ended ? '<button class="btn small" data-cm="end" data-v="' + e(d.id) + '">⏹ End</button>' : '<button class="btn small" data-cm="unend" data-v="' + e(d.id) + '">▶ Start again</button>') +
+            ((d.history || []).length ? '<button class="link" data-cm="dhist" data-v="' + e(d.id) + '">Record</button>' : "") + "</div></div>";
+        }).join("") : '<p class="sub" style="margin:8px 0">No customers yet.</p>') +
+        '<div class="cm-ag-f"><button class="btn small primary" data-cm="deal" data-v="' + e(a.id) + '">+ Add customer</button></div></div>';
+    }).join("");
+  }
+  function viewHist() {
+    var list = Object.keys(C.months).sort().reverse();
+    if (list.indexOf(ymNow()) < 0) list.unshift(ymNow());
+    var rows = list.map(function (ym) {
+      var m = monthData(ym), paid = 0, p = (m.doc && m.doc.paid) || {};
+      Object.keys(p).forEach(function (k) { paid += num(p[k].amount); });
+      return '<tr data-cm-ym="' + ym + '"><td><b>' + e(monName(ym)) + "</b></td><td class=\"r\">" + (m.loading ? "…" : kd3(m.total)) + '</td><td class="r">' + kd3(paid) + "</td><td>" + (m.doc && m.doc.status === "confirmed" ? "🔒 Confirmed" : ym === ymNow() ? "⏱ So far" : "Open") + "</td></tr>";
+    }).join("");
+    return '<div class="card flush table-wrap"><table class="cm-tbl"><thead><tr><th>Month</th><th class="r">Commission KD</th><th class="r">Paid KD</th><th>Status</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+      '<div class="row cm-acts"><button class="btn small" data-cm="xlsall">⬇ Excel – all months</button></div><p class="sub cm-note">Tap a month to open it.</p>';
+  }
+  function viewAccess() {
+    var cf = C.cfg || {}, uids = cf.uids || [], names = cf.names || {};
+    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can see Agent commission</h3><p class="sub" style="margin:0 0 10px">Only you, and the people you add here. Nobody else sees the option anywhere in the app, and the data is locked for them.</p>' +
+      (uids.length ? uids.map(function (u) { return '<div class="cm-acc"><span>👤 ' + e(names[u] || u) + '</span><button class="btn small bad" data-cm="accdel" data-v="' + e(u) + '">Remove</button></div>'; }).join("") : '<p class="sub">Only you for now.</p>') +
+      '<button class="btn small primary" data-cm="accadd" style="margin-top:10px">+ Allow a person</button></div>';
+  }
+  function view() {
+    if (!can()) return '<div class="card empty"><b>Not available</b></div>';
+    if (!C.ym) C.ym = ymNow();
+    if (!C.loaded) return '<div class="card empty"><b>Loading…</b></div>';
+    var m = monthData(C.ym);
+    if (!m.loading && m.live) sync(m);
+    var body = C.tab === "agents" ? viewAgents() : C.tab === "hist" ? viewHist() : C.tab === "access" && isMain() ? viewAccess() : viewMonth(m);
+    return '<div class="cm">' + hero(m) + tabs() + body + "</div>";
+  }
+
+  /* ---------- sheets ---------- */
+  function agentSheet(id) {
+    var a = id ? agent(id) || {} : {};
+    A.sheet("<h2>" + (id ? "Edit agent" : "New agent") + '</h2><div class="stack"><div class="field"><label>Agent name</label><input id="cm-an" value="' + e(a.name || "") + '"></div>' +
+      '<div class="field"><label>Mobile (optional)</label><input id="cm-ap" inputmode="tel" value="' + e(a.phone || "") + '"></div>' +
+      '<div class="field"><label>Note (optional)</label><input id="cm-ao" value="' + e(a.note || "") + '"></div>' +
+      (id ? '<label class="fuel-tog"><input type="checkbox" id="cm-aa"' + (a.active !== false ? " checked" : "") + "> Active</label>" : "") +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-ago">Save</button></div></div>', function (el, close) {
+      el.querySelector("#cm-ago").onclick = function () {
+        var n = el.querySelector("#cm-an").value.trim();
+        if (!n) { A.toast("Type the agent's name"); return; }
+        var d = { name: n, phone: el.querySelector("#cm-ap").value.trim(), note: el.querySelector("#cm-ao").value.trim(), active: id ? el.querySelector("#cm-aa").checked : true, updatedAt: Date.now() };
+        if (!id) { d.at = Date.now(); d.by = me().name || ""; d.byUid = me().uid; }
+        (id ? db().collection("commagents").doc(id).update(d) : db().collection("commagents").add(d)).then(function () { close(); A.toast("Agent saved"); }).catch(function (er) { A.toast(errText(er)); });
+      };
+    });
+  }
+  function rateForm(r, withCust, aid) {
+    r = r || { type: "cbm", basis: "avg", rentType: "cbm", from: ymNow() };
+    var custs = custList().filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var used = C.deals.filter(function (d) { return d.agentId === aid; }).map(function (d) { return d.customerId; });
+    var months = [];
+    for (var i = -24; i <= 3; i++) months.push(addYm(ymNow(), i));
+    return (withCust ? '<div class="field"><label>Customer (brought by this agent)</label><select id="cm-cu"><option value="">Choose…</option>' + custs.filter(function (c) { return used.indexOf(c.id) < 0; }).map(function (c) { return '<option value="' + e(c.id) + '">' + e(c.name) + "</option>"; }).join("") + "</select></div>" : "") +
+      '<div class="field"><label>How is the agent paid?</label><div class="chips cm-ty">' + Object.keys(TYPES).map(function (k) { return '<button type="button" class="chip' + (r.type === k ? " on" : "") + '" data-ty="' + k + '">' + TYPES[k] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="field"><label id="cm-aml">' + (r.type === "fixed" ? "KD a month" : r.type === "cbm" ? "KD per CBM a month" : "Percent of the rent (%)") + '</label><input id="cm-am" type="number" step="0.001" min="0" inputmode="decimal" value="' + (r.amount != null ? e(r.amount) : "") + '"></div>' +
+      '<div class="cm-pct"' + (r.type === "pct" ? "" : " hidden") + '><div class="field"><label>The customer\'s rent</label><div class="chips cm-rt"><button type="button" class="chip' + (r.rentType !== "fixed" ? " on" : "") + '" data-rt="cbm">KD per CBM</button><button type="button" class="chip' + (r.rentType === "fixed" ? " on" : "") + '" data-rt="fixed">Fixed KD a month</button></div></div>' +
+      '<div class="field"><label id="cm-rnl">' + (r.rentType === "fixed" ? "Rent KD a month" : "Rent KD per CBM a month") + '</label><input id="cm-rn" type="number" step="0.001" min="0" inputmode="decimal" value="' + (r.rent != null ? e(r.rent) : "") + '"></div></div>' +
+      '<div class="field cm-bs"' + (r.type === "fixed" ? " hidden" : "") + '><label>Which CBM?</label><div class="chips cm-bsc">' + Object.keys(BASIS).map(function (k) { return '<button type="button" class="chip' + ((r.basis || "avg") === k ? " on" : "") + '" data-bs="' + k + '">' + BASIS[k] + "</button>"; }).join("") + '</div><p class="sub" style="margin:4px 0 0;font-size:12.5px">Daily average = fair when goods come in or go out during the month.</p></div>' +
+      '<div class="field"><label>From month</label><select id="cm-fm" data-nosearch>' + months.map(function (x) { return '<option value="' + x + '"' + (x === (r.from || ymNow()) ? " selected" : "") + ">" + monName(x) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label>Note (optional)</label><input id="cm-nt" placeholder="e.g. agreed by phone" value=""></div><div class="cm-prev sub"></div>';
+  }
+  function wireRate(el, cidFn) {
+    var st = { type: (el.querySelector(".cm-ty .on") || {}).getAttribute("data-ty"), rt: (el.querySelector(".cm-rt .on") || {}).getAttribute("data-rt") || "cbm", bs: (el.querySelector(".cm-bsc .on") || {}).getAttribute("data-bs") || "avg" };
+    function prev() {
+      var r = read(), cid = cidFn(), box = el.querySelector(".cm-prev");
+      if (!cid || !r) { box.textContent = ""; return; }
+      if (!C.stock[cid]) { loadCust(cid); box.textContent = "Reading the customer's CBM…"; setTimeout(prev, 1200); return; }
+      var cb = cbmFor(cid, ymNow(), r.basis), am = amountOf(r, cb);
+      box.innerHTML = "This month so far: <b>" + c3(cb) + " CBM</b> → commission <b>" + kd3(am.calc) + " KD</b>";
+    }
+    function read() { var am = el.querySelector("#cm-am").value; if (am === "") return null; return { type: st.type, amount: num(am), rentType: st.rt, rent: num(el.querySelector("#cm-rn").value), basis: st.bs }; }
+    el.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-ty],[data-rt],[data-bs]");
+      if (!b) return;
+      var grp = b.parentNode; Array.prototype.forEach.call(grp.children, function (x) { x.classList.toggle("on", x === b); });
+      if (b.hasAttribute("data-ty")) {
+        st.type = b.getAttribute("data-ty");
+        el.querySelector("#cm-aml").textContent = st.type === "fixed" ? "KD a month" : st.type === "cbm" ? "KD per CBM a month" : "Percent of the rent (%)";
+        el.querySelector(".cm-pct").hidden = st.type !== "pct";
+        el.querySelector(".cm-bs").hidden = st.type === "fixed";
+      }
+      if (b.hasAttribute("data-rt")) { st.rt = b.getAttribute("data-rt"); el.querySelector("#cm-rnl").textContent = st.rt === "fixed" ? "Rent KD a month" : "Rent KD per CBM a month"; }
+      if (b.hasAttribute("data-bs")) st.bs = b.getAttribute("data-bs");
+      prev();
+    });
+    el.addEventListener("input", prev);
+    el.addEventListener("change", prev);
+    prev();
+    return function () {
+      var r = read();
+      if (!r) { A.toast("Type the amount"); return null; }
+      if (r.type === "pct" && !(r.rent > 0)) { A.toast("Type the customer's rent"); return null; }
+      if (r.type !== "pct") { r.rentType = ""; r.rent = 0; }
+      if (r.type === "fixed") r.basis = "avg";
+      r.from = el.querySelector("#cm-fm").value; r.note = el.querySelector("#cm-nt").value.trim(); r.at = Date.now(); r.by = me().name || "";
+      return r;
+    };
+  }
+  function dealSheet(aid) {
+    var a = agent(aid) || {};
+    A.sheet('<h2>Add customer</h2><p class="sub" style="margin:-4px 0 10px">Agent: <b>' + e(a.name || "") + '</b></p><div class="stack">' + rateForm(null, true, aid) +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-dgo">Save</button></div></div>', function (el, close) {
+      var get = wireRate(el, function () { return el.querySelector("#cm-cu").value; });
+      el.querySelector("#cm-dgo").onclick = function () {
+        var cid = el.querySelector("#cm-cu").value;
+        if (!cid) { A.toast("Choose the customer"); return; }
+        var r = get(); if (!r) return;
+        var d = { agentId: aid, customerId: cid, customerName: custName(cid), rates: [r], to: "", note: r.note, at: Date.now(), by: me().name || "", byUid: me().uid,
+          history: [hist("Added: " + rateText(r) + " from " + monName(r.from))] };
+        db().collection("commdeals").add(d).then(function () { close(); A.toast("Customer added"); C.sig = {}; }).catch(function (er) { A.toast(errText(er)); });
+      };
+    });
+  }
+  function changeSheet(id) {
+    var d = C.deals.filter(function (x) { return x.id === id; })[0]; if (!d) return;
+    var cur = rateFor(d, ymNow()) || rates(d).slice(-1)[0] || {};
+    var r0 = Object.assign({}, cur, { from: ymNow() });
+    A.sheet('<h2>Change commission</h2><p class="sub" style="margin:-4px 0 10px"><b>' + e(d.customerName || custName(d.customerId)) + "</b> · now: " + e(rateText(cur)) + '</p><div class="stack">' + rateForm(r0, false) +
+      '<p class="sub" style="margin:0;font-size:12.5px">Months before the “From month” keep the old commission. Confirmed months never change.</p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-cgo">Save change</button></div></div>', function (el, close) {
+      var get = wireRate(el, function () { return d.customerId; });
+      el.querySelector("#cm-cgo").onclick = function () {
+        var r = get(); if (!r) return;
+        var rs = rates(d).filter(function (x) { return x.from !== r.from; }).concat([r]);
+        db().collection("commdeals").doc(id).update({ rates: rs, updatedAt: Date.now(), history: FV().arrayUnion(hist("Changed from " + monName(r.from) + ": " + rateText(r) + (r.note ? " (" + r.note + ")" : ""))) })
+          .then(function () { close(); A.toast("Commission changed from " + monName(r.from)); C.sig = {}; }).catch(function (er) { A.toast(errText(er)); });
+      };
+    });
+  }
+  function endSheet(id, again) {
+    var d = C.deals.filter(function (x) { return x.id === id; })[0]; if (!d) return;
+    if (again) {
+      db().collection("commdeals").doc(id).update({ to: "", history: FV().arrayUnion(hist("Started again")) }).then(function () { A.toast("Started again"); C.sig = {}; }).catch(function (er) { A.toast(errText(er)); });
+      return;
+    }
+    var months = []; for (var i = -12; i <= 3; i++) months.push(addYm(ymNow(), i));
+    A.sheet('<h2>End commission</h2><p class="sub" style="margin:-4px 0 10px"><b>' + e(d.customerName) + '</b></p><div class="stack"><div class="field"><label>Last month to pay</label><select id="cm-to" data-nosearch>' +
+      months.map(function (x) { return '<option value="' + x + '"' + (x === ymNow() ? " selected" : "") + ">" + monName(x) + "</option>"; }).join("") + '</select></div><div class="field"><label>Reason (optional)</label><input id="cm-tr"></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="cm-tgo">End</button></div></div>', function (el, close) {
+      el.querySelector("#cm-tgo").onclick = function () {
+        var to = el.querySelector("#cm-to").value, why = el.querySelector("#cm-tr").value.trim();
+        db().collection("commdeals").doc(id).update({ to: to, history: FV().arrayUnion(hist("Ended after " + monName(to) + (why ? " – " + why : ""))) })
+          .then(function () { close(); A.toast("Ended after " + monName(to)); C.sig = {}; }).catch(function (er) { A.toast(errText(er)); });
+      };
+    });
+  }
+  function adjSheet(dealId) {
+    var m = monthData(C.ym), l = m.lines.filter(function (x) { return x.dealId === dealId; })[0]; if (!l) return;
+    A.sheet('<h2>Adjust commission</h2><p class="sub" style="margin:-4px 0 10px"><b>' + e(l.customerName) + "</b> · " + e(l.agentName) + " · " + e(monName(C.ym)) + "</p>" +
+      '<div class="stack">' + (l.type !== "fixed" ? '<div class="field"><label>CBM to use (empty = from the goods notes: ' + c3(l.cbm) + ')</label><input id="cm-xc" type="number" step="0.001" min="0" inputmode="decimal" value="' + (l.cbmSet != null ? e(l.cbmSet) : "") + '"></div>' : "") +
+      '<div class="field"><label>Add or take off (KD, use − to take off)</label><input id="cm-xa" type="number" step="0.001" inputmode="decimal" value="' + (l.adj ? e(l.adj) : "") + '"></div>' +
+      '<div class="field"><label>Reason</label><input id="cm-xn" value="' + e(l.adjNote || "") + '" placeholder="e.g. agreed extra for November"></div><div class="cm-prev sub"></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-xgo">Save</button></div></div>', function (el, close) {
+      function vals() { var c = el.querySelector("#cm-xc"); return { cbmSet: c && c.value !== "" ? num(c.value) : null, adj: num(el.querySelector("#cm-xa").value), adjNote: el.querySelector("#cm-xn").value.trim() }; }
+      function prev() { var v = vals(), d = C.deals.filter(function (x) { return x.id === dealId; })[0]; if (!d) return; var n = lineCalc(d, C.ym, v); el.querySelector(".cm-prev").innerHTML = "New total: <b>" + kd3(n.total) + " KD</b> (was " + kd3(l.total) + ")"; }
+      el.addEventListener("input", prev); prev();
+      el.querySelector("#cm-xgo").onclick = function () {
+        var v = vals();
+        if ((v.adj || v.cbmSet != null) && !v.adjNote) { A.toast("Write the reason"); return; }
+        var d = C.deals.filter(function (x) { return x.id === dealId; })[0]; if (!d) return;
+        var keep = {}; m.lines.forEach(function (x) { keep[x.dealId] = x; }); keep[dealId] = Object.assign({}, l, v);
+        var lines = dealsFor(C.ym).map(function (dd) { return lineCalc(dd, C.ym, keep[dd.id]); });
+        var total = r3(lines.reduce(function (s, x) { return s + x.total; }, 0)), n = lineCalc(d, C.ym, v);
+        var txt = l.customerName + ": " + (v.cbmSet != null ? "CBM " + c3(v.cbmSet) + ", " : "") + (v.adj ? (v.adj > 0 ? "+" : "") + kd3(v.adj) + " KD, " : "") + "total " + kd3(l.total) + " → " + kd3(n.total) + " KD" + (v.adjNote ? " (" + v.adjNote + ")" : "");
+        var data = { ym: C.ym, lines: lines, total: total, status: "open", updatedAt: Date.now(), history: FV().arrayUnion(hist(txt)) };
+        if (!m.doc) { data.paid = {}; data.autoAt = Date.now(); }
+        C.sig[C.ym] = "";
+        db().collection("commmonths").doc(C.ym).set(data, { merge: true }).then(function () { close(); A.toast("Saved"); }).catch(function (er) { A.toast(errText(er)); });
+      };
+    });
+  }
+  function paySheet(aid) {
+    var m = monthData(C.ym), ls = m.lines.filter(function (l) { return l.agentId === aid; }), tot = r3(ls.reduce(function (s, l) { return s + l.total; }, 0)), a = agent(aid) || {};
+    A.sheet('<h2>💵 Commission paid</h2><p class="sub" style="margin:-4px 0 10px"><b>' + e(a.name || ls[0].agentName) + "</b> · " + e(monName(C.ym)) + '</p><div class="stack">' +
+      '<div class="field"><label>Amount paid (KD)</label><input id="cm-pa" type="number" step="0.001" min="0" inputmode="decimal" value="' + tot.toFixed(3) + '"></div>' +
+      '<div class="field"><label>How</label><div class="chips cm-pm">' + ["Cash", "Bank transfer", "Cheque", "WAMD"].map(function (x, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-pm="' + x + '">' + x + "</button>"; }).join("") + "</div></div>" +
+      '<div class="field"><label>Note (optional)</label><input id="cm-pn"></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="cm-pgo">Save</button></div></div>', function (el, close) {
+      el.addEventListener("click", function (ev) { var b = ev.target.closest("[data-pm]"); if (!b) return; Array.prototype.forEach.call(b.parentNode.children, function (x) { x.classList.toggle("on", x === b); }); });
+      el.querySelector("#cm-pgo").onclick = function () {
+        var amt = num(el.querySelector("#cm-pa").value), how = (el.querySelector(".cm-pm .on") || {}).getAttribute("data-pm") || "";
+        var p = {}; p[aid] = { amount: r3(amt), method: how, note: el.querySelector("#cm-pn").value.trim(), at: Date.now(), by: me().name || "", byUid: me().uid };
+        var data = { ym: C.ym, paid: p, history: FV().arrayUnion(hist("Paid " + (a.name || "") + " " + kd3(amt) + " KD" + (how ? " · " + how : ""))) };
+        if (!m.doc) { data.lines = m.lines; data.total = m.total; data.status = "open"; data.autoAt = Date.now(); }
+        db().collection("commmonths").doc(C.ym).set(data, { merge: true }).then(function () { close(); A.toast("Marked paid"); }).catch(function (er) { A.toast(errText(er)); });
+      };
+    });
+  }
+  function accAdd() {
+    var cur = (C.cfg && C.cfg.uids) || [];
+    var us = (A.st.users || []).filter(function (u) { return u.active !== false && !u.pending && u.uid !== me().uid && cur.indexOf(u.uid) < 0; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    A.sheet('<h2>Allow a person</h2><p class="sub" style="margin:-4px 0 10px">They will see Agent commission under More and can work on it. Only you can add or remove people.</p><div class="stack"><div class="field"><label>Person</label><select id="cm-pu"><option value="">Choose…</option>' +
+      us.map(function (u) { return '<option value="' + e(u.uid) + '">' + e(u.name || u.email) + "</option>"; }).join("") + '</select></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-ugo">Allow</button></div></div>', function (el, close) {
+      el.querySelector("#cm-ugo").onclick = function () {
+        var uid = el.querySelector("#cm-pu").value; if (!uid) { A.toast("Choose the person"); return; }
+        var u = us.filter(function (x) { return x.uid === uid; })[0] || {}, names = Object.assign({}, (C.cfg && C.cfg.names) || {});
+        names[uid] = u.name || u.email || "";
+        db().collection("commcfg").doc("main").set({ uids: cur.concat([uid]), names: names, at: Date.now(), by: me().name || "" }, { merge: true })
+          .then(function () { close(); A.toast(names[uid] + " can now see Agent commission"); }).catch(function (er) { A.toast(errText(er)); });
+      };
+    });
+  }
+
+  /* ---------- PDF / Excel ---------- */
+  function pdfData(m) {
+    var p = (m.doc && m.doc.paid) || {}, by = {}, paid = 0;
+    m.lines.forEach(function (l) { by[l.agentId] = (by[l.agentId] || 0) + l.total; });
+    Object.keys(p).forEach(function (k) { paid += num(p[k].amount); });
+    var rows = m.lines.map(function (l) { return [l.agentName, l.customerName, TYPES[l.type] || l.type, l.type === "fixed" ? "-" : c3(l.cbmSet != null ? l.cbmSet : l.cbm), l.type === "fixed" ? kd3(l.amount) : l.type === "cbm" ? kd3(l.amount) + "/CBM" : num(l.amount) + "%", kd3(l.calc), l.adj ? kd3(l.adj) : "-", kd3(l.total)]; });
+    rows.push(["Total", "", "", "", "", "", "", kd3(m.total)]);
+    var ag = Object.keys(by).map(function (k) { var a = agent(k) || {}, nm = a.name || (m.lines.filter(function (l) { return l.agentId === k; })[0] || {}).agentName || ""; return [nm, kd3(by[k]), p[k] ? kd3(p[k].amount) : "-", p[k] ? A.fmtDate(A.dateOf(p[k].at)) + (p[k].method ? " · " + p[k].method : "") : "Not paid"]; });
+    return { title: "AGENT COMMISSION – MONTH", sub: "Confidential", foot: "Agent commission", period: monName(m.ym), by: me().name || "",
+      kpis: [["Total commission", kd3(m.total) + " KD"], ["Paid", kd3(paid) + " KD"], ["Agents", String(ag.length)], ["Customers", String(m.lines.length)], ["Status", m.doc && m.doc.status === "confirmed" ? "Confirmed" : "Open"], ["CBM from", "Goods notes, all warehouses"]],
+      sections: [
+        { title: "BY CUSTOMER", boldLast: true, rows: rows, cols: [["Agent", 30, "left"], ["Customer", 40, "left"], ["Type", 24, "left"], ["CBM", 17, "right"], ["Rate", 19, "right"], ["Calculated", 20, "right"], ["Adjust", 15, "right"], ["Total KD", 17, "right"]],
+          note: "CBM = daily average of the customer's stock over the month (or month-end CBM where agreed). Adjustments: " + (m.lines.filter(function (l) { return l.adj || l.cbmSet != null; }).map(function (l) { return l.customerName + " – " + (l.adjNote || ""); }).join("; ") || "none") + "." },
+        { title: "BY AGENT", rows: ag, cols: [["Agent", 60, "left"], ["Commission KD", 35, "right"], ["Paid KD", 30, "right"], ["Paid on", 57, "left"]] }
+      ] };
+  }
+  function pdf(share) {
+    var m = monthData(C.ym); if (m.loading) { A.toast("Still working it out – try again in a moment"); return; }
+    try { var blob = A.P.buildGenMonthly(pdfData(m)).output("blob"), name = "Agent commission " + C.ym + ".pdf"; if (share) A.shareFile(blob, name, "Agent commission · " + monName(C.ym) + " · " + kd3(m.total) + " KD"); else A.saveFile(blob, name); }
+    catch (er) { A.toast("Couldn't make the PDF: " + er.message); }
+  }
+  function xls(all) {
+    var list = all ? Object.keys(C.months).sort() : [C.ym];
+    if (all && list.indexOf(ymNow()) < 0) list.push(ymNow());
+    var head = ["Month", "Agent", "Customer", "Type", "Rate", "Rent / CBM or month", "Which CBM", "CBM (app)", "CBM used", "Rent KD", "Calculated KD", "Adjustment KD", "Reason", "Total KD"];
+    var rows = [head], sum = [["Month", "Commission KD", "Paid KD", "Status"]];
+    list.forEach(function (ym) {
+      var m = monthData(ym); if (m.loading) return;
+      var paid = 0, p = (m.doc && m.doc.paid) || {}; Object.keys(p).forEach(function (k) { paid += num(p[k].amount); });
+      sum.push([monName(ym), r3(m.total), r3(paid), m.doc && m.doc.status === "confirmed" ? "Confirmed" : "Open"]);
+      m.lines.forEach(function (l) { rows.push([monName(ym), l.agentName, l.customerName, TYPES[l.type] || l.type, l.amount, l.rent || "", l.type === "fixed" ? "" : BASIS[l.basis] || "", l.cbm, l.cbmSet != null ? l.cbmSet : l.cbm, l.rentKD || "", l.calc, l.adj || 0, l.adjNote || "", l.total]); });
+    });
+    try { A.saveFile(window.EZBackup.xlsx([{ name: "Summary", rows: sum }, { name: "Commission", rows: rows }]), "Agent commission " + (all ? "all months" : C.ym) + ".xlsx"); }
+    catch (er) { A.toast("Couldn't make the Excel file: " + er.message); }
+  }
+
+  document.addEventListener("click", function (ev) {
+    var tr = ev.target.closest && ev.target.closest("[data-cm-ym]");
+    if (tr && A && can()) { C.ym = tr.getAttribute("data-cm-ym"); C.tab = "month"; A.refresh(); window.scrollTo(0, 0); return; }
+    var el = ev.target.closest && ev.target.closest("[data-cm]");
+    if (!el || !A || !can()) return;
+    var a = el.getAttribute("data-cm"), v = el.getAttribute("data-v");
+    if (a === "tab") { C.tab = v; A.refresh(); }
+    else if (a === "prev" || a === "next") { C.ym = addYm(C.ym || ymNow(), a === "prev" ? -1 : 1); if (C.ym > addYm(ymNow(), 3)) C.ym = addYm(ymNow(), 3); A.refresh(); }
+    else if (a === "agent") agentSheet(v);
+    else if (a === "deal") dealSheet(v);
+    else if (a === "change") changeSheet(v);
+    else if (a === "end") endSheet(v);
+    else if (a === "unend") endSheet(v, true);
+    else if (a === "adj") adjSheet(v);
+    else if (a === "pay") paySheet(v);
+    else if (a === "unpay") {
+      var up = {}; up["paid." + v] = FV().delete(); up.history = FV().arrayUnion(hist("Paid mark removed for " + ((agent(v) || {}).name || "")));
+      db().collection("commmonths").doc(C.ym).update(up).then(function () { A.toast("Paid mark removed"); }).catch(function (er) { A.toast(errText(er)); });
+    }
+    else if (a === "confirm") {
+      var m = monthData(C.ym); if (m.loading) return;
+      A.sheet("<h2>Confirm " + e(monName(C.ym)) + '?</h2><p class="sub">Total <b>' + kd3(m.total) + " KD</b>. The month is then kept exactly as it is – later changes to goods notes or commission rates won't change it." + (isMain() ? "" : " Only the owner can reopen it.") +
+        '</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-cfg">✅ Confirm</button></div>', function (el2, close) {
+        el2.querySelector("#cm-cfg").onclick = function () {
+          var data = { ym: C.ym, lines: m.lines, total: m.total, status: "confirmed", confirmedAt: Date.now(), confirmedBy: me().name || "", confirmedByUid: me().uid, updatedAt: Date.now(), history: FV().arrayUnion(hist("Confirmed – total " + kd3(m.total) + " KD")) };
+          if (!m.doc) data.paid = {};
+          db().collection("commmonths").doc(C.ym).set(data, { merge: true }).then(function () { close(); A.toast("Confirmed"); }).catch(function (er) { A.toast(errText(er)); });
+        };
+      });
+    }
+    else if (a === "reopen") db().collection("commmonths").doc(C.ym).update({ status: "open", history: FV().arrayUnion(hist("Reopened")) }).then(function () { A.toast("Reopened"); C.sig[C.ym] = ""; }).catch(function (er) { A.toast(errText(er)); });
+    else if (a === "pdf") pdf(false);
+    else if (a === "share") pdf(true);
+    else if (a === "xls") xls(false);
+    else if (a === "xlsall") xls(true);
+    else if (a === "reload") { C.deals.forEach(function (d) { loadCust(d.customerId, true); }); C.sig = {}; A.toast("Recalculating from the goods notes…"); }
+    else if (a === "dhist") {
+      var d = C.deals.filter(function (x) { return x.id === v; })[0]; if (!d) return;
+      A.sheet("<h2>Record · " + e(d.customerName) + '</h2><div class="cm-log open">' + (d.history || []).slice().reverse().map(function (x) { return "<div><b>" + e(A.fmtDate(A.dateOf(x.at))) + "</b> · " + e(x.by || "") + " – " + e(x.text || "") + "</div>"; }).join("") + '</div><div class="btn-row"><button class="btn" data-close>Close</button></div>');
+    }
+    else if (a === "accadd" && isMain()) accAdd();
+    else if (a === "accdel" && isMain()) {
+      var cf = C.cfg || {}, names = Object.assign({}, cf.names || {}), nm = names[v] || ""; delete names[v];
+      db().collection("commcfg").doc("main").set({ uids: (cf.uids || []).filter(function (x) { return x !== v; }), names: names, at: Date.now(), by: me().name || "" })
+        .then(function () { A.toast((nm || "They") + " can no longer see Agent commission"); }).catch(function (er) { A.toast(errText(er)); });
+    }
+  });
+
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: { comm: function () { A = window.EZApp; return view(); } },
+    menu: function () {
+      A = window.EZApp;
+      return can() ? [{ href: "#/comm", label: "Agent commission", icon: A.ICON.list, note: "🔒 Confidential · worked out every month" }] : [];
+    },
+    subscribe: function (st, add) {
+      A = window.EZApp;
+      C.ok = false; C.loaded = false; C.cfg = null; C.stock = {}; C.sig = {}; unsubAll(); clearTimeout(C.retry);
+      if (C.unsubCfg) { try { C.unsubCfg(); } catch (x) {} C.unsubCfg = null; }
+      start();
+      add(function () { unsubAll(); clearTimeout(C.retry); if (C.unsubCfg) { try { C.unsubCfg(); } catch (x) {} C.unsubCfg = null; } C.ok = false; });
+    },
+    holdRefresh: function () { return false; }
+  });
+})();
