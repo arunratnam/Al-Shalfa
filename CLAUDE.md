@@ -1144,6 +1144,15 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.42 (owner: "maintenance not finished – they did the work and we watch if it works properly, or the team comes back tomorrow – need a pause option"):
+  maintenance.js **⏸ Pause – continue later** (job page, while the team is on site / working; whoever may start / finish it, the reporter, or office): sheet with
+  reasons `PAUSE` (👁 Observation – checking it works properly, 📅 Team comes back tomorrow, 🗓️ another day, 🔩 waiting for spare parts, 💰 waiting for
+  approval / cost, ✏️ other – note required), team back date (default tomorrow, not in the past) + time, note → `mtjobs.paused` {at, by, byUid, reason, note, back,
+  backTime}; ping like the other steps. **▶ Resume work** → status working, the pause moves to `pauses` [{from, to, reason, note, by, back}] and `pauseMs` adds up;
+  finishing / cancelling a paused job closes its pause (`upd` → `unpause`). Job page amber banner "⏸ Paused – reason · since · team back tomorrow 09:00 · note",
+  chip "⏸ Paused · back tomorrow 09:00" in lists; timeline + PDF list each pause / resume; "On site" time leaves paused time out. LIVE card: "N working · N paused",
+  a paused job turns amber (gear stops, "⏸ Paused" step, dashed bar, glowing reason box, "Paused since 20:23 · worked 5h 28m"); the running time of working jobs
+  leaves earlier pauses out (`data-pm`). No rules change. sw.js cache v56.
 - 8.9.41 (owner: "I need this format pics report" – App settings "Photo for each item"): the Damage Report PDF's C. DAMAGED ITEMS table has a **Photo** column
   (42 mm, rows 40 mm, `buildDamageReport(m, rep, cfg, photos, itemPh)`): up to 3 photos of each damaged item (damage photos, then the line's own photos) beside it –
   1 = fitted big, 2–3 = big + small ones under, "No photo"; a 4th+ photo and the note's common photos follow on photo pages. Details row "Photos: N beside the items

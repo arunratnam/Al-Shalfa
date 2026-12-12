@@ -88,6 +88,7 @@
     if (j.status === "closed" && j.verifiedAt) return '<span class="status good">✔ Verified</span>';
     if (j.status === "closed") return '<span class="status warn">✓ Done – to verify</span>';
     if (isChk(j) && j.status === "done") return '<span class="status warn">📝 Report – review it</span>';
+    if (j.paused && live(j)) return '<span class="status warn">⏸ Paused' + (j.paused.back ? " · back " + e(backTxt(j.paused)) : "") + "</span>";
     var s = ST[j.status] || ["", ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>";
   }
   /** 8.9.27 (owner: "management takes over – which company or person, paid, or under service (regular or not)"): `cover` set by management only. */
@@ -258,15 +259,58 @@
   }
   function steps2(j) {
     return [["📣 Reported", j.at, j.reportedBy], ["🚚 Team arrived", j.arrivedAt, j.arrivedBy], ["▶ Work started", j.startedAt, j.startedBy], ["✅ Work finished", j.doneAt, j.doneBy],
-      ["👍 Checked and signed", j.confirmedAt, j.confirmedBy], ["🔍 Verified", j.verifiedAt, j.verifiedBy]].filter(function (x) { return x[1]; });
+      ["👍 Checked and signed", j.confirmedAt, j.confirmedBy], ["🔍 Verified", j.verifiedAt, j.verifiedBy]]
+      .concat((j.pauses || []).reduce(function (a, p) { return a.concat([["⏸ Paused (" + pauseName(p.reason).replace(/^\S+\s/, "") + ")" + (p.note ? " – " + p.note : ""), p.from, p.by], ["▶ Resumed after " + dur(p.to - p.from), p.to, ""]]); }, []))
+      .concat(j.paused ? [["⏸ Paused (" + pauseName(j.paused.reason).replace(/^\S+\s/, "") + ")" + (j.paused.note ? " – " + j.paused.note : ""), j.paused.at, j.paused.by]] : [])
+      .filter(function (x) { return x[1]; }).sort(function (a, b) { return a[1] - b[1]; });
   }
   function timeline(j) {
     var t = steps2(j);
     if (t.length < 2) return "";
     return '<div class="card mt-tl">' + t.map(function (x) { return '<div><b>' + x[0] + "</b><span>" + e(new Date(x[1]).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + (x[2] ? " · " + e(x[2]) : "") + "</span></div>"; }).join("") +
-      (j.arrivedAt && j.doneAt ? '<div class="mt-tl-sum">⏱ On site ' + dur(j.doneAt - j.arrivedAt) + "</div>" : "") + "</div>";
+      (j.arrivedAt && j.doneAt ? '<div class="mt-tl-sum">⏱ On site ' + dur(j.doneAt - j.arrivedAt - (j.pauseMs || 0)) + (j.pauseMs ? " · paused " + dur(j.pauseMs) : "") + "</div>" : "") + "</div>";
   }
   function dur(ms) { var m = Math.max(0, Math.round(ms / 6e4)), h = Math.floor(m / 60); return (h ? h + "h " : "") + (m % 60) + "m"; }
+  // 8.9.42 (owner: "work not finished – they did the work and we observe if it works properly, or they come back tomorrow"): ⏸ Pause / ▶ Resume
+  var PAUSE = [["obs", "👁 Observation – checking it works properly"], ["tomorrow", "📅 Team comes back tomorrow"], ["later", "🗓️ Team comes back on another day"],
+    ["parts", "🔩 Waiting for spare parts"], ["approval", "💰 Waiting for approval / cost"], ["other", "✏️ Other reason"]];
+  function pauseName(k) { var r = PAUSE.filter(function (x) { return x[0] === k; })[0]; return r ? r[1] : "⏸ Paused"; }
+  function canPause(j) { return live(j) && !isChk(j) && (j.status === "working" || onSite(j)) && (canWork(j) || canFollow(j) || office()); }
+  function backTxt(p) {
+    if (!p || !p.back) return "";
+    var t = A.today(), tm = new Date(Date.now() + 864e5), tom = tm.getFullYear() + "-" + String(tm.getMonth() + 1).padStart(2, "0") + "-" + String(tm.getDate()).padStart(2, "0");
+    return (p.back === t ? "today" : p.back === tom ? "tomorrow" : A.fmtDate(p.back)) + (p.backTime ? " " + p.backTime : "");
+  }
+  function pausedMs(j) { return (j.pauseMs || 0) + (j.paused ? Date.now() - j.paused.at : 0); }
+  function unpause(j) {
+    var p = j.paused || {}, ms = p.at ? Date.now() - p.at : 0;
+    return { paused: null, pauseMs: (j.pauseMs || 0) + ms, pauses: (j.pauses || []).concat([{ from: p.at || 0, to: Date.now(), reason: p.reason || "", note: p.note || "", by: p.by || "", back: p.back || "" }]) };
+  }
+  function pauseSheet(j) {
+    var tm = new Date(Date.now() + 864e5), tom = tm.getFullYear() + "-" + String(tm.getMonth() + 1).padStart(2, "0") + "-" + String(tm.getDate()).padStart(2, "0");
+    A.sheet('<h2 style="margin:0 0 4px">⏸ Pause the work</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – the job stays open; tap ▶ Resume when they start again.</p>" +
+      '<div class="eyebrow">Why is it paused?</div><div class="mt-pz">' + PAUSE.map(function (x, i) { return '<button type="button" class="mt-pz-b' + (i === 0 ? " on" : "") + '" data-pz="' + x[0] + '">' + e(x[1]) + "</button>"; }).join("") + "</div>" +
+      '<div class="grid2"><div class="field"><label>Team back on (optional)</label><input type="date" id="mt-pzd" value="' + tom + '"></div><div class="field"><label>Time (optional)</label><input type="time" id="mt-pzt"></div></div>' +
+      '<div class="field"><label>Note (optional)</label><textarea id="mt-pzn" placeholder="e.g. Compressor changed – watch the temperature overnight"></textarea></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-pzgo">⏸ Pause</button></div>', function (box, close) {
+      var why = "obs";
+      box.querySelectorAll("[data-pz]").forEach(function (b) {
+        b.onclick = function () {
+          why = b.getAttribute("data-pz");
+          box.querySelectorAll("[data-pz]").forEach(function (x) { x.classList.toggle("on", x === b); });
+          if (why === "tomorrow") box.querySelector("#mt-pzd").value = tom;
+        };
+      });
+      box.querySelector("#mt-pzgo").onclick = function () {
+        var back = box.querySelector("#mt-pzd").value, bt = box.querySelector("#mt-pzt").value, note = box.querySelector("#mt-pzn").value.trim();
+        if (why === "other" && !note) { A.toast("Write the reason in the note."); return; }
+        if (back && back < A.today()) { A.toast("The return date can't be in the past."); return; }
+        var p = { at: Date.now(), by: user().name || "", byUid: me(), reason: why, note: note, back: back || "", backTime: bt || "" };
+        close();
+        upd(j, { paused: p, status: j.status === "open" ? "assigned" : j.status }, "⏸ Paused – " + pauseName(why).replace(/^\S+\s/, "") + (back ? " · back " + backTxt(p) : "") + (note ? ": " + note : ""), "Paused").then(function () { followPing(j, "⏸ Paused – " + pauseName(why).replace(/^\S+\s/, "") + (back ? ", back " + backTxt(p) : "")); }).catch(function () {});
+      };
+    });
+  }
   function viewJob(id) {
     var j = job(id);
     if (!j) return back("#/mt", "Maintenance") + '<div class="card empty"><b>' + (T.loaded ? "Not found" : "Loading…") + "</b></div>";
@@ -279,6 +323,8 @@
     if ((canWork(j) || (fol && j.arrivedAt)) && (j.status === "assigned" || (fol && j.status === "open")) && !hold) acts.push('<button class="btn primary" data-mt="start" data-id="' + e(j.id) + '">▶ ' + (fol ? "Work started" : "Start work") + '</button>');
     if (fol && j.status === "working") acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">✅ Work finished – photos + team signature</button>');
     if (canWork(j) && (j.status === "assigned" || j.status === "working") && !hold) acts.push('<button class="btn primary" data-mt="fixed" data-id="' + e(j.id) + '">' + (j.respUid === me() ? "✅ Done – sign and submit" : isChk(j) ? "📝 Submit report" : "✅ Mark as fixed") + "</button>");
+    if (canPause(j) && !j.paused && !hold) acts.push('<button class="btn mt-pz-btn" data-mt="pause" data-id="' + e(j.id) + '">⏸ Pause – continue later</button>');
+    if (j.paused && canPause(j)) acts.unshift('<button class="btn primary" data-mt="resume" data-id="' + e(j.id) + '">▶ Resume work</button>');
     if (canAsk(j)) acts.push('<button class="btn" data-mt="money" data-id="' + e(j.id) + '">💰 Needs money</button>');
     if (canCheck(j)) acts.push(isChk(j) ? '<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">✅ Mark done</button><button class="btn" data-mt="notok" data-id="' + e(j.id) + '">↩ Keep open – follow more</button>'
       : '<button class="btn primary" data-mt="ok" data-id="' + e(j.id) + '">' + (j.respUid === me() ? "✅ Checked – submit as done" : "👍 Yes, it is fixed") + '</button><button class="btn bad" data-mt="notok" data-id="' + e(j.id) + '">↩ Not fixed</button>');
@@ -299,6 +345,8 @@
       j.money === "approved" ? '<div class="banner good">💰 The owner approved the cost – go ahead.</div>' : "";
     return back("#/mt", "Maintenance") + '<div class="spread"><h1>' + (j.prio === "urgent" ? "🚨 " : "") + e(j.title || "") + "</h1>" + chip(j) + "</div>" +
       '<p class="sub">' + e(j.no || "") + " · " + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</p>" + steps(j) + wait +
+      (j.paused ? '<div class="mt-pzban"><b>⏸ Paused – ' + e(pauseName(j.paused.reason).replace(/^\S+\s/, "")) + "</b><span>Since " + e(new Date(j.paused.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + " · " + e(j.paused.by || "") +
+        (j.paused.back ? " · team back <b>" + e(backTxt(j.paused)) + "</b>" : "") + "</span>" + (j.paused.note ? "<em>" + e(j.paused.note) + "</em>" : "") + "</div>" : "") +
       mon + (owner() ? ownerCosts(j) + (j.status !== "cancelled" && ((!live(j) && !isChk(j)) || approvedOf(j) || paysOf(j).length) ? ownerPays(j) : "") : "") +
       (j.planId ? '<div class="banner info">🔁 Regular service' + (planOf(j.planId) ? " – every " + e(everyTxt(planOf(j.planId))) : "") + '. <a href="#/mt/plans">See services →</a></div>' : "") +
       (j.verifiedAt ? '<div class="banner good">✔ Verified by ' + e(j.verifiedBy || "") + " · " + e(new Date(j.verifiedAt).toLocaleString()) + (j.verifyNote ? " · " + e(j.verifyNote) : "") +
@@ -332,6 +380,7 @@
   // ------------------------------------------------------------------ actions
 
   function upd(j, data, what, okMsg) {
+    if (j.paused && data.paused === undefined && /^(done|closed|cancelled)$/.test(data.status || "")) Object.assign(data, unpause(j)); // 8.9.42 a paused job that is finished ends its pause
     data.updatedAt = Date.now();
     data.history = hist(j, what);
     return db().collection("mtjobs").doc(j.id).update(data).then(function () { Object.assign(j, data); A.toast(okMsg || "Saved"); A.route(); })
@@ -931,7 +980,7 @@
       };
       para(isChk(j) ? "WHAT TO CHECK" : "THE PROBLEM", j.desc || "");
       var tt = steps2(j);
-      if (tt.length > 1) para("TIMELINE", tt.map(function (x) { return x[0].replace(/^\S+\s/, "") + ": " + new Date(x[1]).toLocaleString() + (x[2] ? " - " + x[2] : ""); }).join("\n") + (j.arrivedAt && j.doneAt ? "\nOn site: " + dur(j.doneAt - j.arrivedAt) : ""));
+      if (tt.length > 1) para("TIMELINE", tt.map(function (x) { return x[0].replace(/^\S+\s/, "") + ": " + new Date(x[1]).toLocaleString() + (x[2] ? " - " + x[2] : ""); }).join("\n") + (j.arrivedAt && j.doneAt ? "\nOn site: " + dur(j.doneAt - j.arrivedAt - (j.pauseMs || 0)) + (j.pauseMs ? " (paused " + dur(j.pauseMs) + ")" : "") : ""));
       pics("PHOTOS – PROBLEM", ph[0]);
       if (j.doneAt) para(isChk(j) ? "REPORT – FOUND / DONE" : "WORK DONE", (j.doneBy || "") + " · " + new Date(j.doneAt).toLocaleString() + "\n" + (j.doneNote || ""));
       pics("PHOTOS – AFTER / EVIDENCE", ph[1]);
@@ -1183,6 +1232,8 @@
     else if (a === "start") upd(j, { status: "working", startedAt: Date.now(), startedBy: user().name || "" }, "▶ Work started", "Started").then(function () { followPing(j, "▶ Work started"); }).catch(function () {});
     else if (a === "arrived") upd(j, { arrivedAt: Date.now(), arrivedBy: user().name || "", status: j.status === "open" ? "assigned" : j.status }, "🚚 Maintenance team arrived", "Team arrival saved").then(function () { followPing(j, "🚚 Team arrived"); }).catch(function () {});
     else if (a === "fixed") fixedSheet(j);
+    else if (a === "pause") pauseSheet(j);
+    else if (a === "resume") { var pz = j.paused || {}; upd(j, Object.assign(unpause(j), { status: "working", startedAt: j.startedAt || Date.now(), startedBy: j.startedBy || user().name || "" }), "▶ Work resumed (paused " + dur(Date.now() - (pz.at || Date.now())) + ")", "Resumed").then(function () { followPing(j, "▶ Work resumed"); }).catch(function () {}); }
     else if (a === "money") moneySheet(j);
     else if (a === "pay" && owner()) paySheet(j);
     else if (a === "pay-del" && owner()) { if (confirm("Delete this payment?")) db().collection("mtpay").doc(t.getAttribute("data-p")).delete().then(function () { A.toast("Deleted"); }).catch(function (er) { A.toast(errText(er)); }); }
@@ -1235,21 +1286,24 @@
     var list = T.list.filter(onSite).sort(function (a, b) { return (b.prio === "urgent") - (a.prio === "urgent") || (a.startedAt || a.arrivedAt || 0) - (b.startedAt || b.arrivedAt || 0); });
     if (!list.length) return "";
     var hm = function (t) { return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
-    return '<div class="mtl"><div class="mtl-h"><span class="mtl-live"><i></i>LIVE</span><b>Maintenance in progress</b><em>' + list.length + "</em></div>" + list.slice(0, 4).map(function (j) {
-      var st = j.status === "working", since = st ? j.startedAt || j.arrivedAt : j.arrivedAt, who = j.vendor || j.assignName || "Maintenance team";
-      var steps = [["Arrived", !!j.arrivedAt], ["Working", st], ["Finished", false], ["Checked", false]];
-      return '<a class="mtl-job' + (j.prio === "urgent" ? " urg" : "") + '" href="#/mt/j/' + e(j.id) + '"><div class="mtl-gear">' + GEAR + "</div>" +
+    var np = list.filter(function (j) { return j.paused; }).length;
+    return '<div class="mtl"><div class="mtl-h"><span class="mtl-live"><i></i>LIVE</span><b>Maintenance in progress</b><em>' + list.length + "</em></div>" + (np ? '<div class="mtl-sub">' + (list.length - np) + " working · " + np + " paused</div>" : "") + list.slice(0, 4).map(function (j) {
+      var st = j.status === "working", since = st ? j.startedAt || j.arrivedAt : j.arrivedAt, who = j.vendor || j.assignName || "Maintenance team", pz = j.paused;
+      var steps = [["Arrived", !!j.arrivedAt], [pz ? "⏸ Paused" : "Working", st || !!pz], ["Finished", false], ["Checked", false]];
+      return '<a class="mtl-job' + (j.prio === "urgent" ? " urg" : "") + (pz ? " pz" : "") + '" href="#/mt/j/' + e(j.id) + '"><div class="mtl-gear">' + GEAR + "</div>" +
         '<div class="mtl-body"><div class="mtl-t1"><b>' + e(j.title || "") + "</b>" + (j.prio === "urgent" ? '<span class="mtl-u">URGENT</span>' : "") + "</div>" +
         '<div class="mtl-t2">📍 ' + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</div>" +
         '<div class="mtl-t2">👷 ' + e(who) + (j.reportedBy ? " · reported by " + e(j.reportedBy) : "") + "</div>" +
         '<div class="mtl-st">' + steps.map(function (x) { return '<span class="' + (x[1] ? "on" : "") + '">' + x[0] + "</span>"; }).join("") + "</div>" +
         '<div class="mtl-bar"><i></i></div>' +
-        '<div class="mtl-t3">' + (st ? "▶ Started " : "🚚 Team arrived ") + e(hm(since)) + ' · <b class="mtl-run" data-since="' + since + '">' + dur(Date.now() - since) + "</b> " + (st ? "working" : "on site") + "</div></div></a>";
+        (pz ? '<div class="mtl-pz">⏸ <b>' + e(pauseName(pz.reason).replace(/^\S+\s/, "")) + "</b>" + (pz.back ? (pz.reason === "tomorrow" && /^tomorrow/.test(backTxt(pz)) ? (pz.backTime ? " · " + e(pz.backTime) : "") : " · back " + e(backTxt(pz))) : "") + (pz.note ? "<br><span>" + e(pz.note) + "</span>" : "") + "</div>" +
+          '<div class="mtl-t3">⏸ Paused since ' + e(hm(pz.at)) + (Date.now() - pz.at > 864e5 / 2 ? " (" + e(new Date(pz.at).toLocaleDateString([], { day: "numeric", month: "short" })) + ")" : "") + " · worked " + dur(Math.max(0, pz.at - since - (j.pauseMs || 0))) + "</div></div></a>"
+        : '<div class="mtl-t3">' + (st ? "▶ Started " : "🚚 Team arrived ") + e(hm(since)) + ' · <b class="mtl-run" data-since="' + since + '" data-pm="' + (j.pauseMs || 0) + '">' + dur(Date.now() - since - (j.pauseMs || 0)) + "</b> " + (st ? "working" : "on site") + "</div></div></a>");
     }).join("") + (list.length > 4 ? '<a class="mtl-more" href="#/mt">+ ' + (list.length - 4) + " more →</a>" : "") + "</div>";
   }
   setInterval(function () { // keep the running time fresh without redrawing the page
     var els = document.querySelectorAll(".mtl-run[data-since]");
-    for (var i = 0; i < els.length; i++) els[i].textContent = dur(Date.now() - Number(els[i].getAttribute("data-since")));
+    for (var i = 0; i < els.length; i++) els[i].textContent = dur(Date.now() - Number(els[i].getAttribute("data-since")) - Number(els[i].getAttribute("data-pm") || 0));
   }, 30000);
   (window.EZModules = window.EZModules || []).push({ bannersHigh: true, banners: function () { A = window.EZApp; return can() && T.loaded ? liveCard() : ""; } });
 

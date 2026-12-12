@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.41 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-12, online 8.9.42 (update.json 8.9.27-b8822171) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -61,7 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.41** (Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 8.9.27-2c412ced, sw.js cache **ezfuel-v55**). APK still **8.9.27 (versionCode 112)**.
+- Latest web: **8.9.42** (maintenance ⏸ Pause / ▶ Resume with reason and team-back date; 8.9.41 Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 8.9.27-95c94ed4, sw.js cache **ezfuel-v56**). APK still **8.9.27 (versionCode 112)**.
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
@@ -244,6 +244,15 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.42 (owner: "maintenance not finished – they did the work and we watch if it works properly, or the team comes back tomorrow – need a pause option"):
+  maintenance.js **⏸ Pause – continue later** (job page, while the team is on site / working; whoever may start / finish it, the reporter, or office): sheet with
+  reasons `PAUSE` (👁 Observation – checking it works properly, 📅 Team comes back tomorrow, 🗓️ another day, 🔩 waiting for spare parts, 💰 waiting for
+  approval / cost, ✏️ other – note required), team back date (default tomorrow, not in the past) + time, note → `mtjobs.paused` {at, by, byUid, reason, note, back,
+  backTime}; ping like the other steps. **▶ Resume work** → status working, the pause moves to `pauses` [{from, to, reason, note, by, back}] and `pauseMs` adds up;
+  finishing / cancelling a paused job closes its pause (`upd` → `unpause`). Job page amber banner "⏸ Paused – reason · since · team back tomorrow 09:00 · note",
+  chip "⏸ Paused · back tomorrow 09:00" in lists; timeline + PDF list each pause / resume; "On site" time leaves paused time out. LIVE card: "N working · N paused",
+  a paused job turns amber (gear stops, "⏸ Paused" step, dashed bar, glowing reason box, "Paused since 20:23 · worked 5h 28m"); the running time of working jobs
+  leaves earlier pauses out (`data-pm`). No rules change. sw.js cache v56.
 - 8.9.41 (owner: "I need this format pics report" – App settings "Photo for each item"): the Damage Report PDF's C. DAMAGED ITEMS table has a **Photo** column
   (42 mm, rows 40 mm, `buildDamageReport(m, rep, cfg, photos, itemPh)`): up to 3 photos of each damaged item (damage photos, then the line's own photos) beside it –
   1 = fitted big, 2–3 = big + small ones under, "No photo"; a 4th+ photo and the note's common photos follow on photo pages. Details row "Photos: N beside the items
