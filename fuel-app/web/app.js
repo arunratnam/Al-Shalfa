@@ -3165,62 +3165,8 @@
     }).catch(function (e) { toast(e.message); });
   }
 
-  /** 8.9.46 (owner: "if they forget to switch, after 15 min the warehouse switches itself"): the person's own app follows their location trail
-   *  (route/{uid}_{date}: points from the Android service, also while the app was closed, and from the web while open). The first place
-   *  (another warehouse, or outside every warehouse = LIVE) where they stayed 15 minutes switches the open clock-in, dated when they got there. */
-  var AUTO_MIN = 15, AS = { busy: false, key: "", pts: [], unsub: null };
-  function autoSwitchWatch() {
-    var open = st.user && st.attLoaded && !LOCAL ? openEntry(st.att, st.user.uid) : null;
-    var key = open ? st.user.uid + "_" + today() : "";
-    if (key !== AS.key) {
-      if (AS.unsub) { try { AS.unsub(); } catch (e) {} }
-      AS.unsub = null; AS.pts = []; AS.key = key;
-      if (key && S.watchRoute) AS.unsub = S.watchRoute(st.user.uid, today(), function (r) { AS.pts = (r && r.points) || []; autoSwitch(); });
-    }
-    if (open) autoSwitch();
-  }
-  function placeOf(p, allGps) {
-    if (!p || !p.lat || (Number(p.acc) || 0) > 300) return "?";
-    var best = null;
-    tcfg().warehouses.forEach(function (w) {
-      if (!w.lat) return;
-      var d = distM(p, w);
-      if (d <= (Number(w.radius) || 300) + Math.min(Number(p.acc) || 0, 150) && (!best || d < best.d)) best = { id: w.id, d: d };
-    });
-    if (best) return best.id;
-    return allGps ? LIVE_WH : "?"; // outside only when every warehouse has its GPS saved
-  }
-  function autoSwitch() {
-    var open = openEntry(st.att, st.user.uid);
-    if (!open || AS.busy || !AS.pts.length) return;
-    var allGps = tcfg().warehouses.every(function (w) { return w.lat; });
-    var pts = AS.pts.filter(function (p) { return p && p.t > open.inAt + 60000; }).sort(function (a, b) { return a.t - b.t; });
-    var cur = open.warehouse, now = Date.now(), lim = AUTO_MIN * 60000;
-    for (var i = 0; i < pts.length; i++) {
-      var c = placeOf(pts[i], allGps);
-      if (c === "?" || c === cur) continue;
-      // how long did they stay at c from here? (unknown points don't break the stay; another place does)
-      var j = i, end = pts[i].t;
-      for (var k = i + 1; k < pts.length; k++) {
-        var ck = placeOf(pts[k], allGps);
-        if (ck === "?") continue;
-        if (ck !== c) break;
-        end = pts[k].t; j = k;
-      }
-      var stillThere = j === pts.length - 1 && now - pts[j].t < 20 * 60000;
-      var stay = (k >= pts.length ? (stillThere ? now : end) : pts[k].t) - pts[i].t;
-      if (stay >= lim && (j > i || stillThere)) {
-        var at = pts[i].t, p = pts[i];
-        AS.busy = true;
-        var loc = { lat: p.lat, lng: p.lng, acc: p.acc, auto: true };
-        if (c === LIVE_WH) loc.place = "Left " + whName(cur) + " (auto)";
-        return S.switchWarehouse(open.id, c, loc, dateOf(at), at).then(function () {
-          toast("🔄 " + (c === LIVE_WH ? "You left " + whName(cur) + " – now on LIVE" : "Moved to " + whName(c)) + " since " + clock(at) + " (you were there 15+ min)", 8000);
-        }, function () {}).then(function () { AS.busy = false; });
-      }
-      i = k - 1;
-    }
-  }
+  // 8.9.47 (owner: "auto change was not accurate – don't switch automatically"): the 8.9.46 automatic warehouse switch was removed.
+  // Staff switch by hand as before; clock-in / switch at a warehouse still needs the phone inside its range (whRange).
 
   /** EZ Scan (7.14): the warehouse's clock-in QR poster was scanned. Not clocked in → clock in here; clocked in elsewhere → move here;
    *  clocked in here → the clock-out sheet. GPS is saved as always; the scan is kept inside inLoc / outLoc (qr, qrDist) – no new rule. */
@@ -4633,7 +4579,6 @@
 
   /** Starts sharing location at clock in and stops at clock out (or sign out, or when the admin switches it off). */
   function syncTracking() {
-    try { autoSwitchWatch(); } catch (e) {}
     if (!canTrackHere()) return webLive();
     var open = st.user && st.attLoaded ? openEntry(st.att, st.user.uid) : null, live = !!(open && open.warehouse === LIVE_WH);
     var on = !!(st.user && st.user.active !== false && (hasTrack(st.user) || live) && open);

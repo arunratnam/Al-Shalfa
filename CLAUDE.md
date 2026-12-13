@@ -1144,6 +1144,10 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.47 (owner, after trying it: "auto change not accurate sometimes – don't switch automatically, keep clock-in / switch by hand; within-range
+  clock-in stays"): the 8.9.46 automatic warehouse switch (`autoSwitchWatch` / `autoSwitch`, route watch) is REMOVED; staff switch by hand as before.
+  The range check (`whRange`, `outOfRange`, no clock-in without a location) stays for clock-in and Switch warehouse. Old auto-switched entries still show
+  "🔄 switched by itself". No rules change. sw.js cache v61.
 - 8.9.46 (owner: "clock in only at the added warehouse location; out of range only LIVE; no random location; forgot to switch → after 15 min it
   switches itself"): `whRange(whId, loc)` (app.js) = inside the warehouse's radius + the phone's accuracy (max 150 m); clock in (`attIn`) and Switch warehouse
   (`attSwitch` / `switchTo`) at a warehouse need it – otherwise sheet "📍 You are not at Ardiya – 5.9 km (allowed 300 m)", "your location shows you at
