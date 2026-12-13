@@ -1144,6 +1144,7 @@ EZ-STORAGES 10.1 (APK versionCode 113, versionName 10.1 – online versions "10.
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.52 (owner: "not only vehicle number, the vehicle name also has to show"): company vehicle = its make / model (else type), own car = the person's My car model (`vehNameOf(key, uid)` in app.js); groups carry `name` (saved in `claims.byVeh`), `vehLabel` = "15-27074 · Isuzu NPR"; vehicle cards show the name under the number (`.vg-name`), bill rows "🚚 plate · name", claim PDF vehicle bars "15-27074 ISUZU NPR", photo captions, bills CSV Vehicle column. No rules change. sw.js cache v66.
 - 8.9.51 (owner: "track each vehicle with all the bills drivers add on it"): a **company vehicle's km run from its previous fill by ANY driver** (was per driver +
   vehicle, so two drivers sharing a lorry counted the same km twice). `billsWithMileage` keys company vehicles by `vehicleId` alone; office uses `vehPrevMap()`
   (every driver's bills, cached on `st.allBills`); new bills save the vehicle's last reading at save time – `prevOdo`, `prevBy`, `prevDate` (from `EZVeh.odometer`,
