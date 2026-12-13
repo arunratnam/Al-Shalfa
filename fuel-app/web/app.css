@@ -2790,3 +2790,20 @@ html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   .te-n.reg b, .te-reg { color: #74b0ff; }
   .te-box.ot b, .te-date span, .te-date.fri b, .te-prev-fri { color: #ff9a5c; }
 }
+
+/* 8.9.48 location lock while clocked in */
+.loc-lock { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 20px;
+  background: radial-gradient(circle at 50% 30%, #b3122a, #5a0612 70%, #2a0208); color: #fff; animation: llin .25s ease-out; }
+.loc-lock .ll-card { width: min(420px, 100%); text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.loc-lock .ll-pin { font-size: 64px; line-height: 1; animation: llpulse 1.4s ease-in-out infinite; filter: drop-shadow(0 0 18px rgba(255,120,120,.8)); }
+.loc-lock h2 { margin: 4px 0 0; font-size: 26px; font-weight: 900; }
+.loc-lock p { margin: 0; font-size: 15.5px; line-height: 1.5; opacity: .96; }
+.loc-lock .ll-small { font-size: 13px; opacity: .8; }
+.loc-lock .btn { min-height: 52px; font-size: 16.5px; font-weight: 800; border: 0; border-radius: 14px; }
+.loc-lock .ll-go { background: #fff; color: #b3122a; margin-top: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.loc-lock .ll-again { background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+.loc-lock .ll-out { color: #fff; opacity: .85; background: none; border: 0; text-decoration: underline; font-size: 14px; margin-top: 6px; }
+html.loc-locked body { overflow: hidden; }
+@keyframes llpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes llin { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .loc-lock .ll-pin, .loc-lock { animation: none; } }

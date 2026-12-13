@@ -1144,6 +1144,12 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.48 (owner: "after they come to work and clock in they can't switch off their location; location off before clock in = not allowed"): no app can block the
+  phone's own location switch (only a company-managed / device-owner phone can), so while a person is clocked in and the location is off or blocked for the
+  app, the whole app is locked behind a red full-screen "📍 Turn your location ON" (`locLock()` / `locLockState()` in app.js, `#loc-lock`, z-index 45 so the
+  Clock out sheet still opens): ⚙️ Open location settings (Android), ↻ Check again, "Finished work? Clock out". Checked after every render, every 10 s,
+  and on web through `navigator.permissions` (geolocation change → unlocks by itself). The office is still told (locOff, 8.5). Clock in without a location
+  was already refused (8.9.46). No rules change. sw.js cache v62.
 - 8.9.47 (owner, after trying it: "auto change not accurate sometimes – don't switch automatically, keep clock-in / switch by hand; within-range
   clock-in stays"): the 8.9.46 automatic warehouse switch (`autoSwitchWatch` / `autoSwitch`, route watch) is REMOVED; staff switch by hand as before.
   The range check (`whRange`, `outOfRange`, no clock-in without a location) stays for clock-in and Switch warehouse. Old auto-switched entries still show

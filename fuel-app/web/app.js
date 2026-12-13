@@ -2990,6 +2990,48 @@
       (s === "off" || s === "no-permission" ? '<button class="btn small" data-act="loc-settings" data-why="' + s + '">Open settings</button>' : "") + "</div>";
   }
 
+  /** 8.9.48 (owner: "once clocked in they can't switch off their location – this must"): no app can stop the phone's own
+   *  location switch, so while a person is clocked in and the location is off / blocked the whole app is locked behind a red
+   *  screen until it is on again (Open settings / Check again / Clock out). The office is still told (locOff, 8.5). */
+  function locLockState() {
+    if (!st.user || LOCAL || st.user.active === false || !st.attLoaded || !clocks(st.user)) return "";
+    if (!openEntry(st.att, st.user.uid)) return "";
+    var s = "";
+    try { s = window.EZAndroid && window.EZAndroid.locState ? String(window.EZAndroid.locState()) : ""; } catch (e) {}
+    if (!s && st.webLiveDenied) s = "web";
+    return !s || s === "ok" ? "" : s;
+  }
+  function locLock() {
+    var s = locLockState(), el = document.getElementById("loc-lock");
+    if (!s) { if (el) el.remove(); document.documentElement.classList.remove("loc-locked"); return; }
+    var key = s;
+    if (el && el.getAttribute("data-s") === key) return;
+    var txt = s === "off" ? "Your phone's location is switched <b>OFF</b>. Location must stay on while you are clocked in."
+      : s === "no-permission" ? "Location access for " + esc(APP) + " is turned off. Open settings → Permissions → Location → <b>Allow all the time</b>."
+      : "Location is blocked for this app. Allow location for this app / website in the phone's Settings, then tap Check again.";
+    if (!el) { el = document.createElement("div"); el.id = "loc-lock"; el.className = "loc-lock"; document.body.appendChild(el); }
+    el.setAttribute("data-s", key);
+    el.innerHTML = '<div class="ll-card"><div class="ll-pin">📍</div><h2>Turn your location ON</h2><p>' + txt + "</p>" +
+      '<p class="ll-small">You are clocked in. The app stays locked until the location is on again, and the office is told it is off.</p>' +
+      (s === "off" || s === "no-permission" ? '<button class="btn ll-go" data-act="loc-settings" data-why="' + s + '">⚙️ Open location settings</button>' : "") +
+      '<button class="btn ll-again" data-act="loc-check">↻ Check again</button>' +
+      '<button class="link ll-out" data-act="att-out">Finished work? Clock out</button></div>';
+    document.documentElement.classList.add("loc-locked");
+  }
+  setInterval(function () { try { locLock(); } catch (e) {} }, 10000);
+  if (navigator.permissions && navigator.permissions.query && !window.EZAndroid) {
+    try {
+      navigator.permissions.query({ name: "geolocation" }).then(function (ps) {
+        function upd() {
+          if (ps.state === "denied" && !st.webLiveDenied && st.user) { st.webLiveDenied = true; if (locLockState() && S.setLocOff) S.setLocOff(true, "no-permission", "web").catch(function () {}); }
+          else if (ps.state !== "denied" && st.webLiveDenied) { st.webLiveDenied = false; WL.denied = false; if (WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (e) {} WL.watch = null; } webLive(); }
+          locLock();
+        }
+        ps.onchange = upd; upd();
+      }, function () {});
+    } catch (e) {}
+  }
+
   /** Google Play: tell people clearly how location is used before the app first asks for it (once per phone). */
   function withLocationNotice(go) {
     var ok = false;
@@ -3988,6 +4030,7 @@
     mods().forEach(function (md) { if (md.afterRender) { try { md.afterRender(page); } catch (x) {} } });
     markWideTables();
     try { searchSelects($main); } catch (x) {}
+    try { locLock(); } catch (x) {}
     var ul = document.getElementById("upd-latest");
     if (ul) latestWeb().then(function (j) {
       var u = st.appUpd || {}, rel = document.getElementById("upd-release");
@@ -4160,6 +4203,12 @@
       case "skip-upload": S.skipUpload(); route(); break;
       case "add-bill": billSheet(null); break;
       case "fp-save": saveFuelPrices(el); break;
+      case "loc-check":
+        st.webLiveDenied = false; WL.denied = false;
+        if (!window.EZAndroid && WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (e) {} WL.watch = null; }
+        if (!window.EZAndroid) webLive();
+        if (!window.EZAndroid && navigator.geolocation) navigator.geolocation.getCurrentPosition(function () { st.webLiveDenied = false; locLock(); refresh(); }, function (e) { if (e && e.code === 1) { st.webLiveDenied = true; } locLock(); }, { enableHighAccuracy: true, timeout: 20000 });
+        locLock(); if (!locLockState()) { toast("📍 Location is on – thank you"); refresh(); } break;
       case "loc-settings": try { if (window.EZAndroid && window.EZAndroid.openLocationSettings) window.EZAndroid.openLocationSettings(el.getAttribute("data-why")); } catch (e) {} break;
       case "att-in": attIn(el.getAttribute("data-wh"), el); break;
       case "att-out": attOut(); break;
