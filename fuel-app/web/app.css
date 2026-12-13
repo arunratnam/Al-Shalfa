@@ -2831,3 +2831,18 @@ html.loc-locked body { overflow: hidden; }
 @keyframes vgin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes vgsweep { 0%, 60% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .vg-card, .vg-card::after { animation: none; } }
+
+/* 8.9.54 OT sheet (owner's Excel format) */
+.ots-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.ots-head div { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 8px 12px; }
+.ots-head span { display: block; font-size: 11.5px; color: var(--muted, #6b7280); font-weight: 600; }
+.ots-head b { font-size: 15px; }
+.ots-head .kd { background: linear-gradient(135deg, #b91c1c, #f97316); color: #fff; border: 0; }
+.ots-head .kd span { color: rgba(255,255,255,.85); }
+table.ots thead th { background: #3a3a3a; color: #fff; text-align: center; white-space: nowrap; }
+table.ots td { text-align: center; vertical-align: middle; }
+table.ots td:nth-child(3) { text-align: left; white-space: normal; min-width: 220px; }
+table.ots td.r, table.ots th.r { text-align: right; }
+table.ots tr.fri td { background: rgba(249, 115, 22, .08); }
+.ots-fri { display: block; font-style: normal; font-size: 11px; color: #c2410c; }
+table.ots tr.ots-tot td { background: #3a3a3a; color: #fff; font-weight: 800; }

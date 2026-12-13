@@ -3477,7 +3477,7 @@
 
   function viewTimeOffice(tab, m) {
     tab = tab || "now";
-    var tabs = [["now", "Who's in"], ["map", "Live map"], ["ot", "Overtime to approve"], ["entries", "Time entries"], ["sites", "Warehouses"]].filter(function (t) { return t[0] !== "map" || canSeeStaff(); });
+    var tabs = [["now", "Who's in"], ["map", "Live map"], ["ot", "Overtime to approve"], ["entries", "Time entries"], ["otsheet", "📋 OT sheet"], ["sites", "Warehouses"]].filter(function (t) { return t[0] !== "map" || canSeeStaff(); });
     if (tab === "map" && !canSeeStaff()) tab = "now";
     var h = '<div class="spread"><h1>Time</h1><button class="btn small primary" data-act="entry-add">+ Add attendance</button></div><p class="sub">Live attendance from all warehouses · ' + esc(fmtDate(today())) + "</p>" +
       '<div class="chips" style="margin-bottom:14px">' + tabs.map(function (t) {
@@ -3488,6 +3488,7 @@
     if (tab === "map") return h + viewMap(m);
     if (tab === "ot") return h + timeOtQueue();
     if (tab === "entries") return h + timeEntries(m);
+    if (tab === "otsheet") return h + otSheet(m);
     return h + timeSites(m);
   }
 
@@ -3732,6 +3733,89 @@
     return h;
   }
 
+  /** 8.9.54 (owner's Excel "OT sheet": Date / Employee / Work details / From / To / Total hours / OT rate / OT amount) – from the clock-in records + OT approvals. */
+  function ampm(ms) {
+    if (ms == null) return "";
+    var d = new Date(ms), h = d.getHours(), mi = d.getMinutes();
+    return ((h % 12) || 12) + ":" + (mi < 10 ? "0" : "") + mi + " " + (h < 12 ? "AM" : "PM");
+  }
+  function tAmpm(t) { if (!t) return ""; var p = t.split(":"); var d = new Date(2000, 0, 1, Number(p[0]) || 0, Number(p[1]) || 0); return ampm(d.getTime()); }
+  var MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function dMonY(d) { var p = d.split("-"); return Number(p[2]) + "-" + MON3[Number(p[1]) - 1] + "-" + p[0].slice(2); }
+  function mY(m) { var p = m.split("-"); return MON3[Number(p[1]) - 1] + "-" + p[0].slice(2); }
+  /** when the overtime of a day started and ended: typed on a by-hand day, else from the clock-ins (normal day from the shift's overtime time) */
+  function otSpan(r) {
+    var o = r.ot;
+    if (o && o.fromT && o.toT) return { from: tAmpm(o.fromT), to: tAmpm(o.toT) };
+    var es = r.entries.filter(function (e) { return e.inAt; });
+    if (!es.length) return { from: "", to: "" };
+    var first = es[0].inAt, last = es.reduce(function (a, e) { return e.outAt ? Math.max(a, e.outAt) : a; }, 0), open = es.some(function (e) { return !e.outAt; });
+    var start = first;
+    if (r.type === "normal") {
+      var of = new Date(r.date + "T" + otFromOf(shiftOf(r.u)) + ":00").getTime();
+      start = Math.max(first, of);
+      if (!fixedOt() && last) start = Math.max(first, last - r.otMin * 60000);
+    }
+    return { from: ampm(start), to: open ? "still in" : last ? ampm(last) : "" };
+  }
+  function otSheetData(m) {
+    var who = st.office.timeStaff || "all", only = st.office.otsAp === "ap";
+    var rows = teDays(m, who).filter(function (r) { return r.otMin > 0 && (!only || (r.ot && r.ot.status === "approved")); })
+      .sort(function (a, b) { return a.date.localeCompare(b.date) || a.name.localeCompare(b.name); });
+    var rate = Number(tcfg().ot.hourKD) || 0, whs = {}, deps = {};
+    rows.forEach(function (r) {
+      r.span = otSpan(r);
+      r.hrs = Math.round(r.otMin / 60 * 100) / 100;
+      r.kd = otKD(r.otMin);
+      r.work = r.ot ? [r.ot.customer, r.ot.details].filter(Boolean).join(" - ") : "";
+      r.entries.forEach(function (e) { whs[e.warehouse] = 1; if (e.outWarehouse && e.outWarehouse !== "other") whs[e.outWarehouse] = 1; });
+      if (r.u && r.u.department) deps[r.u.department] = 1;
+    });
+    var all = tcfg().warehouses.filter(function (w) { return w.id !== "other"; }), wl = Object.keys(whs).filter(function (k) { return k !== "other"; });
+    var loc = !wl.length ? "—" : wl.length >= all.length ? "ALL - " + all.length + " WAREHOUSE" : wl.map(whName).join(", ");
+    var dl = Object.keys(deps);
+    return { rows: rows, rate: rate, loc: loc, dept: dl.length === 1 ? dl[0] : dl.length ? dl.join(", ") : "—", month: mY(m),
+      hrs: Math.round(sum(rows, function (r) { return r.otMin; }) / 60 * 100) / 100, kd: Math.round(sum(rows, function (r) { return r.kd; }) * 1000) / 1000 };
+  }
+  function otSheet(m) {
+    var keys = lastMonths(3);
+    if (!m || keys.indexOf(m) < 0) m = keys[0];
+    var who = st.office.timeStaff || "all", showKD = (isCEO() || isHR()) && fixedOt(), d = otSheetData(m), only = st.office.otsAp === "ap";
+    var h = monthChips("#/time/otsheet/", m, keys) + '<div class="spread" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><select id="time-staff" aria-label="Staff"><option value="all">Everyone</option>' +
+      staffList().map(function (u) { return '<option value="' + esc(u.uid) + '"' + (who === u.uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") +
+      '</select><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small primary" data-act="ot-add">⏱ + Add missing OT</button>' +
+      '<button class="btn small" data-act="ots-xls" data-m="' + m + '">⬇ Excel</button><button class="btn small" data-act="ots-xls" data-share="1" data-m="' + m + '">↗ Share</button></div></div>' +
+      '<div class="chips" style="margin-bottom:10px"><button class="chip' + (only ? "" : " on") + '" data-act="ots-f" data-v="">All overtime</button><button class="chip' + (only ? " on" : "") + '" data-act="ots-f" data-v="ap">✅ Approved only</button></div>';
+    h += '<div class="ots-head"><div><span>Location</span><b>' + esc(d.loc) + "</b></div><div><span>Department</span><b>" + esc(d.dept) + "</b></div><div><span>Month</span><b>" + esc(d.month) + "</b></div>" +
+      (showKD ? "<div><span>OT Hourly Rate (KWD)</span><b>" + d.rate + "</b></div>" : "") + "<div><span>Total OT hours</span><b>" + d.hrs + "</b></div>" + (showKD ? '<div class="kd"><span>Total OT amount</span><b>' + kd(d.kd) + " KD</b></div>" : "") + "</div>";
+    if (!d.rows.length) return h + '<div class="card empty"><b>No overtime in ' + esc(monthLabel(m)) + "</b>Missed someone? Tap “⏱ + Add missing OT”.</div>";
+    h += '<div class="card flush table-wrap"><table class="ots"><thead><tr><th>Date</th><th>Employee Name</th><th>Work Details</th><th>From</th><th>To</th><th class="r">Total Hours</th>' +
+      (showKD ? '<th class="r">OT Rate</th><th class="r">OT Amount</th>' : "") + "<th>Status</th><th></th></tr></thead><tbody>" +
+      d.rows.map(function (r) {
+        var o = r.ot, can = r.uid !== st.user.uid && (!o || o.status === "pending" || o.status === "rejected");
+        return '<tr class="' + (r.type !== "normal" ? "fri" : "") + '"><td>' + esc(dMonY(r.date)) + (r.type !== "normal" ? '<i class="ots-fri">' + esc(holidayName(r.date) || "Friday") + "</i>" : "") + "</td><td><b>" + esc((r.name || "").toUpperCase()) + "</b></td>" +
+          "<td>" + (r.work ? esc(r.work) : '<span class="sub" style="margin:0">— not checked yet</span>') + (o && o.manual ? ' <i class="te-tag">✍ by hand</i>' : "") + "</td>" +
+          "<td>" + esc(r.span.from || "—") + "</td><td>" + esc(r.span.to || "—") + '</td><td class="r"><b>' + r.hrs + "</b></td>" +
+          (showKD ? '<td class="r">' + d.rate + '</td><td class="r"><b>' + kd(r.kd) + "</b></td>" : "") +
+          "<td>" + teStatus(r) + "</td><td>" + (can ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">Edit</button>' : "") + "</td></tr>";
+      }).join("") +
+      '<tr class="ots-tot"><td colspan="5">TOTAL · ' + plural(d.rows.length, "line") + '</td><td class="r">' + d.hrs + "</td>" + (showKD ? '<td></td><td class="r">' + kd(d.kd) + "</td>" : "") + "<td></td><td></td></tr></tbody></table></div>" +
+      '<p class="sub" style="font-size:12.5px;margin-top:8px">From the clock-in / out records. Normal days: overtime from the shift\'s overtime time (' + esc(otFromOf(shiftOf(null))) + ' on the default shift); Friday and holidays: all hours. Work details come from the supervisor\'s check. Total hours = the hours of the latest approval step.</p>';
+    return h;
+  }
+  function otSheetXls(m, share) {
+    if (!window.EZBackup) { toast("Excel isn't available."); return; }
+    var d = otSheetData(m), showKD = (isCEO() || isHR()) && fixedOt();
+    var rows = [["Location", d.loc], ["Department", d.dept], ["Month", d.month]].concat(showKD ? [["OT Hourly Rate (KWD)", d.rate]] : []).concat([[], []]);
+    rows.push(["Date", "Employee Name", "Work Details", "From", "To", "Total Hours"].concat(showKD ? ["OT Rate", "OT Amount"] : []).concat(["Status"]));
+    d.rows.forEach(function (r) {
+      rows.push([dMonY(r.date), (r.name || "").toUpperCase(), r.work, r.span.from, r.span.to, r.hrs].concat(showKD ? [d.rate, r.kd] : []).concat([r.ot ? r.ot.status : "not sent"]));
+    });
+    rows.push(["", "TOTAL", "", "", "", d.hrs].concat(showKD ? ["", d.kd] : []).concat([""]));
+    var blob = EZBackup.xlsx([{ name: "OT " + d.month, rows: rows }]), fn = "OT sheet " + d.month + ".xlsx";
+    if (share) shareFile(blob, fn, "OT sheet " + d.month); else saveFile(blob, fn);
+  }
+
   /** 8.9.43 the office types a person's overtime by hand (forgot to clock in / out, phone broken or repaired, worked outside the app). */
   function otAddSheet(uidPreset, datePreset) {
     if (!isOffice()) { toast("Only supervisors and above add overtime by hand."); return; }
@@ -3743,6 +3827,7 @@
       '<div class="field"><label for="oa-staff">Staff</label><select id="oa-staff">' + staff.map(function (u) { return '<option value="' + esc(u.uid) + '"' + (u.uid === uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="oa-date">Date</label><input id="oa-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div id="oa-info" class="banner" style="font-size:13.5px"></div>' +
+      '<div class="grid2"><div class="field"><label for="oa-from">OT from</label><input id="oa-from" type="time"></div><div class="field"><label for="oa-to">OT to</label><input id="oa-to" type="time"><span class="hint">After midnight is fine (e.g. 6:00 PM → 1:00 AM = 7 h).</span></div></div>' +
       '<div class="grid2"><div class="field"><label for="oa-h">Overtime hours</label><input id="oa-h" type="number" min="0" max="24" inputmode="numeric" value="0"></div>' +
       '<div class="field"><label for="oa-m">Minutes</label><input id="oa-m" type="number" min="0" max="59" step="5" inputmode="numeric" value="0"></div></div>' +
       '<div id="oa-kd" class="sub" style="margin:-4px 0 0;font-size:13px"></div>' +
@@ -3768,12 +3853,21 @@
         if (ex && ex.manualNote) el.querySelector("#oa-note").value = ex.manualNote;
         if (ex && ex.customer) el.querySelector("#oa-cust").value = ex.customer;
         if (ex && ex.details) el.querySelector("#oa-det").value = ex.details;
+        el.querySelector("#oa-from").value = ex && ex.fromT || ""; el.querySelector("#oa-to").value = ex && ex.toT || "";
         kdLine();
       }
       function mins() { return Math.min(1440, (Number(el.querySelector("#oa-h").value) || 0) * 60 + (Number(el.querySelector("#oa-m").value) || 0)); }
       function kdLine() { var v = mins(); el.querySelector("#oa-kd").textContent = "= " + hm(v) + ((isCEO() || isHR()) && fixedOt() ? " · " + kd(otKD(v)) + " KD" : ""); }
       el.querySelector("#oa-staff").onchange = look; el.querySelector("#oa-date").onchange = look;
       el.querySelector("#oa-h").oninput = kdLine; el.querySelector("#oa-m").oninput = kdLine;
+      function span() {
+        var f = el.querySelector("#oa-from").value, t = el.querySelector("#oa-to").value;
+        if (!f || !t) return;
+        var a = f.split(":"), b = t.split(":"), v = (Number(b[0]) * 60 + Number(b[1])) - (Number(a[0]) * 60 + Number(a[1]));
+        if (v <= 0) v += 1440;
+        el.querySelector("#oa-h").value = Math.floor(v / 60); el.querySelector("#oa-m").value = v % 60; kdLine();
+      }
+      el.querySelector("#oa-from").onchange = span; el.querySelector("#oa-to").onchange = span;
       el.querySelectorAll("[data-oar]").forEach(function (b) { b.onclick = function () { el.querySelector("#oa-note").value = b.getAttribute("data-oar"); el.querySelectorAll("[data-oar]").forEach(function (x) { x.classList.toggle("on", x === b); }); }; });
       look();
       el.querySelector("#oa-save").onclick = function () {
@@ -3788,6 +3882,8 @@
         var cu = el.querySelector("#oa-cust").value.trim(), de = el.querySelector("#oa-det").value.trim();
         if (cu) doc.customer = cu;
         if (de) doc.details = de;
+        var fT = el.querySelector("#oa-from").value, tT = el.querySelector("#oa-to").value;
+        if (fT && tT) { doc.fromT = fT; doc.toT = tT; }
         this.disabled = true;
         var btn = this;
         S.saveOtDay(doc, true).then(function () {
@@ -4420,6 +4516,8 @@
       case "ot-pay-all": otPayAll(); break;
       case "ot-no": otDecide(el.getAttribute("data-id"), "no"); break;
       case "att-csv": exportAttendanceCsv(el.getAttribute("data-m")); break;
+      case "ots-xls": otSheetXls(el.getAttribute("data-m"), el.getAttribute("data-share") === "1"); break;
+      case "ots-f": st.office.otsAp = el.getAttribute("data-v"); route(); break;
       case "hrs-pdf":
       case "hrs-share": hoursFile(el.getAttribute("data-m"), el.getAttribute("data-uid") || "", a === "hrs-share"); break;
       case "hrs-xls": hoursXls(el.getAttribute("data-m")); break;
