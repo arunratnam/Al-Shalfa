@@ -2153,9 +2153,14 @@
   function ownPlateOf(uid, c) {
     if (c && c.ownVehicle) return c.ownVehicle;
     var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0] || (st.user && st.user.uid === uid ? st.user : null);
-    return u && u.vehicle ? u.vehicle : "";
+    return u && (u.vehicle || (u.myCar && u.myCar.plate)) ? (u.vehicle || u.myCar.plate) : "";
   }
-  function vehLabel(g) { return (g.own ? "Own vehicle" + (g.plate ? " " + g.plate : "") : (g.plate || "Company vehicle")) + (g.name ? " · " + g.name : ""); }
+  /** 8.9.53 whose own car it is (the person who added the bills) */
+  function ownerNameOf(uid, b) {
+    var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0] || (st.user && st.user.uid === uid ? st.user : null);
+    return (u && (u.name || u.fullName)) || (b && b.driverName) || "";
+  }
+  function vehLabel(g) { return (g.own ? "Own vehicle" + (g.plate ? " " + g.plate : "") : (g.plate || "Company vehicle")) + (g.name ? " · " + g.name : "") + (g.own && g.who ? " (" + g.who + ")" : ""); }
   /** 8.9.52 vehicle name next to the number: company vehicle = make / model (else its type), own car = the person's "My car" model. */
   function vehNameOf(key, uid) {
     if (key) { var v = vehById(key); return v ? String(v.model || v.type || "").trim() : ""; }
@@ -2168,7 +2173,7 @@
     var by = {}, order = [];
     list.forEach(function (b, i) {
       var k = b.vehicleId || "";
-      if (!by[k]) { by[k] = { key: k, own: !k, plate: k ? (b.vehiclePlate || ((vehById(k) || {}).plate) || "") : (ownPlate || ""), fuelType: b.fuelType || "", name: vehNameOf(k, b.ownerUid), rows: [], ids: [] }; order.push(k); }
+      if (!by[k]) { by[k] = { key: k, own: !k, plate: k ? (b.vehiclePlate || ((vehById(k) || {}).plate) || "") : (ownPlate || ""), fuelType: b.fuelType || "", name: vehNameOf(k, b.ownerUid), who: k ? "" : ownerNameOf(b.ownerUid, b), rows: [], ids: [] }; order.push(k); }
       if (!by[k].fuelType && b.fuelType) by[k].fuelType = b.fuelType;
       by[k].rows.push(i); by[k].ids.push(b.id || "");
     });
@@ -2204,14 +2209,14 @@
     (c.byVeh || []).forEach(function (s) { saved[s.key || ""] = s; });
     gs.forEach(function (g) {
       var s = saved[g.key];
-      if (s) { g.km = Number(s.km) || 0; g.kmpl = s.kmpl || null; g.startOdo = s.startOdo; g.endOdo = s.endOdo; if (s.plate) g.plate = s.plate; if (!g.name && s.name) g.name = s.name; g.label = vehLabel(g); }
+      if (s) { g.km = Number(s.km) || 0; g.kmpl = s.kmpl || null; g.startOdo = s.startOdo; g.endOdo = s.endOdo; if (s.plate) g.plate = s.plate; if (!g.name && s.name) g.name = s.name; if (g.own && s.who) g.who = s.who; g.label = vehLabel(g); }
     });
     return gs;
   }
   /** What is saved on a claim: groups without the row numbers. */
   function vehSave(gs) {
     return gs.map(function (g) {
-      return { key: g.key, own: g.own, plate: g.plate, name: g.name || "", label: g.label, fuelType: g.fuelType, ids: g.ids, count: g.count, litres: g.litres, amount: g.amount,
+      return { key: g.key, own: g.own, plate: g.plate, name: g.name || "", who: g.who || "", label: g.label, fuelType: g.fuelType, ids: g.ids, count: g.count, litres: g.litres, amount: g.amount,
         km: g.km, kmpl: g.kmpl, startOdo: g.startOdo, endOdo: g.endOdo, from: g.from, to: g.to };
     });
   }
@@ -2228,7 +2233,7 @@
     if (!gs || !gs.length) return "";
     return '<div class="vg-list">' + gs.map(function (g, i) {
       return '<div class="vg-card' + (g.own ? " own" : "") + '"><div class="vg-head"><span class="vg-ico">' + (g.own ? "🚗" : "🚚") + '</span><div><b>' + esc(g.plate || (g.own ? "Own vehicle" : "Company vehicle")) + "</b>" + (g.name ? '<i class="vg-name">' + esc(g.name) + "</i>" : "") + "<small>" +
-        (g.own ? "Own vehicle" : "Company vehicle") + (g.fuelType ? " · " + esc(fuelName(g.fuelType)) : "") + " · " + plural(g.count, "bill") + "</small></div>" +
+        (g.own ? "Own vehicle" + (g.who ? " of " + esc(g.who) : "") : "Company vehicle") + (g.fuelType ? " · " + esc(fuelName(g.fuelType)) : "") + " · " + plural(g.count, "bill") + "</small></div>" +
         '<span class="vg-n">' + (i + 1) + "/" + gs.length + "</span></div>" +
         '<div class="vg-kpis"><div><span>Distance</span><b>' + (g.km ? Number(g.km).toLocaleString() + " km" : "—") + "</b></div><div><span>km/L</span><b>" + (g.kmpl ? Number(g.kmpl).toFixed(1) : "—") + "</b></div>" +
         "<div><span>Litres</span><b>" + lit(g.litres) + "</b></div><div><span>Amount</span><b>" + kd(g.amount) + " KD</b></div></div>" +

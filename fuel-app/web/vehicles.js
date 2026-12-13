@@ -201,10 +201,11 @@
     var c = myCar() || {}, o = myCarOdo(), s = myCarSvc(), ls = myCarLast(), sv = (c.services || []).slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
     var h = back("#/more", "More") + '<h1>🚗 My car service</h1><p class="sub">For your own car (not a company vehicle). The km comes by itself from your fuel bills marked "🚗 My own vehicle" – the app reminds you on Home before the service is due.</p>';
     if (s) h += '<div class="banner ' + (s.level === "bad" ? "bad" : s.level === "warn" ? "warn" : "info") + '">🔧 ' + (s.first ? "First service " : "Next service ") + e(svcLine(s)) + "</div>";
-    h += '<div class="card"><div class="kv">' + kv("Car", [c.plate, c.model].filter(Boolean).join(" · ") || "—") + kv("Km now", o.km ? o.km.toLocaleString() + " km" + (o.date ? " (" + A.fmtDate(o.date) + ")" : "") : "No fuel bill yet") +
+    h += '<div class="card"><div class="kv">' + kv("Car", [c.plate, c.model].filter(Boolean).join(" · ") || "—") + kv("Registered to", (user().name || "—") + " (own car)") + kv("Km now", o.km ? o.km.toLocaleString() + " km" + (o.date ? " (" + A.fmtDate(o.date) + ")" : "") : "No fuel bill yet") +
       kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + "</div>" +
       (myCar() ? '<button class="btn primary block" style="margin-top:12px" data-va="mc-done">✅ I did the service</button>' : "") + "</div>";
     h += '<form id="mycar-form" class="card stack"><div class="eyebrow">' + (myCar() ? "Settings" : "Set up") + "</div>" +
+      '<div class="field"><label>Registered to (car owner)</label><input value="' + e(user().name || "") + '" readonly></div>' +
       '<div class="grid2">' + A.field("plate", "Plate no. (optional)", "text", c.plate || "", "") + A.field("model", "Make / model (optional)", "text", c.model || "", 'placeholder="e.g. Toyota Corolla"') + "</div>" +
       '<div class="grid2">' + A.field("everyKm", "Service every (km)", "number", c.everyKm || (myCar() ? "" : 5000), 'inputmode="numeric"') + A.field("everyMo", "or every (months)", "number", c.everyMo || "", 'inputmode="numeric"') + "</div>" +
       // 8.6.14 (owner: "own used car also"): a used car has no first service – it starts from its last service, or from today's km when nobody knows
@@ -780,7 +781,7 @@
     else if (id === "mycar-form") {
       ev.preventDefault();
       var f = ev.target, g = function (n) { var x = f.querySelector('[name="' + n + '"]'); return x ? x.value.trim() : ""; };
-      var c = Object.assign({}, myCar() || {}, { plate: g("plate").toUpperCase(), model: g("model"), everyKm: Number(g("everyKm")) || 0, everyMo: Number(g("everyMo")) || 0 });
+      var c = Object.assign({}, myCar() || {}, { plate: g("plate").toUpperCase(), model: g("model"), owner: user().name || "", ownerUid: user().uid || "", everyKm: Number(g("everyKm")) || 0, everyMo: Number(g("everyMo")) || 0 });
       var isNew = f.querySelector(".mc-new") && !f.querySelector(".mc-new").hidden;
       if (f.querySelector('[name="firstKm"]')) c.firstKm = isNew ? Number(g("firstKm")) || 0 : 0;
       if (f.querySelector(".mc-used") && !isNew && !g("lastKm") && !(c.services || []).length) return A.toast("Used car: type the last service km, or tap \"Don't know? Count from today's km\"");

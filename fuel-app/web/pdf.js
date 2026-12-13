@@ -212,7 +212,7 @@
     doc.rect(M, y, W, 7, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
-    fit(doc, "VEHICLE " + n + " OF " + of + ":  " + (g.plate || (g.own ? "OWN VEHICLE" : "COMPANY VEHICLE")) + (g.name ? "  " + g.name.toUpperCase() : "") + "   ·   " + (g.own ? "Own vehicle" : "Company vehicle") + (g.fuelName ? "   ·   " + g.fuelName : ""), M + 2, y + 4.9, W - 34, 9);
+    fit(doc, "VEHICLE " + n + " OF " + of + ":  " + (g.plate || (g.own ? "OWN VEHICLE" : "COMPANY VEHICLE")) + (g.name ? "  " + g.name.toUpperCase() : "") + "   ·   " + (g.own ? "Own vehicle" + (g.who ? " of " + g.who : "") : "Company vehicle") + (g.fuelName ? "   ·   " + g.fuelName : ""), M + 2, y + 4.9, W - 34, 9);
     doc.setFont("helvetica", "normal");
     doc.text(g.count + (g.count === 1 ? " bill" : " bills"), M + W - 2, y + 4.9, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]);
@@ -284,7 +284,7 @@
       doc.setFont("helvetica", "bold");
       doc.text("Receipt " + item.n, M, slotY + 4);
       doc.setFont("helvetica", "normal");
-      fit(doc, [(item.g.plate || (item.g.own ? "Own vehicle" : "")) + (item.g.name ? " " + item.g.name : ""), d(item.r.date), item.r.station || "", kd(item.r.amount) + " KD", num(item.r.litres, 2) + " L"].join("   ·   "), M + 22, slotY + 4, W - 22, 9.5);
+      fit(doc, [(item.g.plate || (item.g.own ? "Own vehicle" : "")) + (item.g.name ? " " + item.g.name : "") + (item.g.own && item.g.who ? " (" + item.g.who + ")" : ""), d(item.r.date), item.r.station || "", kd(item.r.amount) + " KD", num(item.r.litres, 2) + " L"].join("   ·   "), M + 22, slotY + 4, W - 22, 9.5);
       try {
         var props = doc.getImageProperties(img), sc = Math.min(W / props.width, 118 / props.height), iw = props.width * sc, ih = props.height * sc;
         doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
