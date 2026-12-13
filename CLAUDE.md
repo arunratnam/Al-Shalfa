@@ -1144,6 +1144,13 @@ EZ-STORAGES 8.9.27 (APK versionCode 112, versionName 8.9.27 – online versions 
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.49 (owner: "our app can't allow sign in while location is off" + "block clock in / out while location is off"): the 8.9.48 red lock now covers
+  **the whole app for everyone who clocks in, from the moment they sign in** (clocked in or not; `locLockState()` no longer needs an open clock-in; the main owner,
+  the CEO without clockOn and pending accounts are never locked). Android: `EZAndroid.locState()` (off / no-permission); web: `navigator.permissions` state
+  (`st.webPerm` denied / prompt) + `webLocProbe()` (getCurrentPosition every 60 s and when the app comes back: error 1 = blocked, 2 = phone location off,
+  `st.webLocOff`). Lock buttons: 📍 Allow location (`loc-check` → `getLocation()`, which makes Android / the browser ask; marks the Play location notice seen),
+  ⚙️ Open location settings (Android), ↻ Check again, Sign out. **Clock out needs a location** too (refused "📍 Location is OFF – turn it on to clock out",
+  red hint in the sheet); clock in / switch already needed it (8.9.46). Office corrections by hand (Edit) are unchanged. No rules change. sw.js cache v63.
 - 8.9.48 (owner: "after they come to work and clock in they can't switch off their location; location off before clock in = not allowed"): no app can block the
   phone's own location switch (only a company-managed / device-owner phone can), so while a person is clocked in and the location is off or blocked for the
   app, the whole app is locked behind a red full-screen "📍 Turn your location ON" (`locLock()` / `locLockState()` in app.js, `#loc-lock`, z-index 45 so the

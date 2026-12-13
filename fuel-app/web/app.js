@@ -2994,37 +2994,62 @@
    *  location switch, so while a person is clocked in and the location is off / blocked the whole app is locked behind a red
    *  screen until it is on again (Open settings / Check again / Clock out). The office is still told (locOff, 8.5). */
   function locLockState() {
-    if (!st.user || LOCAL || st.user.active === false || !st.attLoaded || !clocks(st.user)) return "";
-    if (!openEntry(st.att, st.user.uid)) return "";
+    // 8.9.49 (owner: "our app can't allow sign in while location is off"): everyone who clocks in can't use the app with the location off,
+    // clocked in or not (the main owner and the CEO don't clock in, so they are never locked)
+    if (!st.user || LOCAL || st.user.active === false || st.user.pending || !clocks(st.user)) return "";
     var s = "";
-    try { s = window.EZAndroid && window.EZAndroid.locState ? String(window.EZAndroid.locState()) : ""; } catch (e) {}
-    if (!s && st.webLiveDenied) s = "web";
+    if (window.EZAndroid && window.EZAndroid.locState) { try { s = String(window.EZAndroid.locState()); } catch (e) {} }
+    else if (st.webLiveDenied || st.webPerm === "denied") s = "web";
+    else if (st.webLocOff) s = "weboff";
+    else if (st.webPerm === "prompt") s = "ask";
     return !s || s === "ok" ? "" : s;
   }
   function locLock() {
     var s = locLockState(), el = document.getElementById("loc-lock");
     if (!s) { if (el) el.remove(); document.documentElement.classList.remove("loc-locked"); return; }
-    var key = s;
+    var on = !!(st.attLoaded && openEntry(st.att, st.user.uid)), key = s + (on ? ":in" : "");
     if (el && el.getAttribute("data-s") === key) return;
-    var txt = s === "off" ? "Your phone's location is switched <b>OFF</b>. Location must stay on while you are clocked in."
-      : s === "no-permission" ? "Location access for " + esc(APP) + " is turned off. Open settings → Permissions → Location → <b>Allow all the time</b>."
+    var txt = s === "off" || s === "weboff" ? "Your phone's location is switched <b>OFF</b>. " + esc(APP) + " works only with the location on."
+      : s === "no-permission" ? esc(APP) + " needs your location to work. Tap <b>Allow location</b> – if nothing asks, open settings → Permissions → Location → <b>Allow</b>."
+      : s === "ask" ? esc(APP) + " needs your location to work. Tap <b>Allow location</b> and choose Allow."
       : "Location is blocked for this app. Allow location for this app / website in the phone's Settings, then tap Check again.";
     if (!el) { el = document.createElement("div"); el.id = "loc-lock"; el.className = "loc-lock"; document.body.appendChild(el); }
     el.setAttribute("data-s", key);
     el.innerHTML = '<div class="ll-card"><div class="ll-pin">📍</div><h2>Turn your location ON</h2><p>' + txt + "</p>" +
-      '<p class="ll-small">You are clocked in. The app stays locked until the location is on again, and the office is told it is off.</p>' +
-      (s === "off" || s === "no-permission" ? '<button class="btn ll-go" data-act="loc-settings" data-why="' + s + '">⚙️ Open location settings</button>' : "") +
-      '<button class="btn ll-again" data-act="loc-check">↻ Check again</button>' +
-      '<button class="link ll-out" data-act="att-out">Finished work? Clock out</button></div>';
+      '<p class="ll-small">' + (on ? "You are clocked in. The app stays locked until the location is on again, and the office is told it is off."
+        : "Your location is saved when you clock in and out, and shared with the office only while you are clocked in.") + "</p>" +
+      (s === "no-permission" || s === "ask" || s === "web" ? '<button class="btn ll-go" data-act="loc-check">📍 Allow location</button>' : "") +
+      (s === "off" || s === "no-permission" ? '<button class="btn ' + (s === "off" ? "ll-go" : "ll-again") + '" data-act="loc-settings" data-why="' + s + '">⚙️ Open location settings</button>' : "") +
+      (s === "ask" ? "" : '<button class="btn ll-again" data-act="loc-check">↻ Check again</button>') +
+      (on ? '<p class="ll-small">Finished work? Turn the location on first – clock in and clock out need your location.</p>' : "") +
+      '<button class="link ll-out" data-act="signout">Sign out</button></div>';
     document.documentElement.classList.add("loc-locked");
   }
-  setInterval(function () { try { locLock(); } catch (e) {} }, 10000);
+  /** web: is the location really on? (permission granted but the phone's location switched off gives an error 2) */
+  function webLocProbe(force) {
+    if (window.EZAndroid || !navigator.geolocation || !st.user || !clocks(st.user) || st.webPerm === "prompt") return;
+    var n = Date.now();
+    if (!force && n - (st.probeAt || 0) < 60000) return;
+    st.probeAt = n;
+    navigator.geolocation.getCurrentPosition(function () {
+      var ch = st.webLocOff || st.webLiveDenied; st.webLocOff = false; st.webLiveDenied = false; WL.denied = false;
+      if (ch) { if (WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (e) {} WL.watch = null; } webLive(); }
+      locLock();
+    }, function (e) {
+      if (e && e.code === 1) st.webLiveDenied = true; else if (e && e.code === 2) st.webLocOff = true;
+      locLock();
+    }, { enableHighAccuracy: false, maximumAge: 120000, timeout: 20000 });
+  }
+  setInterval(function () { try { webLocProbe(); locLock(); } catch (e) {} }, 10000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { try { webLocProbe(true); locLock(); } catch (e) {} } });
   if (navigator.permissions && navigator.permissions.query && !window.EZAndroid) {
     try {
       navigator.permissions.query({ name: "geolocation" }).then(function (ps) {
         function upd() {
-          if (ps.state === "denied" && !st.webLiveDenied && st.user) { st.webLiveDenied = true; if (locLockState() && S.setLocOff) S.setLocOff(true, "no-permission", "web").catch(function () {}); }
-          else if (ps.state !== "denied" && st.webLiveDenied) { st.webLiveDenied = false; WL.denied = false; if (WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (e) {} WL.watch = null; } webLive(); }
+          st.webPerm = ps.state;
+          if (ps.state === "denied") { if (!st.webLiveDenied) { st.webLiveDenied = true; if (st.user && st.attLoaded && openEntry(st.att, st.user.uid) && S.setLocOff) S.setLocOff(true, "no-permission", "web").catch(function () {}); } }
+          else if (st.webLiveDenied) { st.webLiveDenied = false; WL.denied = false; if (WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (e) {} WL.watch = null; } webLive(); }
+          if (ps.state === "granted") webLocProbe(true);
           locLock();
         }
         ps.onchange = upd; upd();
@@ -3142,12 +3167,15 @@
         var withGps = tcfg().warehouses.some(function (w) { return w.lat; });
         if (near) { pick(near); hint.textContent = "Your location shows you at " + whName(near) + "."; }
         else if (l && withGps) { pick("other"); hint.textContent = "You are not at a warehouse (" + nearestText(l) + "). Your location is saved."; }
-        else hint.textContent = l ? "Choose where you are now." : "No location: choose where you are now.";
+        else if (l) hint.textContent = "Choose where you are now.";
+        else { hint.textContent = "📍 Location is OFF – turn it on to clock out (" + locHelp() + ")."; hint.style.color = "var(--bad, #c0392b)"; hint.style.fontWeight = "700"; }
       });
       el.querySelector("#o-go").onclick = function () {
         var btn = this;
         btn.disabled = true;
-        (loc ? Promise.resolve(loc) : getLocation()).then(function (l) {
+        (loc && loc.lat ? Promise.resolve(loc) : getLocation()).then(function (l) {
+          // 8.9.49 (owner): no clock out while the location is off
+          if (!l || !l.lat) { loc = null; throw new Error("📍 Location is OFF – turn it on to clock out. " + locHelp() + "."); }
           var place = chosen === "other" ? (el.querySelector("#o-place").value || "").trim().slice(0, 80) : "";
           // the typed place goes with the location (outLoc), so no new field is needed in the rules
           if (chosen === "other") l = Object.assign({}, l || {}, { place: place });
@@ -4204,11 +4232,22 @@
       case "add-bill": billSheet(null); break;
       case "fp-save": saveFuelPrices(el); break;
       case "loc-check":
-        st.webLiveDenied = false; WL.denied = false;
-        if (!window.EZAndroid && WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (e) {} WL.watch = null; }
-        if (!window.EZAndroid) webLive();
-        if (!window.EZAndroid && navigator.geolocation) navigator.geolocation.getCurrentPosition(function () { st.webLiveDenied = false; locLock(); refresh(); }, function (e) { if (e && e.code === 1) { st.webLiveDenied = true; } locLock(); }, { enableHighAccuracy: true, timeout: 20000 });
-        locLock(); if (!locLockState()) { toast("📍 Location is on – thank you"); refresh(); } break;
+        try { localStorage.setItem("ezstaff-loc-notice", "1"); } catch (x) {}
+        st.webLiveDenied = false; st.webLocOff = false; WL.denied = false;
+        if (!window.EZAndroid && WL.watch != null) { try { navigator.geolocation.clearWatch(WL.watch); } catch (x) {} WL.watch = null; }
+        el.disabled = true;
+        getLocation().then(function (l) {
+          if (!window.EZAndroid) {
+            if (l) { st.webPerm = st.webPerm === "prompt" ? "granted" : st.webPerm; }
+            else if (locWhy === "denied") st.webLiveDenied = true; else if (locWhy === "off") st.webLocOff = true;
+            webLive();
+          }
+          try { syncTracking(); } catch (x) {}
+          locLock();
+          if (!locLockState()) { toast("📍 Location is on – thank you"); refresh(); }
+          else { el.disabled = false; toast(l ? "📍 Location found, but it is still off for the app – check the settings" : "📍 " + locHelp()); }
+        });
+        break;
       case "loc-settings": try { if (window.EZAndroid && window.EZAndroid.openLocationSettings) window.EZAndroid.openLocationSettings(el.getAttribute("data-why")); } catch (e) {} break;
       case "att-in": attIn(el.getAttribute("data-wh"), el); break;
       case "att-out": attOut(); break;

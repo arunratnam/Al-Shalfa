@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-13, online 8.9.48 (update.json 8.9.27-22642534) / APK 8.9.27 versionCode 112)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-13, online 8.9.49 (update.json 8.9.27-7f760665) / APK 8.9.27 versionCode 112)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -61,7 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.48** (red full-screen lock while clocked in with location off; 8.9.47 automatic warehouse switch removed again – owner: not accurate; 8.9.46 clock in only inside the warehouse range, else LIVE; 8.9.45 staff see only their own time and OT, Home regular hours; 8.9.44 overtime / attendance by hand only supervisors and above – rules; 8.9.43 Time entries: regular hours and overtime apart, OT amount, ⏱ add overtime by hand, Friday OT for everyone; 8.9.42 maintenance ⏸ Pause / ▶ Resume with reason and team-back date; 8.9.41 Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 8.9.27-22642534, sw.js cache **ezfuel-v62**). APK still **8.9.27 (versionCode 112)**.
+- Latest web: **8.9.49** (no using the app with location off for anyone who clocks in, clock out needs location; 8.9.48 red location lock; 8.9.47 automatic warehouse switch removed again – owner: not accurate; 8.9.46 clock in only inside the warehouse range, else LIVE; 8.9.45 staff see only their own time and OT, Home regular hours; 8.9.44 overtime / attendance by hand only supervisors and above – rules; 8.9.43 Time entries: regular hours and overtime apart, OT amount, ⏱ add overtime by hand, Friday OT for everyone; 8.9.42 maintenance ⏸ Pause / ▶ Resume with reason and team-back date; 8.9.41 Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 8.9.27-7f760665, sw.js cache **ezfuel-v63**). APK still **8.9.27 (versionCode 112)**.
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
@@ -244,6 +244,13 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.49 (owner: "our app can't allow sign in while location is off" + "block clock in / out while location is off"): the 8.9.48 red lock now covers
+  **the whole app for everyone who clocks in, from the moment they sign in** (clocked in or not; `locLockState()` no longer needs an open clock-in; the main owner,
+  the CEO without clockOn and pending accounts are never locked). Android: `EZAndroid.locState()` (off / no-permission); web: `navigator.permissions` state
+  (`st.webPerm` denied / prompt) + `webLocProbe()` (getCurrentPosition every 60 s and when the app comes back: error 1 = blocked, 2 = phone location off,
+  `st.webLocOff`). Lock buttons: 📍 Allow location (`loc-check` → `getLocation()`, which makes Android / the browser ask; marks the Play location notice seen),
+  ⚙️ Open location settings (Android), ↻ Check again, Sign out. **Clock out needs a location** too (refused "📍 Location is OFF – turn it on to clock out",
+  red hint in the sheet); clock in / switch already needed it (8.9.46). Office corrections by hand (Edit) are unchanged. No rules change. sw.js cache v63.
 - 8.9.48 (owner: "after they come to work and clock in they can't switch off their location; location off before clock in = not allowed"): no app can block the
   phone's own location switch (only a company-managed / device-owner phone can), so while a person is clocked in and the location is off or blocked for the
   app, the whole app is locked behind a red full-screen "📍 Turn your location ON" (`locLock()` / `locLockState()` in app.js, `#loc-lock`, z-index 45 so the
