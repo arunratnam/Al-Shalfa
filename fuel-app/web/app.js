@@ -356,6 +356,7 @@
       .then(function (photos) {
         var withMileage = JSON.parse(JSON.stringify(claim));
         withMileage.mileage = claimMileage(claim);
+        withMileage.vehGroups = claimVeh(claim);
         var doc = P.build(withMileage, photos, C, S.STATUS);
         return doc.output("blob");
       });
@@ -989,8 +990,12 @@
     var rs = c.receipts || [];
     if (!rs.length) return '<div class="card empty"><b>No receipts yet</b>' + (editable ? "Tap \"Add receipt\" to add your first fuel receipt." : "") + "</div>";
     var warn = receiptWarnings(rs, c);
-    return '<div class="card flush">' + rs.map(function (r, i) {
-      return '<div class="receipt"><span class="no">' + (i + 1) + '</span><button class="thumb" data-act="view-photo" data-claim="' + esc(c.id || "") + '" data-photo="' + esc(r.photoId || "") + '" data-thumb="' + esc(r.photoId || "") + '" aria-label="View receipt ' + (i + 1) + ' photo">' + (r.photoId ? "" : "No photo") + "</button>" +
+    var gs = editable ? [] : claimVeh(c), order = gs.length > 1 ? [] : rs.map(function (r, i) { return i; }), heads = {};
+    if (gs.length > 1) gs.forEach(function (g) { heads[g.rows[0]] = g; g.rows.forEach(function (i) { order.push(i); }); });
+    return '<div class="card flush">' + order.map(function (i, n) {
+      var r = rs[i], g = heads[i];
+      return (g ? '<div class="vg-sub in">' + (g.own ? "🚗 " : "🚚 ") + esc(g.label) + "<span>" + plural(g.count, "bill") + (g.km ? " · " + Number(g.km).toLocaleString() + " km" : "") + (g.kmpl ? " · " + Number(g.kmpl).toFixed(1) + " km/L" : "") + " · " + kd(g.amount) + " KD</span></div>" : "") +
+        '<div class="receipt"><span class="no">' + (n + 1) + '</span><button class="thumb" data-act="view-photo" data-claim="' + esc(c.id || "") + '" data-photo="' + esc(r.photoId || "") + '" data-thumb="' + esc(r.photoId || "") + '" aria-label="View receipt ' + (i + 1) + ' photo">' + (r.photoId ? "" : "No photo") + "</button>" +
         '<div class="main"><b>' + esc(r.station || "—") + "</b><span>" + esc(fmtDate(r.date)) + " · " + esc(r.odometer ? Number(r.odometer).toLocaleString() + " km" : "no odometer") + (r.vehiclePlate ? " · 🚚 " + esc(r.vehiclePlate) : "") + (r.fuelType ? " · " + esc(fuelName(r.fuelType)) : "") + "</span>" +
         (warn[i] ? '<div class="warnline">⚠ ' + esc(warn[i]) + "</div>" : "") + '</div><div class="amt">' + kd(r.amount) + " KD<small>" + lit(r.litres) + " L</small></div>" +
         (editable ? '<div class="row" style="flex-direction:column;gap:2px"><button class="btn small" data-act="edit-receipt" data-i="' + i + '">Edit</button></div>' : "") + "</div>";
@@ -1033,6 +1038,8 @@
       (eff ? kvp("Distance", eff.km.toLocaleString() + " km") + kvp("Fuel economy", eff.kmpl.toFixed(1) + " km/L") : "") +
       (c.amountApproved !== undefined && c.amountApproved !== null ? kvp("Amount approved", kd(c.amountApproved) + " KD") : "") + "</div></div>";
 
+    var gsL = claimVeh(c);
+    if (gsL.length > 1) h += '<div class="section-title"><h2>By vehicle</h2></div>' + vehSummary(gsL);
     h += '<div class="section-title"><h2>Fuel receipts</h2></div>' + receiptsBlock(c, false) + '<div style="height:10px"></div>' + totalsBar(c);
 
     if (c.driverSignature || c.approverSignature) {
@@ -1090,8 +1097,9 @@
       kvp("Amount claimed", kd(c.totals ? c.totals.amount : 0) + " KD") +
       (c.amountApproved !== undefined && c.amountApproved !== null && c.approvedAt ? kvp("Amount approved", kd(c.amountApproved) + " KD") : "") +
       (c.status === "paid" ? kvp("Amount paid", kd(paidAmt(c)) + " KD") : "") + "</div></div>";
-    var cm = claimMileage(c);
-    if (cm) h += '<div class="section-title"><h2>Mileage</h2></div>' + mileageCard(cm).replace('style="margin-top:10px"', "");
+    var cm = claimMileage(c), gsC = claimVeh(c);
+    if (gsC.length > 1) h += '<div class="section-title"><h2>By vehicle · ' + gsC.length + ' vehicles</h2></div>' + vehSummary(gsC);
+    else if (cm) h += '<div class="section-title"><h2>Mileage</h2></div>' + mileageCard(cm).replace('style="margin-top:10px"', "");
     h += '<div class="section-title"><h2>Fuel bills</h2></div>' + receiptsBlock(c, false) + '<div style="height:10px"></div>' + totalsBar(c);
     if (c.driverSignature || c.approverSignature) {
       h += '<div class="section-title"><h2>Signatures</h2></div><div class="card"><div class="grid2">' +
@@ -2087,6 +2095,9 @@
   /** Distance, average km per litre and price per litre for a set of bills (from the odometer readings). */
   function mileageOf(list) {
     if (!list.length) return null;
+    var vk = {};
+    list.forEach(function (b) { vk[b.vehicleId || ""] = 1; });
+    if (Object.keys(vk).length > 1) return vehMileage(vehGroupsOf(list, "", function (b) { return b.distance == null ? null : b.distance; }));
     var withKm = list.filter(function (b) { return b.distance; });
     var km = sum(withKm, function (b) { return b.distance; });
     var kmLitres = sum(withKm, function (b) { return Number(b.litres) || 0; });
@@ -2104,6 +2115,9 @@
 
   /** Mileage stored on a claim, or worked out from its receipts for older claims. */
   function claimMileage(c) {
+    var vk = {};
+    (c.receipts || []).forEach(function (r) { vk[r.vehicleId || ""] = 1; });
+    if (Object.keys(vk).length > 1) return vehMileage(claimVeh(c));
     if (c.mileage) return c.mileage;
     var e = efficiency(c.receipts || []);
     if (!e) return null;
@@ -2113,12 +2127,101 @@
       costPerKm: null, startOdo: Number(rs[0].odometer), endOdo: Number(rs[rs.length - 1].odometer) };
   }
 
+  /* ---------- 8.9.50 one claim, several vehicles: every vehicle on its own (owner: "Indika drove 4 vehicles – each separate") ---------- */
+  function ownPlateOf(uid, c) {
+    if (c && c.ownVehicle) return c.ownVehicle;
+    var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0] || (st.user && st.user.uid === uid ? st.user : null);
+    return u && u.vehicle ? u.vehicle : "";
+  }
+  function vehLabel(g) { return g.own ? "Own vehicle" + (g.plate ? " " + g.plate : "") : (g.plate || "Company vehicle"); }
+  /** Bills / receipts (in date order) → one group per vehicle: bills, litres, KD, km (from the odometer of the same vehicle), km/L, odometer from → to.
+   *  dist(b) = km since the previous bill of that vehicle (null = unknown); without it the km come from the bills inside the group. */
+  function vehGroupsOf(list, ownPlate, dist) {
+    var by = {}, order = [];
+    list.forEach(function (b, i) {
+      var k = b.vehicleId || "";
+      if (!by[k]) { by[k] = { key: k, own: !k, plate: k ? (b.vehiclePlate || ((vehById(k) || {}).plate) || "") : (ownPlate || ""), fuelType: b.fuelType || "", rows: [], ids: [] }; order.push(k); }
+      if (!by[k].fuelType && b.fuelType) by[k].fuelType = b.fuelType;
+      by[k].rows.push(i); by[k].ids.push(b.id || "");
+    });
+    return order.map(function (k) {
+      var g = by[k], bs = g.rows.map(function (i) { return list[i]; }), km = 0, kmL = 0, prev = null, first = null;
+      bs.forEach(function (b, j) {
+        var o = Number(b.odometer) || 0, d = dist ? dist(b) : null;
+        if (d == null && prev != null && o > prev) d = o - prev;
+        if (j === 0) first = d;
+        if (d) { km += d; kmL += Number(b.litres) || 0; }
+        if (o) prev = o;
+      });
+      var odos = bs.map(function (b) { return Number(b.odometer) || 0; }).filter(Boolean);
+      g.count = bs.length;
+      g.litres = Math.round(sum(bs, function (b) { return Number(b.litres) || 0; }) * 100) / 100;
+      g.amount = Math.round(sum(bs, function (b) { return Number(b.amount) || 0; }) * 1000) / 1000;
+      g.km = km;
+      g.kmpl = km > 0 && kmL > 0 ? Math.round(km / kmL * 10) / 10 : null;
+      g.startOdo = odos.length ? odos[0] - (first || 0) : null;
+      g.endOdo = odos.length ? odos[odos.length - 1] : null;
+      g.from = bs[0].date || ""; g.to = bs[bs.length - 1].date || "";
+      g.label = vehLabel(g);
+      return g;
+    });
+  }
+  /** A claim's vehicles: what was saved with the claim, else worked out from its receipts and the driver's bill history. */
+  function claimVeh(c) {
+    var rs = c.receipts || [], own = ownPlateOf(c.ownerUid, c), pool = {}, dist = {};
+    (st.allBills || []).concat(st.bills || []).forEach(function (b) { if (b && (LOCAL || b.ownerUid === c.ownerUid)) pool[b.id] = b; });
+    billsWithMileage(Object.keys(pool).map(function (k) { return pool[k]; })).forEach(function (b) { dist[b.id] = b.distance; });
+    var gs = vehGroupsOf(rs, own, function (r) { return r.id && (r.id in dist) ? dist[r.id] : null; });
+    var saved = {};
+    (c.byVeh || []).forEach(function (s) { saved[s.key || ""] = s; });
+    gs.forEach(function (g) {
+      var s = saved[g.key];
+      if (s) { g.km = Number(s.km) || 0; g.kmpl = s.kmpl || null; g.startOdo = s.startOdo; g.endOdo = s.endOdo; if (s.plate) { g.plate = s.plate; g.label = vehLabel(g); } }
+    });
+    return gs;
+  }
+  /** What is saved on a claim: groups without the row numbers. */
+  function vehSave(gs) {
+    return gs.map(function (g) {
+      return { key: g.key, own: g.own, plate: g.plate, label: g.label, fuelType: g.fuelType, ids: g.ids, count: g.count, litres: g.litres, amount: g.amount,
+        km: g.km, kmpl: g.kmpl, startOdo: g.startOdo, endOdo: g.endOdo, from: g.from, to: g.to };
+    });
+  }
+  /** Whole-claim mileage from its vehicles: km = each vehicle's own km added up (never one odometer across vehicles). */
+  function vehMileage(gs) {
+    var km = sum(gs, function (g) { return g.km || 0; }), litres = sum(gs, function (g) { return g.litres; }), amount = sum(gs, function (g) { return g.amount; });
+    var kmL = sum(gs, function (g) { return g.km && g.kmpl ? g.km / g.kmpl : 0; });
+    var one = gs.length === 1 ? gs[0] : null;
+    return { km: km, kmpl: km > 0 && kmL > 0 ? Math.round(km / kmL * 10) / 10 : null, ppl: litres > 0 ? Math.round(amount / litres * 1000) / 1000 : null,
+      costPerKm: km > 0 ? Math.round(amount / km * 1000) / 1000 : null, startOdo: one ? one.startOdo : null, endOdo: one ? one.endOdo : null, vehicles: gs.length };
+  }
+  /** One card per vehicle (claim page, create claim page, reports). */
+  function vehCards(gs) {
+    if (!gs || !gs.length) return "";
+    return '<div class="vg-list">' + gs.map(function (g, i) {
+      return '<div class="vg-card' + (g.own ? " own" : "") + '"><div class="vg-head"><span class="vg-ico">' + (g.own ? "🚗" : "🚚") + '</span><div><b>' + esc(g.plate || (g.own ? "Own vehicle" : "Company vehicle")) + "</b><small>" +
+        (g.own ? "Own vehicle" : "Company vehicle") + (g.fuelType ? " · " + esc(fuelName(g.fuelType)) : "") + " · " + plural(g.count, "bill") + "</small></div>" +
+        '<span class="vg-n">' + (i + 1) + "/" + gs.length + "</span></div>" +
+        '<div class="vg-kpis"><div><span>Distance</span><b>' + (g.km ? Number(g.km).toLocaleString() + " km" : "—") + "</b></div><div><span>km/L</span><b>" + (g.kmpl ? Number(g.kmpl).toFixed(1) : "—") + "</b></div>" +
+        "<div><span>Litres</span><b>" + lit(g.litres) + "</b></div><div><span>Amount</span><b>" + kd(g.amount) + " KD</b></div></div>" +
+        '<div class="vg-odo">Odometer ' + (g.startOdo != null ? Number(g.startOdo).toLocaleString() : "—") + " → " + (g.endOdo != null ? Number(g.endOdo).toLocaleString() : "—") + " km · " +
+        esc(fmtDate(g.from)) + (g.to !== g.from ? " – " + esc(fmtDate(g.to)) : "") + "</div></div>";
+    }).join("") + "</div>";
+  }
+  function vehSummary(gs) {
+    var m = vehMileage(gs);
+    return '<div class="card flush totals"><div><span>Vehicles</span><b>' + gs.length + "</b></div><div><span>Distance (all)</span><b>" + Number(m.km).toLocaleString() + " km</b></div>" +
+      "<div><span>Average</span><b>" + (m.kmpl ? m.kmpl.toFixed(1) + " km/L" : "—") + "</b></div></div>" +
+      '<p class="sub" style="font-size:12.5px;margin:6px 0 10px">Each vehicle is counted on its own odometer – km are never taken across two vehicles.</p>' + vehCards(gs);
+  }
+
   function mileageCard(m) {
     if (!m) return "";
     return '<div class="card flush totals" style="margin-top:10px"><div><span>Distance driven</span><b>' + Number(m.km).toLocaleString() + " km</b></div>" +
       "<div><span>Average mileage</span><b>" + (m.kmpl ? m.kmpl.toFixed(1) + " km/L" : "—") + "</b></div>" +
       "<div><span>Average price</span><b>" + (m.ppl ? m.ppl.toFixed(3) + " KD/L" : "—") + "</b></div></div>" +
-      '<p class="sub" style="font-size:12.5px;margin:6px 0 0">Odometer ' + Number(m.startOdo).toLocaleString() + " → " + Number(m.endOdo).toLocaleString() + " km" +
+      '<p class="sub" style="font-size:12.5px;margin:6px 0 0">' + (m.vehicles > 1 || m.startOdo == null ? plural(m.vehicles || 2, "vehicle") + " – km counted on each vehicle's own odometer"
+        : "Odometer " + Number(m.startOdo).toLocaleString() + " → " + Number(m.endOdo).toLocaleString() + " km") +
       (m.costPerKm ? " · " + m.costPerKm.toFixed(3) + " KD per km" : "") + "</p>";
   }
 
@@ -2351,8 +2454,14 @@
     var litres = sum(chosen, function (b) { return Number(b.litres) || 0; }), amount = sum(chosen, function (b) { return Number(b.amount) || 0; });
     var h = "<h1>Create claim</h1><p class=\"sub\">Your oldest " + CLAIM_SIZE + " bills, " + esc(fmtDate(chosen[0].date)) + " – " + esc(fmtDate(chosen[chosen.length - 1].date)) + "</p>" +
       '<div class="card flush totals"><div><span>Bills</span><b>' + chosen.length + "</b></div><div><span>Litres</span><b>" + lit(litres) + "</b></div><div><span>Total</span><b>" + kd(amount) + " KD</b></div></div>" +
-      mileageCard(mileageOf(chosen)) +
-      '<div class="section-title"><h2>Bills in this claim</h2></div><div class="card flush">' + chosen.map(billRow).join("") + "</div>" +
+      (function () {
+        var gs = vehGroupsOf(chosen, st.user.vehicle || "", function (b) { return b.distance == null ? null : b.distance; });
+        if (gs.length < 2) return mileageCard(mileageOf(chosen)) + '<div class="section-title"><h2>Bills in this claim</h2></div><div class="card flush">' + chosen.map(billRow).join("") + "</div>";
+        return '<div class="section-title"><h2>By vehicle · ' + gs.length + ' vehicles</h2></div>' + vehSummary(gs) +
+          '<div class="section-title"><h2>Bills in this claim</h2></div>' + gs.map(function (g) {
+            return '<div class="vg-sub">' + (g.own ? "🚗 " : "🚚 ") + esc(g.label) + " · " + plural(g.count, "bill") + '</div><div class="card flush">' + g.rows.map(function (i) { return billRow(chosen[i]); }).join("") + "</div>";
+          }).join("");
+      })() +
       '<div class="card stack" style="margin-top:14px"><div class="eyebrow">Driver declaration</div>' +
       '<label class="check"><input type="checkbox" id="decl"><span>I confirm that all fuel receipts listed above relate to the company vehicle and that the information provided is correct. All original receipts are attached.</span></label>' +
       '<div class="field"><label>Your signature</label>' +
@@ -2379,7 +2488,9 @@
     btn.disabled = true;
     btn.textContent = "Creating…";
     (st.user.signature ? Promise.resolve() : S.updateProfile({ signature: sig })).then(function () {
-      return S.createClaim(open.map(function (b) { return b.id; }), { signature: sig, mileage: mileageOf(open) }, st.bills);
+      var gs = vehGroupsOf(open, st.user.vehicle || "", function (b) { return b.distance == null ? null : b.distance; });
+      return S.createClaim(open.map(function (b) { return b.id; }), { signature: sig, mileage: mileageOf(open), byVeh: vehSave(gs),
+        vehicle: gs.length > 1 ? gs.map(function (g) { return g.label; }).join(", ") : "" }, st.bills);
     }).then(function (c) {
       st.justFinished = c.id;
       toast("Claim created");
@@ -2419,7 +2530,10 @@
     t.kmpl = kmLitres > 0 ? t.km / kmLitres : null;
     t.ppl = t.litres > 0 ? t.amount / t.litres : null;
     var claims = (claimsSource || st.mine).filter(function (c) { return monthOf(c.submissionDate) === m || list.some(function (b) { return b.claimId === c.id; }); });
-    return { month: m, label: monthLabel(m), bills: list, totals: t, claims: claims };
+    var own = list[0] ? ownPlateOf(list[0].ownerUid) : "";
+    if (!own && !source && st.user) own = st.user.vehicle || "";
+    return { month: m, label: monthLabel(m), bills: list, totals: t, claims: claims,
+      byVeh: vehGroupsOf(list, own, function (b) { return b.distance == null ? null : b.distance; }) };
   }
 
   function viewReports(m) {
@@ -2434,6 +2548,7 @@
       '<div class="kpis">' + kpi("Distance driven", t.km.toLocaleString(), "km", plural(t.count, "bill")) + kpi("Fuel cost", kd(t.amount), "KD", lit(t.litres) + " litres") +
       kpi("Average", t.kmpl ? t.kmpl.toFixed(1) : "—", "km/L", t.ppl ? t.ppl.toFixed(3) + " KD per litre" : "") +
       kpi("Claimed", t.claimed + " / " + t.count, "", plural(rep.claims.length, "claim")) + "</div>" +
+      (rep.byVeh.length > 1 ? '<div class="section-title"><h2>By vehicle · ' + rep.byVeh.length + ' vehicles</h2></div>' + vehCards(rep.byVeh) : "") +
       '<div class="card stack" style="margin-top:14px"><label class="check"><input type="checkbox" id="rep-photos" checked><span>Include the bill photos in the PDF</span></label>' +
       '<div class="btn-row"><button class="btn primary" data-act="report-share" data-m="' + m + '">' + (canShare() ? ICON.whatsapp + "Share on WhatsApp" : ICON.share + "Share PDF") + "</button>" +
       '<button class="btn" data-act="report-pdf" data-m="' + m + '">' + ICON.pdf + "Download PDF</button></div></div>" +
@@ -2473,7 +2588,9 @@
     var monthBills = bills.filter(function (b) { return monthOf(b.date) === month; });
     var waiting = st.all.filter(function (c) { return c.ownerUid === d.uid && (c.status === "submitted" || c.status === "verified" || c.status === "approved"); });
     var last = bills[bills.length - 1];
+    var lastPlate = last ? (last.vehicleId ? (last.vehiclePlate || ((vehById(last.vehicleId) || {}).plate) || "") : (d.vehicle ? "own " + d.vehicle : "own vehicle")) : "";
     return {
+      lastPlate: lastPlate, vehicles: vehGroupsOf(bills.filter(function (b) { return monthOf(b.date) === month; }), d.vehicle || "", function (b) { return b.distance == null ? null : b.distance; }).length,
       open: open.length, openKd: sum(open, function (b) { return Number(b.amount) || 0; }), openMileage: mileageOf(open.slice(0, CLAIM_SIZE)),
       month: mileageOf(monthBills), monthKd: sum(monthBills, function (b) { return Number(b.amount) || 0; }), monthCount: monthBills.length,
       waiting: waiting.length, waitingKd: sum(waiting), lastOdo: last ? Number(last.odometer) : null, lastDate: last ? last.date : null
@@ -2616,7 +2733,7 @@
           var x = driverStats(d), n = Math.min(x.open, CLAIM_SIZE);
           return '<tr><td><a href="#/all-bills/' + esc(d.uid) + '"><b>' + esc(d.name) + "</b></a><br><span class=\"sub\" style=\"font-size:12px\">" + esc(d.vehicle || "") + (d.active ? "" : " · turned off") + "</span></td>" +
             '<td><div class="meter small-meter"><span style="width:' + Math.round(n / CLAIM_SIZE * 100) + '%"></span></div><span style="font-size:12.5px">' + x.open + " / " + CLAIM_SIZE + (x.open >= CLAIM_SIZE ? " · ready" : "") + "</span></td>" +
-            '<td class="r">' + kd(x.openKd) + '</td><td class="r">' + (x.lastOdo ? x.lastOdo.toLocaleString() + "<br><span class=\"sub\" style=\"font-size:12px\">" + esc(fmtDate(x.lastDate)) + "</span>" : "—") + "</td>" +
+            '<td class="r">' + kd(x.openKd) + '</td><td class="r">' + (x.lastOdo ? x.lastOdo.toLocaleString() + "<br><span class=\"sub\" style=\"font-size:12px\">" + esc(x.lastPlate ? x.lastPlate + " · " : "") + esc(fmtDate(x.lastDate)) + "</span>" : "—") + "</td>" +
             '<td class="r">' + (x.month ? x.month.km.toLocaleString() : "0") + '</td><td class="r">' + (x.month && x.month.kmpl ? x.month.kmpl.toFixed(1) : "—") + "</td>" +
             '<td class="r">' + (x.waiting ? kd(x.waitingKd) + "<br><span class=\"sub\" style=\"font-size:12px\">" + plural(x.waiting, "claim") + "</span>" : "—") + "</td></tr>";
         }).join("") + "</tbody></table></div>";
@@ -2648,8 +2765,8 @@
     if (sel !== "all") {
       var x = driverStats(ds.filter(function (d) { return d.uid === sel; })[0] || { uid: sel });
       h += '<div class="kpis" style="margin-bottom:12px">' + kpi("Next claim", Math.min(x.open, CLAIM_SIZE) + " / " + CLAIM_SIZE, "", kd(x.openKd) + " KD") +
-        kpi("Last odometer", x.lastOdo ? x.lastOdo.toLocaleString() : "—", "km", x.lastDate ? fmtDate(x.lastDate) : "") +
-        kpi("This month", x.month ? x.month.km.toLocaleString() : "0", "km", x.month && x.month.kmpl ? x.month.kmpl.toFixed(1) + " km/L" : "") +
+        kpi("Last odometer", x.lastOdo ? x.lastOdo.toLocaleString() : "—", "km", (x.lastPlate ? x.lastPlate + " · " : "") + (x.lastDate ? fmtDate(x.lastDate) : "")) +
+        kpi("This month", x.month ? x.month.km.toLocaleString() : "0", "km", (x.month && x.month.kmpl ? x.month.kmpl.toFixed(1) + " km/L" : "") + (x.vehicles > 1 ? " · " + x.vehicles + " vehicles" : "")) +
         kpi("Waiting for payment", kd(x.waitingKd), "KD", plural(x.waiting, "claim")) + "</div>" +
         '<div style="margin-bottom:12px"><a class="btn small" href="#/reports/' + monthOf(today()) + "/" + esc(sel) + '">Monthly report for this driver</a></div>';
     }
@@ -2686,6 +2803,7 @@
       '<div class="chips" style="margin-bottom:14px">' + (keys.length ? keys.map(function (k) { return '<a class="chip' + (k === m ? " on" : "") + '" href="#/reports/' + k + "/" + esc(uid) + '">' + esc(monthLabel(k)) + "</a>"; }).join("") : '<span class="sub">No bills yet</span>') + "</div>" +
       '<div class="kpis">' + kpi("Distance driven", t.km.toLocaleString(), "km", plural(t.count, "bill")) + kpi("Fuel cost", kd(t.amount), "KD", lit(t.litres) + " litres") +
       kpi("Average", t.kmpl ? t.kmpl.toFixed(1) : "—", "km/L", t.ppl ? t.ppl.toFixed(3) + " KD per litre" : "") + kpi("Claimed", t.claimed + " / " + t.count, "", plural(rep.claims.length, "claim")) + "</div>" +
+      (rep.byVeh.length > 1 ? '<div class="section-title"><h2>By vehicle · ' + rep.byVeh.length + ' vehicles</h2></div>' + vehCards(rep.byVeh) : "") +
       '<div class="card stack" style="margin-top:14px"><label class="check"><input type="checkbox" id="rep-photos" checked><span>Include the bill photos in the PDF</span></label>' +
       '<div class="btn-row"><button class="btn primary" data-act="report-pdf" data-m="' + m + '" data-driver="' + esc(uid) + '">' + ICON.pdf + "Download PDF</button>" +
       (canShare() ? '<button class="btn" data-act="report-share" data-m="' + m + '" data-driver="' + esc(uid) + '">' + ICON.share + "Share PDF</button>" : "") + "</div></div>" +
@@ -2702,10 +2820,10 @@
   }
 
   function exportBillsCsv() {
-    var rows = [["Driver", "Employee ID", "Vehicle", "Date", "Fuel Station", "Odometer (km)", "Distance since previous (km)", "Litres", "Amount (KD)", "km/L", "KD per litre", "Claim No", "Photo"]];
+    var rows = [["Driver", "Employee ID", "Vehicle", "Company / own", "Date", "Fuel Station", "Odometer (km)", "Distance since previous (km)", "Litres", "Amount (KD)", "km/L", "KD per litre", "Claim No", "Photo"]];
     drivers().forEach(function (d) {
       billsWithMileage(st.allBills.filter(function (b) { return b.ownerUid === d.uid; })).forEach(function (b) {
-        rows.push([d.name, d.employeeId || "", d.vehicle || "", b.date, b.station, b.odometer, b.distance || "", lit(b.litres), kd(b.amount),
+        rows.push([d.name, d.employeeId || "", b.vehicleId ? (b.vehiclePlate || ((vehById(b.vehicleId) || {}).plate) || "") : (d.vehicle || ""), b.vehicleId ? "Company" : "Own", b.date, b.station, b.odometer, b.distance || "", lit(b.litres), kd(b.amount),
           b.kmpl ? b.kmpl.toFixed(1) : "", b.ppl ? b.ppl.toFixed(3) : "", b.claimId ? claimNoOf(b.claimId) : "", b.photoId ? "Yes" : "No"]);
       });
     });
@@ -2713,11 +2831,13 @@
   }
 
   function exportClaimsCsv() {
-    var rows = [["Claim No", "Driver", "Employee ID", "Vehicle", "Period From", "Period To", "Submitted", "Bills", "Litres", "Amount (KD)", "Distance (km)", "Average km/L", "Status", "Verified By", "Approved KD", "Approved By", "Paid On", "Paid Amount (KD)", "Payment Ref", "Remarks"]];
+    var rows = [["Claim No", "Driver", "Employee ID", "Vehicle", "Period From", "Period To", "Submitted", "Bills", "Litres", "Amount (KD)", "Distance (km)", "Average km/L", "Vehicles", "By vehicle", "Status", "Verified By", "Approved KD", "Approved By", "Paid On", "Paid Amount (KD)", "Payment Ref", "Remarks"]];
     st.all.forEach(function (c) {
       var m = claimMileage(c);
       rows.push([c.claimNo, c.driverName, c.employeeId, c.vehicle, c.periodFrom, c.periodTo, c.submissionDate, c.totals.count, lit(c.totals.litres), kd(c.totals.amount),
-        m ? m.km : "", m && m.kmpl ? m.kmpl.toFixed(1) : "", (S.STATUS[c.status] || {}).label || c.status,
+        m ? m.km : "", m && m.kmpl ? m.kmpl.toFixed(1) : "", (function () { var g = claimVeh(c); return g.length; })(),
+        claimVeh(c).map(function (g) { return g.label + ": " + g.count + " bills, " + (g.km || 0) + " km, " + lit(g.litres) + " L, " + kd(g.amount) + " KD" + (g.kmpl ? ", " + g.kmpl.toFixed(1) + " km/L" : ""); }).join(" | "),
+        (S.STATUS[c.status] || {}).label || c.status,
         c.verifiedBy || "", c.approvedAt ? kd(c.amountApproved) : "", c.approvedBy || "",
         c.paidAt ? dateOf(c.paidAt) : "", c.status === "paid" ? kd(paidAmt(c)) : "", c.paidRef || "", c.remarks || ""]);
     });

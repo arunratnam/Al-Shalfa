@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-13, online 8.9.49 (update.json 10.1-7f760665) / APK 10.1 versionCode 113)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-13, online 8.9.50 (update.json 10.1-4080a6d2) / APK 10.1 versionCode 113)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -61,7 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.49** (no using the app with location off for anyone who clocks in, clock out needs location; 8.9.48 red location lock; 8.9.47 automatic warehouse switch removed again – owner: not accurate; 8.9.46 clock in only inside the warehouse range, else LIVE; 8.9.45 staff see only their own time and OT, Home regular hours; 8.9.44 overtime / attendance by hand only supervisors and above – rules; 8.9.43 Time entries: regular hours and overtime apart, OT amount, ⏱ add overtime by hand, Friday OT for everyone; 8.9.42 maintenance ⏸ Pause / ▶ Resume with reason and team-back date; 8.9.41 Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 10.1-7f760665, sw.js cache **ezfuel-v63**). APK **10.1 (versionCode 113)** – next 10.2 / 114.
+- Latest web: **8.9.50** (fuel claims, PDFs and reports split by vehicle – each vehicle its own km / km/L / KD; 8.9.49 no using the app with location off for anyone who clocks in, clock out needs location; 8.9.48 red location lock; 8.9.47 automatic warehouse switch removed again – owner: not accurate; 8.9.46 clock in only inside the warehouse range, else LIVE; 8.9.45 staff see only their own time and OT, Home regular hours; 8.9.44 overtime / attendance by hand only supervisors and above – rules; 8.9.43 Time entries: regular hours and overtime apart, OT amount, ⏱ add overtime by hand, Friday OT for everyone; 8.9.42 maintenance ⏸ Pause / ▶ Resume with reason and team-back date; 8.9.41 Damage Report photos beside each item; 8.9.40 damage return to the customer from Goods OUT with quick remarks + photos and a professional Damage Report PDF; 8.9.39 LIVE "Maintenance in progress" card on every Home; 8.9.38 the reporter follows the maintenance job; update.json 10.1-4080a6d2, sw.js cache **ezfuel-v64**). APK **10.1 (versionCode 113)** – next 10.2 / 114.
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
@@ -244,6 +244,17 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- 8.9.50 (owner: "Indika drove several vehicles – each one separate on the form, in the system and down the chain"): fuel claims and reports split
+  **by vehicle** (key = bill `vehicleId`, "" = the person's own car, plate from `users.vehicle`). app.js `vehGroupsOf(list, ownPlate, dist)` → one group per
+  vehicle {key, own, plate, label, fuelType, rows, ids, count, litres, amount, km (only that vehicle's odometer), kmpl, startOdo, endOdo, from, to};
+  `claimVeh(c)` (saved `claims.byVeh` wins, else worked out from the receipts + the driver's bill history), `vehMileage` (km = each vehicle's km added up, no
+  odometer range across vehicles), `vehCards` / `vehSummary` (animated cards, red company / blue own). New claims save `byVeh`, `ownVehicle` and `vehicle` =
+  every plate ("Own vehicle 1527074, 15-27074, …"); `mileageOf` / `claimMileage` use the groups when a list mixes vehicles. Claim PDF (2+ vehicles,
+  `multiVehicle` in pdf.js): A "Vehicles (4)", B receipts grouped under a red "VEHICLE 1 OF 4: plate · company / own · fuel" bar with a subtotal row (odometer
+  from – to, km, km/L, litres, KD), C summary + per-vehicle table with total, D / E (`signOff`, moved to page 2 when needed), photos in the same order with the
+  plate. One-vehicle claims keep the old layout. Claim page "By vehicle", receipts grouped; Create claim page by vehicle; monthly report page + PDF per-vehicle
+  table; office driver rows "last odometer · plate", "N vehicles"; bills CSV Vehicle = the bill's own plate + Company / own; claims CSV Vehicles + By vehicle.
+  No rules change. sw.js cache v64.
 - **APK 10.1** (versionCode 113, versionName 10.1; owner: "APK version we go from 10.1"): built with the owner's key (same certificate SHA-256 e900a055…),
   carries web 8.9.49 (location lock, clock out needs location). Online versions are now "10.1-…" (make-update.py takes versionName); older APKs still take
   them (WebUpdate compares the version text only). No native change since 8.9.27. Next APK: 10.2 / versionCode 114.

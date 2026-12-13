@@ -107,9 +107,9 @@
     return y + 8;
   }
 
-  function receiptRow(doc, y, i, r) {
+  function receiptRow(doc, y, i, r, noPlate) {
     var h = 7, x = M;
-    var vals = r ? [String(i + 1), d(r.date), (r.station || "") + (r.vehiclePlate ? " · " + r.vehiclePlate : ""), num(r.odometer, 0), num(r.litres, 2), kd(r.amount), ""] : [String(i + 1), "", "", "", "", "", ""];
+    var vals = r ? [String(i + 1), d(r.date), (r.station || "") + (r.vehiclePlate && !noPlate ? " · " + r.vehiclePlate : ""), num(r.odometer, 0), num(r.litres, 2), kd(r.amount), ""] : [String(i + 1), "", "", "", "", "", ""];
     COLS.forEach(function (c, k) {
       cell(doc, x, y, c[1], h, false);
       doc.setFontSize(9);
@@ -160,76 +160,8 @@
     }
   }
 
-  /**
-   * claim: claim object; photos: array of data URLs (same order as claim.receipts, null when none)
-   * cfg: EZ_CONFIG; labels: status labels. Returns a jsPDF document.
-   */
-  function build(claim, photos, cfg, labels) {
-    var jsPDF = window.jspdf.jsPDF;
-    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-    doc.setProperties({ title: (cfg.formTitle || "Fuel Expense Submission Form") + " " + (claim.claimNo || ""), author: cfg.companyName || "" });
-    var receipts = claim.receipts || [];
-    var t = window.EZStore.totals(receipts);
-
-    // ---- header ----
-    if (window.EZ_LOGO) {
-      try {
-        doc.addImage(window.EZ_LOGO, "PNG", 105 - 25, 9, 50, 50 * (window.EZ_LOGO_RATIO || 134 / 308));
-      } catch (e) {}
-    }
-    if (["approved", "paid", "returned", "rejected"].indexOf(claim.status) >= 0) stamp(doc, claim, labels);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(16);
-    doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text((cfg.formTitle || "Fuel Expense Submission Form").toUpperCase(), 105, 38, { align: "center" });
-    doc.setTextColor(INK[0], INK[1], INK[2]);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.5);
-    doc.text("Document No.: " + cfg.docNo + " | Version: " + cfg.docVersion, M, 44.5);
-    doc.setFont("helvetica", "bold");
-    doc.text("Claim No.: " + (claim.claimNo || "—"), M + W, 44.5, { align: "right" });
-    doc.setFont("helvetica", "normal");
-
-    // ---- A ----
-    var y = 51.5;
-    section(doc, "A. DRIVER & SUBMISSION DETAILS", y);
-    y += 2;
-    pairRow(doc, y, 8, [["Driver Name", claim.driverName, 34, 62], ["Employee ID", claim.employeeId, 34, 52]]);
-    y += 8;
-    pairRow(doc, y, 8, [["Vehicle Number", claim.vehicle, 34, 62], ["Department", claim.department, 34, 52]]);
-    y += 8;
-    pairRow(doc, y, 8, [["Submission Period", "From: " + d(claim.periodFrom) + "   To: " + d(claim.periodTo), 34, 62],
-      ["Submission Date", d(claim.submissionDate), 34, 52]]);
-    y += 8;
-
-    // ---- B ----
-    y += 7;
-    section(doc, "B. FUEL RECEIPT DETAILS", y);
-    y = receiptHeader(doc, y + 2);
-    for (var i = 0; i < 10; i++) y = receiptRow(doc, y, i, receipts[i]);
-    if (receipts.length > 10) {
-      doc.setFontSize(8);
-      doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-      doc.text("Receipts 11–" + receipts.length + " continue on the next page.", M, y + 3.5);
-      doc.setTextColor(INK[0], INK[1], INK[2]);
-    }
-
-    // ---- C ----
-    y += 7;
-    section(doc, "C. SUBMISSION SUMMARY", y);
-    y += 2;
-    pairRow(doc, y, 8, [["Number of Receipts", String(t.count), 42, 54], ["Total Litres", num(t.litres, 2), 42, 44]]);
-    y += 8;
-    var approved = claim.amountApproved !== undefined && claim.amountApproved !== null && claim.amountApproved !== "" ? kd(claim.amountApproved) + " KD" : "";
-    pairRow(doc, y, 8, [["Total Amount Submitted", kd(t.amount) + " KD", 42, 54], ["Amount Approved", approved, 42, 44]]);
-    y += 8;
-    var mi = claim.mileage;
-    if (mi && mi.km) {
-      pairRow(doc, y, 8, [["Distance Driven", Number(mi.km).toLocaleString("en-US") + " km (" + Number(mi.startOdo).toLocaleString("en-US") + " – " + Number(mi.endOdo).toLocaleString("en-US") + ")", 42, 54],
-        ["Average Mileage", (mi.kmpl ? mi.kmpl.toFixed(1) + " km/L" : "—") + (mi.ppl ? "  ·  " + mi.ppl.toFixed(3) + " KD/L" : ""), 42, 44]]);
-      y += 8;
-    }
-
+  /** D. driver declaration and E. company verification, then the "Company Use Only" line. */
+  function signOff(doc, claim, y) {
     // ---- D ----
     y += 7;
     section(doc, "D. DRIVER DECLARATION", y);
@@ -270,6 +202,176 @@
     doc.setFontSize(9);
     doc.text("Company Use Only – Attach all original fuel receipts in the same order as listed above.", 105, y + 6, { align: "center" });
     doc.setFont("helvetica", "normal");
+
+    return y;
+  }
+
+  /* 8.9.50: a claim with bills of several vehicles – every vehicle on its own: its receipts, its own odometer from – to, km, km/L and money. */
+  function vehBar(doc, y, g, n, of) {
+    doc.setFillColor(RED[0], RED[1], RED[2]);
+    doc.rect(M, y, W, 7, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    fit(doc, "VEHICLE " + n + " OF " + of + ":  " + (g.plate || (g.own ? "OWN VEHICLE" : "COMPANY VEHICLE")) + "   ·   " + (g.own ? "Own vehicle" : "Company vehicle") + (g.fuelName ? "   ·   " + g.fuelName : ""), M + 2, y + 4.9, W - 34, 9);
+    doc.setFont("helvetica", "normal");
+    doc.text(g.count + (g.count === 1 ? " bill" : " bills"), M + W - 2, y + 4.9, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    return y + 7;
+  }
+  function vehSub(doc, y, g) {
+    doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+    doc.setFillColor(FILL[0], FILL[1], FILL[2]);
+    doc.rect(M, y, W, 7, "FD");
+    doc.setFont("helvetica", "bold");
+    var odo = g.startOdo != null ? Number(g.startOdo).toLocaleString("en-US") + " – " + Number(g.endOdo).toLocaleString("en-US") : "—";
+    fit(doc, "Subtotal  ·  Odometer " + odo + " km  ·  " + (g.km ? Number(g.km).toLocaleString("en-US") + " km" : "no km yet") + (g.kmpl ? "  ·  " + Number(g.kmpl).toFixed(1) + " km/L" : ""), M + 2, y + 4.8, 112, 8.5);
+    doc.text(num(g.litres, 2) + " L", M + 12 + 24 + 50 + 26 + 10, y + 4.8, { align: "center" });
+    doc.text(kd(g.amount), M + 12 + 24 + 50 + 26 + 20 + 13, y + 4.8, { align: "center" });
+    doc.setFont("helvetica", "normal");
+    return y + 7;
+  }
+  function multiVehicle(doc, claim, gs, photos, y, t) {
+    var receipts = claim.receipts || [], order = [], n = 0;
+    gs.forEach(function (g) { g.fuelName = { petrol: "Petrol", super: "Super petrol", diesel: "Diesel", superDiesel: "Super diesel" }[g.fuelType] || ""; });
+    function room(h, title) {
+      if (y + h <= 280) return;
+      doc.addPage();
+      y = 18;
+      if (title) { section(doc, title, y); y = receiptHeader(doc, y + 2); }
+    }
+    // ---- B: receipts grouped by vehicle ----
+    y += 7;
+    section(doc, "B. FUEL RECEIPT DETAILS – BY VEHICLE", y);
+    y = receiptHeader(doc, y + 2);
+    gs.forEach(function (g, gi) {
+      room(7 + 7 + 7, "B. FUEL RECEIPT DETAILS (continued)");
+      y = vehBar(doc, y, g, gi + 1, gs.length);
+      g.rows.forEach(function (ri) {
+        room(7, "B. FUEL RECEIPT DETAILS (continued)");
+        order.push({ r: receipts[ri], k: ri, n: n + 1, g: g });
+        y = receiptRow(doc, y, n++, receipts[ri], true);
+      });
+      room(7, "B. FUEL RECEIPT DETAILS (continued)");
+      y = vehSub(doc, y, g);
+    });
+    // ---- C: summary + one line per vehicle ----
+    var km = 0, kmL = 0;
+    gs.forEach(function (g) { km += Number(g.km) || 0; if (g.km && g.kmpl) kmL += g.km / g.kmpl; });
+    room(7 + 2 + 16 + 8 + 7 * (gs.length + 1) + 4);
+    y += 7;
+    section(doc, "C. SUBMISSION SUMMARY", y);
+    y += 2;
+    pairRow(doc, y, 8, [["Number of Receipts", String(t.count), 42, 54], ["Total Litres", num(t.litres, 2), 42, 44]]);
+    y += 8;
+    var approved = claim.amountApproved !== undefined && claim.amountApproved !== null && claim.amountApproved !== "" ? kd(claim.amountApproved) + " KD" : "";
+    pairRow(doc, y, 8, [["Total Amount Submitted", kd(t.amount) + " KD", 42, 54], ["Amount Approved", approved, 42, 44]]);
+    y += 8;
+    var rows = gs.map(function (g) {
+      return [g.label || g.plate, g.count, g.startOdo != null ? Number(g.startOdo).toLocaleString("en-US") + " – " + Number(g.endOdo).toLocaleString("en-US") : "—",
+        g.km ? Number(g.km).toLocaleString("en-US") : "—", num(g.litres, 2), kd(g.amount), g.kmpl ? Number(g.kmpl).toFixed(1) : "—"];
+    });
+    rows.push(["Total · " + gs.length + " vehicles", t.count, "each vehicle on its own", km ? km.toLocaleString("en-US") : "—", num(t.litres, 2), kd(t.amount), km && kmL ? (km / kmL).toFixed(1) : "—"]);
+    y = table(doc, y + 1, [["Vehicle", 44, "left"], ["Bills", 12], ["Odometer from – to", 46], ["Distance km", 22], ["Litres", 18], ["Amount KD", 22], ["km/L", 18]], rows, { boldLast: true });
+    // ---- D / E ----
+    if (y + 100 > 282) { doc.addPage(); y = 16; }
+    y = signOff(doc, claim, y);
+    // ---- photos in the same order as the table ----
+    var withPhotos = order.filter(function (o) { return photos && photos[o.k]; });
+    for (var p = 0; p < withPhotos.length; p++) {
+      if (p % 2 === 0) { doc.addPage(); section(doc, "ATTACHED FUEL RECEIPTS  ·  " + (claim.claimNo || ""), 16); }
+      var slotY = p % 2 === 0 ? 22 : 156, item = withPhotos[p], img = photos[item.k];
+      doc.setFontSize(9.5);
+      doc.setFont("helvetica", "bold");
+      doc.text("Receipt " + item.n, M, slotY + 4);
+      doc.setFont("helvetica", "normal");
+      fit(doc, [item.g.plate || (item.g.own ? "Own vehicle" : ""), d(item.r.date), item.r.station || "", kd(item.r.amount) + " KD", num(item.r.litres, 2) + " L"].join("   ·   "), M + 22, slotY + 4, W - 22, 9.5);
+      try {
+        var props = doc.getImageProperties(img), sc = Math.min(W / props.width, 118 / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+        doc.addImage(img, "JPEG", M + (W - iw) / 2, slotY + 7, iw, ih);
+        doc.rect(M + (W - iw) / 2, slotY + 7, iw, ih);
+      } catch (e) { doc.text("(photo could not be added)", M, slotY + 14); }
+    }
+    footer(doc, claim);
+    return doc;
+  }
+
+  /**
+   * claim: claim object; photos: array of data URLs (same order as claim.receipts, null when none)
+   * cfg: EZ_CONFIG; labels: status labels. Returns a jsPDF document.
+   */
+  function build(claim, photos, cfg, labels) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    doc.setProperties({ title: (cfg.formTitle || "Fuel Expense Submission Form") + " " + (claim.claimNo || ""), author: cfg.companyName || "" });
+    var receipts = claim.receipts || [];
+    var t = window.EZStore.totals(receipts);
+
+    // ---- header ----
+    if (window.EZ_LOGO) {
+      try {
+        doc.addImage(window.EZ_LOGO, "PNG", 105 - 25, 9, 50, 50 * (window.EZ_LOGO_RATIO || 134 / 308));
+      } catch (e) {}
+    }
+    if (["approved", "paid", "returned", "rejected"].indexOf(claim.status) >= 0) stamp(doc, claim, labels);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text((cfg.formTitle || "Fuel Expense Submission Form").toUpperCase(), 105, 38, { align: "center" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.text("Document No.: " + cfg.docNo + " | Version: " + cfg.docVersion, M, 44.5);
+    doc.setFont("helvetica", "bold");
+    doc.text("Claim No.: " + (claim.claimNo || "—"), M + W, 44.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+
+    // ---- A ----
+    var y = 51.5;
+    section(doc, "A. DRIVER & SUBMISSION DETAILS", y);
+    y += 2;
+    pairRow(doc, y, 8, [["Driver Name", claim.driverName, 34, 62], ["Employee ID", claim.employeeId, 34, 52]]);
+    y += 8;
+    var gs = claim.vehGroups && claim.vehGroups.length > 1 ? claim.vehGroups : null;
+    var vno = claim.vehicle;
+    if (gs) { vno = gs.map(function (g) { return g.plate || (g.own ? "Own" : "?"); }).join(", "); if (vno.length > 34) vno = gs.length + " vehicles – see section B"; }
+    pairRow(doc, y, 8, [[gs ? "Vehicles (" + gs.length + ")" : "Vehicle Number", vno, 34, 62], ["Department", claim.department, 34, 52]]);
+    y += 8;
+    pairRow(doc, y, 8, [["Submission Period", "From: " + d(claim.periodFrom) + "   To: " + d(claim.periodTo), 34, 62],
+      ["Submission Date", d(claim.submissionDate), 34, 52]]);
+    y += 8;
+
+    if (gs) return multiVehicle(doc, claim, gs, photos, y, t);
+
+    // ---- B ----
+    y += 7;
+    section(doc, "B. FUEL RECEIPT DETAILS", y);
+    y = receiptHeader(doc, y + 2);
+    for (var i = 0; i < 10; i++) y = receiptRow(doc, y, i, receipts[i]);
+    if (receipts.length > 10) {
+      doc.setFontSize(8);
+      doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      doc.text("Receipts 11–" + receipts.length + " continue on the next page.", M, y + 3.5);
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+    }
+
+    // ---- C ----
+    y += 7;
+    section(doc, "C. SUBMISSION SUMMARY", y);
+    y += 2;
+    pairRow(doc, y, 8, [["Number of Receipts", String(t.count), 42, 54], ["Total Litres", num(t.litres, 2), 42, 44]]);
+    y += 8;
+    var approved = claim.amountApproved !== undefined && claim.amountApproved !== null && claim.amountApproved !== "" ? kd(claim.amountApproved) + " KD" : "";
+    pairRow(doc, y, 8, [["Total Amount Submitted", kd(t.amount) + " KD", 42, 54], ["Amount Approved", approved, 42, 44]]);
+    y += 8;
+    var mi = claim.mileage;
+    if (mi && mi.km) {
+      pairRow(doc, y, 8, [["Distance Driven", Number(mi.km).toLocaleString("en-US") + " km (" + Number(mi.startOdo).toLocaleString("en-US") + " – " + Number(mi.endOdo).toLocaleString("en-US") + ")", 42, 54],
+        ["Average Mileage", (mi.kmpl ? mi.kmpl.toFixed(1) + " km/L" : "—") + (mi.ppl ? "  ·  " + mi.ppl.toFixed(3) + " KD/L" : ""), 42, 44]]);
+      y += 8;
+    }
+
+    y = signOff(doc, claim, y);
 
     // ---- receipts 11+ ----
     if (receipts.length > 10) {
@@ -394,7 +496,8 @@
     y += 2;
     pairRow(doc, y, 8, [["Driver Name", profile.name, 34, 62], ["Employee ID", profile.employeeId, 34, 52]]);
     y += 8;
-    pairRow(doc, y, 8, [["Vehicle Number", profile.vehicle, 34, 62], ["Department", profile.department, 34, 52]]);
+    var mv = rep.byVeh && rep.byVeh.length > 1 ? rep.byVeh : null;
+    pairRow(doc, y, 8, [[mv ? "Vehicles (" + mv.length + ")" : "Vehicle Number", mv ? mv.map(function (g) { return g.plate || "Own"; }).join(", ") : profile.vehicle, 34, 62], ["Department", profile.department, 34, 52]]);
     y += 8;
 
     y += 7;
@@ -406,6 +509,13 @@
     y += 8;
     pairRow(doc, y, 8, [["Average Fuel Economy", t.kmpl ? t.kmpl.toFixed(1) + " km/L" : "—", 42, 54], ["Average Price", t.ppl ? t.ppl.toFixed(3) + " KD/L" : "—", 42, 44]]);
     y += 8;
+    if (mv) {
+      y = table(doc, y + 3, [["Vehicle", 44, "left"], ["Bills", 12], ["Odometer from – to", 46], ["Distance km", 22], ["Litres", 18], ["Amount KD", 22], ["km/L", 18]],
+        mv.map(function (g) {
+          return [g.label || g.plate, g.count, g.startOdo != null ? Number(g.startOdo).toLocaleString("en-US") + " – " + Number(g.endOdo).toLocaleString("en-US") : "—",
+            g.km ? Number(g.km).toLocaleString("en-US") : "—", num(g.litres, 2), kd(g.amount), g.kmpl ? Number(g.kmpl).toFixed(1) : "—"];
+        }));
+    }
 
     y += 7;
     section(doc, "C. FUEL BILLS", y);

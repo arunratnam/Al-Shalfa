@@ -334,7 +334,7 @@
               return { id: b.id, date: b.date, station: b.station, odometer: b.odometer, litres: b.litres, amount: b.amount, photoId: b.photoId };
             }),
             billIds: chosen.map(function (b) { return b.id; }), declaration: true, driverSignature: (extra && extra.signature) || "",
-            mileage: (extra && extra.mileage) || null,
+            mileage: (extra && extra.mileage) || null, byVeh: (extra && extra.byVeh) || null,
             status: "submitted", submittedAt: t, history: [{ status: "submitted", action: "submit", byUid: "me", byName: profile.name, at: t, note: "" }]
           };
           return self.saveClaim(c);
@@ -748,12 +748,13 @@
           var c = {
             claimNo: no, ownerUid: current.uid, driverName: current.name, employeeId: current.employeeId || "", department: current.department || "",
             vehicle: (function () { var pl = chosen.map(function (b) { return b.vehiclePlate || ""; }).filter(function (x, i, arr) { return arr.indexOf(x) === i; });
-              return pl.length === 1 && pl[0] ? pl[0] : current.vehicle || ""; })(), periodFrom: chosen[0].date, periodTo: chosen[chosen.length - 1].date,
+              return pl.length === 1 && pl[0] ? pl[0] : (extra && extra.vehicle) || current.vehicle || ""; })(), periodFrom: chosen[0].date, periodTo: chosen[chosen.length - 1].date,
             submissionDate: new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10),
             receipts: chosen.map(function (b) { return { id: b.id, date: b.date, station: b.station, odometer: b.odometer, litres: b.litres, amount: b.amount, photoId: b.photoId || "",
               vehicleId: b.vehicleId || "", vehiclePlate: b.vehiclePlate || "", fuelType: b.fuelType || "" }; }),
             billIds: chosen.map(function (b) { return b.id; }), declaration: true, driverSignature: (extra && extra.signature) || "",
-            mileage: (extra && extra.mileage) || null, status: "submitted", submittedAt: t, createdAt: t, updatedAt: t,
+            mileage: (extra && extra.mileage) || null, byVeh: (extra && extra.byVeh) || null, ownVehicle: current.vehicle || "",
+            status: "submitted", submittedAt: t, createdAt: t, updatedAt: t,
             history: [{ status: "submitted", action: "submit", byUid: current.uid, byName: current.name, at: t, note: "" }]
           };
           c.totals = totals(c.receipts);

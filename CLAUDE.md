@@ -1144,6 +1144,17 @@ EZ-STORAGES 10.1 (APK versionCode 113, versionName 10.1 – online versions "10.
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.50 (owner: "Indika drove several vehicles – each one separate on the form, in the system and down the chain"): fuel claims and reports split
+  **by vehicle** (key = bill `vehicleId`, "" = the person's own car, plate from `users.vehicle`). app.js `vehGroupsOf(list, ownPlate, dist)` → one group per
+  vehicle {key, own, plate, label, fuelType, rows, ids, count, litres, amount, km (only that vehicle's odometer), kmpl, startOdo, endOdo, from, to};
+  `claimVeh(c)` (saved `claims.byVeh` wins, else worked out from the receipts + the driver's bill history), `vehMileage` (km = each vehicle's km added up, no
+  odometer range across vehicles), `vehCards` / `vehSummary` (animated cards, red company / blue own). New claims save `byVeh`, `ownVehicle` and `vehicle` =
+  every plate ("Own vehicle 1527074, 15-27074, …"); `mileageOf` / `claimMileage` use the groups when a list mixes vehicles. Claim PDF (2+ vehicles,
+  `multiVehicle` in pdf.js): A "Vehicles (4)", B receipts grouped under a red "VEHICLE 1 OF 4: plate · company / own · fuel" bar with a subtotal row (odometer
+  from – to, km, km/L, litres, KD), C summary + per-vehicle table with total, D / E (`signOff`, moved to page 2 when needed), photos in the same order with the
+  plate. One-vehicle claims keep the old layout. Claim page "By vehicle", receipts grouped; Create claim page by vehicle; monthly report page + PDF per-vehicle
+  table; office driver rows "last odometer · plate", "N vehicles"; bills CSV Vehicle = the bill's own plate + Company / own; claims CSV Vehicles + By vehicle.
+  No rules change. sw.js cache v64.
 - **APK 10.1** (versionCode 113, versionName 10.1; owner: "APK version we go from 10.1"): built with the owner's key (same certificate SHA-256 e900a055…),
   carries web 8.9.49 (location lock, clock out needs location). Online versions are now "10.1-…" (make-update.py takes versionName); older APKs still take
   them (WebUpdate compares the version text only). No native change since 8.9.27. Next APK: 10.2 / versionCode 114.
