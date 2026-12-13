@@ -210,67 +210,63 @@
   // 8.9.56 (owner: "flat – use our red theme, but professional, a blend"): soft red tint band, solid red accent, red vehicle name; subtotal light grey, KD in red.
   function tint(c, k) { return [Math.round(255 - (255 - c[0]) * k), Math.round(255 - (255 - c[1]) * k), Math.round(255 - (255 - c[2]) * k)]; }
   function vehBar(doc, y, g, n, of) {
-    var bg = tint(RED, 0.09), bd = tint(RED, 0.35);
+    var bg = tint(RED, 0.09), bd = tint(RED, 0.35), H = 9;
     doc.setDrawColor(bd[0], bd[1], bd[2]);
     doc.setFillColor(bg[0], bg[1], bg[2]);
-    doc.rect(M, y, W, 7.5, "FD");
+    doc.rect(M, y, W, H, "FD");
     doc.setFillColor(RED[0], RED[1], RED[2]);
-    doc.rect(M, y, 1.6, 7.5, "F");
-    var x = M + 4;
+    doc.rect(M, y, 1.8, H, "F");
+    var x = M + 4.5, by = y + 6;
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7);
-    doc.setTextColor(RED[0], RED[1], RED[2]);
-    var lead = "VEHICLE " + n + " / " + of;
-    doc.text(lead, x, y + 5);
-    x += doc.getTextWidth(lead) + 2.5;
-    doc.setDrawColor(bd[0], bd[1], bd[2]);
-    doc.line(x, y + 1.8, x, y + 5.7);
-    x += 2.5;
-    doc.setFontSize(9.5);
-    doc.setTextColor(INK[0], INK[1], INK[2]);
-    var plate = g.plate || (g.own ? "Own vehicle" : "Company vehicle");
-    fit(doc, plate, x, y + 5.1, 40, 9.5);
-    x += Math.min(40, doc.getTextWidth(plate)) + 2;
-    if (g.name) {
-      doc.setFontSize(9);
-      doc.setTextColor(RED[0], RED[1], RED[2]);
-      fit(doc, g.name, x, y + 5.1, 45, 9);
-      x += Math.min(45, doc.getTextWidth(g.name)) + 3;
-    }
-    doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
-    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-    fit(doc, (g.own ? "Own vehicle" + (g.who ? " of " + g.who : "") : "Company vehicle") + (g.fuelName ? "  ·  " + g.fuelName : ""), x, y + 5.1, M + W - 22 - x, 8.5);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    var lead = "VEHICLE " + n + " OF " + of;
+    doc.text(lead, x, by);
+    x += doc.getTextWidth(lead) + 3;
+    doc.setDrawColor(bd[0], bd[1], bd[2]);
+    doc.line(x, y + 2, x, y + H - 2);
+    x += 3;
+    doc.setFontSize(11);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var head = (g.plate || (g.own ? "Own vehicle" : "Company vehicle")) + (g.name ? "  " + g.name : "");
+    fit(doc, head, x, by, 70, 11);
+    x += Math.min(70, doc.getTextWidth(head)) + 4;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(60, 60, 60);
+    fit(doc, (g.own ? "Own vehicle" + (g.who ? " of " + g.who : "") : "Company vehicle") + (g.fuelName ? "  ·  " + g.fuelName : ""), x, by, M + W - 22 - x, 9.5);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text(g.count + (g.count === 1 ? " bill" : " bills"), M + W - 2.5, y + 5.1, { align: "right" });
+    doc.text(g.count + (g.count === 1 ? " bill" : " bills"), M + W - 3, by, { align: "right" });
     doc.setFont("helvetica", "normal");
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
     doc.setFontSize(9);
-    return y + 7.5;
+    return y + H;
   }
   function vehSub(doc, y, g) {
+    var H = 8;
     doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
-    doc.setFillColor(247, 247, 248);
-    doc.rect(M, y, W, 7, "FD");
-    var odo = g.startOdo != null ? Number(g.startOdo).toLocaleString("en-US") + " – " + Number(g.endOdo).toLocaleString("en-US") : "—";
+    doc.setFillColor(245, 245, 246);
+    doc.rect(M, y, W, H, "FD");
+    var odo = g.startOdo != null ? Number(g.startOdo).toLocaleString("en-US") + " – " + Number(g.endOdo).toLocaleString("en-US") + " km" : "—";
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
+    doc.setFontSize(9.5);
     doc.setTextColor(INK[0], INK[1], INK[2]);
-    doc.text("Subtotal", M + 4, y + 4.8);
+    doc.text("Subtotal", M + 4.5, y + 5.4);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-    fit(doc, odo + " km  ·  " + (g.km ? Number(g.km).toLocaleString("en-US") + " km run" : "no km yet") + (g.kmpl ? "  ·  " + Number(g.kmpl).toFixed(1) + " km/L" : ""), M + 20, y + 4.8, 96, 8.5);
+    doc.setTextColor(50, 50, 50);
+    fit(doc, odo + "   |   " + (g.km ? Number(g.km).toLocaleString("en-US") + " km run" : "no km yet") + (g.kmpl ? "   |   " + Number(g.kmpl).toFixed(1) + " km/L" : ""), M + 22, y + 5.4, 94, 9.5);
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.text(num(g.litres, 2) + " L", M + 12 + 24 + 50 + 26 + 10, y + 4.8, { align: "center" });
+    doc.setFontSize(10);
+    doc.text(num(g.litres, 2) + " L", M + 12 + 24 + 50 + 26 + 10, y + 5.4, { align: "center" });
     doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text(kd(g.amount), M + 12 + 24 + 50 + 26 + 20 + 13, y + 4.8, { align: "center" });
+    doc.text(kd(g.amount), M + 12 + 24 + 50 + 26 + 20 + 13, y + 5.4, { align: "center" });
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setFont("helvetica", "normal");
-    return y + 7;
+    doc.setFontSize(9);
+    return y + H;
   }
   function multiVehicle(doc, claim, gs, photos, y, t) {
     var receipts = claim.receipts || [], order = [], n = 0;
@@ -286,14 +282,14 @@
     section(doc, "B. FUEL RECEIPT DETAILS – BY VEHICLE", y);
     y = receiptHeader(doc, y + 2);
     gs.forEach(function (g, gi) {
-      room(7 + 7 + 7, "B. FUEL RECEIPT DETAILS (continued)");
+      room(9 + 7 + 8, "B. FUEL RECEIPT DETAILS (continued)");
       y = vehBar(doc, y, g, gi + 1, gs.length);
       g.rows.forEach(function (ri) {
         room(7, "B. FUEL RECEIPT DETAILS (continued)");
         order.push({ r: receipts[ri], k: ri, n: n + 1, g: g });
         y = receiptRow(doc, y, n++, receipts[ri], true);
       });
-      room(7, "B. FUEL RECEIPT DETAILS (continued)");
+      room(8, "B. FUEL RECEIPT DETAILS (continued)");
       y = vehSub(doc, y, g);
     });
     // ---- C: summary + one line per vehicle ----
