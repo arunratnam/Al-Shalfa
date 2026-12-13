@@ -207,24 +207,46 @@
   }
 
   /* 8.9.50: a claim with bills of several vehicles – every vehicle on its own: its receipts, its own odometer from – to, km, km/L and money. */
+  // 8.9.55 (owner: "too much colour – nice and professional"): quiet grey vehicle band with a thin dark accent, white subtotal row.
   function vehBar(doc, y, g, n, of) {
-    doc.setFillColor(RED[0], RED[1], RED[2]);
-    doc.rect(M, y, W, 7, "F");
-    doc.setTextColor(255, 255, 255);
-    doc.setFont("helvetica", "bold");
-    fit(doc, "VEHICLE " + n + " OF " + of + ":  " + (g.plate || (g.own ? "OWN VEHICLE" : "COMPANY VEHICLE")) + (g.name ? "  " + g.name.toUpperCase() : "") + "   ·   " + (g.own ? "Own vehicle" + (g.who ? " of " + g.who : "") : "Company vehicle") + (g.fuelName ? "   ·   " + g.fuelName : ""), M + 2, y + 4.9, W - 34, 9);
+    doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+    doc.setFillColor(242, 243, 245);
+    doc.rect(M, y, W, 7, "FD");
+    doc.setFillColor(55, 65, 81);
+    doc.rect(M, y, 1.2, 7, "F");
+    var x = M + 3.5;
     doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(110, 116, 125);
+    var lead = "VEHICLE " + n + " / " + of;
+    doc.text(lead, x, y + 4.7);
+    x += doc.getTextWidth(lead) + 3;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    var head = (g.plate || (g.own ? "Own vehicle" : "Company vehicle")) + (g.name ? "  " + g.name : "");
+    fit(doc, head, x, y + 4.9, 80, 9);
+    x += Math.min(80, doc.getTextWidth(head)) + 3;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(90, 96, 105);
+    fit(doc, (g.own ? "Own vehicle" + (g.who ? " of " + g.who : "") : "Company vehicle") + (g.fuelName ? "  ·  " + g.fuelName : ""), x, y + 4.9, M + W - 20 - x, 8.5);
     doc.text(g.count + (g.count === 1 ? " bill" : " bills"), M + W - 2, y + 4.9, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(9);
     return y + 7;
   }
   function vehSub(doc, y, g) {
     doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
-    doc.setFillColor(FILL[0], FILL[1], FILL[2]);
-    doc.rect(M, y, W, 7, "FD");
-    doc.setFont("helvetica", "bold");
+    doc.rect(M, y, W, 7, "D");
     var odo = g.startOdo != null ? Number(g.startOdo).toLocaleString("en-US") + " – " + Number(g.endOdo).toLocaleString("en-US") : "—";
-    fit(doc, "Subtotal  ·  Odometer " + odo + " km  ·  " + (g.km ? Number(g.km).toLocaleString("en-US") + " km" : "no km yet") + (g.kmpl ? "  ·  " + Number(g.kmpl).toFixed(1) + " km/L" : ""), M + 2, y + 4.8, 112, 8.5);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(90, 96, 105);
+    fit(doc, "Subtotal  ·  " + odo + " km  ·  " + (g.km ? Number(g.km).toLocaleString("en-US") + " km run" : "no km yet") + (g.kmpl ? "  ·  " + Number(g.kmpl).toFixed(1) + " km/L" : ""), M + 3.5, y + 4.8, 112, 8.5);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
     doc.text(num(g.litres, 2) + " L", M + 12 + 24 + 50 + 26 + 10, y + 4.8, { align: "center" });
     doc.text(kd(g.amount), M + 12 + 24 + 50 + 26 + 20 + 13, y + 4.8, { align: "center" });
     doc.setFont("helvetica", "normal");
