@@ -1,8 +1,8 @@
 {
- "version": "10.1-4080a6d2",
+ "version": "10.1-2a9c440c",
  "files": {
   "app.css": "7d54f3b84171073767aaa9bf45cdbd069ceffbac5e5b7050ef29c597d6d184cc",
-  "app.js": "24868dc57a8bbab44793f0ea023751e3cfa4d5d80416f02d04e6d2f4eeb51daa",
+  "app.js": "f7b00d37c27c7233aa4baaaaa05586f5ccfcb926c755bac9c6bd5db8f07a5f21",
   "appsettings.js": "467f7c9009193980402c3bce646a29275b2a6dd4af68a489b64cb75d94a1df48",
   "backup.js": "20a5108d0c26e39f26d28169625759f46ddf242d9eb59726fb9a4cb4591fef2a",
   "capacity.js": "f348cf9de633bfed8abf513432fbdd98a6a14dbd16cd3ee6fa6c4734718533c0",
@@ -36,10 +36,10 @@
   "scan.js": "1bd620c02df80c74130b2152ab080ac4acc99c9ad9df7a411b638cb97c329006",
   "schedule.js": "3c4ac6cf8d89e3b8becb7937d843afa0ef856fcabe831c1875f477317d8c380e",
   "store.js": "c88128b32be8e413de2745e75d2cfed9841e3a54fce47fcc9a15a6b4f668deed",
-  "sw.js": "e858149b41827c0780eb61c98113a23a414f1a41a93a3f62676e97383d6e5435",
+  "sw.js": "e73bd0b3099a7415f5c37b0785405a176914a39d558df78613ccf2db94413d20",
   "tasks.js": "88ac411669ac816b1349ed48ac5313283b3fdce4fdeffe21bee42b888f2a19dd",
   "transfer.js": "e1c7b765c653c14d9e410c8ed1273e458268bc3299719d5e3ce84b8b823a29d7",
-  "vehicles.js": "e1706e2bc8cfb619a6c5a31387707b22f581518e57f22d145683aac8455dcf44",
+  "vehicles.js": "7c15d59a0c11cb0276d79524f3cddc64c706db26f7c0b266c553e0df81e0abad",
   "vendor/firebase-app-compat.js": "d2d70c6fc0b754c04232629a9746c621933487ed8fd71a27a36fef52feeb73e1",
   "vendor/firebase-auth-compat.js": "15fde4a08c69086a076880563589137be5369d1bfd406e30a3a059eb884b73e1",
   "vendor/firebase-firestore-compat.js": "8eddfbab1c2113b86816f09530d31cc04aaa33318cae5be06531a0dadf9b04f9",

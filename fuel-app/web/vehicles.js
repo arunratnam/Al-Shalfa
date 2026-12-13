@@ -307,7 +307,9 @@
       .sort(function (a, b) { return (a.date || "").localeCompare(b.date || "") || (Number(a.odometer) || 0) - (Number(b.odometer) || 0); });
     var prev = null, rows = src.map(function (b) {
       var x = Object.assign({}, b), odo = Number(b.odometer) || 0;
-      x.dist = prev && odo > (Number(prev.odometer) || 0) ? odo - Number(prev.odometer) : 0;
+      var po = prev ? Number(prev.odometer) || 0 : 0;
+      if (Number(b.prevOdo) > po) po = Number(b.prevOdo); // 8.9.51: staff only see their own bills – the reading saved with the bill fills the gap
+      x.dist = po && odo > po ? odo - po : 0;
       x.kmpl = x.dist && Number(b.litres) > 0 ? x.dist / Number(b.litres) : 0;
       prev = b;
       return x;

@@ -1144,6 +1144,11 @@ EZ-STORAGES 10.1 (APK versionCode 113, versionName 10.1 – online versions "10.
   item page and Excel. Received date still drives age / FIFO, Expiry drives FEFO. 8.9.29: the box is off by default – App settings → "🏭 Manufacturing (MFG) date" On / Off
   (`settings/appcfg.mfg`, `W.mfgOn`).
 
+- 8.9.51 (owner: "track each vehicle with all the bills drivers add on it"): a **company vehicle's km run from its previous fill by ANY driver** (was per driver +
+  vehicle, so two drivers sharing a lorry counted the same km twice). `billsWithMileage` keys company vehicles by `vehicleId` alone; office uses `vehPrevMap()`
+  (every driver's bills, cached on `st.allBills`); new bills save the vehicle's last reading at save time – `prevOdo`, `prevBy`, `prevDate` (from `EZVeh.odometer`,
+  i.e. the vehicle doc bumped by every bill) – because staff read only their own bills. Bill rows say "+500 km (since Kumar's fill)" (`prevByOther`); vehicle page
+  `fuelSection` uses `prevOdo` too. Own cars stay per person. Tested: Indika 246,300 → Kumar 246,800 → Indika 247,300 = 500 + 500 km, vehicle month 2,249 km. No rules change. sw.js cache v65.
 - 8.9.50 (owner: "Indika drove several vehicles – each one separate on the form, in the system and down the chain"): fuel claims and reports split
   **by vehicle** (key = bill `vehicleId`, "" = the person's own car, plate from `users.vehicle`). app.js `vehGroupsOf(list, ownPlate, dist)` → one group per
   vehicle {key, own, plate, label, fuelType, rows, ids, count, litres, amount, km (only that vehicle's odometer), kmpl, startOdo, endOdo, from, to};

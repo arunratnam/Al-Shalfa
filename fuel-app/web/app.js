@@ -2048,15 +2048,37 @@
   }
 
   /** All bills, oldest first, with km since the previous fill-up, km per litre and price per litre. */
+  /* 8.9.51 (owner: "track each vehicle with all the bills drivers add on it"): a company vehicle's km run from its previous fill-up by ANY driver,
+     so two drivers sharing a lorry never count the same km twice. New bills keep that reading (prevOdo, prevBy, prevDate – the vehicle's last km when
+     the bill was saved; staff can only read their own bills); the office works it out from every driver's bills. Own cars stay per person. */
+  var vpCache = { src: null, n: -1, map: {} };
+  function vehPrevMap() {
+    var all = st.allBills || [];
+    if (vpCache.src === all && vpCache.n === all.length) return vpCache.map;
+    var map = {}, last = {};
+    all.filter(function (b) { return b.vehicleId; }).slice().sort(billOrder).forEach(function (b) {
+      var p = last[b.vehicleId];
+      if (p) map[b.id] = { odo: Number(p.odometer) || 0, by: p.driverName || "", date: p.date || "", own: p.ownerUid === b.ownerUid };
+      last[b.vehicleId] = b;
+    });
+    vpCache = { src: all, n: all.length, map: map };
+    return map;
+  }
   function billsWithMileage(source) {
     // 8.2: km since the previous fill-up of the SAME vehicle (a company vehicle, or the person's own car = "")
-    var prevBy = {};
+    var prevBy = {}, vp = isOffice() ? vehPrevMap() : {};
     return (source || st.bills).slice().sort(billOrder).map(function (b) {
       var x = {};
       for (var k in b) x[k] = b[k];
-      var key = (b.ownerUid || "") + "|" + (b.vehicleId || ""), prev = prevBy[key];
+      var key = b.vehicleId ? "v|" + b.vehicleId : (b.ownerUid || "") + "|", prev = prevBy[key];
       var odo = Number(b.odometer), litres = Number(b.litres), amount = Number(b.amount);
-      x.distance = prev && odo > Number(prev.odometer) ? odo - Number(prev.odometer) : null;
+      var prevOdo = prev ? Number(prev.odometer) : null;
+      if (b.vehicleId) {
+        var o = vp[b.id];
+        if (o) { prevOdo = o.odo; x.prevByOther = !o.own ? o.by : ""; }
+        else if (Number(b.prevOdo) > 0 && (prevOdo == null || Number(b.prevOdo) > prevOdo)) { prevOdo = Number(b.prevOdo); x.prevByOther = b.prevBy && b.prevBy !== b.driverName ? b.prevBy : ""; }
+      }
+      x.distance = prevOdo != null && odo > prevOdo ? odo - prevOdo : null;
       x.kmpl = x.distance && litres > 0 ? x.distance / litres : null;
       x.ppl = litres > 0 && amount > 0 ? amount / litres : null;
       prevBy[key] = b;
@@ -2232,7 +2254,7 @@
 
   function billRow(b) {
     var mil = [];
-    if (b.distance) mil.push("+" + b.distance.toLocaleString() + " km");
+    if (b.distance) mil.push("+" + b.distance.toLocaleString() + " km" + (b.prevByOther ? " (since " + b.prevByOther.split(" ")[0] + "'s fill)" : ""));
     if (b.kmpl) mil.push(b.kmpl.toFixed(1) + " km/L");
     if (b.vehiclePlate) mil.unshift("🚚 " + b.vehiclePlate);
     if (b.fuelType) mil.push(fuelName(b.fuelType));
@@ -2420,6 +2442,11 @@
           m.hidden = false;
           m.textContent = "⚠ That is " + jump.toLocaleString() + " km more than the last reading (" + base.toLocaleString() + " km). Is " + r.odometer.toLocaleString() + " km right? Check the number, then tap Save bill again.";
           return;
+        }
+        // 8.9.51: remember the vehicle's last reading (any driver) so this bill's km start there
+        if (!r.vehicleId) { r.prevOdo = ""; r.prevBy = ""; r.prevDate = ""; }
+        else if ((!b || b.vehicleId !== r.vehicleId) && cvo && cvo.km && cvo.km < r.odometer && (!cvo.date || cvo.date <= r.date)) {
+          r.prevOdo = cvo.km; r.prevBy = String(cvo.src || "").replace(/^fuel bill · /, ""); r.prevDate = cvo.date || "";
         }
         btn.disabled = true;
         btn.textContent = "Saving…";
