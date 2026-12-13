@@ -2833,16 +2833,43 @@ html.loc-locked body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .vg-card, .vg-card::after { animation: none; } }
 
 /* 8.9.54 OT sheet (owner's Excel format) */
-.ots-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
-.ots-head div { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 8px 12px; }
-.ots-head span { display: block; font-size: 11.5px; color: var(--muted, #6b7280); font-weight: 600; }
-.ots-head b { font-size: 15px; }
-.ots-head .kd { background: linear-gradient(135deg, #b91c1c, #f97316); color: #fff; border: 0; }
-.ots-head .kd span { color: rgba(255,255,255,.85); }
-table.ots thead th { background: #3a3a3a; color: #fff; text-align: center; white-space: nowrap; }
-table.ots td { text-align: center; vertical-align: middle; }
+/* 8.9.58 OT sheet – red hero, phone cards, table on wide screens; light + dark */
+.ots-hero { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; padding: 16px 18px; margin-bottom: 14px; border-radius: 18px; color: #fff;
+  background: linear-gradient(135deg, #7f0a1d 0%, #c8102e 55%, #e5344f 100%); box-shadow: 0 10px 26px rgba(200, 16, 46, .28); position: relative; overflow: hidden; }
+.ots-hero::after { content: ""; position: absolute; right: -40px; top: -60px; width: 180px; height: 180px; border-radius: 50%; background: rgba(255,255,255,.08); }
+.ots-hl { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; z-index: 1; }
+.ots-k { font-size: 11px; letter-spacing: .12em; font-weight: 800; opacity: .8; }
+.ots-m { font-size: 22px; font-weight: 800; line-height: 1.2; }
+.ots-meta { font-size: 12.5px; opacity: .92; }
+.ots-stats { display: flex; gap: 8px; position: relative; z-index: 1; flex-wrap: wrap; }
+.ots-stats div { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 8px 12px; min-width: 74px; text-align: center; backdrop-filter: blur(4px); }
+.ots-stats b { display: block; font-size: 20px; font-weight: 800; line-height: 1.15; }
+.ots-stats span { font-size: 11px; opacity: .88; }
+.ots-stats .ots-kd { background: #fff; color: #a50d26; border-color: #fff; }
+.ots-stats .ots-kd span { color: #7f0a1d; opacity: 1; }
+.ots-cards { display: grid; gap: 10px; }
+.ots-tw { display: none; }
+@media (min-width: 760px) { .ots-cards { display: none; } .ots-tw { display: block; } }
+.ots-c { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: 14px; padding: 11px 13px; box-shadow: var(--shadow); display: grid; gap: 6px; }
+.ots-c.fri { border-left-color: #f97316; background: linear-gradient(90deg, rgba(249,115,22,.08), var(--surface) 60%); }
+.ots-c1, .ots-c2, .ots-c3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ots-d { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.ots-c.fri .ots-d { color: #ea580c; }
+.ots-n { font-size: 15.5px; color: var(--fg); letter-spacing: .02em; }
+.ots-h { font-size: 22px; font-weight: 800; color: var(--brand); line-height: 1; }
+.ots-h small { font-size: 12px; font-weight: 700; }
+.ots-t { font-size: 13px; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+.ots-a { font-weight: 800; color: var(--good); font-size: 14px; }
+.ots-w { font-size: 13px; color: var(--fg); padding-left: 9px; border-left: 2px solid var(--line); }
+.ots-nw { color: var(--muted); font-style: italic; }
+.ots-c .te-edit { justify-self: end; }
+.ots-ctot { border-left-color: var(--fg); background: var(--surface-2); grid-template-columns: 1fr auto; align-items: center; }
+.ots-ctot span { font-weight: 800; color: var(--brand); }
+table.ots thead th { background: linear-gradient(180deg, #a50d26, #7f0a1d); color: #fff; text-align: center; white-space: nowrap; font-size: 12.5px; letter-spacing: .02em; }
+table.ots td { text-align: center; vertical-align: middle; color: var(--fg); }
+table.ots tbody tr:nth-child(even) td { background: var(--surface-2); }
 table.ots td:nth-child(3) { text-align: left; white-space: normal; min-width: 220px; }
 table.ots td.r, table.ots th.r { text-align: right; }
-table.ots tr.fri td { background: rgba(249, 115, 22, .08); }
-.ots-fri { display: block; font-style: normal; font-size: 11px; color: #c2410c; }
-table.ots tr.ots-tot td { background: #3a3a3a; color: #fff; font-weight: 800; }
+table.ots tr.fri td { background: rgba(249, 115, 22, .10); }
+.ots-fri { display: block; font-style: normal; font-size: 11px; color: #ea580c; }
+table.ots tr.ots-tot td { background: var(--brand-soft); color: var(--brand); font-weight: 800; border-top: 2px solid var(--brand); }

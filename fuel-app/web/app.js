@@ -3786,10 +3786,21 @@
       '</select><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small primary" data-act="ot-add">⏱ + Add missing OT</button>' +
       '<button class="btn small" data-act="ots-xls" data-m="' + m + '">⬇ Excel</button><button class="btn small" data-act="ots-xls" data-share="1" data-m="' + m + '">↗ Share</button></div></div>' +
       '<div class="chips" style="margin-bottom:10px"><button class="chip' + (only ? "" : " on") + '" data-act="ots-f" data-v="">All overtime</button><button class="chip' + (only ? " on" : "") + '" data-act="ots-f" data-v="ap">✅ Approved only</button></div>';
-    h += '<div class="ots-head"><div><span>Location</span><b>' + esc(d.loc) + "</b></div><div><span>Department</span><b>" + esc(d.dept) + "</b></div><div><span>Month</span><b>" + esc(d.month) + "</b></div>" +
-      (showKD ? "<div><span>OT Hourly Rate (KWD)</span><b>" + d.rate + "</b></div>" : "") + "<div><span>Total OT hours</span><b>" + d.hrs + "</b></div>" + (showKD ? '<div class="kd"><span>Total OT amount</span><b>' + kd(d.kd) + " KD</b></div>" : "") + "</div>";
+    // 8.9.58 (owner: "not stylish – make it nice"): red hero card + phone cards, table on wide screens; works in dark mode.
+    h += '<div class="ots-hero"><div class="ots-hl"><span class="ots-k">OT SHEET · ' + esc(d.month) + '</span><b class="ots-m">' + esc(monthLabel(m)) + '</b>' +
+      '<span class="ots-meta">📍 ' + esc(d.loc) + '</span><span class="ots-meta">🏢 ' + esc(d.dept) + "</span></div>" +
+      '<div class="ots-stats"><div><b>' + d.hrs + '</b><span>OT hours</span></div><div><b>' + d.rows.length + "</b><span>" + (d.rows.length === 1 ? "line" : "lines") + "</span></div>" +
+      (showKD ? '<div class="ots-kd"><b>' + kd(d.kd) + '</b><span>KD · ' + d.rate + " / h</span></div>" : "") + "</div></div>";
     if (!d.rows.length) return h + '<div class="card empty"><b>No overtime in ' + esc(monthLabel(m)) + "</b>Missed someone? Tap “⏱ + Add missing OT”.</div>";
-    h += '<div class="card flush table-wrap"><table class="ots"><thead><tr><th>Date</th><th>Employee Name</th><th>Work Details</th><th>From</th><th>To</th><th class="r">Total Hours</th>' +
+    h += '<div class="ots-cards">' + d.rows.map(function (r) {
+      var o = r.ot, can = r.uid !== st.user.uid && (!o || o.status === "pending" || o.status === "rejected"), fri = r.type !== "normal";
+      return '<div class="ots-c' + (fri ? " fri" : "") + '"><div class="ots-c1"><span class="ots-d">' + esc(dMonY(r.date)) + (fri ? " · " + esc(holidayName(r.date) || "Friday") : "") + '</span>' + teStatus(r) + "</div>" +
+        '<div class="ots-c2"><b class="ots-n">' + esc((r.name || "").toUpperCase()) + '</b><span class="ots-h">' + r.hrs + "<small> h</small></span></div>" +
+        '<div class="ots-c3"><span class="ots-t">🕘 ' + esc(r.span.from || "—") + " → " + esc(r.span.to || "—") + "</span>" + (showKD ? '<span class="ots-a">' + kd(r.kd) + " KD</span>" : "") + "</div>" +
+        '<div class="ots-w">' + (r.work ? esc(r.work) : '<span class="ots-nw">Work details – not checked yet</span>') + (o && o.manual ? ' <i class="te-tag">✍ by hand</i>' : "") + "</div>" +
+        (can ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">✏️ Edit</button>' : "") + "</div>";
+    }).join("") + '<div class="ots-c ots-ctot"><b>TOTAL · ' + plural(d.rows.length, "line") + "</b><span>" + d.hrs + " h" + (showKD ? " · " + kd(d.kd) + " KD" : "") + "</span></div></div>";
+    h += '<div class="card flush table-wrap ots-tw"><table class="ots"><thead><tr><th>Date</th><th>Employee Name</th><th>Work Details</th><th>From</th><th>To</th><th class="r">Total Hours</th>' +
       (showKD ? '<th class="r">OT Rate</th><th class="r">OT Amount</th>' : "") + "<th>Status</th><th></th></tr></thead><tbody>" +
       d.rows.map(function (r) {
         var o = r.ot, can = r.uid !== st.user.uid && (!o || o.status === "pending" || o.status === "rejected");
