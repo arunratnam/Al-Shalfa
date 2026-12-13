@@ -3766,7 +3766,9 @@
     rows.forEach(function (r) {
       r.span = otSpan(r);
       r.hrs = Math.round(r.otMin / 60 * 100) / 100;
-      r.kd = otKD(r.otMin);
+      // 8.9.59 (owner): the OT amount is added only once the CEO has approved (CEO approved / final approved); before that it stays empty.
+      r.paid = !!(r.ot && (r.ot.status === "ceo" || r.ot.status === "approved"));
+      r.kd = r.paid ? otKD(r.otMin) : 0;
       r.work = r.ot ? [r.ot.customer, r.ot.details].filter(Boolean).join(" - ") : "";
       r.entries.forEach(function (e) { whs[e.warehouse] = 1; if (e.outWarehouse && e.outWarehouse !== "other") whs[e.outWarehouse] = 1; });
       if (r.u && r.u.department) deps[r.u.department] = 1;
@@ -3775,7 +3777,8 @@
     var loc = !wl.length ? "—" : wl.length >= all.length ? "ALL - " + all.length + " WAREHOUSE" : wl.map(whName).join(", ");
     var dl = Object.keys(deps);
     return { rows: rows, rate: rate, loc: loc, dept: dl.length === 1 ? dl[0] : dl.length ? dl.join(", ") : "—", month: mY(m),
-      hrs: Math.round(sum(rows, function (r) { return r.otMin; }) / 60 * 100) / 100, kd: Math.round(sum(rows, function (r) { return r.kd; }) * 1000) / 1000 };
+      hrs: Math.round(sum(rows, function (r) { return r.otMin; }) / 60 * 100) / 100, kd: Math.round(sum(rows, function (r) { return r.kd; }) * 1000) / 1000,
+      apHrs: Math.round(sum(rows, function (r) { return r.paid ? r.otMin : 0; }) / 60 * 100) / 100, wait: rows.filter(function (r) { return !r.paid; }).length };
   }
   function otSheet(m) {
     var keys = lastMonths(3);
@@ -3790,13 +3793,13 @@
     h += '<div class="ots-hero"><div class="ots-hl"><span class="ots-k">OT SHEET · ' + esc(d.month) + '</span><b class="ots-m">' + esc(monthLabel(m)) + '</b>' +
       '<span class="ots-meta">📍 ' + esc(d.loc) + '</span><span class="ots-meta">🏢 ' + esc(d.dept) + "</span></div>" +
       '<div class="ots-stats"><div><b>' + d.hrs + '</b><span>OT hours</span></div><div><b>' + d.rows.length + "</b><span>" + (d.rows.length === 1 ? "line" : "lines") + "</span></div>" +
-      (showKD ? '<div class="ots-kd"><b>' + kd(d.kd) + '</b><span>KD · ' + d.rate + " / h</span></div>" : "") + "</div></div>";
+      (showKD ? '<div class="ots-kd"><b>' + kd(d.kd) + '</b><span>KD · CEO approved' + (d.wait ? " · " + d.wait + " waiting" : "") + "</span></div>" : "") + "</div></div>";
     if (!d.rows.length) return h + '<div class="card empty"><b>No overtime in ' + esc(monthLabel(m)) + "</b>Missed someone? Tap “⏱ + Add missing OT”.</div>";
     h += '<div class="ots-cards">' + d.rows.map(function (r) {
       var o = r.ot, can = r.uid !== st.user.uid && (!o || o.status === "pending" || o.status === "rejected"), fri = r.type !== "normal";
       return '<div class="ots-c' + (fri ? " fri" : "") + '"><div class="ots-c1"><span class="ots-d">' + esc(dMonY(r.date)) + (fri ? " · " + esc(holidayName(r.date) || "Friday") : "") + '</span>' + teStatus(r) + "</div>" +
         '<div class="ots-c2"><b class="ots-n">' + esc((r.name || "").toUpperCase()) + '</b><span class="ots-h">' + r.hrs + "<small> h</small></span></div>" +
-        '<div class="ots-c3"><span class="ots-t">🕘 ' + esc(r.span.from || "—") + " → " + esc(r.span.to || "—") + "</span>" + (showKD ? '<span class="ots-a">' + kd(r.kd) + " KD</span>" : "") + "</div>" +
+        '<div class="ots-c3"><span class="ots-t">🕘 ' + esc(r.span.from || "—") + " → " + esc(r.span.to || "—") + "</span>" + (showKD ? (r.paid ? '<span class="ots-a">' + kd(r.kd) + " KD</span>" : '<span class="ots-a wait">KD after CEO approval</span>') : "") + "</div>" +
         '<div class="ots-w">' + (r.work ? esc(r.work) : '<span class="ots-nw">Work details – not checked yet</span>') + (o && o.manual ? ' <i class="te-tag">✍ by hand</i>' : "") + "</div>" +
         (can ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">✏️ Edit</button>' : "") + "</div>";
     }).join("") + '<div class="ots-c ots-ctot"><b>TOTAL · ' + plural(d.rows.length, "line") + "</b><span>" + d.hrs + " h" + (showKD ? " · " + kd(d.kd) + " KD" : "") + "</span></div></div>";
@@ -3807,23 +3810,74 @@
         return '<tr class="' + (r.type !== "normal" ? "fri" : "") + '"><td>' + esc(dMonY(r.date)) + (r.type !== "normal" ? '<i class="ots-fri">' + esc(holidayName(r.date) || "Friday") + "</i>" : "") + "</td><td><b>" + esc((r.name || "").toUpperCase()) + "</b></td>" +
           "<td>" + (r.work ? esc(r.work) : '<span class="sub" style="margin:0">— not checked yet</span>') + (o && o.manual ? ' <i class="te-tag">✍ by hand</i>' : "") + "</td>" +
           "<td>" + esc(r.span.from || "—") + "</td><td>" + esc(r.span.to || "—") + '</td><td class="r"><b>' + r.hrs + "</b></td>" +
-          (showKD ? '<td class="r">' + d.rate + '</td><td class="r"><b>' + kd(r.kd) + "</b></td>" : "") +
+          (showKD ? '<td class="r">' + d.rate + '</td><td class="r">' + (r.paid ? "<b>" + kd(r.kd) + "</b>" : '<span class="sub" style="margin:0" title="Added after CEO approval">—</span>') + "</td>" : "") +
           "<td>" + teStatus(r) + "</td><td>" + (can ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">Edit</button>' : "") + "</td></tr>";
       }).join("") +
       '<tr class="ots-tot"><td colspan="5">TOTAL · ' + plural(d.rows.length, "line") + '</td><td class="r">' + d.hrs + "</td>" + (showKD ? '<td></td><td class="r">' + kd(d.kd) + "</td>" : "") + "<td></td><td></td></tr></tbody></table></div>" +
-      '<p class="sub" style="font-size:12.5px;margin-top:8px">From the clock-in / out records. Normal days: overtime from the shift\'s overtime time (' + esc(otFromOf(shiftOf(null))) + ' on the default shift); Friday and holidays: all hours. Work details come from the supervisor\'s check. Total hours = the hours of the latest approval step.</p>';
+      '<p class="sub" style="font-size:12.5px;margin-top:8px">From the clock-in / out records. Normal days: overtime from the shift\'s overtime time (' + esc(otFromOf(shiftOf(null))) + ' on the default shift); Friday and holidays: all hours. Work details come from the supervisor\'s check. Total hours = the hours of the latest approval step.' + (showKD ? " <b>OT Amount is added only after the CEO approves</b> (CEO approved / Final approved); waiting lines show —." : "") + "</p>";
     return h;
   }
+  var OTS_ST = { pending: ["Waiting check", "amb"], checked: ["Waiting CEO", "amb"], ceo: ["CEO approved", "ok"], approved: ["Final approved", "ok"], rejected: ["Rejected", "bad"] };
+  /** 8.9.59 (owner: "Excel more professional, well designed"): styled OT sheet – red title band, info boxes, dark red header, zebra rows, status colours, total row. */
   function otSheetXls(m, share) {
     if (!window.EZBackup) { toast("Excel isn't available."); return; }
-    var d = otSheetData(m), showKD = (isCEO() || isHR()) && fixedOt();
-    var rows = [["Location", d.loc], ["Department", d.dept], ["Month", d.month]].concat(showKD ? [["OT Hourly Rate (KWD)", d.rate]] : []).concat([[], []]);
-    rows.push(["Date", "Employee Name", "Work Details", "From", "To", "Total Hours"].concat(showKD ? ["OT Rate", "OT Amount"] : []).concat(["Status"]));
-    d.rows.forEach(function (r) {
-      rows.push([dMonY(r.date), (r.name || "").toUpperCase(), r.work, r.span.from, r.span.to, r.hrs].concat(showKD ? [d.rate, r.kd] : []).concat([r.ot ? r.ot.status : "not sent"]));
+    var d = otSheetData(m), showKD = (isCEO() || isHR()) && fixedOt(), X = EZBackup.col;
+    var RED = "C8102E", DRK = "7F0A1D", HD = "9E0B24", LN = "D9D9D9", FRI = "FFF1E0", ZB = "F8F8F8";
+    var heads = ["Date", "Employee Name", "Work Details", "From", "To", "Total Hours"].concat(showKD ? ["OT Rate (KD)", "OT Amount (KD)"] : []).concat(["Status"]);
+    var n = heads.length, last = X(n - 1), rows = [], merges = [], H = {};
+    function c(v, st) { return { v: v, st: st }; }
+    function line(arr) { while (arr.length < n) arr.push(""); rows.push(arr); return rows.length - 1; }
+    var tSt = { b: 1, sz: 18, color: "FFFFFF", bg: RED, h: "left" }, sSt = { i: 1, sz: 10, color: "FFFFFF", bg: DRK, h: "left" };
+    var r0 = line([c((C.companyName || "EZ Storage").toUpperCase() + "  ·  OVERTIME SHEET", tSt)].concat(Array(n - 1).fill(c("", tSt))));
+    H[r0] = 34; merges.push("A1:" + last + "1");
+    var r1 = line([c(monthLabel(m) + "  ·  from the clock-in / out records  ·  made " + fmtDate(today()), sSt)].concat(Array(n - 1).fill(c("", sSt))));
+    H[r1] = 20; merges.push("A2:" + last + "2");
+    H[line([])] = 8;
+    var lab = { b: 1, sz: 10, color: "555555", bg: "F2F2F2", border: LN, h: "left" }, val = { b: 1, sz: 11, color: "222222", border: LN, h: "left" };
+    var valN = { b: 1, sz: 11, color: "222222", border: LN, h: "right", fmt: "0.00" }, valK = { b: 1, sz: 12, color: RED, border: LN, h: "right", fmt: "#,##0.000" };
+    var info = [["Location", d.loc], ["Department", d.dept], ["Month", d.month]].concat(showKD ? [["OT Hourly Rate (KWD)", d.rate]] : []);
+    var sum2 = [["Total OT hours", d.hrs, valN], ["OT lines", d.rows.length, { b: 1, sz: 11, color: "222222", border: LN, h: "right" }]]
+      .concat(showKD ? [["OT amount (CEO approved)", d.kd, valK], ["Waiting approval (no amount yet)", d.wait + (d.wait === 1 ? " line" : " lines"), { b: 1, sz: 11, color: "8A5A00", border: LN, h: "right" }]] : []);
+    var lc = n - 3; // right block: label over 2 columns, value in the last
+    for (var i = 0; i < Math.max(info.length, sum2.length); i++) {
+      var a = info[i], b2 = sum2[i], arr = [];
+      arr[0] = a ? c(a[0], lab) : ""; arr[1] = a ? c(a[1], typeof a[1] === "number" ? { b: 1, sz: 11, border: LN, h: "left", fmt: "0.000" } : val) : ""; arr[2] = a ? c("", val) : "";
+      if (b2) { arr[lc] = c(b2[0], lab); arr[lc + 1] = c("", lab); arr[n - 1] = c(b2[1], b2[2]); }
+      var ri = line(arr); H[ri] = 20;
+      if (a) merges.push("B" + (ri + 1) + ":C" + (ri + 1));
+      if (b2) merges.push(X(lc) + (ri + 1) + ":" + X(lc + 1) + (ri + 1));
+    }
+    H[line([])] = 10;
+    var hSt = { b: 1, sz: 10, color: "FFFFFF", bg: HD, border: "7F0A1D", h: "center", wrap: 1 };
+    var hr = line(heads.map(function (t, k) { return c(t, k === 1 || k === 2 ? Object.assign({}, hSt, { h: "left" }) : hSt); }));
+    H[hr] = 28;
+    d.rows.forEach(function (r, k) {
+      var bg = r.type !== "normal" ? FRI : k % 2 ? ZB : null, base = { sz: 10, color: "222222", border: LN };
+      if (bg) base.bg = bg;
+      var S = function (o) { return Object.assign({}, base, o); };
+      var stt = r.ot ? (OTS_ST[r.ot.status] || [r.ot.status, "amb"]) : ["Not sent", "grey"];
+      var sc = { ok: ["E2F4E8", "1B7A3D"], amb: ["FFF4DB", "8A5A00"], bad: ["FDE3E6", "B00020"], grey: ["EFEFEF", "666666"] }[stt[1]];
+      var row = [c(dMonY(r.date) + (r.type !== "normal" ? "  (" + (holidayName(r.date) || "Fri") + ")" : ""), S({ h: "left", color: r.type !== "normal" ? "C45A00" : "222222", b: r.type !== "normal" ? 1 : 0 })),
+        c((r.name || "").toUpperCase(), S({ b: 1, h: "left" })), c(r.work || "—", S({ h: "left", wrap: 1, color: r.work ? "222222" : "999999" })),
+        c(r.span.from || "—", S({ h: "center" })), c(r.span.to || "—", S({ h: "center" })), c(r.hrs, S({ h: "right", b: 1, fmt: "0.00" }))];
+      if (showKD) row.push(c(d.rate, S({ h: "right", fmt: "0.000", color: "555555" })), r.paid ? c(r.kd, S({ h: "right", b: 1, fmt: "#,##0.000", color: "1B7A3D" })) : c("—", S({ h: "center", color: "AAAAAA" })));
+      row.push(c(stt[0], { b: 1, sz: 10, color: sc[1], bg: sc[0], border: LN, h: "center" }));
+      H[line(row)] = 20;
     });
-    rows.push(["", "TOTAL", "", "", "", d.hrs].concat(showKD ? ["", d.kd] : []).concat([""]));
-    var blob = EZBackup.xlsx([{ name: "OT " + d.month, rows: rows }]), fn = "OT sheet " + d.month + ".xlsx";
+    var tS = { b: 1, sz: 11, color: "FFFFFF", bg: RED, border: DRK };
+    var tot = [c("TOTAL  ·  " + d.rows.length + (d.rows.length === 1 ? " line" : " lines"), Object.assign({}, tS, { h: "left" })), c("", tS), c("", tS), c("", tS), c("", tS), c(d.hrs, Object.assign({}, tS, { h: "right", fmt: "0.00" }))];
+    if (showKD) tot.push(c("", tS), c(d.kd, Object.assign({}, tS, { h: "right", fmt: "#,##0.000" })));
+    tot.push(c("", tS));
+    var tr = line(tot); H[tr] = 24; merges.push("A" + (tr + 1) + ":E" + (tr + 1));
+    line([]);
+    var note = { i: 1, sz: 9, color: "777777", h: "left" };
+    [showKD ? "OT Amount is added only after the CEO approves the hours (CEO approved / Final approved). Lines still waiting show — and are not in the total amount." : "",
+      "Normal days: overtime from the shift's overtime time; Friday and public holidays: all hours (orange rows). Work details come from the supervisor's check.",
+      "Total hours = the hours of the latest approval step. Prepared with " + (C.appName || "EZ Staff") + "."].filter(Boolean).forEach(function (t) {
+      var ri = line([c(t, note)]); merges.push("A" + (ri + 1) + ":" + last + (ri + 1));
+    });
+    var cols = [21, 30, 48, 11, 11, 11].concat(showKD ? [12, 15] : []).concat([16]);
+    var blob = EZBackup.xlsx([{ name: "OT " + d.month, rows: rows, cols: cols, merges: merges, heights: H, freeze: hr + 1, grid: false, landscape: true }]), fn = "OT sheet " + d.month + ".xlsx";
     if (share) shareFile(blob, fn, "OT sheet " + d.month); else saveFile(blob, fn);
   }
 

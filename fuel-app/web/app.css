@@ -2860,6 +2860,7 @@ html.loc-locked body { overflow: hidden; }
 .ots-h small { font-size: 12px; font-weight: 700; }
 .ots-t { font-size: 13px; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 .ots-a { font-weight: 800; color: var(--good); font-size: 14px; }
+.ots-a.wait { font-weight: 600; color: var(--muted); font-size: 12px; }
 .ots-w { font-size: 13px; color: var(--fg); padding-left: 9px; border-left: 2px solid var(--line); }
 .ots-nw { color: var(--muted); font-style: italic; }
 .ots-c .te-edit { justify-self: end; }
