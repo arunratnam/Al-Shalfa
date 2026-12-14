@@ -98,6 +98,19 @@
     if (st.allAttRaw) st.allAtt = st.allAttRaw.filter(function (e) { return !mg[e.ownerUid]; });
     if (st.allOtRaw) st.allOt = st.allOtRaw.filter(function (o) { return !no[o.ownerUid]; });
     otSweepSoon();
+    roleFix();
+  }
+  /** 8.9.62 (owner: Lal Chand's role on the server was "staff" – not a real role, so overtime was refused, and People showed him as
+   *  "Driver / Staff" so picking it again changed nothing): the owner's app sets any unknown role back to "driver" (= Staff) by itself. */
+  var roleFixed = {};
+  function badRole(u) { return !!u && !!u.uid && u.role !== undefined && ["driver", "supervisor", "manager", "admin"].indexOf(u.role) < 0; }
+  function roleFix() {
+    if (LOCAL || !st.user || !canPeople() || !S.setUser) return;
+    (st.users || []).forEach(function (u) {
+      if (!badRole(u) || roleFixed[u.uid]) return;
+      roleFixed[u.uid] = 1;
+      S.setUser(u.uid, { role: "driver" }).catch(function () { roleFixed[u.uid] = 0; });
+    });
   }
   function staffOnly(list) { return (list || []).filter(function (u) { return !isMgmt(u); }); }
   /** A management person's number is shown only to the owner and to themselves. */
@@ -3981,7 +3994,7 @@
         if (fT && tT) { doc.fromT = fT; doc.toT = tT; }
         this.disabled = true;
         var btn = this;
-        S.saveOtDay(doc, true).then(function () {
+        (badRole(u) && canPeople() ? S.setUser(u.uid, { role: "driver" }).then(function () { u.role = "driver"; }) : Promise.resolve()).then(function () { return S.saveOtDay(doc, true); }).then(function () {
           close(); toast("Overtime saved: " + u.name + " · " + fmtDate(d) + " · " + hm(v) + " – waiting for the check");
           ping(["_office"], { title: "Overtime added by hand: " + (u.name || ""), body: fmtDate(d) + " · " + hm(v) + " · " + note + " (by " + st.user.name + ")", href: "#/time/ot" });
         }).catch(function (x) { btn.disabled = false; otWhy(u, d, x); });
@@ -3997,7 +4010,7 @@
       var ud = r[0] && r[0].exists ? r[0].data() : null, od = r[1] && r[1].exists ? r[1].data() : null, why = [];
       if (["supervisor", "manager", "admin"].indexOf(me.role) < 0 || me.active !== true) why.push("You are signed in as <b>" + esc(me.name) + "</b> (" + esc(me.role || "?") + (me.active === true ? "" : ", turned off") + ") – only supervisors and above add overtime.");
       if (!ud) why.push("<b>" + esc(u.name) + "</b> has no account record on the server any more.");
-      else if (["driver", "supervisor"].indexOf(ud.role || "driver") < 0) why.push("On the server <b>" + esc(u.name) + "</b> has the role <b>" + esc(ud.role) + "</b>. Overtime is only for Staff, Team Leaders and Supervisors – choose the right role for " + esc(u.name) + " on People, then save again.");
+      else if (["driver", "supervisor"].indexOf(ud.role || "driver") < 0) why.push("On the server <b>" + esc(u.name) + "</b> has the role <b>" + esc(ud.role) + "</b>" + (["manager", "admin"].indexOf(ud.role) < 0 ? " – not a real role. The owner's app fixes it to Staff by itself (open the app as the owner, then save again)." : ". Overtime is only for Staff, Team Leaders and Supervisors – choose the right role on People, then save again."));
       if (od && od.ownerUid !== u.uid) why.push("The saved overtime record for that day belongs to someone else (" + esc(od.staffName || od.ownerUid) + ").");
       if (!why.length) why.push("Everything looks right on this phone, so the <b>Firebase rules on the server are out of date</b>. Publish the latest rules (Firebase console → Firestore Database → Rules → paste → Publish), then try again.");
       sheet('<h2>⚠ Overtime not saved</h2><div class="banner bad" style="font-size:14px">' + why.join("<br><br>") + '</div><p class="sub" style="font-size:12.5px;margin-top:8px">Details: ' + esc(u.name) + " · " + esc(d) +
