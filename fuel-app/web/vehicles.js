@@ -154,6 +154,7 @@
   function docText(d) { return d.days < 0 ? "Expired " + Math.abs(d.days) + " day" + (Math.abs(d.days) === 1 ? "" : "s") + " ago" : d.days === 0 ? "Expires today" : "Expires in " + d.days + " day" + (d.days === 1 ? "" : "s"); }
   /** 8.6.10 the vehicle's next service: {nextKm, left (km, may be < 0), first, dueDate, dd (days), odo, level ok|warn|bad}; null = no plan.
    *  First service at firstServiceKm (8.6.9) until a service is recorded, then every serviceKm / serviceMonths from the last service. */
+  var SVC_WARN_KM = 500;
   function svc(v) { return svcCore(odometer(v).km, lastService(v), Number(v.serviceKm) || 0, Number(v.serviceMonths) || 0, Number(v.firstServiceKm) || 0); }
   function svcCore(odo, ls, everyKm, everyMo, firstKm) {
     var r = { odo: odo, first: false, nextKm: 0, dueDate: "", left: null, dd: null };
@@ -164,7 +165,9 @@
     if (!r.nextKm && !r.dueDate) return null;
     if (r.nextKm) r.left = r.nextKm - odo;
     if (r.dueDate) r.dd = daysTo(r.dueDate);
-    var warnKm = r.warnKm = r.first ? Math.min(500, Math.max(200, Math.round(firstKm / 2))) : 500;
+    // 8.9.70 (owner): the reminder starts 500 km before the service km, first service too
+    var warnKm = r.warnKm = SVC_WARN_KM;
+    r.everyKm = everyKm; r.everyMo = everyMo; r.firstKm = firstKm;
     r.level = (r.left !== null && r.left <= 0) || (r.dd !== null && r.dd < 0) ? "bad" : (r.left !== null && r.left <= warnKm) || (r.dd !== null && r.dd <= 14) ? "warn" : "ok";
     return r;
   }
@@ -296,6 +299,14 @@
       '<div class="field" style="margin:0"><label>Expires</label><input data-vd="expiry" type="date" value="' + e(d.expiry || "") + '"></div></div></div>';
   }
 
+  /** 8.9.70 "N km left · reminder from X km" line on the vehicle page */
+  function nextLeft(v) {
+    var s = svc(v); if (!s) return "";
+    var t = [];
+    if (s.left !== null) t.push(s.left <= 0 ? "Overdue by " + Math.abs(s.left).toLocaleString() + " km" : s.left.toLocaleString() + " km left · reminder from " + Math.max(0, s.nextKm - s.warnKm).toLocaleString() + " km");
+    if (s.dd !== null) t.push(s.dd < 0 ? "date passed " + Math.abs(s.dd) + " days ago" : s.dd + " days left");
+    return kv("Km left", t.join(" · "));
+  }
   function viewVehicle(id) {
     var v = findV(id);
     if (!v) return back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="card empty"><b>' + (V.loaded ? "Vehicle not found" : "Loading…") + "</b></div>";
@@ -306,7 +317,7 @@
       '<p class="sub">' + e([v.model, v.type, v.year, fuelName(v.fuelType), v.tankL ? v.tankL + " L tank" : "", v.color].filter(Boolean).join(" · ")) + "</p>" +
       (al.length ? '<div class="stack" style="margin-bottom:12px">' + al.map(function (a) { return '<div class="banner ' + (a[0] === "bad" ? "bad" : "warn") + '">' + e(a[1]) + "</div>"; }).join("") + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Driver", v.assignedName || "Not assigned") + kv("Odometer", o.km ? o.km.toLocaleString() + " km" + (o.date || o.src ? " (" + [o.date ? A.fmtDate(o.date) : "", o.src].filter(Boolean).join(" · ") + ")" : "") : "") +
-      kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + kv("Next service", next) +
+      kv("Last service", ls ? [ls.km ? ls.km.toLocaleString() + " km" : "", ls.date ? A.fmtDate(ls.date) : ""].filter(Boolean).join(" · ") : "Not recorded") + kv("Next service", next) + nextLeft(v) +
       "</div>" + docsCard(v) +
       (v.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(v.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0">' + (isOffice() ? '<a class="btn primary" href="#/veh/m/new/' + e(v.id) + '">+ Service / repair record</a>' : "") +
@@ -769,7 +780,7 @@
     else if (a === "veh-pdf") {
       var v = findV(id);
       try {
-        var blob = A.P.buildVehicleHistory(v, history(v), { odo: odometer(v), last: lastService(v), alerts: alerts(v) }, A.C).output("blob");
+        var blob = A.P.buildVehicleHistory(v, history(v), { odo: odometer(v), last: lastService(v), alerts: alerts(v), next: svc(v), plan: { everyKm: Number(v.serviceKm) || 0, everyMo: Number(v.serviceMonths) || 0, firstKm: Number(v.firstServiceKm) || 0 } }, A.C).output("blob");
         A.saveFile(blob, "Vehicle " + v.plate + " history.pdf");
       } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
     } else if (a === "exp-del" || a === "vm-del") {

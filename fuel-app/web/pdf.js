@@ -1371,7 +1371,31 @@
       y += 8;
     });
     y += 8;
-    section(doc, "B. SERVICE, REPAIRS AND EXPENSES", y);
+    // 8.9.70 (owner): next service details + the reminder point (500 km before)
+    var nx = info.next, pl = info.plan || {};
+    if (nx || pl.everyKm || pl.everyMo || pl.firstKm) {
+      section(doc, "B. NEXT SERVICE", y);
+      y += 2;
+      var nAt = nx ? [nx.nextKm ? num(nx.nextKm, 0) + " km" + (nx.first ? " (first service)" : "") : "", nx.dueDate ? d(nx.dueDate) : ""].filter(Boolean).join(" or ") : "Record the first service";
+      var left = !nx ? "" : nx.left !== null ? (nx.left <= 0 ? "Overdue by " + num(-nx.left, 0) + " km" : num(nx.left, 0) + " km left") + (nx.dd !== null ? " · " + (nx.dd < 0 ? Math.abs(nx.dd) + " days late" : nx.dd + " days left") : "") : nx.dd !== null ? (nx.dd < 0 ? Math.abs(nx.dd) + " days late" : nx.dd + " days left") : "";
+      var planT = [pl.firstKm && !(info.last) ? "1st at " + num(pl.firstKm, 0) + " km" : "", pl.everyKm ? "every " + num(pl.everyKm, 0) + " km" : "", pl.everyMo ? "every " + pl.everyMo + " months" : ""].filter(Boolean).join(", ");
+      var remT = nx && nx.nextKm ? "From " + num(Math.max(0, nx.nextKm - nx.warnKm), 0) + " km (" + nx.warnKm + " km before)" : nx && nx.dueDate ? "14 days before the date" : "";
+      [[["Next service at", nAt], ["Km left", left]], [["Service plan", planT], ["Reminder", remT]]].forEach(function (r) {
+        pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+        y += 8;
+      });
+      if (nx) {
+        var st = nx.level === "bad" ? ["SERVICE OVERDUE - book the service now", RED] : nx.level === "warn" ? ["SERVICE DUE SOON - reminder is on", [214, 120, 0]] : ["OK - no service due yet", [30, 140, 70]];
+        doc.setFillColor(st[1][0], st[1][1], st[1][2]);
+        doc.roundedRect(M, y + 2, W, 8, 1.5, 1.5, "F");
+        doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+        doc.text("Status: " + st[0], M + W / 2, y + 7.3, { align: "center" });
+        doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+        y += 10;
+      }
+      y += 8;
+    }
+    section(doc, (nx || pl.everyKm || pl.everyMo || pl.firstKm ? "C." : "B.") + " SERVICE, REPAIRS AND EXPENSES", y);
     y += 2;
     var total = hist.reduce(function (a, h) { return a + (Number(h.cost) || 0); }, 0);
     var rows = hist.map(function (h) { return [d(h.date), h.kind || "", h.odo ? num(h.odo, 0) : "", h.place || "", h.notes || "", h.cost ? kd(h.cost) : ""]; });
