@@ -160,7 +160,8 @@
     var r = { odo: odo, first: false, nextKm: 0, dueDate: "", left: null, dd: null };
     if (ls) {
       if (everyKm && ls.km) r.nextKm = ls.km + everyKm;
-      if (everyMo && ls.date) r.dueDate = addMonths(ls.date, everyMo);
+      // 8.9.71 (owner: "as per ODO meter"): with a km plan the reminder is km only; months count only when there is no km plan
+      if (everyMo && ls.date && !r.nextKm) r.dueDate = addMonths(ls.date, everyMo);
     } else if (firstKm) { r.nextKm = firstKm; r.first = true; }
     if (!r.nextKm && !r.dueDate) return null;
     if (r.nextKm) r.left = r.nextKm - odo;
@@ -303,7 +304,7 @@
   function nextLeft(v) {
     var s = svc(v); if (!s) return "";
     var t = [];
-    if (s.left !== null) t.push(s.left <= 0 ? "Overdue by " + Math.abs(s.left).toLocaleString() + " km" : s.left.toLocaleString() + " km left · reminder from " + Math.max(0, s.nextKm - s.warnKm).toLocaleString() + " km");
+    if (s.left !== null) t.push(s.left <= 0 ? "Overdue by " + Math.abs(s.left).toLocaleString() + " km" : s.left.toLocaleString() + " km left");
     if (s.dd !== null) t.push(s.dd < 0 ? "date passed " + Math.abs(s.dd) + " days ago" : s.dd + " days left");
     return kv("Km left", t.join(" · "));
   }
@@ -312,7 +313,7 @@
     if (!v) return back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="card empty"><b>' + (V.loaded ? "Vehicle not found" : "Loading…") + "</b></div>";
     var o = odometer(v), ls = lastService(v), al = alerts(v), hist = history(v);
     var next = !ls && Number(v.firstServiceKm) ? "First service at " + Number(v.firstServiceKm).toLocaleString() + " km, then every " + (Number(v.serviceKm) || 5000).toLocaleString() + " km" :
-      ls && (v.serviceKm || v.serviceMonths) ? [v.serviceKm && ls.km ? (ls.km + Number(v.serviceKm)).toLocaleString() + " km" : "", v.serviceMonths && ls.date ? A.fmtDate(addMonths(ls.date, Number(v.serviceMonths))) : ""].filter(Boolean).join(" or ") : "";
+      ls && (v.serviceKm || v.serviceMonths) ? [v.serviceKm && ls.km ? (ls.km + Number(v.serviceKm)).toLocaleString() + " km" : "", v.serviceMonths && ls.date && !(v.serviceKm && ls.km) ? A.fmtDate(addMonths(ls.date, Number(v.serviceMonths))) : ""].filter(Boolean).join(" or ") : "";
     var h = back(isOffice() ? "#/veh" : "#/more", isOffice() ? "Vehicles" : "More") + '<div class="spread"><h1>' + e(v.plate) + "</h1>" + (isOffice() ? '<a class="btn small" href="#/veh/edit/' + e(v.id) + '">Edit</a>' : "") + "</div>" +
       '<p class="sub">' + e([v.model, v.type, v.year, fuelName(v.fuelType), v.tankL ? v.tankL + " L tank" : "", v.color].filter(Boolean).join(" · ")) + "</p>" +
       (al.length ? '<div class="stack" style="margin-bottom:12px">' + al.map(function (a) { return '<div class="banner ' + (a[0] === "bad" ? "bad" : "warn") + '">' + e(a[1]) + "</div>"; }).join("") + "</div>" : "") +
