@@ -623,7 +623,7 @@
     top.hidden = false;
     top.innerHTML = '<img class="logo" src="img/logo.png" alt="' + esc(CO) + '">' +
       '<div class="title"><b>' + esc(APP) + '</b><span>' + esc(st.user.name) + (function (x) { return x ? " · " + esc(x) : ""; })(isOffice() || st.user.tl === true ? roleName(roleKey(st.user)) : st.user.vehicle || "") + "</span></div>" +
-      (!LOCAL && st.user.active !== false && window.EZScan && hasWh() ? '<button type="button" class="bell scan-top" data-scan="go" aria-label="Scan a QR code">' + ICON.qr + "</button>" : "") +
+      (!LOCAL && st.user.active !== false && window.EZScan ? '<button type="button" class="bell scan-top" data-scan="go" aria-label="Scan a barcode or QR code">' + ICON.qr + "</button>" : "") +
       (!LOCAL && st.user.active !== false && window.EZBell ? (function (n) {
         return '<a class="bell" href="#/notif" aria-label="Notifications' + (n ? ", " + n + " new" : "") + '">' + ICON.bell + (n ? '<span class="bell-n">' + (n > 99 ? "99+" : n) + "</span>" : "") + "</a>";
       })(window.EZBell.count()) : "") +

@@ -41,7 +41,7 @@
     if (pm) return { kind: "pid", noteNo: "IN-" + pm[1] + "-" + pm[2], line: Number(pm[3]) - 1, n: Number(pm[4]), pid: text.toUpperCase() };
     var m = /#\/scan\/([wnlv])\/([^\s?#]+)/.exec(text);
     // any other short code (typed, or a barcode / QR you printed yourselves) = a location code
-    if (!m) return /^[A-Z0-9][A-Z0-9 \-\/._]{0,23}$/i.test(text) && !/^https?:/i.test(text) ? { kind: "loc", wh: "", loc: text.toUpperCase().replace(/\s+/g, " ") } : null;
+    if (!m) return /^[A-Z0-9][A-Z0-9 \-\/._]{0,23}$/i.test(text) && !/^https?:/i.test(text) ? { kind: "loc", wh: "", loc: text.toUpperCase().replace(/\s+/g, " "), raw: text } : null;
     var p = m[2].split("/").map(function (x) { try { return decodeURIComponent(x); } catch (er) { return x; } });
     if (m[1] === "w") return { kind: "w", wh: p[0] };
     if (m[1] === "n") return { kind: "n", note: p[0] };
@@ -110,14 +110,53 @@
       var want = ["qr_code", "code_128", "code_39", "code_93", "ean_13", "ean_8", "upc_a", "itf", "data_matrix"];
       return Promise.resolve(window.BarcodeDetector.getSupportedFormats ? window.BarcodeDetector.getSupportedFormats() : ["qr_code"]).then(function (has) {
         var f = want.filter(function (x) { return has.indexOf(x) >= 0; });
-        if (f.indexOf("qr_code") < 0) throw new Error("no qr");
+        if (f.indexOf("qr_code") < 0 || f.indexOf("code_128") < 0) throw new Error("no barcodes"); // 8.9.68: no 1D barcodes → ZXing reads them
         var bd = new window.BarcodeDetector({ formats: f });
         return function (src) { return bd.detect(src).then(function (r) { return r.length ? r[0].rawValue : null; }); };
       }).catch(jsqrReader);
     }
     return jsqrReader();
   }
+  // 8.9.68 (owner: "barcode reader for everyone"): iPhone / PC browsers have no BarcodeDetector – ZXing (Apache-2.0, loaded only
+  // when needed) reads barcodes (Code 128 / 39 / 93, EAN, UPC, ITF) and QR / Data Matrix; jsQR stays as a second try for QR
+  function loadZx() {
+    if (window.ZXing && window.ZXing.MultiFormatReader) return Promise.resolve(window.ZXing);
+    if (SC.zx) return SC.zx;
+    SC.zx = new Promise(function (ok, bad) {
+      var s = document.createElement("script");
+      s.src = "vendor/zxing.min.js";
+      s.onload = function () { window.ZXing ? ok(window.ZXing) : bad(new Error("no ZXing")); };
+      s.onerror = function () { SC.zx = null; bad(new Error("Couldn't load the barcode reader. Check the connection.")); };
+      document.head.appendChild(s);
+    });
+    return SC.zx;
+  }
   function jsqrReader() {
+    return loadZx().then(function (Z) {
+      var F = Z.BarcodeFormat, hints = new Map();
+      hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [F.QR_CODE, F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.DATA_MATRIX, F.CODABAR]);
+      hints.set(Z.DecodeHintType.TRY_HARDER, true);
+      var rd = new Z.MultiFormatReader(); rd.setHints(hints);
+      var cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+      return loadJsQR().catch(function () { return null; }).then(function (jsQR) {
+        return function (src) {
+          var w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height;
+          if (!w || !h) return Promise.resolve(null);
+          var k = Math.min(1, 1280 / Math.max(w, h));
+          cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+          cx.drawImage(src, 0, 0, cv.width, cv.height);
+          try {
+            var r = rd.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv))));
+            if (r && r.getText()) return Promise.resolve(r.getText());
+          } catch (er) { /* nothing found in this frame */ }
+          if (!jsQR) return Promise.resolve(null);
+          var img = cx.getImageData(0, 0, cv.width, cv.height), q = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+          return Promise.resolve(q ? q.data : null);
+        };
+      });
+    }, function () { return qrOnly(); });
+  }
+  function qrOnly() {
     return loadJsQR().then(function (jsQR) {
       var cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
       return function (src) {
@@ -139,12 +178,12 @@
     close();
     var ov = document.createElement("div");
     ov.className = "scan-ov";
-    ov.innerHTML = '<div class="scan-top"><b>' + e(opts.title || "Scan a QR code") + '</b><button type="button" class="scan-x" aria-label="Close">×</button></div>' +
+    ov.innerHTML = '<div class="scan-top"><b>' + e(opts.title || "Scan a barcode or QR code") + '</b><button type="button" class="scan-x" aria-label="Close">×</button></div>' +
       '<div class="scan-view"><video playsinline muted autoplay></video><div class="scan-frame"><i></i><i></i><i></i><i></i><span class="scan-line"></span></div>' +
-      '<div class="scan-hint">Point the camera at the QR code</div></div>' +
+      '<div class="scan-hint">Point the camera at the barcode or QR code</div></div>' +
       '<div class="scan-bottom"><div class="scan-msg" aria-live="polite"></div>' + (opts.multi ? '<div class="scan-log"></div>' : "") +
       '<div class="scan-btns"><button type="button" class="btn small" data-sc="torch" hidden>🔦 Light</button>' +
-      '<label class="btn small">🖼️ Photo of a QR<input type="file" accept="image/*" data-sc="file" hidden></label>' +
+      '<label class="btn small">🖼️ Photo of a code<input type="file" accept="image/*" data-sc="file" hidden></label>' +
       '<button type="button" class="btn small" data-sc="type">⌨️ Type the code</button>' +
       (opts.multi ? '<button type="button" class="btn small primary" data-sc="done">Done</button>' : "") + "</div></div>";
     document.body.appendChild(ov);
@@ -176,7 +215,7 @@
       img.onload = function () {
         detector().then(function (read) { return read(img); }).then(function (t) {
           URL.revokeObjectURL(img.src);
-          if (t) got(t); else { beep(false); say("No QR code found in that photo. Try closer, with the whole code in view.", "bad"); }
+          if (t) got(t); else { beep(false); say("No barcode or QR code found in that photo. Try closer, with the whole code in view and sharp.", "bad"); }
         }).catch(function (x) { say(x.message, "bad"); });
       };
       img.src = URL.createObjectURL(f);
@@ -223,7 +262,7 @@
     cam.got = got;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      say("This browser can't open the live camera. Use \"Photo of a QR\" below.", "bad");
+      say("This browser can't open the live camera. Use \"Photo of a code\" below.", "bad");
       return;
     }
     say("Starting the camera…");
@@ -248,7 +287,7 @@
       });
     }).catch(function (x) {
       var denied = x && (x.name === "NotAllowedError" || x.name === "SecurityError");
-      say(denied ? "Camera not allowed. Allow the camera for the app in the phone's settings, or use \"Photo of a QR\"." : "Couldn't open the camera: " + (x && x.message || x) + ". Use \"Photo of a QR\".", "bad");
+      say(denied ? "Camera not allowed. Allow the camera for the app in the phone's settings, or use \"Photo of a code\"." : "Couldn't open the camera: " + (x && x.message || x) + ". Use \"Photo of a code\".", "bad");
     });
   }
   function close() {
@@ -262,11 +301,19 @@
   }
   window.addEventListener("hashchange", function () { if (SC.cam && !SC.cam.opts.multi) close(); });
 
+  /** 8.9.68: any barcode / QR that is not an app code (or a plain code for people outside the warehouse) – show it, copy, share, open a link. */
   function foreign(text) {
-    A.sheet('<h2 style="margin:0 0 6px">Not an ' + e(A.C.appName || "app") + ' code</h2><p class="sub" style="margin:0 0 10px">This QR says:</p>' +
-      '<div class="card" style="word-break:break-all;font-size:14px;white-space:pre-wrap" data-notr>' + e(String(text).slice(0, 600)) + "</div>" +
-      '<div class="btn-row" style="margin-top:12px"><button class="btn" id="sc-copy">Copy</button><button class="btn primary" data-close>OK</button></div>', function (box) {
-      box.querySelector("#sc-copy").onclick = function () { try { navigator.clipboard.writeText(text); A.toast("Copied"); } catch (er) {} };
+    text = String(text || "");
+    var url = /^https?:\/\/\S+$/i.test(text.trim()), digits = /^\d{8,14}$/.test(text.trim());
+    A.sheet('<div class="sc-res"><div class="sc-res-ico">' + A.ICON.qr + '</div><div class="sc-res-k">' + (url ? "Link" : digits ? "Barcode number" : "Scanned code") + "</div>" +
+      '<div class="sc-res-v" data-notr>' + e(text.slice(0, 600)) + "</div></div>" +
+      '<div class="btn-row" style="margin-top:12px;flex-wrap:wrap">' + (url ? '<button class="btn primary" id="sc-open">↗ Open link</button>' : "") +
+      '<button class="btn" id="sc-copy">📋 Copy</button>' + (navigator.share ? '<button class="btn" id="sc-share">↗ Share</button>' : "") +
+      '<button class="btn" id="sc-again"><i class="qi">' + A.ICON.qr + '</i>Scan again</button><button class="btn' + (url ? "" : " primary") + '" data-close>Done</button></div>', function (box) {
+      box.querySelector("#sc-copy").onclick = function () { try { navigator.clipboard.writeText(text).then(function () { A.toast("✅ Copied"); }, function () { A.toast("Couldn't copy"); }); } catch (er) {} };
+      var sh = box.querySelector("#sc-share"); if (sh) sh.onclick = function () { navigator.share({ text: text }).catch(function () {}); };
+      var op = box.querySelector("#sc-open"); if (op) op.onclick = function () { window.open(text.trim(), "_blank", "noopener"); };
+      box.querySelector("#sc-again").onclick = function () { var c = box.querySelector("[data-close]"); if (c) c.click(); setTimeout(open, 120); };
     });
   }
 
@@ -274,6 +321,8 @@
 
   function clockTime() { var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function handle(code, fromScan) {
+    // 8.9.68: outside the warehouse a plain barcode / Pallet ID is just shown (copy / share)
+    if ((code.kind === "loc" && code.raw != null) || code.kind === "pid") { if (!A.hasWh()) { foreign(code.raw != null ? code.raw : code.pid); return; } }
     if (code.kind === "v") { location.hash = "#/vt/v/" + code.vid; return; }
     if (code.kind === "n") { location.hash = "#/wh/m/" + code.note; return; }
     if (code.kind === "loc" && !code.wh && !code.notPallet && window.EZWh && EZWh.palletByCode && A.hasWh()) {
@@ -321,9 +370,11 @@
   function viewHome() {
     var u = A.st.user, isAdmin = A.isAdmin(), wh = A.hasWh(), clocks = A.clocks ? A.clocks(u) : !A.isMgmt(u);
     var card = function (icon, title, text) { return '<div class="scan-use"><span>' + icon + "</span><div><b>" + title + "</b><p>" + text + "</p></div></div>"; };
-    return '<div class="scan-hero"><div class="scan-hero-ico">' + A.ICON.qr + "</div><h1>EZ Scan</h1><p>One scanner for everything with a QR code.</p>" +
+    return '<div class="scan-hero"><div class="scan-hero-ico">' + A.ICON.qr + "</div><h1>EZ Scan</h1><p>One scanner for every barcode and QR code.</p>" +
       '<button class="btn big block scan-go" data-scan="go"><i class="qi">' + A.ICON.qr + '</i>Start scanning</button></div>' +
       '<div class="section-title"><h2>What you can scan</h2></div><div class="card stack">' +
+      card("🔎", "Any barcode or QR code", "Product barcodes (EAN / UPC), Code 128 / 39, QR codes and links – see the code, copy or share it.") +
+      card("🚚", "Company vehicle stickers", "Scan the QR on a company vehicle to take it or give it back.") +
       (wh ? card("🏷️", "Pallet labels", "See whose goods, what, where, how many are left and every movement. On a Goods OUT note, scan the pallets going out and the note fills itself.") +
         card("📍", "Location codes", "Stick one on every rack / bay. Scan it to see everything stored there, or on a Goods IN line to fill the location.") +
         card("📄", "Goods IN / OUT note PDFs", "Opens the note in the app, so anyone can check a paper note is real.") : "") + "</div>" +
@@ -1005,8 +1056,7 @@
     },
     menu: function () {
       A = window.EZApp;
-      if (!A.hasWh()) return [];
-      return [{ href: "#/scan", label: "EZ Scan", icon: A.ICON.qr, note: "Pallet labels · location codes · Goods OUT" }];
+      return [{ href: "#/scan", label: "EZ Scan – barcode reader", icon: A.ICON.qr, note: A.hasWh() ? "Barcodes · pallet labels · location codes · Goods OUT" : "Read any barcode or QR · vehicle stickers" }];
     },
     afterRender: function (page) {
       A = window.EZApp;

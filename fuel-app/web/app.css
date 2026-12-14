@@ -2925,3 +2925,12 @@ table.ots tr.ots-tot td { background: var(--brand-soft); color: var(--brand); fo
 @keyframes vtDrive { 0%, 100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
 @keyframes vtPulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .vt-hero, .vt-hero .vt-art, .vt-live { animation: none; } }
+
+/* 8.9.68 scanned code result */
+.sc-res { text-align: center; padding: 6px 4px 2px; }
+.sc-res-ico { width: 58px; height: 58px; margin: 0 auto 10px; border-radius: 18px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(145deg, #e0263f, #9e0b24); box-shadow: 0 8px 22px rgba(200, 16, 46, .35); }
+.sc-res-ico svg { width: 30px; height: 30px; }
+.sc-res-k { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #777); }
+.sc-res-v { margin-top: 8px; padding: 14px 12px; border-radius: 14px; background: var(--card2, rgba(127,127,127,.1)); border: 1px solid var(--line, rgba(127,127,127,.25));
+  font: 700 20px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .03em; word-break: break-all; white-space: pre-wrap; user-select: all; }
