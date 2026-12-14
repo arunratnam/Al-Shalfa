@@ -1,10 +1,10 @@
 {
- "version": "10.3-5230238d",
+ "version": "10.3-a59986fa",
  "files": {
   "app.css": "6f49adad5790202c5e98cd21cbf77a39f0bca42da49833e0d3f5ad7790869467",
   "app.js": "5f84df816916a33afb91803c10649211752a99e63a1eb3ccd3c155e8553b25db",
   "appsettings.js": "467f7c9009193980402c3bce646a29275b2a6dd4af68a489b64cb75d94a1df48",
-  "backup.js": "1d61353bf2449a8cfc973cb18e795fe22ff342811017f76f6688e4fce2eab14d",
+  "backup.js": "5fbb395d2a3891cfc0b038f2402072d93ddb9b85bd196931537486baafef1c73",
   "capacity.js": "f348cf9de633bfed8abf513432fbdd98a6a14dbd16cd3ee6fa6c4734718533c0",
   "cbm.js": "a67daade31ecf5a6d84e0fb1043489d11d98a9edc7ca07d1723f58413896f8e9",
   "commission.js": "1ffe351f7c19e820e4d1837b4eddd11c82caf5239fb16a6fdf83646d5b424b39",
@@ -36,7 +36,7 @@
   "scan.js": "8de8e71961a49e3377764b4361abcc75db0a92e8cbcfff43a30d835306c3ce19",
   "schedule.js": "3c4ac6cf8d89e3b8becb7937d843afa0ef856fcabe831c1875f477317d8c380e",
   "store.js": "c88128b32be8e413de2745e75d2cfed9841e3a54fce47fcc9a15a6b4f668deed",
-  "sw.js": "d1465560e0fcfd11b934f6c1a419a6c70dabd5c3b96f603b3c174d102de6d929",
+  "sw.js": "fb46e36a4d90d268b0dd29c7fe5011fdf0faba510fcc4b20530b1adb64b7c9e4",
   "tasks.js": "88ac411669ac816b1349ed48ac5313283b3fdce4fdeffe21bee42b888f2a19dd",
   "transfer.js": "e1c7b765c653c14d9e410c8ed1273e458268bc3299719d5e3ce84b8b823a29d7",
   "vehicles.js": "a906c621f9c049e35f25eb8b974a3019281dcb3aacc064d3c3945c5d3a3755c4",

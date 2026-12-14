@@ -67,7 +67,7 @@
         }).join("") + "<diagonal/></border>") : 0;
         var nf = 0;
         if (o.fmt) { var fi = fmts.indexOf(o.fmt); if (fi < 0) { fmts.push(o.fmt); fi = fmts.length - 1; } nf = 164 + fi; }
-        var al = (o.h || o.v || o.wrap) ? '<alignment' + (o.h ? ' horizontal="' + o.h + '"' : "") + ' vertical="' + (o.v || "center") + '"' + (o.wrap ? ' wrapText="1"' : "") + "/>" : "";
+        var al = (o.h || o.v || o.wrap) ? '<alignment' + (o.h ? ' horizontal="' + o.h + '"' : "") + ' vertical="' + (o.v || "center") + '"' + (o.wrap ? ' wrapText="1"' : "") + (o.ind ? ' indent="' + o.ind + '"' : "") + "/>" : "";
         xfs.push('<xf numFmtId="' + nf + '" fontId="' + f + '" fillId="' + fl + '" borderId="' + bd + '" xfId="0" applyFont="1"' + (fl ? ' applyFill="1"' : "") + (bd ? ' applyBorder="1"' : "") +
           (nf ? ' applyNumberFormat="1"' : "") + (al ? ' applyAlignment="1">' + al + "</xf>" : "/>"));
         return (seen[k] = xfs.length - 1);
@@ -111,6 +111,83 @@
     out.push("</worksheet>");
     return out.join("");
   }
+  /** 8.9.67 (owner: "every Excel download like the OT sheet – well organised and eye catchy"): a plain sheet ({name, rows}, first row = headings)
+   *  becomes a styled one – red title band (company · sheet), date line, dark red heading row with a filter, zebra rows with thin borders, number formats,
+   *  coloured status words (approved / paid green, waiting amber, rejected / expired red, IN green, OUT red), TOTAL rows in red, column widths that fit,
+   *  frozen headings, landscape fit to width. `plain: true` keeps a sheet as it is. */
+  var X_RED = "C8102E", X_DRK = "7F0A1D", X_HD = "9E0B24", X_LN = "D9D9D9", X_ZB = "F8F8F8";
+  var X_GOOD = /^(approved|final approved|ceo approved|paid|done|completed|closed|confirmed|returned|back|received|verified|active|yes|ok|in|in the yard|won|sent|renewed|valid)$/i,
+    X_WAIT = /^(pending|waiting.*|open|checked|ceo|scheduled|working|submitted|started|assigned|arrived|follow|new|due soon|not sent|paused.*|unpaid|draft|still out)$/i,
+    X_BAD = /^(rejected|cancelled|canceled|expired|overdue|returned to customer|lost|no|out|damaged|off|not paid|missing|late)$/i;
+  function dateStamp() {
+    var d = new Date(), M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return d.getDate() + "-" + M[d.getMonth()] + "-" + d.getFullYear() + " " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+  function autoStyle(s) {
+    var src = (s.rows || []).map(function (r) { return (r || []).map(function (c) { return c && typeof c === "object" ? c.v : c; }); });
+    var n = src.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+    if (!n) return s;
+    var C = window.EZ_CONFIG || {}, head = src[0] || [], body = src.slice(1), last = col(n - 1);
+    var rows = [], merges = [], H = {};
+    function c(v, st) { return { v: v, st: st }; }
+    function fill(arr, st) { while (arr.length < n) arr.push(c("", st)); return arr; }
+    var tSt = { b: 1, sz: 16, color: "FFFFFF", bg: X_RED, h: "left", ind: 1 }, sSt = { i: 1, sz: 10, color: "FFFFFF", bg: X_DRK, h: "left", ind: 1 };
+    var title = (C.companyName || "EZ Storage").toUpperCase() + "  ·  " + String(s.title || s.name || "Report").toUpperCase();
+    rows.push(fill([c(title, tSt)], tSt)); H[0] = 32;
+    var dataN = body.filter(function (r) { var f = r.filter(function (v) { return v !== "" && v != null; })[0]; return f != null && !(typeof f === "string" && /^\s*(grand\s+)?totals?\b/i.test(f)); }).length;
+    rows.push(fill([c((s.sub ? s.sub + "  ·  " : "") + dataN + (dataN === 1 ? " line" : " lines") + "  ·  made " + dateStamp() + "  ·  " + (C.appName || "EZ-STORAGES"), sSt)], sSt)); H[1] = 18;
+    if (n > 1) merges.push("A1:" + last + "1", "A2:" + last + "2");
+    rows.push([]); H[2] = 8;
+    // number format per column: 3 decimals when the column has a fraction, whole numbers otherwise; ids / years / phone-like columns plain
+    var fmt = [], width = [];
+    for (var k = 0; k < n; k++) {
+      var h = String(head[k] == null ? "" : head[k]), frac = false, w = Math.min(Math.max(h.length + 2, 8), 40);
+      body.slice(0, 800).forEach(function (r) {
+        var v = r[k];
+        if (typeof v === "number" && isFinite(v) && v % 1 !== 0) frac = true;
+        var L = v == null ? 0 : typeof v === "number" ? String(Math.round(v * 1000) / 1000).length + 3 : String(v).length + 2;
+        if (L > w) w = L;
+      });
+      fmt[k] = /(^|\b)(id|year|no\.?|number|code|row|line|phone|mobile|civil)(\b|$)/i.test(h) ? "0" : frac ? "#,##0.000" : "#,##0";
+      width[k] = Math.min(Math.max(w, 8), 50);
+    }
+    var hSt = { b: 1, sz: 10, color: "FFFFFF", bg: X_HD, border: X_DRK, h: "center", wrap: 1 };
+    rows.push(fill(head.map(function (t) { return c(t == null ? "" : t, hSt); }), hSt)); H[3] = 28;
+    var stripe = 0;
+    body.forEach(function (r) {
+      var empty = !r.some(function (v) { return v !== "" && v != null; });
+      if (empty) { rows.push([]); stripe = 0; return; }
+      var first = r.filter(function (v) { return v !== "" && v != null; })[0];
+      var isTot = typeof first === "string" && /^\s*(grand\s+)?totals?\b/i.test(first);
+      var bg = isTot ? null : stripe++ % 2 ? X_ZB : null;
+      var out = [];
+      for (var k = 0; k < n; k++) {
+        var v = r[k] == null ? "" : r[k], st;
+        if (isTot) st = { b: 1, sz: 11, color: "FFFFFF", bg: X_RED, border: X_DRK, h: typeof v === "number" ? "right" : "left" };
+        else {
+          st = { sz: 10, color: "222222", border: X_LN, v: "center" };
+          if (bg) st.bg = bg;
+          if (typeof v === "string" && v.length <= 26) {
+            var t = v.trim();
+            if (X_GOOD.test(t)) { st = Object.assign({}, st, { b: 1, color: "1B7A3D", bg: "E2F4E8", h: "center" }); }
+            else if (X_BAD.test(t)) { st = Object.assign({}, st, { b: 1, color: "B00020", bg: "FDE3E6", h: "center" }); }
+            else if (X_WAIT.test(t)) { st = Object.assign({}, st, { b: 1, color: "8A5A00", bg: "FFF4DB", h: "center" }); }
+          }
+          if (k === 0 && !st.h) st.b = 1;
+          if (typeof v === "string" && v.length > 50) st.wrap = 1;
+        }
+        if (typeof v === "number" && isFinite(v)) { st = Object.assign({}, st, { h: "right", fmt: fmt[k] }); }
+        if (!st.h) st.h = "left";
+        if (st.h !== "center") st.ind = 1;
+        out.push(c(v, st));
+      }
+      rows.push(out);
+    });
+    rows.push([]);
+    rows.push([c("Prepared with " + (C.appName || "EZ-STORAGES") + " · " + (C.companyName || "EZ Storage"), { i: 1, sz: 9, color: "777777", h: "left" })]);
+    return { name: s.name, rows: rows, cols: width, merges: merges, heights: H, freeze: 4, grid: false, landscape: true,
+      filter: "A4:" + last + Math.max(4, 3 + body.length + 1) };
+  }
   /** sheets: [{name, rows: [[...], ...]}] → .xlsx Blob */
   function xlsx(sheets) {
     var used = {};
@@ -135,6 +212,7 @@
         '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') }
     ];
     var sb = styleBook();
+    sheets = sheets.map(function (s) { return s.cols || s.plain ? s : autoStyle(s); });
     sheets.forEach(function (s, i) { files.push({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: utf8(sheetXml(s, sb)) }); });
     files.push({ name: "xl/styles.xml", data: utf8(sb.xml()) });
     return zip(files);
