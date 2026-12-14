@@ -3984,8 +3984,24 @@
         S.saveOtDay(doc, true).then(function () {
           close(); toast("Overtime saved: " + u.name + " · " + fmtDate(d) + " · " + hm(v) + " – waiting for the check");
           ping(["_office"], { title: "Overtime added by hand: " + (u.name || ""), body: fmtDate(d) + " · " + hm(v) + " · " + note + " (by " + st.user.name + ")", href: "#/time/ot" });
-        }).catch(function (x) { btn.disabled = false; toast(x.message); });
+        }).catch(function (x) { btn.disabled = false; otWhy(u, d, x); });
       };
+    });
+  }
+  /** 8.9.61 (owner: "why does it say I don't have permission?"): explain a refused overtime save – who is signed in, the person's role on the
+   *  server and what is already saved for that day – so the reason is clear instead of a bare "permission" message. */
+  function otWhy(u, d, x) {
+    if (!/permission/i.test(x && x.message || "") || !S.db) { toast(x.message); return; }
+    var db = S.db(), me = st.user;
+    Promise.all([db.collection("users").doc(u.uid).get().catch(function () { return null; }), db.collection("ot").doc(u.uid + "_" + d).get().catch(function (e) { return { err: e }; })]).then(function (r) {
+      var ud = r[0] && r[0].exists ? r[0].data() : null, od = r[1] && r[1].exists ? r[1].data() : null, why = [];
+      if (["supervisor", "manager", "admin"].indexOf(me.role) < 0 || me.active !== true) why.push("You are signed in as <b>" + esc(me.name) + "</b> (" + esc(me.role || "?") + (me.active === true ? "" : ", turned off") + ") – only supervisors and above add overtime.");
+      if (!ud) why.push("<b>" + esc(u.name) + "</b> has no account record on the server any more.");
+      else if (["driver", "supervisor"].indexOf(ud.role || "driver") < 0) why.push("On the server <b>" + esc(u.name) + "</b> has the role <b>" + esc(ud.role) + "</b>. Overtime is only for Staff, Team Leaders and Supervisors – choose the right role for " + esc(u.name) + " on People, then save again.");
+      if (od && od.ownerUid !== u.uid) why.push("The saved overtime record for that day belongs to someone else (" + esc(od.staffName || od.ownerUid) + ").");
+      if (!why.length) why.push("Everything looks right on this phone, so the <b>Firebase rules on the server are out of date</b>. Publish the latest rules (Firebase console → Firestore Database → Rules → paste → Publish), then try again.");
+      sheet('<h2>⚠ Overtime not saved</h2><div class="banner bad" style="font-size:14px">' + why.join("<br><br>") + '</div><p class="sub" style="font-size:12.5px;margin-top:8px">Details: ' + esc(u.name) + " · " + esc(d) +
+        " · role on server: " + esc(ud ? ud.role || "driver" : "none") + " · saved for that day: " + esc(od ? (od.status || "?") + (od.manual ? " (by hand)" : "") : "nothing") + " · you: " + esc(me.role || "?") + '</p><button class="btn block" data-close>OK</button>');
     });
   }
 
