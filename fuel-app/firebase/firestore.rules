@@ -274,6 +274,25 @@ service cloud.firestore {
       allow update: if active() && changes().hasOnly(['odometer', 'odoDate', 'odoBy'])
         && (request.resource.data.odometer is int || request.resource.data.odometer is float)
         && (!((resource.data.get('odometer', 0)) is number) || request.resource.data.odometer > resource.data.get('odometer', 0));
+      // 8.9.64 vehicle trips: anyone active scans a vehicle out (use = them) and back (use = null) and moves the odometer up – nothing else
+      allow update: if active() && changes().hasOnly(['use', 'odometer', 'odoDate', 'odoBy'])
+        && (request.resource.data.get('odometer', 0) == resource.data.get('odometer', 0)
+          || ((request.resource.data.odometer is int || request.resource.data.odometer is float) && request.resource.data.odometer > resource.data.get('odometer', 0)))
+        && (request.resource.data.get('use', null) == null
+          ? (resource.data.get('use', null) == null || resource.data.use.uid == request.auth.uid)
+          : request.resource.data.use.uid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+    // 8.9.64 vehicle trips: the driver scans the vehicle QR out (start km) and back (end km); a handover closes the other driver's open trip
+    match /vtrips/{id} {
+      allow read: if active();
+      allow create: if active() && request.resource.data.driverUid == request.auth.uid && request.resource.data.status == 'out'
+        && request.resource.data.startKm is number && request.resource.data.vehicleId is string;
+      allow update: if isOffice()
+        || (active() && resource.data.status == 'out' && request.resource.data.status == 'back'
+          && request.resource.data.driverUid == resource.data.driverUid && request.resource.data.vehicleId == resource.data.vehicleId
+          && request.resource.data.startKm == resource.data.startKm && request.resource.data.endKm is number
+          && (resource.data.driverUid == request.auth.uid || request.resource.data.get('handover', false) == true));
       allow delete: if isAdmin();
     }
     match /vmaint/{id} {

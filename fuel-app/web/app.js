@@ -5278,7 +5278,8 @@
       var p = byUid[k], l = p.live;
       p.fresh = isToday && l && l.date === date && p.open && Date.now() - l.t < 15 * 60000;
       p.locOff = isToday && p.open && l && l.locOff === true;
-      p.status = !isToday ? "" : p.locOff ? "⚠ Location OFF" + (l.offAt ? " since " + clock(l.offAt) : "") + (l.offReason === "no-permission" ? " (app access removed)" : "") : p.open ? (p.open.warehouse === LIVE_WH ? "● LIVE" + (p.open.inLoc && p.open.inLoc.place ? " (" + p.open.inLoc.place + ")" : "") + " · " : "") + (l && l.date === date ? (p.fresh ? "On duty · " + ago(l.t) : "No signal · last " + ago(l.t)) : "On duty · no location yet") : "Off duty";
+      var vt = isToday && window.EZTrips ? EZTrips.outBy(p.uid) : null; // 8.9.64: driving a company vehicle (scanned out)
+      p.status = (vt ? "🚚 " + vt.plate + " · " : "") + (!isToday ? "" : p.locOff ? "⚠ Location OFF" + (l.offAt ? " since " + clock(l.offAt) : "") + (l.offReason === "no-permission" ? " (app access removed)" : "") : p.open ? (p.open.warehouse === LIVE_WH ? "● LIVE" + (p.open.inLoc && p.open.inLoc.place ? " (" + p.open.inLoc.place + ")" : "") + " · " : "") + (l && l.date === date ? (p.fresh ? "On duty · " + ago(l.t) : "No signal · last " + ago(l.t)) : "On duty · no location yet") : "Off duty");
       return p;
     }).sort(function (a, b) { return (b.open ? 1 : 0) - (a.open ? 1 : 0) || a.name.localeCompare(b.name); });
   }
@@ -5595,7 +5596,7 @@
   /** 8.9.12 (owner): Move goods, customer stock view and warehouse reports – supervisors and above, or people the owner ticks (users.mvgo) */
   function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (canPeople() || u.mvgo === true); }
   window.EZApp = {
-    canMove: canMove,
+    canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
     isMainOwner: isMainOwner,
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,

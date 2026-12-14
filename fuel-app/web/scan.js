@@ -39,12 +39,13 @@
     if (lm) { var dl = function (x) { try { return decodeURIComponent(x); } catch (er) { return x; } }; return { kind: "loc", wh: dl(lm[1]) === "_" ? "" : dl(lm[1]), loc: dl(lm[2]).toUpperCase() }; }
     var pm = PID.exec(text.replace(/\s+/g, ""));
     if (pm) return { kind: "pid", noteNo: "IN-" + pm[1] + "-" + pm[2], line: Number(pm[3]) - 1, n: Number(pm[4]), pid: text.toUpperCase() };
-    var m = /#\/scan\/([wnl])\/([^\s?#]+)/.exec(text);
+    var m = /#\/scan\/([wnlv])\/([^\s?#]+)/.exec(text);
     // any other short code (typed, or a barcode / QR you printed yourselves) = a location code
     if (!m) return /^[A-Z0-9][A-Z0-9 \-\/._]{0,23}$/i.test(text) && !/^https?:/i.test(text) ? { kind: "loc", wh: "", loc: text.toUpperCase().replace(/\s+/g, " ") } : null;
     var p = m[2].split("/").map(function (x) { try { return decodeURIComponent(x); } catch (er) { return x; } });
     if (m[1] === "w") return { kind: "w", wh: p[0] };
     if (m[1] === "n") return { kind: "n", note: p[0] };
+    if (m[1] === "v") return { kind: "v", vid: p[0] }; // 8.9.64 vehicle QR sticker
     return { kind: "l", note: p[0], line: Number(p[1]) || 0, q: Number(p[2]) || 0, n: Number(p[3]) || 0, of: Number(p[4]) || 0 };
   }
   function qr(text) {
@@ -273,6 +274,7 @@
 
   function clockTime() { var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function handle(code, fromScan) {
+    if (code.kind === "v") { location.hash = "#/vt/v/" + code.vid; return; }
     if (code.kind === "n") { location.hash = "#/wh/m/" + code.note; return; }
     if (code.kind === "loc" && !code.wh && !code.notPallet && window.EZWh && EZWh.palletByCode && A.hasWh()) {
       // 8.5: a plain code may be a Pallet ID scanned onto a Goods IN line – else it is a location
@@ -995,6 +997,7 @@
         var k = parts[1];
         if (k === "w") { setTimeout(function () { location.replace("#/home"); }, 0); return '<div class="card empty"><b>Clock in from Home</b>Tap your warehouse on the Home screen.</div>'; }
         if (k === "n") { setTimeout(function () { location.replace("#/wh/m/" + parts[2]); }, 0); return '<div class="card empty"><b>Opening the note…</b></div>'; }
+        if (k === "v") { setTimeout(function () { location.replace("#/vt/v/" + parts[2]); }, 0); return '<div class="card empty"><b>Opening the vehicle…</b></div>'; }
         if (k === "l") return viewPallet(parts);
         if (k === "loc") return viewLocation(parts);
         return viewHome();

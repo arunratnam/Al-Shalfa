@@ -241,7 +241,7 @@
     return h + '<div class="card flush list">' + list.map(function (v) {
       var al = alerts(v), o = odometer(v);
       return '<a class="item" href="#/veh/v/' + e(v.id) + '"><span class="avatar">' + A.ICON.car + '</span><div class="main"><b>' + e(v.plate) + (v.active === false ? " (not in use)" : "") + "</b>" +
-        "<span>" + e([v.type, v.model, fuelName(v.fuelType), v.assignedName || "Not assigned"].filter(Boolean).join(" · ")) + "</span>" + (al.length ? '<span class="veh-al">' + alertChips(al) + "</span>" : "") + "</div>" +
+        "<span>" + e([v.type, v.model, fuelName(v.fuelType), v.assignedName || "Not assigned"].filter(Boolean).join(" · ")) + "</span>" + (v.use && v.use.uid ? '<span class="vt-inl">🚚 Out · ' + e(v.use.name || "") + "</span>" : "") + (al.length ? '<span class="veh-al">' + alertChips(al) + "</span>" : "") + "</div>" +
         '<div class="side"><span class="amt">' + (o.km ? o.km.toLocaleString() + " km" : "—") + "</span></div></a>";
     }).join("") + "</div>";
   }
@@ -291,7 +291,9 @@
       (v.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(v.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0">' + (isOffice() ? '<a class="btn primary" href="#/veh/m/new/' + e(v.id) + '">+ Service / repair record</a>' : "") +
       '<a class="btn' + (isOffice() ? "" : " primary") + '" href="#/exp/new/' + e(v.id) + '">' + (isOffice() ? "+ Expense" : "I paid for something") + "</a>" +
-      (isOffice() && hist.length ? '<button class="btn" data-va="veh-pdf" data-id="' + e(v.id) + '">History PDF</button>' : "") + "</div>" +
+      (isOffice() && hist.length ? '<button class="btn" data-va="veh-pdf" data-id="' + e(v.id) + '">History PDF</button>' : "") +
+      '<a class="btn" href="#/vt/v/' + e(v.id) + '">🚚 ' + (v.use && v.use.uid ? "Out · " + e(v.use.name || "") : "Take / return") + "</a>" +
+      (isOffice() ? '<button class="btn" data-vt="stickers">🏷️ QR sticker</button>' : "") + "</div>" +
       fuelSection(v) +
       '<div class="section-title"><h2>Service and repair history</h2><span class="sub" style="margin:0">' + kd(A.sum(hist, function (x) { return Number(x.cost) || 0; })) + " KD in total</span></div>";
     h += hist.length ? '<div class="card flush list">' + hist.map(function (x) {
