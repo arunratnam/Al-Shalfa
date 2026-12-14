@@ -172,7 +172,10 @@ service cloud.firestore {
       function otPerson() { return get(/databases/$(database)/documents/users/$(request.resource.data.ownerUid)).data.get('role', 'driver') in ['driver', 'supervisor']; }
       allow create: if ((mine(request.resource.data) && id == request.auth.uid + '_' + request.resource.data.date
                         && request.resource.data.status == 'pending' && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt', 'manual', 'manualBy', 'manualByUid', 'manualAt', 'manualNote']))
-        || (isOffice() && request.resource.data.ownerUid != request.auth.uid)) && otPerson();
+        || (isOffice() && request.resource.data.ownerUid != request.auth.uid
+            && (request.resource.data.status in ['pending', 'checked', 'rejected']
+              // 8.9.63: the CEO / HR / owner may save a by-hand day as final approved at once (straight to payment)
+              || (request.resource.data.status == 'approved' && isHR() && request.resource.data.get('direct', false) == true)))) && otPerson();
       allow update: if (mine(resource.data) && resource.data.status == 'pending' && request.resource.data.status == 'pending'
                         && request.resource.data.ownerUid == request.auth.uid
                         && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt', 'manual', 'manualBy', 'manualByUid', 'manualAt', 'manualNote'])
@@ -184,7 +187,8 @@ service cloud.firestore {
           && (request.resource.data.status in ['pending', 'rejected']
             || (request.resource.data.status == 'checked' && resource.data.status in ['pending', 'checked'])
             || (request.resource.data.status == 'ceo' && isCEO() && resource.data.status in ['checked', 'ceo'])
-            || (request.resource.data.status == 'approved' && isHR() && resource.data.status in ['ceo', 'approved'])));
+            || (request.resource.data.status == 'approved' && isHR() && resource.data.status in ['ceo', 'approved'])
+            || (request.resource.data.status == 'approved' && isHR() && request.resource.data.get('direct', false) == true && resource.data.status != 'approved')));
       allow delete: if isAdmin();
     }
 

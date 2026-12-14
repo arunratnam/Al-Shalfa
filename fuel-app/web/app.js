@@ -3475,7 +3475,7 @@
   }
   function otChip(o) {
     if (!o) return "";
-    if (o.status === "approved") return '<span class="status good">OT ' + hm(o.approvedMin) + " approved</span>";
+    if (o.status === "approved") return '<span class="status good">OT ' + hm(o.approvedMin) + (o.direct ? " ⚡ final approved" : " approved") + "</span>";
     if (o.status === "rejected") return '<span class="status bad">OT rejected</span>';
     if (o.status === "ceo") return '<span class="status info">OT ' + hm(o.ceoMin) + " CEO approved</span>";
     if (o.status === "checked") return '<span class="status info">OT ' + hm(o.checkedMin) + " checked</span>";
@@ -3606,7 +3606,7 @@
       '<div class="ot-amt"><b>OT ' + hm(min) + "</b>" + (showKD ? "<span>" + kd(otKD(min)) + " KD · " + kd(tcfg().ot.hourKD) + "/h</span>" : "") + "</div></div>" +
       '<div class="ot-facts"><span>⏱ Worked <b>' + hm(o.workedMin) + "</b></span>" + (o.shift ? "<span>🕘 " + esc(o.shift) + "</span>" : "") + "</div>" +
       (o.customer || o.details ? '<div class="ot-job">' + (o.customer ? "<b>" + esc(o.customer) + "</b>" : "") + (o.details ? "<span>" + esc(o.details) + "</span>" : "") + "</div>" : "") +
-      (o.manual ? '<div class="ot-trail">✍ Added by hand by ' + esc(o.manualBy || "office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + "</div>" : "") +
+      (o.manual ? '<div class="ot-trail">✍ Added by hand by ' + esc(o.manualBy || "office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + (o.direct ? " · ⚡ final approved at once" : "") + "</div>" : "") +
       (trail ? '<div class="ot-trail">✔ ' + esc(trail) + "</div>" : "") + (o.note ? '<span class="warnline">' + esc(o.note) + "</span>" : "") +
       '<div class="ot-foot"><a class="link" href="#/time/entries/' + monthOf(o.date) + '">See time entries</a><div class="row ot-btns">' + btns + "</div></div></div>";
   }
@@ -3924,6 +3924,18 @@
     if (share) shareFile(blob, fn, "OT sheet " + d.month); else saveFile(blob, fn);
   }
 
+  /** 8.9.63 (owner: "add attendance / OT for whoever missed – straight to final approval and payment"): the CEO, HR and the owner may
+   *  save a by-hand day as final approved at once (all three steps by them, `direct: true`). */
+  function canDirect() { return !LOCAL && isHR(); }
+  function directFields(min, note) {
+    var me = st.user, t = Date.now();
+    return { status: "approved", direct: true, checkedMin: min, checkedBy: me.name || "", checkedByUid: me.uid, checkedAt: t, ceoMin: min, ceoBy: me.name || "", ceoByUid: me.uid, ceoAt: t,
+      approvedMin: min, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: t, note: "", directNote: note || "" };
+  }
+  function directBox(id) {
+    return canDirect() ? '<label class="check ot-direct"><input type="checkbox" id="' + id + '" checked> <span><b>⚡ Final approve now – goes straight to payment</b><br><small>Skips check → CEO → HR (you approve it). Untick to send it through the normal steps.</small></span></label>' : "";
+  }
+
   /** 8.9.43 the office types a person's overtime by hand (forgot to clock in / out, phone broken or repaired, worked outside the app). */
   function otAddSheet(uidPreset, datePreset) {
     if (!isOffice()) { toast("Only supervisors and above add overtime by hand."); return; }
@@ -3931,7 +3943,7 @@
     if (!staff.length) { toast("There is nobody to add overtime for."); return; }
     var uid = uidPreset || (st.office.timeStaff && st.office.timeStaff !== "all" ? st.office.timeStaff : staff[0].uid), date = datePreset || today();
     var REASONS = ["Forgot to clock in / out", "Phone repaired / no phone", "No signal / app problem", "Worked outside the app", "Correction"];
-    var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. Only supervisors and above can do this, never for themselves. It still goes through the approval steps.</p><div class="stack">' +
+    var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. Only supervisors and above can do this, never for themselves. ' + (canDirect() ? "CEO / HR / owner: tick “Final approve now” to send it straight to payment." : "It still goes through the approval steps.") + '</p><div class="stack">' +
       '<div class="field"><label for="oa-staff">Staff</label><select id="oa-staff">' + staff.map(function (u) { return '<option value="' + esc(u.uid) + '"' + (u.uid === uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="oa-date">Date</label><input id="oa-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div id="oa-info" class="banner" style="font-size:13.5px"></div>' +
@@ -3942,7 +3954,7 @@
       '<div class="field"><label>Why by hand?</label><div class="chips">' + REASONS.map(function (x) { return '<button type="button" class="chip" data-oar="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + "</div>" +
       '<input id="oa-note" maxlength="120" placeholder="Reason" style="margin-top:6px"></div>' +
       '<div class="field"><label for="oa-cust">Customer / for whom (optional)</label><input id="oa-cust" maxlength="80" placeholder="e.g. Gulf Foods, or Internal"></div>' +
-      '<div class="field"><label for="oa-det">Work details (optional)</label><input id="oa-det" maxlength="200" placeholder="e.g. Offloading 2 containers"></div>' +
+      '<div class="field"><label for="oa-det">Work details (optional)</label><input id="oa-det" maxlength="200" placeholder="e.g. Offloading 2 containers"></div>' + directBox("oa-direct") +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="oa-save">Save overtime</button></div></div>';
     sheet(h, function (el, close) {
       var ex = null, cur = null;
@@ -3953,7 +3965,7 @@
         cur = dayCalc(es, u, d, true);
         var ty = dayType(d), t = (ty !== "normal" ? "<b>" + esc(holidayName(d) || "Friday") + ": all hours are overtime.</b> " : "") +
           (es.length ? "Clock-ins that day: " + es.map(function (e) { return clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "open"); }).join(", ") + " · regular " + hm(cur.regular) + " · app overtime " + hm(cur.ot) + "." : "No clock-in that day. You can also add the attendance with “+ Add attendance”.") +
-          (ex ? "<br>Already: " + otChip(ex) + (ex.status !== "pending" && ex.status !== "rejected" ? " – it is past the first step, change it in the approval steps." : " – saving replaces it.") : "");
+          (ex ? "<br>Already: " + otChip(ex) + (ex.status === "approved" ? " – already final approved." : ex.status !== "pending" && ex.status !== "rejected" && !canDirect() ? " – it is past the first step, change it in the approval steps." : " – saving replaces it.") : "");
         if (!otDay(u, d)) t += "<br><b>" + esc(u.name) + " doesn't get overtime on this day</b> (" + (noOtRole(u) ? "manager / admin" : "Regular shift – only Friday and holidays") + ").";
         info.innerHTML = t;
         var v = ex && ex.status === "pending" ? ex.otMin || 0 : cur.ot;
@@ -3984,7 +3996,9 @@
         if (!otDay(u, d)) { toast(u.name + " doesn't get overtime on this day."); return; }
         if (!v) { toast("Type the overtime hours / minutes."); return; }
         if (!note) { toast("Write why it is added by hand."); return; }
-        if (ex && ex.status !== "pending" && ex.status !== "rejected") { toast("This day is already " + ex.status + " – change it in the approval steps."); return; }
+        var dir = !!(el.querySelector("#oa-direct") && el.querySelector("#oa-direct").checked);
+        if (ex && ex.status === "approved") { toast("This day is already final approved."); return; }
+        if (ex && ex.status !== "pending" && ex.status !== "rejected" && !dir) { toast("This day is already " + ex.status + " – change it in the approval steps."); return; }
         var doc = { ownerUid: u.uid, staffName: u.name || "", date: d, workedMin: cur.worked, scheduledMin: cur.scheduled || 0, otMin: v, dayType: dayType(d), shift: shiftLabel(shiftOf(u)), status: "pending",
           manual: true, manualBy: st.user.name || "", manualByUid: st.user.uid, manualAt: Date.now(), manualNote: note };
         var cu = el.querySelector("#oa-cust").value.trim(), de = el.querySelector("#oa-det").value.trim();
@@ -3992,14 +4006,21 @@
         if (de) doc.details = de;
         var fT = el.querySelector("#oa-from").value, tT = el.querySelector("#oa-to").value;
         if (fT && tT) { doc.fromT = fT; doc.toT = tT; }
+        if (dir) Object.assign(doc, directFields(v, note));
         this.disabled = true;
         var btn = this;
         (badRole(u) && canPeople() ? S.setUser(u.uid, { role: "driver" }).then(function () { u.role = "driver"; }) : Promise.resolve()).then(function () { return S.saveOtDay(doc, true); }).then(function () {
-          close(); toast("Overtime saved: " + u.name + " · " + fmtDate(d) + " · " + hm(v) + " – waiting for the check");
+          close();
+          if (dir) { toast("✅ Final approved: " + u.name + " · " + fmtDate(d) + " · " + hm(v) + (fixedOt() ? " · " + kd(otKD(v)) + " KD" : "") + " – goes to payment"); directPing(u, d, v, note); return; }
+          toast("Overtime saved: " + u.name + " · " + fmtDate(d) + " · " + hm(v) + " – waiting for the check");
           ping(["_office"], { title: "Overtime added by hand: " + (u.name || ""), body: fmtDate(d) + " · " + hm(v) + " · " + note + " (by " + st.user.name + ")", href: "#/time/ot" });
         }).catch(function (x) { btn.disabled = false; otWhy(u, d, x); });
       };
     });
+  }
+  function directPing(u, d, v, note) {
+    ping([u.uid], { title: "Overtime approved: " + fmtDate(d), body: hm(v) + " · " + (note || "added by the office"), href: "#/time" });
+    ping(ownerUids().concat(["_admin"]).filter(function (x, i, a) { return x && x !== st.user.uid && a.indexOf(x) === i; }), { title: "⚡ Overtime final approved by hand: " + (u.name || ""), body: fmtDate(d) + " · " + hm(v) + (fixedOt() ? " · " + kd(otKD(v)) + " KD" : "") + " · " + (note || "") + " (by " + st.user.name + ")", href: "#/time/ot" });
   }
   /** 8.9.61 (owner: "why does it say I don't have permission?"): explain a refused overtime save – who is signed in, the person's role on the
    *  server and what is already saved for that day – so the reason is clear instead of a bare "permission" message. */
@@ -4086,6 +4107,7 @@
       '<div id="en-calc" class="te-prev"></div>' +
       '<div class="field"><label for="en-note">Reason / note</label><div class="chips" style="margin-bottom:6px">' + ["Forgot to clock in", "Forgot to clock out", "Phone repaired / no phone", "No signal / app problem"].map(function (x) {
         return '<button type="button" class="chip" data-enr="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + '</div><input id="en-note" value="' + esc(e && e.note || "") + '" placeholder="e.g. forgot to clock out"></div>' +
+      '<div id="en-dirw">' + directBox("en-direct") + "</div>" +
       '<div class="btn-row">' + (e ? '<button class="btn bad" id="en-del">Delete</button>' : '<button class="btn" data-close>Cancel</button>') + '<button class="btn primary" id="en-save">Save</button></div></div>';
     sheet(h, function (el, close) {
       // 8.9.43: show at once how the day comes out – regular hours and overtime apart (Friday: all overtime)
@@ -4096,6 +4118,8 @@
         if (outAt <= inAt) outAt += 86400000;
         var others = st.allAtt.filter(function (x) { return x.ownerUid === u.uid && x.date === d && (!e || x.id !== e.id); });
         var c = dayCalc(others.concat([{ date: d, inAt: inAt, outAt: outAt }]), u, d, true), ty = dayType(d);
+        var dw = el.querySelector("#en-dirw"), exo = (st.allOtRaw || st.allOt).filter(function (o) { return o.id === u.uid + "_" + d; })[0];
+        if (dw) dw.style.display = otDay(u, d) && c.ot > 0 && !(exo && exo.status === "approved") ? "" : "none";
         box.innerHTML = (ty !== "normal" ? '<div class="te-prev-fri">' + esc(holidayName(d) || "Friday") + ": all hours are overtime</div>" : "") +
           '<div class="te-nums"><div class="te-n reg"><span>Regular</span><b>' + hm(c.regular) + '</b></div><div class="te-n ot' + (c.ot ? " on" : "") + '"><span>Overtime</span><b>' + (c.ot ? hm(c.ot) : "—") + "</b>" +
           ((isCEO() || isHR()) && fixedOt() && c.ot ? "<em>" + kd(otKD(c.ot)) + " KD</em>" : "") + "</div></div>" +
@@ -4134,10 +4158,25 @@
         var data = {};
         for (var k in entry) if (k !== "inServer" && k !== "outServer") data[k] = entry[k];
         if (e) data.id = e.id;
+        var dirEl = el.querySelector("#en-direct"), dir = !!(dirEl && dirEl.checked && el.querySelector("#en-dirw").style.display !== "none" && outAt);
         S.saveAttendance(data).then(function (newId) {
-          close(); toast("Time saved");
+          close();
           // the live list may already hold the new entry: count it once
           var all = st.allAtt.filter(function (x) { return x.id !== newId && x.id !== (e && e.id); }).concat([Object.assign({}, data, { id: newId })]);
+          if (dir) {
+            // 8.9.63: CEO / HR / owner – the day's overtime is final approved at once (goes to payment)
+            var c = dayCalc(all.filter(function (x) { return x.ownerUid === u.uid; }), u, d, true), note = entry.note || "Attendance added by hand";
+            if (c.ot > 0) {
+              var od = Object.assign({ ownerUid: u.uid, staffName: u.name || "", date: d, workedMin: c.worked, scheduledMin: c.scheduled || 0, otMin: c.ot, dayType: c.type, shift: c.shift,
+                manual: true, manualBy: st.user.name || "", manualByUid: st.user.uid, manualAt: Date.now(), manualNote: note }, directFields(c.ot, note));
+              (badRole(u) && canPeople() ? S.setUser(u.uid, { role: "driver" }) : Promise.resolve()).then(function () { return S.saveOtDay(od, true); }).then(function () {
+                toast("✅ Time saved · overtime " + hm(c.ot) + (fixedOt() ? " · " + kd(otKD(c.ot)) + " KD" : "") + " final approved – goes to payment"); directPing(u, d, c.ot, note);
+              }).catch(function (x) { otWhy(u, d, x); });
+            } else toast("Time saved");
+            if (e && e.date !== d) syncOtDay(u.uid, e.date, all);
+            return;
+          }
+          toast("Time saved");
           syncOtDay(u.uid, d, all);
           if (e && e.date !== d) syncOtDay(u.uid, e.date, all);
         }).catch(function (x) { btn.disabled = false; toast(x.message); });
