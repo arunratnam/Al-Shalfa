@@ -24,6 +24,9 @@ jobs:
         run: |
           rm -rf fuel-app/firebase/public && cp -r fuel-app/web fuel-app/firebase/public
           python3 -c "import json;p='fuel-app/firebase/firebase.json';d=json.load(open(p));d['hosting']['public']='public';json.dump(d,open(p,'w'),indent=2)"
+      - name: Use only npm packages at least 2 days old (a release published minutes ago can still be missing from npm - 404)
+        if: steps.key.outputs.ok == '1'
+        run: echo "NPM_CONFIG_BEFORE=$(date -u -d '2 days ago' +%Y-%m-%d)" >> "$GITHUB_ENV"
       - uses: FirebaseExtended/action-hosting-deploy@v0
         if: steps.key.outputs.ok == '1'
         with:
