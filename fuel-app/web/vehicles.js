@@ -112,9 +112,29 @@
     return best;
   }
   function lastService(v) {
+    var s = histService(v);
+    var f = v.lastServiceKm || v.lastServiceDate ? { km: Number(v.lastServiceKm) || 0, date: v.lastServiceDate || "" } : null;
+    // 8.9.69: staff can't read the office's service records (vmaint) – the office app copies the latest one onto the vehicle (syncSvc);
+    // use whichever is newer, so every phone shows the service as done
+    if (s && f) return (f.date > s.date || (f.date === s.date && f.km > s.km)) ? f : s;
+    return s || f;
+  }
+  function histService(v) {
     var s = history(v).filter(function (h) { return h.kind === "Service / oil change"; })[0];
-    if (s) return { km: Number(s.odo) || 0, date: s.date };
-    return v.lastServiceKm || v.lastServiceDate ? { km: Number(v.lastServiceKm) || 0, date: v.lastServiceDate || "" } : null;
+    return s ? { km: Number(s.odo) || 0, date: s.date || "" } : null;
+  }
+  /** 8.9.69 (owner: "service done today but Jeganthan's phone still shows overdue"): office apps keep vehicles.lastServiceKm / lastServiceDate
+   *  equal to the newest "Service / oil change" record, so staff (who only read the vehicle) see it too. */
+  function syncSvc() {
+    if (!isOffice() || !V.maintLoaded) return;
+    V.vehicles.forEach(function (v) {
+      var s = histService(v);
+      if (!s || (v.lastServiceDate === s.date && Number(v.lastServiceKm || 0) === s.km)) return;
+      var key = v.id + "|" + s.date + "|" + s.km;
+      if ((V.svcSynced || (V.svcSynced = {}))[key]) return;
+      V.svcSynced[key] = 1;
+      db().collection("vehicles").doc(v.id).update({ lastServiceKm: s.km, lastServiceDate: s.date, lastServiceSync: now() }).catch(function () { delete V.svcSynced[key]; });
+    });
   }
   // 8.2.1 vehicle documents: registration + insurance (fields) and any number of others (vdocs [{id, type, number, expiry}]);
   // docDone {<key>: {exp, by, byUid, at, note}} = the office marked that expiry date as handled; reminders from DOC_WARN days before
@@ -981,13 +1001,13 @@
     holdRefresh: function (hash) { return /^#\/(veh\/(new|edit|m)|exp\/(new|edit))\b/.test(hash); },
     subscribe: function (st, add) {
       A = window.EZApp;
-      V.loaded = false;
+      V.loaded = false; V.maintLoaded = false;
       V.vehicles = []; V.maint = []; V.exps = [];
       var list = function (snap) { return snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
       var done = function () { V.loaded = true; A.refresh(); };
-      add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); clearTimeout(V.remindT); V.remindT = setTimeout(remindVehDocs, 5000); }, function () { done(); }));
+      add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); clearTimeout(V.remindT); V.remindT = setTimeout(remindVehDocs, 5000); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
       if (isOffice()) {
-        add(db().collection("vmaint").onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
+        add(db().collection("vmaint").onSnapshot(function (s) { V.maint = list(s); V.maintLoaded = true; done(); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
         add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s); done(); }, function () { done(); }));
       } else {
         add(db().collection("vmaint").where("driverUid", "==", user().uid).onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
