@@ -1,5 +1,5 @@
 {
- "version": "10.3-18415fcd",
+ "version": "10.3-5230238d",
  "files": {
   "app.css": "6f49adad5790202c5e98cd21cbf77a39f0bca42da49833e0d3f5ad7790869467",
   "app.js": "5f84df816916a33afb91803c10649211752a99e63a1eb3ccd3c155e8553b25db",
@@ -36,7 +36,7 @@
   "scan.js": "8de8e71961a49e3377764b4361abcc75db0a92e8cbcfff43a30d835306c3ce19",
   "schedule.js": "3c4ac6cf8d89e3b8becb7937d843afa0ef856fcabe831c1875f477317d8c380e",
   "store.js": "c88128b32be8e413de2745e75d2cfed9841e3a54fce47fcc9a15a6b4f668deed",
-  "sw.js": "52ddf936f172ca2b2e95426ee5b70ba416885f700fcad0724f873243686ab60e",
+  "sw.js": "d1465560e0fcfd11b934f6c1a419a6c70dabd5c3b96f603b3c174d102de6d929",
   "tasks.js": "88ac411669ac816b1349ed48ac5313283b3fdce4fdeffe21bee42b888f2a19dd",
   "transfer.js": "e1c7b765c653c14d9e410c8ed1273e458268bc3299719d5e3ce84b8b823a29d7",
   "vehicles.js": "a906c621f9c049e35f25eb8b974a3019281dcb3aacc064d3c3945c5d3a3755c4",
@@ -56,7 +56,7 @@
   "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
   "vendor/msal-browser.min.js": "2af4229888a0345141af2e858862d435e2e6446a5c65628e379f8c0739ff8641",
   "vendor/qrcode.min.js": "e8f21b352bc28b1c578a1dc091e114f08851e739c24583adfd5e6302fa289771",
-  "vtrips.js": "610e2950f7e3c4eed48571258c472e5f01d05f2edf7fe3e572bb7699cda2b7cb",
+  "vtrips.js": "e527ed4e3b3f10b7ceab1d7a3eaf7efad94111ff75fb2b9d601164fd96154480",
   "warehouse.js": "b4065b8b379e2edffe34a2ece47e8a9c5b58623889efd1bd404f29c2a39ffffb",
   "whmap.js": "b6c1e00df0a9550acb0b3d1d1c9b3248560c7cc21fdb1c03fc4c9192367014d9",
   "zebra/test-pallet-65x36-203dpi.zpl": "ff44eb3cae6592d8deb85270c71eb4dd73474426d0427eda90c6b3bf513c97fe",

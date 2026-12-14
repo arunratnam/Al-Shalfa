@@ -61,7 +61,7 @@
     if (mine) {
       return h + '<div class="card stack vt-form"><div class="eyebrow">🔙 Return the vehicle</div>' +
         '<div class="vt-line">Taken <b>' + e(when(t.outAt)) + "</b> · start <b>" + km(t.startKm) + "</b> · <b>" + dur(Date.now() - t.outAt) + "</b> ago</div>" +
-        '<div class="field"><label for="vt-km">Mileage now (odometer)</label><input id="vt-km" type="number" inputmode="numeric" min="' + (Number(t.startKm) || 0) + '" placeholder="e.g. ' + ((Number(t.startKm) || 0) + 45) + '"><span class="hint" id="vt-kmh">Look at the dashboard and type the km.</span></div>' +
+        '<p class="sub" style="margin:0">No need to type the km – the next driver’s starting mileage closes this trip’s km by itself.</p>' +
         '<div class="field"><label for="vt-note">Note (optional)</label><input id="vt-note" maxlength="160" placeholder="e.g. parked at Shuaiba, low fuel, scratch on the door"></div>' +
         '<button class="btn primary block" data-vt="return" data-id="' + e(v.id) + '">✅ Return vehicle</button></div>';
     }
@@ -93,8 +93,10 @@
     if (t && kmV < (Number(t.startKm) || 0)) { A.toast("Lower than " + (t.driverName || "their") + " start " + km(t.startKm) + "."); return; }
     if (last && kmV - last > JUMP && !btn.__jump) { btn.__jump = 1; A.toast("That is " + km(kmV - last) + " more than the last reading – check it, then tap again.", 6000); return; }
     btn.disabled = true; btn.textContent = "Saving…";
-    locOrNull().then(function (loc) {
+    Promise.all([locOrNull(), lastBack(v.id)]).then(function (r) {
+      var loc = r[0], prev = r[1];
       var b = db().batch(), now = Date.now(), ref = db().collection("vtrips").doc();
+      if (!t && prev && kmV >= (Number(prev.startKm) || 0)) b.update(db().collection("vtrips").doc(prev.id), { endKm: kmV, km: kmV - (Number(prev.startKm) || 0), endAt: now, endBy: me.name || "", endByUid: me.uid });
       if (t && t.id && t.driverUid !== me.uid) {
         b.update(db().collection("vtrips").doc(t.id), { status: "back", inAt: now, inDate: A.dateOf(now), endKm: kmV, km: Math.max(0, kmV - (Number(t.startKm) || 0)), inLoc: loc || null,
           inNote: "Handed over to " + (me.name || ""), handover: true, closedBy: me.name || "", closedByUid: me.uid });
@@ -112,20 +114,25 @@
     }).catch(function (x) { btn.disabled = false; btn.textContent = "Try again"; A.toast(/permission/i.test(x && x.message || "") ? "Not allowed – the new Firebase rules are not published yet (tell the owner)." : x.message, 7000); });
   }
 
+  /** The vehicle's last returned trip still waiting for its end km (filled by the next driver's starting km). */
+  function lastBack(vid) {
+    return db().collection("vtrips").where("vehicleId", "==", vid).where("status", "==", "back").get().then(function (q) {
+      var l = q.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(function (a, b) { return (b.inAt || 0) - (a.inAt || 0); });
+      return l[0] && !hasKm(l[0]) ? l[0] : null;
+    }).catch(function () { return null; });
+  }
+  function hasKm(t) { return t.endKm !== undefined && t.endKm !== null; }
+  function tkm(t) { return hasKm(t) ? Number(t.km) || 0 : 0; }
+
   function ret(vid, btn) {
-    var v = veh(vid), me = user(), t = tripOf(v), kmV = Number(document.getElementById("vt-km").value), note = (document.getElementById("vt-note").value || "").trim();
+    var v = veh(vid), t = tripOf(v), note = (document.getElementById("vt-note").value || "").trim();
     if (!t) { A.toast("This vehicle is not out."); return; }
-    var s = Number(t.startKm) || 0;
-    if (!kmV) { A.toast("Type the mileage now (km)."); return; }
-    if (kmV < s) { A.toast("Lower than the start " + km(s) + " – check the dashboard."); return; }
-    if (kmV - s > JUMP && !btn.__jump) { btn.__jump = 1; A.toast(km(kmV - s) + " in one trip – check it, then tap again.", 6000); return; }
     btn.disabled = true; btn.textContent = "Saving…";
     locOrNull().then(function (loc) {
-      var b = db().batch(), now = Date.now(), up = { use: null };
-      b.update(db().collection("vtrips").doc(t.id), { status: "back", inAt: now, inDate: A.dateOf(now), endKm: kmV, km: kmV - s, inLoc: loc || null, inNote: note });
-      if (kmV > (Number(v.odometer) || 0)) { up.odometer = kmV; up.odoDate = A.dateOf(now); up.odoBy = me.name || ""; }
-      b.update(db().collection("vehicles").doc(v.id), up);
-      return b.commit().then(function () { A.toast("✅ " + v.plate + " returned · " + km(kmV - s) + " driven · " + dur(now - t.outAt), 6000); location.hash = "#/vt"; });
+      var b = db().batch(), now = Date.now();
+      b.update(db().collection("vtrips").doc(t.id), { status: "back", inAt: now, inDate: A.dateOf(now), inLoc: loc || null, inNote: note });
+      b.update(db().collection("vehicles").doc(v.id), { use: null });
+      return b.commit().then(function () { A.toast("✅ " + v.plate + " returned · " + dur(now - t.outAt) + " out · km counted when it is taken next", 6000); location.hash = "#/vt"; });
     }).catch(function (x) { btn.disabled = false; btn.textContent = "Try again"; A.toast(x.message, 7000); });
   }
 
@@ -134,16 +141,17 @@
     var t = T.trips.filter(function (x) { return x.id === id; })[0], v = t && veh(t.vehicleId);
     if (!t) return;
     A.sheet("<h2>Close trip · " + e(t.plate) + '</h2><p class="sub">' + e(t.driverName) + " took it " + e(when(t.outAt)) + " at " + km(t.startKm) + '.</p><div class="stack">' +
-      '<div class="field"><label for="vc-km">Mileage when it came back</label><input id="vc-km" type="number" inputmode="numeric" min="' + (Number(t.startKm) || 0) + '"></div>' +
+      '<div class="field"><label for="vc-km">Mileage when it came back (optional – else the next driver’s start km)</label><input id="vc-km" type="number" inputmode="numeric" min="' + (Number(t.startKm) || 0) + '"></div>' +
       '<div class="field"><label for="vc-note">Note</label><input id="vc-note" value="Closed by the office – forgot to scan back"></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vc-go">Close trip</button></div></div>', function (el, close) {
       el.querySelector("#vc-go").onclick = function () {
         var k = Number(el.querySelector("#vc-km").value), s = Number(t.startKm) || 0, now = Date.now();
-        if (!k || k < s) { A.toast("Type the km (not lower than " + km(s) + ")."); return; }
-        var b = db().batch(), up = { use: null };
-        b.update(db().collection("vtrips").doc(t.id), { status: "back", inAt: now, inDate: A.dateOf(now), endKm: k, km: k - s, inNote: el.querySelector("#vc-note").value.trim(), closedBy: user().name || "", closedByUid: user().uid });
+        if (k && k < s) { A.toast("Not lower than the start " + km(s) + "."); return; }
+        var b = db().batch(), up = { use: null }, f = { status: "back", inAt: now, inDate: A.dateOf(now), inNote: el.querySelector("#vc-note").value.trim(), closedBy: user().name || "", closedByUid: user().uid };
+        if (k) { f.endKm = k; f.km = k - s; }
+        b.update(db().collection("vtrips").doc(t.id), f);
         if (v) { if (k > (Number(v.odometer) || 0)) { up.odometer = k; up.odoDate = A.dateOf(now); up.odoBy = user().name || ""; } b.update(db().collection("vehicles").doc(v.id), up); }
-        b.commit().then(function () { close(); A.toast("Trip closed · " + km(k - s)); }).catch(function (x) { A.toast(x.message); });
+        b.commit().then(function () { close(); A.toast("Trip closed" + (k ? " · " + km(k - s) : "")); }).catch(function (x) { A.toast(x.message); });
       };
     });
   }
@@ -154,11 +162,11 @@
     var out = t.status === "out", u = A.userById(t.driverUid);
     return '<div class="vt-row' + (out ? " out" : "") + '"><div class="vt-av">' + A.avatar(u.uid ? u : { name: t.driverName }) + '</div><div class="vt-main"><b>' + e(t.plate) + ' <small>' + e(t.vname || "") + "</small></b>" +
       "<span>" + e(t.driverName || "") + (t.from ? " · from " + e(t.from) : "") + "</span>" +
-      '<span class="vt-times">🟢 ' + e(when(t.outAt)) + " · " + km(t.startKm) + (out ? "" : "<br>🔴 " + e(when(t.inAt)) + " · " + km(t.endKm)) + "</span>" +
+      '<span class="vt-times">🟢 ' + e(when(t.outAt)) + " · " + km(t.startKm) + (out ? "" : "<br>🔴 " + e(when(t.inAt)) + (hasKm(t) ? " · " + km(t.endKm) : "")) + "</span>" +
       (t.outNote ? '<span class="vt-note">📍 ' + e(t.outNote) + "</span>" : "") + (t.inNote ? '<span class="vt-note">💬 ' + e(t.inNote) + "</span>" : "") + "</div>" +
       '<div class="vt-side">' + (out ? '<span class="vt-live">● OUT</span><span class="vt-dur" data-since="' + t.outAt + '">' + dur(Date.now() - t.outAt) + "</span>" +
         (isOffice() && t.driverUid !== user().uid ? '<button class="btn small" data-vt="close" data-id="' + e(t.id) + '">Close</button>' : "")
-        : '<b class="vt-km">' + (Number(t.km) || 0).toLocaleString() + '<small> km</small></b><span class="vt-dur">' + dur((t.inAt || 0) - (t.outAt || 0)) + "</span>") + "</div></div>";
+        : (hasKm(t) ? '<b class="vt-km">' + tkm(t).toLocaleString() + '<small> km</small></b>' : '<small class="vt-dur">km when taken next</small>') + '<span class="vt-dur">' + dur((t.inAt || 0) - (t.outAt || 0)) + "</span>") + "</div></div>";
   }
 
   function monthTrips(m) { return T.trips.filter(function (t) { return A.monthOf(t.outDate) === m && (T.veh === "all" || t.vehicleId === T.veh); }); }
@@ -173,7 +181,7 @@
     if (office) {
       var mon = T.trips.filter(function (t) { return A.monthOf(t.outDate) === m; });
       h += '<div class="kpis">' + A.kpi("Out now", out.length, "", "of " + list.length + " vehicles", out.length > 0) + A.kpi("In the yard", Math.max(0, list.length - out.length), "", "") +
-        A.kpi("Trips " + A.monthLabel(m), mon.length, "", "") + A.kpi("Driven " + A.monthLabel(m), A.sum(mon, function (t) { return Number(t.km) || 0; }).toLocaleString(), "km", "") + "</div>";
+        A.kpi("Trips " + A.monthLabel(m), mon.length, "", "") + A.kpi("Driven " + A.monthLabel(m), A.sum(mon, tkm).toLocaleString(), "km", "") + "</div>";
       var tabs = [["out", "Out now (" + out.length + ")"], ["fleet", "All vehicles"], ["month", "Trips"], ["report", "Report"]];
       h += '<div class="chips" style="margin:10px 0">' + tabs.map(function (x) { return '<button class="chip' + (T.tab === x[0] ? " on" : "") + '" data-vt="tab" data-t="' + x[0] + '">' + e(x[1]) + "</button>"; }).join("") + "</div>";
       if (T.tab === "out") h += out.length ? '<div class="card flush">' + out.sort(function (a, b) { return a.outAt - b.outAt; }).map(tripRow).join("") + "</div>" : '<div class="card empty"><b>All vehicles are in the yard</b>Drivers scan the vehicle QR to take one out.</div>';
@@ -184,7 +192,7 @@
       return h;
     }
     var my = T.trips.filter(function (t) { return t.driverUid === me; }).sort(function (a, b) { return b.outAt - a.outAt; }).slice(0, 30);
-    h += '<div class="section-title"><h2>My trips</h2><span class="sub" style="margin:0">' + km(A.sum(my.filter(function (t) { return A.monthOf(t.outDate) === m; }), function (t) { return Number(t.km) || 0; })) + " this month</span></div>";
+    h += '<div class="section-title"><h2>My trips</h2><span class="sub" style="margin:0">' + km(A.sum(my.filter(function (t) { return A.monthOf(t.outDate) === m; }), tkm)) + " this month</span></div>";
     return h + (my.length ? '<div class="card flush">' + my.map(tripRow).join("") + "</div>" : '<div class="card empty"><b>No trips yet</b>Scan the QR sticker on a vehicle to take it.</div>');
   }
   function fleet(list) {
@@ -204,9 +212,9 @@
     var tl = monthTrips(m).filter(function (t) { return t.status === "back"; }), byV = {}, byD = {};
     tl.forEach(function (t) {
       var a = byV[t.vehicleId] = byV[t.vehicleId] || { name: t.plate + (t.vname ? " · " + t.vname : ""), n: 0, km: 0, ms: 0, drivers: {} };
-      a.n++; a.km += Number(t.km) || 0; a.ms += (t.inAt || 0) - (t.outAt || 0); a.drivers[t.driverName] = 1;
+      a.n++; a.km += tkm(t); a.ms += (t.inAt || 0) - (t.outAt || 0); a.drivers[t.driverName] = 1;
       var d = byD[t.driverUid] = byD[t.driverUid] || { name: t.driverName, n: 0, km: 0, ms: 0, veh: {} };
-      d.n++; d.km += Number(t.km) || 0; d.ms += (t.inAt || 0) - (t.outAt || 0); d.veh[t.plate] = 1;
+      d.n++; d.km += tkm(t); d.ms += (t.inAt || 0) - (t.outAt || 0); d.veh[t.plate] = 1;
     });
     function table(title, o, col) {
       var rows = Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return b.km - a.km; });
@@ -223,7 +231,7 @@
     var rows = [["Vehicle", "Name", "Driver", "Out date", "Out time", "Start km", "Back date", "Back time", "End km", "Km driven", "Time out", "Going to / job", "Note", "Status"]];
     tl.forEach(function (t) {
       rows.push([t.plate, t.vname || "", t.driverName || "", A.fmtDate(t.outDate), A.clock(t.outAt), Number(t.startKm) || 0, t.inAt ? A.fmtDate(A.dateOf(t.inAt)) : "", t.inAt ? A.clock(t.inAt) : "",
-        t.endKm === undefined ? "" : Number(t.endKm), t.status === "back" ? Number(t.km) || 0 : "", t.inAt ? dur(t.inAt - t.outAt) : dur(Date.now() - t.outAt) + " (still out)", t.outNote || "", t.inNote || "", t.status === "out" ? "Out" : t.handover ? "Handed over" : "Returned"]);
+        hasKm(t) ? Number(t.endKm) : "", hasKm(t) ? tkm(t) : (t.status === "back" ? "next start" : ""), t.inAt ? dur(t.inAt - t.outAt) : dur(Date.now() - t.outAt) + " (still out)", t.outNote || "", t.inNote || "", t.status === "out" ? "Out" : t.handover ? "Handed over" : "Returned"]);
     });
     var blob = EZBackup.xlsx([{ name: "Trips " + m, rows: rows }]);
     A.saveFile(blob, "Vehicle trips " + A.monthLabel(m) + ".xlsx");
