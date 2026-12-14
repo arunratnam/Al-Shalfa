@@ -234,44 +234,66 @@
   function stickers() {
     var list = vehs();
     if (!list.length) { A.toast("Add the vehicles first (More → Vehicles)."); return; }
-    A.sheet('<h2>🏷️ Vehicle QR stickers</h2><p class="sub" style="margin-top:-6px">Print on A4 (4 per page), cut and stick inside each vehicle – on the dashboard or the driver’s door. Drivers scan it to take / return the vehicle.</p>' +
-      '<div class="stack" style="max-height:46vh;overflow:auto">' + list.map(function (v) { return '<label class="check"><input type="checkbox" data-vs="' + e(v.id) + '" checked> <span><b>' + e(v.plate) + "</b> " + e(vname(v)) + "</span></label>"; }).join("") + "</div>" +
-      '<div class="btn-row" style="margin-top:12px"><button class="btn" id="vs-dl">⬇ Download PDF</button>' + (A.canShare() ? '<button class="btn primary" id="vs-sh">↗ Share PDF</button>' : "") + "</div>", function (el, close) {
-      function go(share) {
-        var ids = [].slice.call(el.querySelectorAll("[data-vs]:checked")).map(function (x) { return x.getAttribute("data-vs"); });
-        if (!ids.length) { A.toast("Tick at least one vehicle."); return; }
-        var blob = stickerPdf(ids.map(veh).filter(Boolean)), fn = "Vehicle QR stickers.pdf";
+    A.sheet('<h2>🏷️ Vehicle QR stickers · 70 × 40 mm</h2><p class="sub" style="margin-top:-6px">Stick one inside each vehicle (dashboard or driver’s door). Drivers scan it to take / return the vehicle.</p>' +
+      '<div class="stack" style="max-height:38vh;overflow:auto">' + list.map(function (v) { return '<label class="check"><input type="checkbox" data-vs="' + e(v.id) + '" checked> <span><b>' + e(v.plate) + "</b> " + e(vname(v)) + "</span></label>"; }).join("") + "</div>" +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn" id="vs-a4">⬇ A4 sheet (21 per page)</button><button class="btn" id="vs-one">⬇ PDF one sticker per page</button>' +
+      (A.canShare() ? '<button class="btn primary" id="vs-sh">↗ Share PDF</button>' : "") + "</div>" +
+      '<p class="sub" style="font-size:12px;margin:6px 0 0">A4 sheet = 3 × 7 stickers of 70 × 40 mm (cut on the grey lines, or print on A4 label sheets 70 × 42 mm). One per page = for a label printer with 70 × 40 mm labels.</p>' +
+      (EZScan.zebraBox ? EZScan.zebraBox("veh") : ""), function (el, close) {
+      function picked() { return [].slice.call(el.querySelectorAll("[data-vs]:checked")).map(function (x) { return veh(x.getAttribute("data-vs")); }).filter(Boolean); }
+      function go(kind, share) {
+        var l = picked();
+        if (!l.length) { A.toast("Tick at least one vehicle."); return; }
+        var blob = stickerPdf(l, kind), fn = "Vehicle QR stickers 70x40" + (kind === "one" ? " (single)" : "") + ".pdf";
         if (share) A.shareFile(blob, fn, "Vehicle QR stickers"); else A.saveFile(blob, fn);
         close();
       }
-      el.querySelector("#vs-dl").onclick = function () { go(false); };
-      var s = el.querySelector("#vs-sh"); if (s) s.onclick = function () { go(true); };
+      el.querySelector("#vs-a4").onclick = function () { go("a4"); };
+      el.querySelector("#vs-one").onclick = function () { go("one"); };
+      var s = el.querySelector("#vs-sh"); if (s) s.onclick = function () { go("a4", true); };
+      if (EZScan.zebraWire) EZScan.zebraWire(el, "veh", function () {
+        var l = picked();
+        if (!l.length) { A.toast("Tick at least one vehicle."); return null; }
+        var zi = l.map(function (v) {
+          return { company: String(A.C.companyName || "").toUpperCase(), tag: "VEHICLE", fields: [{ cap: "PLATE NO", val: v.plate || "", box: true }, { cap: "SCAN TO TAKE / RETURN", val: vname(v) || v.type || "" }],
+            head: String(v.plate || ""), big: v.plate || "", mid: "", lines: [vname(v)], qr: EZScan.url("v", [v.id]), bar: v.plate || "",
+            row: [v.plate || "", vname(v), v.type || "", EZScan.url("v", [v.id])] };
+        });
+        return { items: zi, csv: [["Plate", "Name", "Type", "QR"]].concat(zi.map(function (x) { return x.row; })), name: "Vehicle-stickers" };
+      }, close);
     });
   }
-  function stickerPdf(list) {
-    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5;
+  /** 70 × 40 mm stickers: QR on the left, red band, plate big, name, "Scan to take / return". kind "a4" = 3 × 7 on A4, "one" = a 70 × 40 page each. */
+  function stickerPdf(list, kind) {
+    var jsPDF = window.jspdf.jsPDF, one = kind === "one", CO = A.C.companyName || "", W = 70, H = 40;
+    var doc = one ? new jsPDF({ unit: "mm", format: [W, H], orientation: "landscape", compress: true }) : new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var X0 = 0, Y0 = (297 - 7 * H) / 2;
     doc.setProperties({ title: "Vehicle QR stickers", author: CO });
     list.forEach(function (v, i) {
-      if (i && i % 4 === 0) doc.addPage();
-      var ox = (i % 2) * W, oy = (Math.floor(i / 2) % 2) * H, pad = 7, wd = W - pad * 2;
-      doc.setDrawColor(170, 170, 170); doc.setLineDashPattern([1.5, 1.5], 0); doc.setLineWidth(0.2);
-      if (i % 2 === 0) doc.line(W, oy, W, oy + H);
-      if (Math.floor(i / 2) % 2 === 0) doc.line(ox, H, ox + W, H);
-      doc.setLineDashPattern([], 0);
-      doc.setFillColor(200, 16, 46); doc.roundedRect(ox + pad, oy + pad, wd, 11, 2, 2, "F");
-      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(10);
-      doc.text("COMPANY VEHICLE", ox + pad + 3.5, oy + pad + 7.3);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text(CO, ox + pad + wd - 3.5, oy + pad + 7.3, { align: "right" });
-      doc.setTextColor(17, 17, 17); doc.setFont("helvetica", "bold");
-      var plate = String(v.plate || ""), fs = 30; doc.setFontSize(fs); while (fs > 14 && doc.getTextWidth(plate) > wd - 6) { fs -= 1; doc.setFontSize(fs); }
-      doc.text(plate, ox + W / 2, oy + pad + 25, { align: "center" });
-      doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(90, 90, 90);
-      doc.text([vname(v), v.type !== vname(v) ? v.type : ""].filter(Boolean).join(" · "), ox + W / 2, oy + pad + 31.5, { align: "center" });
-      EZScan.qrPdf(doc, EZScan.url("v", [v.id]), ox + (W - 72) / 2, oy + pad + 35, 72);
-      doc.setTextColor(17, 17, 17); doc.setFont("helvetica", "bold"); doc.setFontSize(10.5);
-      doc.text("Scan to TAKE or RETURN this vehicle", ox + W / 2, oy + H - pad - 7.5, { align: "center" });
-      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(90, 90, 90);
-      doc.text("Open " + (A.C.appName || "the app") + " > Scan, then type the mileage", ox + W / 2, oy + H - pad - 2.5, { align: "center" });
+      var ox, oy;
+      if (one) { if (i) doc.addPage([W, H], "landscape"); ox = 0; oy = 0; }
+      else {
+        if (i && i % 21 === 0) doc.addPage();
+        var k = i % 21; ox = X0 + (k % 3) * W; oy = Y0 + Math.floor(k / 3) * H;
+        doc.setDrawColor(190, 190, 190); doc.setLineDashPattern([1, 1], 0); doc.setLineWidth(0.15); doc.rect(ox, oy, W, H); doc.setLineDashPattern([], 0);
+      }
+      var p = 2.5, qs = H - 2 * p, tx = ox + p + qs + 2, tw = ox + W - p - tx;
+      EZScan.qrPdf(doc, EZScan.url("v", [v.id]), ox + p - 1, oy + p, qs);
+      doc.setFillColor(200, 16, 46); doc.roundedRect(tx, oy + p + 0.5, tw, 6.2, 1.2, 1.2, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(6.6);
+      doc.text("COMPANY VEHICLE", tx + tw / 2, oy + p + 4.7, { align: "center" });
+      doc.setTextColor(17, 17, 17);
+      var plate = String(v.plate || ""), fs = 17; doc.setFontSize(fs); while (fs > 8 && doc.getTextWidth(plate) > tw) { fs -= 0.5; doc.setFontSize(fs); }
+      doc.text(plate, tx + tw / 2, oy + p + 15, { align: "center" });
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(80, 80, 80);
+      var nm = doc.splitTextToSize([vname(v), v.type !== vname(v) ? v.type : ""].filter(Boolean).join(" · "), tw).slice(0, 2);
+      doc.text(nm, tx + tw / 2, oy + p + 20, { align: "center" });
+      doc.setDrawColor(200, 16, 46); doc.setLineWidth(0.3); doc.line(tx + 2, oy + H - p - 9, tx + tw - 2, oy + H - p - 9);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(6.8); doc.setTextColor(17, 17, 17);
+      doc.text("SCAN TO TAKE", tx + tw / 2, oy + H - p - 5.3, { align: "center" });
+      doc.text("OR RETURN", tx + tw / 2, oy + H - p - 2.3, { align: "center" });
+      doc.setFont("helvetica", "normal"); doc.setFontSize(4.8); doc.setTextColor(120, 120, 120);
+      doc.text(CO, tx + tw / 2, oy + H - p + 0.9, { align: "center" });
     });
     return doc.output("blob");
   }

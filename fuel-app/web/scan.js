@@ -692,11 +692,11 @@
   // ------------------------------------------------------------------ Zebra label printers (ZPL + CSV)
   // ZT411 and other Zebra printers print a .zpl file as it is: no driver, no design needed.
 
-  var ZSIZES = [["102x152", "4 × 6 in (102 × 152 mm)"], ["102x76", "4 × 3 in (102 × 76 mm)"], ["102x51", "4 × 2 in (102 × 51 mm)"], ["76x51", "3 × 2 in (76 × 51 mm)"], ["65x36", "65 × 36 mm (item label)"], ["51x25", "2 × 1 in (51 × 25 mm)"]];
+  var ZSIZES = [["102x152", "4 × 6 in (102 × 152 mm)"], ["102x76", "4 × 3 in (102 × 76 mm)"], ["102x51", "4 × 2 in (102 × 51 mm)"], ["76x51", "3 × 2 in (76 × 51 mm)"], ["65x36", "65 × 36 mm (item label)"], ["70x40", "70 × 40 mm (vehicle sticker)"], ["51x25", "2 × 1 in (51 × 25 mm)"]];
   function zcfg(kind) {
     var c = {};
     try { c = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}")[kind] || {}; } catch (er) { c = {}; }
-    return { size: c.size || (kind === "item" ? "65x36" : kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both", open: !!c.open };
+    return { size: c.size || (kind === "veh" ? "70x40" : kind === "item" ? "65x36" : kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both", open: !!c.open };
   }
   function zsave(kind, c) {
     try { var all = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}"); all[kind] = c; localStorage.setItem("ezstaff-zebra", JSON.stringify(all)); } catch (er) {}
@@ -988,7 +988,7 @@
     return doc.output("blob");
   }
 
-  window.EZScan = { expand: expand, locLabels: function (w, c) { A = window.EZApp; return locLabels(w, c); }, zpl: zpl, itemLabels: itemLabels, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
+  window.EZScan = { zebraBox: zebraBox, zebraWire: function (b, k, g, c) { A = window.EZApp; return zebraWire(b, k, g, c); }, expand: expand, locLabels: function (w, c) { A = window.EZApp; return locLabels(w, c); }, zpl: zpl, itemLabels: itemLabels, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
 
   (window.EZModules = window.EZModules || []).push({
     pages: {
