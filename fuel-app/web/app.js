@@ -2950,8 +2950,37 @@
     var w = tcfg().warehouses.filter(function (x) { return x.id === whId; })[0];
     if (!w || !w.lat) return { ok: true, noGps: true, w: w };
     if (!loc || !loc.lat) return { ok: false, noLoc: true, w: w };
-    var d = distM(loc, w), r = Number(w.radius) || 300;
-    return { ok: d <= r + Math.min(Number(loc.acc) || 0, 150), d: d, r: r, w: w, near: nearestWarehouse(loc) };
+    // 8.9.60 (owner: "some people can't clock in at Mina Abdulla – allow whatever they tap, as long as they are within range"):
+    // at least 300 m, plus the phone's own accuracy up to 300 m (big yards / steel buildings give rough fixes).
+    var d = distM(loc, w), r = Math.max(Number(w.radius) || 300, 300);
+    return { ok: d <= r + Math.min(Number(loc.acc) || 0, 300), d: d, r: r, w: w, near: nearestWarehouse(loc) };
+  }
+  /** 8.9.60: out of range on the first reading → take one fresh, accurate GPS reading (up to 15 s) and use whichever is in range / closer. */
+  function rangeCheck(whId, loc) {
+    var rg = whRange(whId, loc);
+    if (rg.ok || rg.noGps || !navigator.geolocation) return Promise.resolve({ loc: loc, rg: rg });
+    toast("Checking your location again (GPS)…");
+    return new Promise(function (res) {
+      var done = false, fin = function (l2) {
+        if (done) return; done = true;
+        if (!l2) return res({ loc: loc, rg: rg });
+        var r2 = whRange(whId, l2);
+        res(r2.ok || !loc || (r2.d != null && rg.d != null && r2.d < rg.d) || rg.noLoc ? { loc: l2, rg: r2 } : { loc: loc, rg: rg });
+      };
+      setTimeout(function () { fin(null); }, 16000);
+      navigator.geolocation.getCurrentPosition(function (p) {
+        fin({ lat: Math.round(p.coords.latitude * 1e6) / 1e6, lng: Math.round(p.coords.longitude * 1e6) / 1e6, acc: Math.round(p.coords.accuracy) });
+      }, function () { fin(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    }).then(function (x) {
+      // still refused: tell the office once a day per person + warehouse, so a wrong warehouse pin is noticed quickly
+      if (!x.rg.ok && !x.rg.noLoc && x.rg.w) {
+        var k = "ezstaff-oor-" + st.user.uid + "-" + whId + "-" + today();
+        try { if (!localStorage.getItem(k)) { localStorage.setItem(k, "1"); ping(["_managers"], { title: "📍 " + (st.user.name || "Someone") + " couldn't clock in at " + x.rg.w.name,
+          body: farTxt(x.rg.d) + " from the saved " + x.rg.w.name + " location (GPS ±" + (x.loc.acc || "?") + " m, allowed " + x.rg.r + " m). If they really were there, set the warehouse location again in Company settings.",
+          href: "#/settings" }); } } catch (e) {}
+      }
+      return x;
+    });
   }
   function farTxt(d) { return d >= 1000 ? (d / 1000).toFixed(1) + " km" : d + " m"; }
   /** Out of range: says where they are and offers LIVE (working outside) instead. */
@@ -2959,7 +2988,8 @@
     var near = rg.near && rg.near !== whId ? whName(rg.near) : "";
     sheet('<h2 style="margin:0 0 6px">📍 You are not at ' + esc(rg.w ? rg.w.name : whName(whId)) + "</h2>" +
       '<div class="banner bad" style="font-size:14px">' + (rg.noLoc ? "Your location could not be found. " + esc(locHelp()) + "<br>You can clock in only at the warehouse, with location on."
-        : "You are <b>" + farTxt(rg.d) + "</b> from " + esc(rg.w.name) + " (allowed: " + rg.r + " m)." + (near ? "<br>Your location shows you at <b>" + esc(near) + "</b> – tap " + esc(near) + " instead." : "")) + "</div>" +
+        : "You are <b>" + farTxt(rg.d) + "</b> from " + esc(rg.w.name) + " (allowed: " + rg.r + " m)." + (near ? "<br>Your location shows you at <b>" + esc(near) + "</b> – tap " + esc(near) + " instead." : "") +
+          (!near ? '<br><span style="font-size:13px">Really at ' + esc(rg.w.name) + "? Step outside / near a door and tap ↻ Try again. The office has been told, in case the warehouse location needs fixing.</span>" : "")) + "</div>" +
       '<p class="sub" style="margin:10px 0">Working outside a warehouse (delivery, customer site, errand)? Clock in on <b>LIVE</b> – your location is shared with the office.</p>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn" id="oor-again">↻ Try again</button>' +
       (near ? '<button class="btn primary" id="oor-near">' + esc(near) + "</button>" : "") + '<button class="btn bad" id="oor-live"><i class="lv-dot"></i>LIVE</button></div>', function (box, close) {
@@ -3272,8 +3302,8 @@
     }
     btn.disabled = true;
     toast("Getting your location…");
-    getLocation().then(function (loc) {
-      var rg = whRange(wh, loc);
+    getLocation().then(function (l0) { return rangeCheck(wh, l0); }).then(function (x) {
+      var loc = x.loc, rg = x.rg;
       if (!rg.ok) {
         btn.disabled = false;
         return outOfRange(wh, rg, loc, function (to) {
@@ -3371,8 +3401,8 @@
         b.onclick = function () {
           var to = b.getAttribute("data-to");
           b.disabled = true;
-          getLocation().then(function (loc) {
-            var rg = whRange(to, loc);
+          getLocation().then(function (l0) { return rangeCheck(to, l0); }).then(function (x) {
+            var loc = x.loc, rg = x.rg;
             if (!rg.ok) {
               b.disabled = false; close();
               return outOfRange(to, rg, loc, function (to2) { if (to2 === LIVE_WH) attSwitch(); else switchTo(open, to2); });
@@ -3386,8 +3416,8 @@
 
   function switchTo(open, to) {
     toast("Getting your location…");
-    getLocation().then(function (loc) {
-      var rg = whRange(to, loc);
+    getLocation().then(function (l0) { return rangeCheck(to, l0); }).then(function (x) {
+      var loc = x.loc, rg = x.rg;
       if (!rg.ok) return outOfRange(to, rg, loc, function (t2) { if (t2 === LIVE_WH) attSwitch(); else switchTo(open, t2); });
       return S.switchWarehouse(open.id, to, loc, today()).then(function () { toast("Now at " + whName(to)); });
     }).catch(function (e) { toast(e.message); });
@@ -4235,7 +4265,8 @@
       c.warehouses.map(function (w, i) {
         return '<div class="set-row" data-wh="' + i + '"><label class="mini-field">Warehouse<input aria-label="Warehouse name" data-k="name" value="' + esc(w.name) + '"></label>' +
           '<label class="mini-field">Allowed distance (metres)<input aria-label="Allowed distance in metres" data-k="radius" type="number" min="50" step="50" value="' + esc(w.radius || 300) + '"></label>' +
-          '<button type="button" class="btn small" data-act="wh-here" data-i="' + i + '">' + (w.lat ? "📍 Set ✓" : "Use my location here") + "</button></div>";
+          '<button type="button" class="btn small" data-act="wh-here" data-i="' + i + '">' + (w.lat ? "📍 Set again here" : "Use my location here") + "</button>" +
+          (w.lat ? '<a class="btn small" href="' + esc(mapLink(w)) + '" target="_blank" rel="noopener">🗺️ Check on map</a>' : "") + "</div>";
       }).join("") + "</div>" +
       '<div class="card stack"><div class="eyebrow">Shifts</div>' + c.shifts.map(function (sh, i) {
         return '<div class="set-row" data-sh="' + i + '"><input aria-label="Shift name" data-k="name" value="' + esc(sh.name) + '"><input aria-label="Start" type="time" data-k="start" value="' + esc(sh.start) + '"><input aria-label="End" type="time" data-k="end" value="' + esc(sh.end) + '"><label class="mini-field">Overtime from<input aria-label="Overtime from" type="time" data-k="otFrom" value="' + esc(otFromOf(sh)) + '"></label>' +
@@ -4590,8 +4621,17 @@
         var wi = Number(el.getAttribute("data-i")), sc = readSettings();
         el.disabled = true;
         el.textContent = "Getting location…";
-        getLocation().then(function (loc) {
+        getLocation().then(function (l0) {
+          // 8.9.60: a rough (network) fix makes a wrong pin – wait for an accurate GPS reading first
+          if (l0 && (l0.acc || 999) <= 60) return l0;
+          el.textContent = "Waiting for GPS…";
+          return new Promise(function (res) {
+            navigator.geolocation.getCurrentPosition(function (p) { res({ lat: Math.round(p.coords.latitude * 1e6) / 1e6, lng: Math.round(p.coords.longitude * 1e6) / 1e6, acc: Math.round(p.coords.accuracy) }); },
+              function () { res(l0); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+          }).then(function (l1) { return l1 && l0 && (l0.acc || 999) < (l1.acc || 999) ? l0 : l1 || l0; });
+        }).then(function (loc) {
           if (!loc) { el.disabled = false; el.textContent = "Use my location here"; toast("Couldn't get the location. Allow location for this app and try again."); return; }
+          if ((loc.acc || 0) > 150) { el.disabled = false; el.textContent = "Use my location here"; toast("GPS is too rough (±" + loc.acc + " m). Step outside the building and try again."); return; }
           sc.warehouses[wi].lat = loc.lat;
           sc.warehouses[wi].lng = loc.lng;
           saveSettingsNow(sc, sc.warehouses[wi].name + " location saved (±" + loc.acc + " m)");
