@@ -1039,7 +1039,7 @@
     if (W.pad && !W.pad.isEmpty()) data.otherSig = W.pad.toDataURL();
     else if (W.keepSig && document.querySelector("#wh-form .sig-img")) data.otherSig = W.keepSig; // signed before the app closed
     else if (!id) data.otherSig = "";
-    if (A.st.user.signature && !id) data.staffSig = A.st.user.signature;
+    if (A.st.user.signature && !id) data.staffSig = A.withStamp(A.st.user.signature);
     btn.disabled = true;
     btn.textContent = "Saving…";
     var newIds = [], before = id ? allPhotoIds(findMove(id) || {}) : [];

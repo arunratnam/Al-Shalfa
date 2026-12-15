@@ -558,7 +558,7 @@
       '<div class="field"><label>Your signature</label><div class="sig" id="r-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here with your finger</div></div><button type="button" class="link" id="r-clear">Clear signature</button></div>' +
       '<label class="check"><input type="checkbox" id="r-ok"><span>I received ' + kd(x.paidAmount || x.amount) + " KD for this expense.</span></label>" +
       '<div id="r-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Not yet</button><button class="btn primary" id="r-go">Confirm</button></div>', function (box, close) {
-      var pad = A.signaturePad(box.querySelector("#r-sig"));
+      var pad = A.signaturePad(box.querySelector("#r-sig"), true);
       box.querySelector("#r-clear").addEventListener("click", function () { pad.clear(); });
       box.querySelector("#r-go").addEventListener("click", function () {
         var m = box.querySelector("#r-msg"), b = this;

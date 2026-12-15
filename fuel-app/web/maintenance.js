@@ -464,7 +464,7 @@
         '<div id="mt-sigwrap"' + (user().signature ? " hidden" : "") + ">" + sigBox("mt-sig", "Sign here") + "</div>" : "") +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">' + (one ? "Sign and submit" : "Send – fixed") + "</button></div>", function (box, close) {
       phDraw();
-      var vpad = box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null, pad = box.querySelector("#mt-sig") ? A.signaturePad(box.querySelector("#mt-sig")) : null, my = box.querySelector("#mt-mysig");
+      var vpad = box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null, pad = box.querySelector("#mt-sig") ? A.signaturePad(box.querySelector("#mt-sig"), true) : null, my = box.querySelector("#mt-mysig");
       if (my) my.onchange = function () { box.querySelector("#mt-sigwrap").hidden = my.checked; };
       box.addEventListener("click", function (ev2) { var c2 = ev2.target.getAttribute && ev2.target.getAttribute("data-sigclr"); if (c2 === "mt-vsig" && vpad) vpad.clear(); if (c2 === "mt-sig" && pad) pad.clear(); });
       box.querySelector("#mt-go").onclick = function () {
@@ -477,7 +477,7 @@
         if (one) {
           if (!T.ph.length) { A.toast("Add at least one photo of the finished work."); return; }
           if (vpad && (vpad.isEmpty() || !(box.querySelector("#mt-vsn").value || "").trim())) { A.toast("The company person writes their name and signs."); return; }
-          sig = my && my.checked ? user().signature : pad && !pad.isEmpty() ? pad.toDataURL() : "";
+          sig = my && my.checked ? A.withStamp(user().signature) : pad && !pad.isEmpty() ? pad.toDataURL() : "";
           if (!sig) { A.toast("Please sign."); return; }
         }
         var b = box.querySelector("#mt-go"); b.disabled = true; b.textContent = "Sending…";
@@ -521,7 +521,7 @@
         '<div id="mt-sigwrap"' + (user().signature ? " hidden" : "") + ">" + sigBox("mt-sig", "Sign here") + "</div>" +
         (j.vendor && !j.vendorSig ? compSigHtml(j) : "") : "") +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (ok ? "primary" : "bad") + '" id="mt-go">' + (ok ? (j.respUid === me() ? "Sign and submit" : "Sign – done") : "Send back") + "</button></div>", function (box, close) {
-      var pad = ok && box.querySelector("#mt-sig") ? A.signaturePad(box.querySelector("#mt-sig")) : null, vpad = ok && box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null;
+      var pad = ok && box.querySelector("#mt-sig") ? A.signaturePad(box.querySelector("#mt-sig"), true) : null, vpad = ok && box.querySelector("#mt-vsig") ? A.signaturePad(box.querySelector("#mt-vsig")) : null;
       var my = box.querySelector("#mt-mysig");
       if (my) my.onchange = function () { box.querySelector("#mt-sigwrap").hidden = my.checked; };
       box.addEventListener("click", function (ev2) { var c2 = ev2.target.getAttribute && ev2.target.getAttribute("data-sigclr"); if (c2 === "mt-sig" && pad) pad.clear(); if (c2 === "mt-vsig" && vpad) vpad.clear(); });
@@ -530,7 +530,7 @@
         if (!ok && !note) { A.toast("Write what is still wrong."); return; }
         var sig = "", vsig = "", vsn = "";
         if (ok) {
-          sig = my && my.checked ? user().signature : pad && !pad.isEmpty() ? pad.toDataURL() : "";
+          sig = my && my.checked ? A.withStamp(user().signature) : pad && !pad.isEmpty() ? pad.toDataURL() : "";
           if (!sig) { A.toast("Please sign first."); return; }
           if (vpad) { vsn = box.querySelector("#mt-vsn").value.trim(); if (vpad.isEmpty() || !vsn) { A.toast("The company person writes their name and signs too."); return; } vsig = vpad.toDataURL(); }
         }
@@ -730,7 +730,7 @@
     }).concat([["", "", "", "Total", "", "", kd(tm + te)]]), true);
     if (y > 250) { doc.addPage(); y = 20; }
     doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.text("Prepared and verified by", M, y + 4); doc.text("Received by (Accounts / Management)", W / 2 + 4, y + 4);
-    if (user().signature) { try { doc.addImage(user().signature, "PNG", M, y + 6, 40, 15); } catch (er) {} }
+    if (user().signature) { try { doc.addImage(A.withStamp(user().signature), "PNG", M, y + 6, 40, 15); } catch (er) {} }
     doc.line(M, y + 24, M + 70, y + 24); doc.line(W / 2 + 4, y + 24, W / 2 + 74, y + 24); doc.text(user().name || "", M, y + 29); doc.text("Name / date", W / 2 + 4, y + 29);
     var n = doc.getNumberOfPages();
     for (var pg = 1; pg <= n; pg++) { doc.setPage(pg); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text((inc ? "Maintenance & expenses " : "Maintenance expenses ") + label + " · page " + pg + " of " + n, W / 2, 292, { align: "center" }); }
@@ -1057,7 +1057,7 @@
       doc.setFontSize(10); doc.setFont("helvetica", "normal");
       doc.text("Approved  /  Not approved  (" + to + ")", M, y); doc.line(M, y + 18, M + 80, y + 18); doc.text("Name, signature, date", M, y + 23);
       doc.text("Requested by", W / 2 + 6, y);
-      if (user().signature) { try { doc.addImage(user().signature, "PNG", W / 2 + 6, y + 2, 40, 15); } catch (er) {} }
+      if (user().signature) { try { doc.addImage(A.withStamp(user().signature), "PNG", W / 2 + 6, y + 2, 40, 15); } catch (er) {} }
       doc.line(W / 2 + 6, y + 18, W - M, y + 18); doc.text(user().name || "", W / 2 + 6, y + 23);
       return { blob: doc.output("blob"), name: "Maintenance approval request " + A.today() + ".pdf", title: "Maintenance approval request" };
     });
@@ -1174,7 +1174,7 @@
       if (y + 40 > 285) { doc.addPage(); y = 20; } else y += 14;
       doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setDrawColor(60, 60, 60);
       doc.text("Verified and submitted by", M, y); doc.text("Received by (" + to + ")", W / 2 + 4, y);
-      if (user().signature) { try { doc.addImage(user().signature, "PNG", M, y + 2, 40, 16); } catch (er) {} }
+      if (user().signature) { try { doc.addImage(A.withStamp(user().signature), "PNG", M, y + 2, 40, 16); } catch (er) {} }
       doc.line(M, y + 20, M + 70, y + 20); doc.line(W / 2 + 4, y + 20, W / 2 + 74, y + 20);
       doc.text(user().name || "", M, y + 25); doc.text("Name / date", W / 2 + 4, y + 25);
       var n = doc.getNumberOfPages();

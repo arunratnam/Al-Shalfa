@@ -414,7 +414,98 @@
     });
   }
 
-  function signaturePad(host) {
+  // ------------------------------------------------------------------ stamp (9.0: owner's stamp beside every signature they make)
+  var stampC = {};
+  function imgOf(url) {
+    if (!url) return null;
+    var c = stampC[url];
+    if (!c) { c = stampC[url] = { ok: false, img: new Image() }; c.img.onload = function () { c.ok = true; }; c.img.src = url; }
+    return c.ok ? c.img : null;
+  }
+  /** Loads the signed-in person's stamp (and saved signature) so signing can add it at once. */
+  function stampReady() { var u = st.user; if (!u || !u.stamp) return null; if (u.signature) imgOf(u.signature); return imgOf(u.stamp); }
+  function composeStamp(src, sw, sh) {
+    var stp = stampReady();
+    if (!stp || !sw || !sh) return "";
+    var tH = Math.min(220, Math.max(130, Math.round(sh * 1.5))), tW = Math.round(stp.naturalWidth * tH / stp.naturalHeight);
+    if (tW > 320) { tH = Math.round(tH * 320 / tW); tW = 320; }
+    var sx = Math.round(sw * 0.55), W = Math.max(sw, sx + tW), H = Math.max(sh, tH);
+    var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var g = cv.getContext("2d");
+    g.globalAlpha = 0.9; g.drawImage(stp, sx, Math.round((H - tH) / 2), tW, tH);
+    g.globalAlpha = 1; g.drawImage(src, 0, Math.round((H - sh) / 2), sw, sh);
+    return cv.toDataURL("image/png");
+  }
+  /** A saved signature with my stamp next to it (when I have one); otherwise the signature as it is. */
+  function withStamp(url) {
+    if (!url || !st.user || !st.user.stamp) return url;
+    var img = imgOf(url);
+    if (!img || !stampReady()) return url;
+    return composeStamp(img, img.naturalWidth, img.naturalHeight) || url;
+  }
+  /** Same, waiting for the pictures to load (for a signature just drawn). */
+  function stampP(url) {
+    if (!url || !st.user || !st.user.stamp) return Promise.resolve(url);
+    function ld(u) { return new Promise(function (res) { var i = imgOf(u); if (i) return res(i); var c = stampC[u]; c.img.addEventListener("load", function () { res(c.img); }); c.img.addEventListener("error", function () { res(null); }); }); }
+    return Promise.all([ld(url), ld(st.user.stamp)]).then(function (r) { return r[0] && r[1] ? composeStamp(r[0], r[0].naturalWidth, r[0].naturalHeight) || url : url; });
+  }
+  /** Photo of a stamp → PNG with the paper made see-through, trimmed, at most 420 px. */
+  function stampFromFile(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("That file isn't a photo the app can read. Try a JPG or PNG.")); };
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var s = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
+        var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        var g = cv.getContext("2d"); g.drawImage(img, 0, 0, w, h);
+        var id = g.getImageData(0, 0, w, h), d = id.data, minX = w, minY = h, maxX = -1, maxY = -1;
+        for (var i = 0; i < d.length; i += 4) {
+          var r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), lum = 0.3 * r + 0.59 * gg + 0.11 * b;
+          // paper (light, grey-ish) → see-through; ink keeps its colour, faded edges stay soft
+          var a = mx - mn > 60 ? Math.min(255, (255 - lum) * 2.2 + (mx - mn)) : Math.max(0, Math.min(255, (205 - lum) * 3));
+          if (a < 24) a = 0;
+          d[i + 3] = a;
+          if (a) { var p = i / 4, x = p % w, y = (p - x) / w; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+        }
+        if (maxX < 0) { rej(new Error("No stamp found in the photo – take it on white paper, close up.")); return; }
+        g.putImageData(id, 0, 0);
+        var tw = maxX - minX + 1, th = maxY - minY + 1, k = Math.min(1, 420 / Math.max(tw, th));
+        var out = document.createElement("canvas"); out.width = Math.max(1, Math.round(tw * k)); out.height = Math.max(1, Math.round(th * k));
+        out.getContext("2d").drawImage(cv, minX, minY, tw, th, 0, 0, out.width, out.height);
+        res(out.toDataURL("image/png"));
+      };
+      img.src = url;
+    });
+  }
+  function stampSheet() {
+    var u = st.user, data = u.stamp || "";
+    sheet('<h2>My stamp</h2><p class="sub" style="margin-top:-6px">Stamp it on white paper and take a close photo. The app removes the paper and puts the stamp next to your signature on every PDF you sign.</p><div class="stack">' +
+      '<div class="stp-prev" id="stp-prev"></div>' +
+      '<div class="btn-row"><label class="btn">📷 Take photo<input type="file" accept="image/*" capture="environment" hidden data-stp></label><label class="btn">🖼️ Choose<input type="file" accept="image/*" hidden data-stp></label></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button>' + (u.stamp ? '<button class="btn danger" id="stp-del">Remove stamp</button>' : "") + '<button class="btn primary" id="stp-save">Save stamp</button></div></div>', function (el, close) {
+      function show() {
+        var sg = u.signature ? '<img alt="" src="' + esc(u.signature) + '" style="height:46px">' : '<span class="sub" style="margin:0">Your signature</span>';
+        el.querySelector("#stp-prev").innerHTML = data ? '<div class="stp-demo">' + sg + '<img alt="Stamp" src="' + esc(data) + '" class="stp-img"></div><div class="hint">This is how it looks next to your signature.</div>' : '<div class="sub" style="margin:0">No stamp yet.</div>';
+      }
+      show();
+      Array.prototype.forEach.call(el.querySelectorAll("[data-stp]"), function (inp) {
+        inp.onchange = function () {
+          var f = inp.files && inp.files[0]; inp.value = "";
+          if (!f) return;
+          stampFromFile(f).then(function (x) { data = x; show(); }, function (e) { toast(e.message); });
+        };
+      });
+      var del = el.querySelector("#stp-del");
+      if (del) del.onclick = function () { S.updateProfile({ stamp: "" }).then(function () { close(); toast("Stamp removed"); route(); }); };
+      el.querySelector("#stp-save").onclick = function () {
+        if (!data) { toast("Take a photo of the stamp first."); return; }
+        S.updateProfile({ stamp: data }).then(function () { close(); toast("Stamp saved – it goes next to your signature"); route(); }, function (e) { toast(e.message || "Couldn't save"); });
+      };
+    });
+  }
+
+  function signaturePad(host, mine) {
     var cv = host.querySelector("canvas");
     var g = cv.getContext("2d");
     var drawn = false, last = null;
@@ -482,7 +573,7 @@
         out.width = Math.round(w * s);
         out.height = Math.round(h * s);
         out.getContext("2d").drawImage(cv, minX - pad, minY - pad, w, h, 0, 0, out.width, out.height);
-        return out.toDataURL("image/png");
+        return (mine && composeStamp(out, out.width, out.height)) || out.toDataURL("image/png");
       }
     };
   }
@@ -1152,7 +1243,7 @@
         if (!sig) { toast("Please sign to approve."); return; }
         this.disabled = true;
         (u.signature ? Promise.resolve() : S.updateProfile({ signature: sig })).then(function () {
-          return S.act(c, "approve", { amountApproved: Math.round(amt * 1000) / 1000, signature: sig, note: el.querySelector("#a-note").value.trim() });
+          return stampP(sig).then(function (sx) { return S.act(c, "approve", { amountApproved: Math.round(amt * 1000) / 1000, signature: sx, note: el.querySelector("#a-note").value.trim() }); });
         }).then(function () { close(); toast("Claim approved"); }).catch(function (e) { toast(e.message); });
       };
     });
@@ -1229,7 +1320,7 @@
     }
     h += '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (action === "reject" ? "bad" : action === "return" ? "warn" : "good") + '" id="a-go">' + labels[action] + "</button></div></div>";
     sheet(h, function (el, close) {
-      var pad = action === "approve" ? signaturePad(el.querySelector("#a-sig")) : null;
+      var pad = action === "approve" ? signaturePad(el.querySelector("#a-sig"), true) : null;
       var clr = el.querySelector("[data-sig-clear]");
       if (clr) clr.onclick = function () { pad.clear(); };
       el.querySelector("#a-go").onclick = function () {
@@ -2025,6 +2116,9 @@
       (true ? '<div class="section-title"><h2>Signature</h2></div><div class="card spread">' +
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
         '<button class="btn small" data-act="change-sig">' + (u.signature ? "Change" : "Add signature") + "</button></div>" : "") +
+      (isOffice() ? '<div class="section-title"><h2>My stamp</h2></div><div class="card spread">' +
+        (u.stamp ? '<img class="sig-img" alt="Your stamp" src="' + esc(u.stamp) + '" style="max-height:70px">' : '<span class="sub" style="margin:0">Add your stamp once – it goes next to your signature on every PDF you sign.</span>') +
+        '<button class="btn small" data-act="stamp">' + (u.stamp ? "Change" : "Add stamp") + "</button></div>" : "") +
       (LOCAL ? "" : '<div class="section-title"><h2>Notifications</h2></div><div class="card stack" style="font-size:14px">' + popupSetting() + "</div>") + updatePart() +
       '<div class="section-title"><h2>Install on your phone</h2></div><div class="card stack" style="font-size:14px">' +
       "<div><b>iPhone:</b> open this page in Safari → tap Share → <b>Add to Home Screen</b>.</div>" +
@@ -2538,8 +2632,10 @@
     var btn = document.querySelector('[data-act="create-claim"]');
     btn.disabled = true;
     btn.textContent = "Creating…";
+    var gs = vehGroupsOf(open, st.user.vehicle || "", function (b) { return b.distance == null ? null : b.distance; });
     (st.user.signature ? Promise.resolve() : S.updateProfile({ signature: sig })).then(function () {
-      var gs = vehGroupsOf(open, st.user.vehicle || "", function (b) { return b.distance == null ? null : b.distance; });
+      return stampP(sig);
+    }).then(function (sig) {
       return S.createClaim(open.map(function (b) { return b.id; }), { signature: sig, mileage: mileageOf(open), byVeh: vehSave(gs),
         vehicle: gs.length > 1 ? gs.map(function (g) { return g.label; }).join(", ") : "" }, st.bills);
     }).then(function (c) {
@@ -4464,6 +4560,7 @@
   // ------------------------------------------------------------------ router
 
   function route() {
+    stampReady();
     renderTop();
     renderNav();
     if (!st.ready) {
@@ -4554,7 +4651,7 @@
     }).catch(function () { ul.textContent = "couldn't check"; });
     if (document.getElementById("map")) openMap();
     var sig = document.getElementById("d-sig");
-    if (sig) draftPad = signaturePad(sig);
+    if (sig) draftPad = signaturePad(sig, true);
     loadThumbs();
     if (page === "add") {
       history.replaceState(null, "", "#/bills");
@@ -4784,6 +4881,7 @@
       case "open-bill": billSheet(el.getAttribute("data-id")); break;
       case "create-claim": createClaim(); break;
       case "change-sig": signatureSheet(); break;
+      case "stamp": stampSheet(); break;
       case "report-pdf":
       case "report-share":
         var rm = el.getAttribute("data-m"), ruid = el.getAttribute("data-driver") || "";
@@ -5669,7 +5767,7 @@
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
-    signaturePad: signaturePad, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
+    signaturePad: signaturePad, withStamp: withStamp, stampP: stampP, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
     monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
     csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep, canAllow: canAllow, avatar: avatar, canApprove: canApprove, qrClock: qrClock, roleOf: roleOf
   };
