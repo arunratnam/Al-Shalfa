@@ -588,6 +588,11 @@ service cloud.firestore {
       allow update: if waOk() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread', 'customerId', 'customerName', 'note']);
       allow delete: if isMainOwner();
     }
+    // 8.9.92 goods notes sent to customers by themselves (server writes; one per note)
+    match /waauto/{id} {
+      allow read: if waOk();
+      allow write: if false;
+    }
     match /wamsgs/{id} {
       allow read: if waOk();
       allow write: if false;

@@ -98,7 +98,7 @@
       (m.dir === "in" && m.mediaId ? '<button class="wa-file" data-wa-media="' + e(m.mediaId) + '" data-mime="' + e(m.mime || "") + '" data-fn="' + e(m.fileName || m.type) + '">' + (m.type === "image" ? "🖼️ Photo" : m.type === "audio" ? "🎤 Voice note" : m.type === "video" ? "🎬 Video" : "📄 " + e(m.fileName || "File")) + " · open</button>"
         : '<div class="wa-file">📄 ' + e(m.fileName || "File") + "</div>") : "";
     return '<div class="wa-b ' + (m.dir === "out" ? "out" : "in") + (m.auto ? " auto" : "") + '">' + file + (m.text ? '<div class="wa-t">' + e(m.text) + "</div>" : "") +
-      '<div class="wa-m">' + (m.auto ? "🤖 Auto-reply · " : m.dir === "out" && m.byName ? e(m.byName) + " · " : "") + e(tm(m.at)) + " " + st + "</div>" +
+      '<div class="wa-m">' + (m.auto && !m.byUid ? "🤖 Auto-reply · " : m.dir === "out" && m.byName ? e(m.byName) + " · " : "") + e(tm(m.at)) + " " + st + "</div>" +
       (m.status === "failed" && m.error ? '<div class="wa-er">' + e(m.error) + "</div>" : "") + "</div>";
   }
   function viewChat(id) {
@@ -137,9 +137,12 @@
       f("wa-tn", "Your WhatsApp number", k.testTo || "", ' inputmode="tel" placeholder="965 5xxx xxxx"') + '<button class="btn primary" id="wa-test">📲 Send Hello World</button>' +
       '<p class="sub" style="margin:0;font-size:12.5px">Then reply "Hi" from your phone – it should show in 💬 Chats within seconds. After that, open a goods note → 💬 Send by WhatsApp.</p></div>' +
       '<div class="card stack"><h3 style="margin:0">4 · Automatic reply</h3><label class="tick"><input type="checkbox" id="wa-aon"' + (k.autoOn ? " checked" : "") + "> Answer every new chat automatically (once a day per person)</label>" +
-      '<div class="field"><label>Auto-reply text</label><textarea id="wa-atx" rows="4">' + e(k.autoText || "Thank you for contacting EZ Storage. 🙏\nOur team will reply shortly.\nWorking hours: Saturday – Thursday, 8 am – 6 pm.") + "</textarea></div>" +
-      '<h3 style="margin:6px 0 0">5 · Goods note template (when Meta approves it)</h3><p class="sub" style="margin:0;font-size:12.5px">Without a template a goods note PDF goes only within 24 h of the customer\'s message. With an approved template (Document header, body like "Dear {{1}}, your goods note {{2}} dated {{3}} is attached.") it goes any time.</p>' +
-      '<div class="grid2">' + f("wa-tpl", "Template name", k.tplDoc, ' placeholder="goods_note"') + f("wa-tpll", "Language code", k.tplLang || "en", "") + "</div>" +
+      '<div class="field"><label>Auto-reply text</label><textarea id="wa-atx" rows="4">' + e(k.autoText || "Thank you for contacting EZ Storage. 🙏\nOur team will reply shortly.\nWorking hours: Saturday – Thursday, 8 am – 6 pm.\n\nType STOCK for your goods in our warehouse, LAST for your last goods notes.") + "</textarea></div>" +
+      '<h3 style="margin:6px 0 0">5 · Automatic for customers</h3>' +
+      '<label class="tick"><input type="checkbox" id="wa-non"' + (k.notesOn !== false ? " checked" : "") + "> Send each new Goods IN / OUT note PDF to the customer by itself (only customers ticked on their customer page)</label>" +
+      '<label class="tick"><input type="checkbox" id="wa-son"' + (k.stockOn !== false ? " checked" : "") + "> Customers type <b>STOCK</b> (their goods now), <b>LAST</b> (last notes) or <b>MENU</b> – the app answers</label>" +
+      '<h3 style="margin:6px 0 0">6 · Document template (needed for automatic notes)</h3><p class="sub" style="margin:0;font-size:12.5px">WhatsApp lets a business start a chat only with an approved template. Make it once in Meta (WhatsApp Manager → Message templates → Create): category <b>Utility</b>, name <b>ez_document</b>, language English, header <b>Document</b>, body:<br><i>Dear {{1}}, please find attached {{2}} dated {{3}}. Thank you – EZ Storage.</i><br>When Meta approves it, type the name here. Within 24 h of the customer\'s own message the note goes as a normal message with the full text.</p>' +
+      '<div class="grid2">' + f("wa-tpl", "Template name", k.tplDoc, ' placeholder="ez_document"') + f("wa-tpll", "Language code", k.tplLang || "en", "") + "</div>" +
       '<button class="btn primary" id="wa-save2">Save</button></div>';
   }
   function viewAccess() {
@@ -197,7 +200,7 @@
     if (t.id === "wa-save") { var o = { phoneId: digits(g("wa-pid")), wabaId: digits(g("wa-wid")) }; if (g("wa-tok")) o.token = g("wa-tok"); if (g("wa-sec")) o.appSecret = g("wa-sec"); if (!k.verify) o.verify = rnd(); if (k.on === undefined) o.on = true; save(o, "Saved – now set the webhook (step 2)"); }
     else if (t.id === "wa-onoff") save({ on: k.on === false }, k.on === false ? "WhatsApp switched on" : "WhatsApp switched off");
     else if (t.id === "wa-ver") save({ verify: rnd() }, "Verify token made");
-    else if (t.id === "wa-save2") save({ autoOn: document.getElementById("wa-aon").checked, autoText: g("wa-atx"), tplDoc: g("wa-tpl").replace(/\s+/g, "_").toLowerCase(), tplLang: g("wa-tpll") || "en" });
+    else if (t.id === "wa-save2") save({ autoOn: document.getElementById("wa-aon").checked, notesOn: document.getElementById("wa-non").checked, stockOn: document.getElementById("wa-son").checked, autoText: g("wa-atx"), tplDoc: g("wa-tpl").replace(/\s+/g, "_").toLowerCase(), tplLang: g("wa-tpll") || "en" });
     else if (t.id === "wa-test") {
       var to = norm(g("wa-tn")); if (to.length < 10) { A.toast("Type your number with the country code"); return; }
       t.disabled = true; t.textContent = "Sending…";

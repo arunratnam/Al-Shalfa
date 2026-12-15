@@ -1095,6 +1095,7 @@
         W.prefill = null; W.istk = null; // 8.7.36 item list stock reloads
       }
       A.toast(id ? "Changes saved" : "Saved as " + r.no);
+      if (!id) autoWa(Object.assign({ id: r.id, no: r.no, type: f.getAttribute("data-type") }, data));
       location.hash = "#/wh/m/" + r.id;
     }).catch(function (x) {
       btn.disabled = false;
@@ -1511,12 +1512,14 @@
     var kv = function (k, val) { return "<div><span>" + e(k) + "</span><b>" + e(val || "—") + "</b></div>"; };
     return back("#/wh/customers", "Customers") + '<div class="spread"><h1>' + e(c.name) + '</h1><button class="btn small" data-wa="cust-edit" data-id="' + e(c.id) + '">Edit</button></div>' +
       '<div class="card"><div class="kv">' + kv("Contact person", c.contact) + kv("Phone", c.phone) + kv("Email", c.email) + kv("Address", c.address) +
-      kv("CR / Civil ID", c.crNo) + kv("Status", c.active === false ? "Inactive" : "Active") + "</div>" +
+      kv("CR / Civil ID", c.crNo) + kv("Status", c.active === false ? "Inactive" : "Active") +
+      kv("WhatsApp", c.waAuto ? "✅ Notes sent automatically to " + (c.waPhone || c.phone || "") : (c.waPhone || "") + (c.waPhone ? " · " : "") + "Not automatic") + "</div>" +
       (c.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(c.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a>' +
       '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a>' +
       (itemsOn() ? '<a class="btn" href="#/wh/items/' + e(c.id) + '">📋 Item codes list · ' + custItems(c.id, true).length + " codes</a>" : "") +
-      (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") + "</div>" +
+      (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") +
+      (window.EZWa && EZWa.can() ? '<button class="btn wa-btn" data-wa="stock-wa" data-id="' + e(c.id) + '">💬 Send stock report (WhatsApp)</button>' : "") + "</div>" +
       custStock(c) +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
       (Array.isArray(hist) ? custReportCard(c, hist) : "") +
@@ -1568,6 +1571,27 @@
       return '<a class="wh-moved" href="#/mv/t/' + e(t.id) + '">' + e(EZInv.mvText(t)) + (t.status === "cancelled" ? " · cancelled" : "") + "<small>" + e(t.no || "") + " · " + e(A.fmtDate(t.date)) + " " + e(t.time || "") + " · " + e(t.createdByName || "") + "</small></a>";
     }).join("") + (mv.length > 10 ? '<a class="link" href="#/mv">All moves →</a>' : "") + "</div>";
     return h;
+  }
+  // 8.9.92 company WhatsApp: a new note goes to the customer by itself (customer ticked "send automatically"); the server checks and sends once
+  function autoWa(m) {
+    var c = findCust(m.customerId);
+    if (!c || !c.waAuto || !A.S.callFn) return;
+    pdfOf(m).then(function (doc) { return blobB64(doc.output("blob")); }).then(function (b64) {
+      return A.S.callFn("whatsapp", { op: "note", noteId: m.id, b64: b64, fileName: m.no + " " + (m.customerName || "") + ".pdf" });
+    }).then(function (r) {
+      if (r && r.ok) A.toast("💬 " + m.no + " sent to " + (m.customerName || "the customer") + " on WhatsApp");
+      else if (r && r.error) A.toast("WhatsApp: " + m.no + " not sent – " + r.error);
+    }).catch(function (x) { if (!x.noServer) A.toast("WhatsApp: " + m.no + " not sent – " + (x.message || "")); });
+  }
+  function blobB64(blob) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(",")[1] || ""); }; r.onerror = rej; r.readAsDataURL(blob); }); }
+  function stockBlob(cid) {
+    var c = findCust(cid) || {};
+    return EZInv.stockCust(cid).then(function (l) {
+      var list = l.filter(function (b) { return Math.abs(b.qty) > 1e-9; }), d = EZInv.whRepData(list, cid);
+      var o = { title: "CUSTOMER STOCK", filter: "Customer: " + (c.name || ""), today: A.today(), by: (A.st.user || {}).name || "", pkgName: pkgName, whName: function (id) { return (A.tcfg().warehouses || []).filter(function (w) { return w.id === id; }).map(function (w) { return w.name; })[0] || id; },
+        fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText };
+      return A.P.buildWhStock(d, A.C, o).output("blob");
+    });
   }
   function custStockFile(cid, kind, share) {
     var c = findCust(cid), k = W.cstk;
@@ -1968,6 +1992,10 @@
       '<div class="grid2">' + A.field("contact", "Contact person", "text", c.contact || "", "") + A.field("phone", "Phone", "tel", c.phone || "", 'inputmode="tel"') + "</div>" +
       '<div class="grid2">' + A.field("email", "Email (optional)", "email", c.email || "", "") + A.field("crNo", "CR / Civil ID (optional)", "text", c.crNo || "", "") + "</div>" +
       A.field("address", "Address (optional)", "text", c.address || "", "") +
+      // 8.9.92 company WhatsApp: goods notes go to the customer by themselves
+      '<div class="wa-cbox"><b>💬 WhatsApp</b>' + A.field("waPhone", "WhatsApp number for goods notes (empty = the phone above)", "tel", c.waPhone || "", 'inputmode="tel" placeholder="965 5xxx xxxx"') +
+      '<label class="check"><input type="checkbox" name="waAuto"' + (c.waAuto ? " checked" : "") + "><span>Send every Goods IN / OUT note to this customer on WhatsApp automatically</span></label>" +
+      '<small class="sub">The PDF goes from the company WhatsApp right after the note is saved. The customer can also type STOCK to get their stock.</small></div>' +
       '<div class="field"><label for="f-cnotes">Notes (optional)</label><textarea id="f-cnotes" name="notes">' + e(c.notes || "") + "</textarea></div>" +
       (c.id ? '<label class="check"><input type="checkbox" name="active"' + (c.active === false ? "" : " checked") + "><span>Active customer</span></label>" : "") +
       '<div id="cust-msg" class="banner bad" hidden></div>' +
@@ -1976,7 +2004,9 @@
         ev.preventDefault();
         ev.stopPropagation();
         var f = ev.target, v = {};
-        ["name", "contact", "phone", "email", "crNo", "address", "notes"].forEach(function (k) { var x = f.querySelector('[name="' + k + '"]'); v[k] = x ? x.value.trim() : ""; });
+        ["name", "contact", "phone", "email", "crNo", "address", "notes", "waPhone"].forEach(function (k) { var x = f.querySelector('[name="' + k + '"]'); v[k] = x ? x.value.trim() : ""; });
+        v.waAuto = !!f.querySelector('[name="waAuto"]').checked;
+        if (v.waAuto && String(v.waPhone || v.phone).replace(/\D/g, "").length < 8) { var mm = f.querySelector("#cust-msg"); mm.hidden = false; mm.textContent = "Type the customer's WhatsApp number (or phone) to send notes automatically."; return; }
         if (c.id) v.active = !!f.querySelector('[name="active"]').checked;
         else v.active = true;
         var msg = f.querySelector("#cust-msg");
@@ -2257,13 +2287,19 @@
       if (ix) itemSheet(ix, ix.customerId);
     } else if (a === "cust-edit") {
       customerSheet(findCust(el.getAttribute("data-id")), function () { A.refresh(); });
+    } else if (a === "stock-wa") {
+      var cs2 = findCust(el.getAttribute("data-id"));
+      if (!cs2 || !window.EZWa) return;
+      EZWa.sendSheet({ to: cs2.waPhone || cs2.phone || "", ref: "Stock " + A.today(), fileName: cs2.name + " – stock " + A.today() + ".pdf",
+        caption: "Dear " + cs2.name + ",\nYour stock report as on " + A.fmtDate(A.today()) + " is attached.\n\nType STOCK any time for your goods now.\nEZ Storage",
+        params: [cs2.name, "your stock report", A.fmtDate(A.today())], make: function () { return stockBlob(cs2.id); } });
     } else if (a === "pdf-wa") {
       var mw = findMove(el.getAttribute("data-id"));
       if (!mw || !window.EZWa) return;
       var cw = findCust(mw.customerId) || {}, inW = mw.type === "in";
       EZWa.sendSheet({ to: mw.customerPhone || cw.phone || "", ref: mw.no, fileName: mw.no + " " + (mw.customerName || "") + ".pdf",
         caption: "Dear " + (mw.customerName || "customer") + ",\n" + (inW ? "Goods received" : "Goods delivered") + " – " + mw.no + " dated " + A.fmtDate(mw.date) + " (" + (mw.warehouseName || "") + ").\nPlease find the note attached.\n\nEZ Storage",
-        params: [mw.customerName || "customer", mw.no, A.fmtDate(mw.date)],
+        params: [mw.customerName || "customer", (inW ? "goods received note " : "delivery note ") + mw.no, A.fmtDate(mw.date)],
         make: function () { return pdfOf(mw).then(function (doc) { return doc.output("blob"); }); } });
     } else if (a === "pdf" || a === "pdf-share") {
       var m = findMove(el.getAttribute("data-id"));

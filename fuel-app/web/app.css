@@ -3112,3 +3112,8 @@ html[data-theme="dark"] .rn-ppl span { background: rgba(255,90,110,.14); color: 
 .wa-att { cursor: pointer; }
 .btn.wa-btn { background: linear-gradient(145deg, #25d366, #128c7e); color: #fff; border: 0; }
 @media (prefers-reduced-motion: reduce) { .wa-hero { animation: none; } }
+
+/* 8.9.92 customer WhatsApp box */
+.wa-cbox{border:1px solid rgba(37,211,102,.45);background:rgba(37,211,102,.07);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.wa-cbox>b{color:#128c4a}
+.wa-cbox small{font-size:12px}
