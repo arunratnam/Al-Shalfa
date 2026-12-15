@@ -61,7 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-12, latest) – START HERE
-- Latest web: **8.9.84** (audit-style Expenses report; 8.9.82 rent inside Expenses, fuel + rent in the Expenses report; 8.9.81 rent extra payments; 8.9.80 Accommodation rent page – owners + allowed people; RULES to publish: rentcfg / rentplaces / rentpays / rentphotos; earlier settings/stamp rules too)
+- Latest web: **8.9.84** (rent paid to the Haris; 8.9.83 audit-style Expenses report; 8.9.82 rent inside Expenses, fuel + rent in the Expenses report; 8.9.81 rent extra payments; 8.9.80 Accommodation rent page – owners + allowed people; RULES to publish: rentcfg / rentplaces / rentpays / rentphotos; earlier settings/stamp rules too)
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
   shelf → shelf screens (8.9.34); overtime approval rows as tidy cards (8.9.35); **🔒 Agent commission** (`web/commission.js`, 8.9.36) – main owner +
