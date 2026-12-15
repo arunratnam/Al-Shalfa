@@ -3073,6 +3073,7 @@ html[data-theme="dark"] .rn-ppl span { background: rgba(255,90,110,.14); color: 
 .rn-ctdiff { font-size: 13px; padding: 7px 10px; border-radius: 9px; background: rgba(245, 158, 11, .12); color: var(--ink); border: 1px solid rgba(245, 158, 11, .45); }
 .rn-norc { color: #b45309; font-weight: 600; }
 /* 8.9.87 rent: optional details folded away */
+.rn-pre { background: #e8f7ee; color: #146c3a; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 .rn-more { border: 1px dashed var(--line, #ddd); border-radius: 12px; padding: 10px 12px; }
 .rn-more > summary { cursor: pointer; font-weight: 600; color: var(--muted, #666); font-size: 14px; }
 .rn-more[open] > summary { color: var(--ez-red, #c8102e); }

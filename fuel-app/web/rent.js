@@ -292,8 +292,8 @@
     var p = s.pay; if (!p || !num(p.amount)) return "";
     return '<div class="rn-paid">✅ ' + kd3(p.amount) + " KD paid " + e(A.fmtDate(p.paidOn)) + " · " + e(METHODS[p.method] || p.method || "") +
       (p.method === "cheque" && p.chequeNo ? " no. " + e(p.chequeNo) + (p.bank ? " (" + e(p.bank) + ")" : "") + (p.chequeDate && p.chequeDate !== p.paidOn ? " dated " + e(A.fmtDate(p.chequeDate)) : "") : "") +
-      (p.method === "transfer" && p.ref ? " · ref " + e(p.ref) : "") + (p.method === "cash" && p.handedBy ? " · handed by " + e(p.handedBy) : "") + (p.paidTo ? " · to " + e(p.paidTo) : "") + (p.rcptNo ? " · 🧾 receipt " + e(p.rcptNo) + (p.rcptDate ? " (" + e(A.fmtDate(p.rcptDate)) + ")" : "") : "") +
-      ((p.photoIds || []).length ? ' · <button class="link" data-rn="rcpt" data-v="' + e(p.id) + '">📷 Receipt (' + p.photoIds.length + ")</button>" : ' · <span class="rn-norc">⚠ no receipt yet</span>') + (p.note ? "<br><i>" + e(p.note) + "</i>" : "") + "</div>";
+      (p.method === "transfer" && p.ref ? " · ref " + e(p.ref) : "") + (p.method === "cash" && p.handedBy ? " · handed by " + e(p.handedBy) : "") + (p.paidTo ? " · to " + e(p.paidTo) + (p.paidPhone ? " (" + e(p.paidPhone) + ")" : "") : "") + (p.rcptNo ? " · 🧾 receipt " + e(p.rcptNo) + (p.rcptDate ? " (" + e(A.fmtDate(p.rcptDate)) + ")" : "") : "") +
+      ((p.photoIds || []).length ? ' · <button class="link" data-rn="rcpt" data-v="' + e(p.id) + '">📷 Receipt (' + p.photoIds.length + ")</button>" : "") + (p.note ? "<br><i>" + e(p.note) + "</i>" : "") + "</div>";
   }
   function viewMonth() {
     var ym = R.ym, list = R.places.filter(function (p) { return inMonth(p, ym); });
@@ -473,37 +473,40 @@
   }
 
   /* ---------- sheets ---------- */
-  function placeSheet(id) {
-    var p = id ? place(id) || {} : {}, r = id ? rentFor(p, ymNow()) : "";
+  function placeSheet(id, pre) {
+    var p = id ? place(id) || {} : (pre || {}), r = id ? rentFor(p, ymNow()) : (p.rent || "");
     var f = function (k, lbl, v, extra) { return '<div class="field"><label>' + lbl + '</label><input id="rn-' + k + '" value="' + e(v == null ? "" : v) + '"' + (extra || "") + "></div>"; };
     var months = []; for (var i = -24; i <= 2; i++) months.push(addYm(ymNow(), i));
+    var ctN = ["area", "paci", "flatNo", "floor", "block", "plot", "tenant", "landlord", "landlordRep", "start", "end"].filter(function (k) { return p[k]; }).length;
+    // 8.9.88 (owner): the form is short – name, rent, due day, who gets it. The contract details are fixed data, filled once (Word upload) and folded away.
     A.sheet("<h2>" + (id ? "Edit accommodation" : "New accommodation") + '</h2><div class="stack">' +
+      (pre && !id ? '<div class="rn-pre">✅ Contract details are filled in – check the name and rent, then tap <b>Save</b>.</div>' : "") +
       f("nm", "Name (for example “Mahboula flat 12”)", p.name) +
-      '<div class="card rn-ctf"><div class="eyebrow">📄 Contract details (fixed – from the agreement)</div>' +
+      (id ? '<div class="grid2">' : '<div class="grid2">' + f("rt", "Monthly rent (KD)", r, ' inputmode="decimal"')) +
+      '<div class="field"><label>Due on day</label><select id="rn-dd" data-nosearch>' + Array.apply(null, Array(28)).map(function (_, i) { return '<option value="' + (i + 1) + '"' + (num(p.dueDay || 1) === i + 1 ? " selected" : "") + ">" + (i + 1) + ordinal(i + 1) + " of the month</option>"; }).join("") + "</select></div>" +
+      (id ? '<div class="field"><label>Monthly rent</label><input value="' + kd3(r) + ' KD – use 💱 Change rent" disabled></div>' : "") + "</div>" +
+      '<div class="field"><label>Rent is paid to</label><div class="chips" id="rn-col">' + Object.keys(COLL).map(function (k) { return '<button type="button" class="chip' + ((id ? collOf(p) : p.collector || "haris") === k ? " on" : "") + '" data-v="' + k + '">' + COLL[k] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="grid2">' + f("hn", "Name (optional)", p.harisName) + f("hp", "Mobile number", p.harisPhone, ' inputmode="tel"') + "</div>" +
+      '<details class="rn-more"' + (pre && !id ? " open" : "") + '><summary>📄 Contract details' + (ctN ? " · " + ctN + " filled ✓" : " – upload the Word contract, it fills them") + '</summary><div class="stack" style="margin-top:8px">' +
       '<div class="field"><label>📎 Contract file – Word, PDF or photo (a Word contract fills the details below by itself)</label><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="btn small">📎 Choose file<input type="file" id="rn-cf" accept=".docx,.pdf,.doc,image/*,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label><span class="sub" id="rn-cfn">' + (p.cfile ? "📎 " + e(p.cfile.name) + ' <button type="button" class="link" id="rn-cfx">Remove</button>' : "No file yet") + "</span></div></div>" +
       '<div class="grid2">' + f("ar", "Area", p.area) + f("pc", "PACI no. (الرقم الآلي)", p.paci, ' inputmode="numeric"') + "</div>" +
       '<div class="grid2">' + f("fn", "Flat no.", p.flatNo) + f("fl", "Floor", p.floor) + "</div>" +
       '<div class="grid2">' + f("bl", "Block (قطعة)", p.block) + f("pl", "Plot (قسيمة)", p.plot) + "</div>" +
       f("ad", "Street / address (optional)", p.address) + f("us", "Use", p.use || "Staff housing") +
       f("tn", "Tenant (our company on the contract)", toEn(p.tenant), ' dir="auto"') + f("tr", "Signed for us by", toEn(p.tenantRep), ' dir="auto"') +
+      '<div class="grid2">' + f("ll", "Landlord / owner / company", toEn(p.landlord), ' dir="auto"') + f("lp", "Landlord mobile (optional)", p.landlordPhone, ' inputmode="tel"') + "</div>" +
       f("lr", "Landlord's representative", toEn(p.landlordRep), ' dir="auto"') + f("lc", "Representative Civil ID", p.landlordCid, ' inputmode="numeric"') +
       '<div class="grid2">' + f("cr", "Rent written in the contract (KD)", p.ctRent || "", ' inputmode="decimal"') + f("no", "Notice to leave (months before the end)", p.notice || 1, ' inputmode="numeric"') + "</div>" +
-      '<div class="field"><label>Electricity & water</label><div class="chips" id="rn-ut">' + Object.keys(UTIL).map(function (k) { return '<button type="button" class="chip' + ((p.util || "landlord") === k ? " on" : "") + '" data-v="' + k + '">' + UTIL[k] + "</button>"; }).join("") + "</div></div></div>" +
-      '<div class="field"><label>Rent is paid to</label><div class="chips" id="rn-col">' + Object.keys(COLL).map(function (k) { return '<button type="button" class="chip' + ((id ? collOf(p) : "haris") === k ? " on" : "") + '" data-v="' + k + '">' + COLL[k] + "</button>"; }).join("") + "</div></div>" +
-      '<div class="grid2">' + f("hn", "Haris name (optional)", p.harisName) + f("hp", "Haris mobile", p.harisPhone, ' inputmode="tel"') + "</div>" +
-      '<div class="grid2">' + f("ll", "Landlord / owner / company", toEn(p.landlord), ' dir="auto"') + f("lp", "Landlord mobile (optional)", p.landlordPhone, ' inputmode="tel"') + "</div>" +
-      (id ? "" : '<div class="grid2">' + f("rt", "Monthly rent (KD)", r, ' inputmode="decimal"') + "") +
-      (id ? '<div class="grid2">' : "") + '<div class="field"><label>Due on day</label><select id="rn-dd" data-nosearch>' + Array.apply(null, Array(28)).map(function (_, i) { return '<option value="' + (i + 1) + '"' + (num(p.dueDay || 1) === i + 1 ? " selected" : "") + ">" + (i + 1) + ordinal(i + 1) + " of the month</option>"; }).join("") + "</select></div>" +
-      (id ? '<div class="field"><label>Monthly rent</label><input value="' + kd3(r) + ' KD – use 💱 Change rent" disabled></div>' : "") + "</div>" +
-      '<div class="field"><label>Usually paid by</label><div class="chips" id="rn-how">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + ((p.payHow || "cheque") === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
-      '<details class="rn-more"><summary>More details (optional) – bank, deposit, note, photos</summary><div class="stack" style="margin-top:8px">' + f("bk", "Bank / account / IBAN (optional)", p.bank) +
       '<div class="grid2">' + f("cs", "Contract start", p.start, ' type="date"') + f("ce", "Contract end (reminder 60 days before)", p.end, ' type="date"') + "</div>" +
+      '<div class="field"><label>Electricity & water</label><div class="chips" id="rn-ut">' + Object.keys(UTIL).map(function (k) { return '<button type="button" class="chip' + ((p.util || "landlord") === k ? " on" : "") + '" data-v="' + k + '">' + UTIL[k] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="field"><label>Usually paid by</label><div class="chips" id="rn-how">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + ((p.payHow || "cheque") === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
+      f("bk", "Bank / account / IBAN (optional)", p.bank) +
       '<div class="grid2">' + f("dp", "Deposit KD (optional)", p.deposit || "", ' inputmode="decimal"') +
       '<div class="field"><label>Track payments from</label><select id="rn-fm" data-nosearch>' + months.map(function (m) { return '<option value="' + m + '"' + ((p.from || ymNow()) === m ? " selected" : "") + ">" + monName(m) + "</option>"; }).join("") + "</select></div></div>" +
-      f("nt", "Note (optional)", p.note) + photoBox(p.photoIds, "📄 Contract photos (up to 4)") + "</div></details>" +
-      '<p class="sub" style="margin:0">Months before “Track payments from” are not counted. Choose an earlier month to record rent you already paid.</p>' +
+      '<p class="sub" style="margin:0">Months before “Track payments from” are not counted.</p>' +
+      f("nt", "Note (optional)", p.note) + photoBox(id ? p.photoIds : [], "📄 Contract photos (up to 4)") + "</div></details>" +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rn-go">Save</button></div></div>', function (el, close) {
-      var how = p.payHow || "cheque", col = id ? collOf(p) : "haris";
+      var how = p.payHow || "cheque", col = id ? collOf(p) : p.collector || "haris";
       var util = p.util || "landlord", cfile = p.cfile || null, cnew = null, cgone = false;
       el.querySelector("#rn-ut").onclick = function (ev) { var b = ev.target.closest("[data-v]"); if (!b) return; util = b.getAttribute("data-v"); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); };
       function cfName() { var n = el.querySelector("#rn-cfn"), c = cnew || (!cgone && cfile); n.innerHTML = c ? "📎 " + e(c.name) + ' <button type="button" class="link" id="rn-cfx">Remove</button>' : "No file yet"; var x = el.querySelector("#rn-cfx"); if (x) x.onclick = function () { cnew = null; cgone = true; cfName(); }; }
@@ -528,7 +531,7 @@
       };
       el.querySelector("#rn-col").onclick = function (ev) { var b = ev.target.closest("[data-v]"); if (!b) return; col = b.getAttribute("data-v"); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); };
       el.querySelector("#rn-how").onclick = function (ev) { var b = ev.target.closest("[data-v]"); if (!b) return; how = b.getAttribute("data-v"); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); };
-      var savePh = wirePhotos(el, p.photoIds, 4);
+      var savePh = wirePhotos(el, id ? p.photoIds : [], 4);
       el.querySelector("#rn-go").onclick = function () {
         var g = function (k) { var x = el.querySelector("#rn-" + k); return x ? x.value.trim() : ""; };
         var d = { name: g("nm"), area: g("ar"), address: g("ad"), landlord: g("ll"), landlordPhone: g("lp"), collector: col, harisName: g("hn"), harisPhone: g("hp"),
@@ -541,13 +544,13 @@
         if (id && p.end !== d.end) d.notified = (p.notified || []).filter(function (x) { return x.indexOf("end|") !== 0; });
         var btn = this; btn.disabled = true; btn.textContent = "Saving…";
         var cfSave = cnew ? db().collection("rentphotos").add({ data: cnew.data, name: cnew.name, mime: cnew.mime, size: cnew.size, at: Date.now(), byUid: me().uid, kind: "contract" }).then(function (r) { return { id: r.id, name: cnew.name, mime: cnew.mime, size: cnew.size, at: Date.now(), by: me().name || "" }; }) : Promise.resolve(cgone ? null : cfile);
-        var oldCf = p.cfile && p.cfile.id;
-        cfSave.then(function (cf) { d.cfile = cf; if (oldCf && (!cf || cf.id !== oldCf)) db().collection("rentphotos").doc(oldCf).delete().catch(function () {}); return savePh(p.photoIds); }).then(function (ids) {
+        var oldCf = id && p.cfile && p.cfile.id;
+        cfSave.then(function (cf) { d.cfile = cf; if (oldCf && (!cf || cf.id !== oldCf)) db().collection("rentphotos").doc(oldCf).delete().catch(function () {}); return savePh(id ? p.photoIds : []); }).then(function (ids) {
           d.photoIds = ids;
           if (id) { d.history = FV().arrayUnion(hist("Details changed")); return db().collection("rentplaces").doc(id).update(d); }
           Object.assign(d, { staff: [], staffNames: {}, others: [], active: true, notified: [], at: Date.now(), by: me().name || "", byUid: me().uid, history: [hist("Added · " + kd3(d.rates[0].amount) + " KD a month from " + monName(d.from))] });
           return db().collection("rentplaces").add(d).then(function (ref) { id = ref.id; });
-        }).then(function () { close(); A.toast("Saved"); if (!p.id) location.hash = "#/rent/p/" + id; }).catch(function (er) { btn.disabled = false; btn.textContent = "Save"; A.toast(errText(er)); });
+        }).then(function () { close(); A.toast("Saved"); if (!p.id || !place(p.id)) location.hash = "#/rent/p/" + id; }).catch(function (er) { btn.disabled = false; btn.textContent = "Save"; A.toast(errText(er)); });
       };
     });
   }
@@ -601,10 +604,10 @@
     var f = function (k, lbl, v, extra) { return '<div class="field"><label>' + lbl + '</label><input id="rn-' + k + '" value="' + e(v == null ? "" : v) + '"' + (extra || "") + "></div>"; };
     A.sheet("<h2>💵 Rent paid · " + e(p.name) + '</h2><p class="sub" style="margin:-4px 0 10px">' + e(monName(ym)) + " · rent " + kd3(s.due) + " KD · due " + e(A.fmtDate(s.dd)) + "</p>" +
       '<div class="stack"><div class="grid2">' + f("pa", "Amount paid (KD)", old.amount > 0 ? r3(old.amount) : s.due, ' inputmode="decimal"') + f("pd", "Paid on", old.paidOn || A.today(), ' type="date"') + "</div>" +
-      '<div class="field"><label>How</label><div class="chips" id="rn-pm">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + (how === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
-      '<div class="grid2">' + f("rn", "🧾 Receipt no.", old.rcptNo) + f("pt", "Paid to", old.paidTo || collText(p)) + "</div>" +
-      photoBox(old.photoIds, "🧾 Receipt photo – can be added later") +
-      '<details class="rn-more"' + (old.chequeNo || old.ref || old.note || old.rcptDate ? " open" : "") + '><summary>More details (optional)</summary><div class="stack" style="margin-top:8px">' +
+      '<div class="field"><label>Payment mode</label><div class="chips" id="rn-pm">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + (how === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="grid2">' + f("pt", "Paid to (person)", old.paidTo || collText(p)) + f("pp", "Their mobile number", old.paidPhone || collPhone(p), ' inputmode="tel"') + "</div>" +
+      '<details class="rn-more"' + (old.chequeNo || old.ref || old.note || old.rcptDate || old.rcptNo || (old.photoIds || []).length ? " open" : "") + '><summary>More details (optional) – receipt, cheque no., note</summary><div class="stack" style="margin-top:8px">' +
+      f("rn", "🧾 Receipt no.", old.rcptNo) + photoBox(old.photoIds, "🧾 Receipt photo") +
       '<div class="rn-m" data-m="cheque"><div class="grid2">' + f("cn", "Cheque number", old.chequeNo) + f("cb", "Bank", old.bank || p.bank) + "</div>" + f("cd", "Cheque date (if post-dated)", old.chequeDate || "", ' type="date"') + "</div>" +
       '<div class="rn-m" data-m="transfer">' + f("tr", "Transfer / WAMD reference", old.ref) + "</div>" +
       '<div class="rn-m" data-m="cash">' + f("hb", "Handed over by", old.handedBy || me().name || "") + "</div>" +
@@ -621,7 +624,7 @@
         if (!g("pd")) { A.toast("Choose the date"); return; }
         var d = { placeId: p.id, placeName: p.name, ym: ym, due: s.due, amount: amt, paidOn: g("pd"), method: how,
           chequeNo: how === "cheque" ? g("cn") : "", bank: how === "cheque" ? g("cb") : "", chequeDate: how === "cheque" ? g("cd") : "", ref: how === "transfer" ? g("tr") : "",
-          handedBy: how === "cash" ? g("hb") : "", paidTo: g("pt"), rcptNo: g("rn"), rcptDate: g("rd"), note: g("pn"), by: me().name || "", byUid: me().uid, at: Date.now() };
+          handedBy: how === "cash" ? g("hb") : "", paidTo: g("pt"), paidPhone: g("pp"), rcptNo: g("rn"), rcptDate: g("rd"), note: g("pn"), by: me().name || "", byUid: me().uid, at: Date.now() };
         var btn = this; btn.disabled = true; btn.textContent = "Saving…";
         savePh(old.photoIds).then(function (ids) {
           d.photoIds = ids;
@@ -728,12 +731,12 @@
   }
   function xls(year) {
     var ms = year ? yearMonths() : [R.ym];
-    var pay = [["Month", "Accommodation", "Area", "Rent paid to", "Due date", "Rent KD", "Staff living", "KD per person", "Paid KD", "Paid on", "How", "Cheque no", "Bank", "Cheque date", "Reference", "Handed by", "Received by", "Receipt no", "Receipt date", "Receipt photos", "Still to pay KD", "Status", "Note"]];
+    var pay = [["Month", "Accommodation", "Area", "Rent paid to", "Due date", "Rent KD", "Staff living", "KD per person", "Paid KD", "Paid on", "How", "Cheque no", "Bank", "Cheque date", "Reference", "Handed by", "Received by", "Their mobile", "Receipt no", "Receipt date", "Receipt photos", "Still to pay KD", "Status", "Note"]];
     ms.forEach(function (m) {
       R.places.forEach(function (p) {
         if (!inMonth(p, m)) return;
         var s = stateOf(p, m), q = s.pay || {}, n = people(p);
-        pay.push([monName(m), p.name, p.area || "", collText(p), s.dd, s.due, n, n ? r3(s.due / n) : 0, s.paid, q.paidOn || "", (METHODS[q.method] || "").replace(/^\S+\s/, ""), q.chequeNo || "", q.bank || "", q.chequeDate || "", q.ref || "", q.handedBy || "", q.paidTo || "", q.rcptNo || "", q.rcptDate || "", (q.photoIds || []).length, s.left, ST[s.state][1].replace(/^\S+\s/, ""), q.note || ""]);
+        pay.push([monName(m), p.name, p.area || "", collText(p), s.dd, s.due, n, n ? r3(s.due / n) : 0, s.paid, q.paidOn || "", (METHODS[q.method] || "").replace(/^\S+\s/, ""), q.chequeNo || "", q.bank || "", q.chequeDate || "", q.ref || "", q.handedBy || "", q.paidTo || "", q.paidPhone || "", q.rcptNo || "", q.rcptDate || "", (q.photoIds || []).length, s.left, ST[s.state][1].replace(/^\S+\s/, ""), q.note || ""]);
       });
     });
     var xs = [["Month", "Accommodation", "What for", "Details", "Amount KD", "Paid on", "How", "Receipt no", "Receipt photos", "Note", "By"]];
@@ -784,7 +787,7 @@
         el2.querySelector("#rn-ugo").onclick = function () {
           var pay = payOf(p, R.ym) || {};
           var ref = db().collection("rentpays").doc(p.id + "_" + R.ym);
-          ((pay.extras || []).length ? ref.update({ amount: 0, paidOn: "", method: "", chequeNo: "", bank: "", chequeDate: "", ref: "", handedBy: "", paidTo: "", rcptNo: "", rcptDate: "", note: "", photoIds: [] }) : ref.delete()).then(function () {
+          ((pay.extras || []).length ? ref.update({ amount: 0, paidOn: "", method: "", chequeNo: "", bank: "", chequeDate: "", ref: "", handedBy: "", paidTo: "", paidPhone: "", rcptNo: "", rcptDate: "", note: "", photoIds: [] }) : ref.delete()).then(function () {
             (pay.photoIds || []).forEach(function (id) { db().collection("rentphotos").doc(id).delete().catch(function () {}); });
             db().collection("rentplaces").doc(p.id).update({ history: FV().arrayUnion(hist(monName(R.ym) + ": payment removed")) }).catch(function () {});
             close(); A.toast("Payment removed");
@@ -874,7 +877,23 @@
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {
-      rent: function (parts) { A = window.EZApp; if (parts && parts[1] === "p" && parts[2]) return viewPlace(parts[2]); return view(); }
+      rent: function (parts) {
+        A = window.EZApp; if (parts && parts[1] === "p" && parts[2]) return viewPlace(parts[2]);
+        if (parts && parts[1] === "fill" && parts[2]) { // 8.9.88: a private link (sent to the owner, never in the code) opens New accommodation filled in
+          var raw = parts.slice(2).join("/");
+          var tries = 0;
+          (function go() {
+            if (!R.loaded && tries++ < 25) { setTimeout(go, 300); return; }
+            try { history.replaceState(null, "", "#/rent"); } catch (x) {}
+            if (!can()) { A.toast("Only the owners and allowed people"); return; }
+            var o; try { o = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, "+").replace(/_/g, "/"))))); } catch (x) { A.toast("This link is broken"); return; }
+            var dup = R.places.filter(function (q) { return q.name === o.name; })[0];
+            if (dup) { A.toast("“" + o.name + "” is already saved"); location.hash = "#/rent/p/" + dup.id; return; }
+            placeSheet(null, o);
+          })();
+        }
+        return view();
+      }
     },
     menu: function () {
       A = window.EZApp;
