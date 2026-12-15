@@ -1121,7 +1121,16 @@
   // ------------------------------------------------------------------ registration
 
   // shared with the customer movement ledger import (ledger.js)
-  window.EZSheet = { xlsx: readXlsx, book: readXlsxBook, csv: readCsv, docx: readDocx };
+  /** 8.9.85: Word (.docx) → plain text, one line per paragraph (contracts) */
+  function docxText(buf) {
+    return unzip(buf).then(function (z) {
+      if (!z["word/document.xml"]) throw new Error("This is not a Word (.docx) file.");
+      return Array.prototype.map.call(xmlOf(z["word/document.xml"]).getElementsByTagName("w:p"), function (p) {
+        return Array.prototype.map.call(p.getElementsByTagName("w:t"), function (t) { return t.textContent; }).join("");
+      }).join("\n");
+    });
+  }
+  window.EZSheet = { xlsx: readXlsx, book: readXlsxBook, csv: readCsv, docx: readDocx, docxText: docxText };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
