@@ -1141,6 +1141,7 @@
       '<div class="btn-row" style="margin-bottom:16px">' +
       (A.canShare() ? '<button class="btn primary" data-wa="pdf-share" data-id="' + e(m.id) + '">Share on WhatsApp</button>' : "") +
       '<button class="btn' + (A.canShare() ? "" : " primary") + '" data-wa="pdf" data-id="' + e(m.id) + '">Download PDF</button>' +
+      (window.EZWa && EZWa.can() ? '<button class="btn wa-btn" data-wa="pdf-wa" data-id="' + e(m.id) + '">💬 Send by WhatsApp (EZ)</button>' : "") +
       (canEdit(m) ? '<a class="btn" href="#/wh/edit/' + e(m.id) + '">Edit</a>' : "") +
       (damaged(m).length ? '<button class="btn bad" data-wa="dmg-rep" data-id="' + e(m.id) + '">📄 Damage report</button>' : "") +
       (isIn && window.EZScan ? '<button class="btn" data-wa="labels" data-id="' + e(m.id) + '">🏷️ Pallet labels (QR)</button>' : "") + "</div>" +
@@ -2256,6 +2257,14 @@
       if (ix) itemSheet(ix, ix.customerId);
     } else if (a === "cust-edit") {
       customerSheet(findCust(el.getAttribute("data-id")), function () { A.refresh(); });
+    } else if (a === "pdf-wa") {
+      var mw = findMove(el.getAttribute("data-id"));
+      if (!mw || !window.EZWa) return;
+      var cw = findCust(mw.customerId) || {}, inW = mw.type === "in";
+      EZWa.sendSheet({ to: mw.customerPhone || cw.phone || "", ref: mw.no, fileName: mw.no + " " + (mw.customerName || "") + ".pdf",
+        caption: "Dear " + (mw.customerName || "customer") + ",\n" + (inW ? "Goods received" : "Goods delivered") + " – " + mw.no + " dated " + A.fmtDate(mw.date) + " (" + (mw.warehouseName || "") + ").\nPlease find the note attached.\n\nEZ Storage",
+        params: [mw.customerName || "customer", mw.no, A.fmtDate(mw.date)],
+        make: function () { return pdfOf(mw).then(function (doc) { return doc.output("blob"); }); } });
     } else if (a === "pdf" || a === "pdf-share") {
       var m = findMove(el.getAttribute("data-id"));
       if (!m) return;

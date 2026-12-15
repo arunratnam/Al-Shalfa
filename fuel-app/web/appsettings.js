@@ -36,7 +36,8 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      shelfCard() + mfgCard() + itemsCard() + qmCard();
+      shelfCard() + mfgCard() + itemsCard() + qmCard() +
+      '<div class="section-title"><h2>💬 WhatsApp connection</h2></div><a class="card item" href="#/wa/set"><div class="main"><b>Company WhatsApp inside the app</b><span>Connect Meta\'s WhatsApp Business Platform: chats, auto-reply, goods notes to customers</span></div><div class="side">›</div></a>';
   }
   // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main owner only; server: functions/quickmove.js)
   var Q = { cfg: null, out: [], log: [], subs: [], uid: "" };

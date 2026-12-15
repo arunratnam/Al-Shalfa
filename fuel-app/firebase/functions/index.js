@@ -125,3 +125,8 @@ const qm = require("./quickmove");
 exports.qmWebhook = qm.qmWebhook;
 exports.qmNoteOut = qm.qmNoteOut;
 exports.quickmove = qm.quickmove;
+
+// 8.9.91 WhatsApp (Meta Cloud API, no other app): waHook (Meta's webhook), whatsapp (send / test / media)
+const wa = require("./whatsapp");
+exports.waHook = wa.waHook;
+exports.whatsapp = wa.whatsapp;

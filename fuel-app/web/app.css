@@ -3077,3 +3077,38 @@ html[data-theme="dark"] .rn-ppl span { background: rgba(255,90,110,.14); color: 
 .rn-more { border: 1px dashed var(--line, #ddd); border-radius: 12px; padding: 10px 12px; }
 .rn-more > summary { cursor: pointer; font-weight: 600; color: var(--muted, #666); font-size: 14px; }
 .rn-more[open] > summary { color: var(--ez-red, #c8102e); }
+
+/* 8.9.91 WhatsApp (whatsapp.js) */
+.wa-hero { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 18px; margin-bottom: 12px; color: #fff;
+  background: linear-gradient(120deg, #7a0d14, #c8102e 55%, #ef5350); background-size: 200% 200%; animation: waFlow 9s ease infinite; box-shadow: 0 8px 24px rgba(200,16,46,.25); }
+.wa-hero b { display: block; font-size: 18px; } .wa-hero span { font-size: 13px; opacity: .9; }
+.wa-hi { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: linear-gradient(145deg, #25d366, #128c7e); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 4px 12px rgba(0,0,0,.25); flex: none; }
+@keyframes waFlow { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+.wa-tabs { margin-bottom: 10px; flex-wrap: wrap; } .wa-tabs .chip { text-decoration: none; }
+.wa-av { background: linear-gradient(145deg, #25d366, #128c7e) !important; color: #fff !important; }
+.wa-row.unread b { font-weight: 800; } .wa-row .main span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+.wa-row .side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.wa-badge { background: #25d366; color: #fff; border-radius: 999px; font-size: 12px; font-weight: 700; padding: 1px 8px; }
+.wa-open { color: #1a9e55; } .wa-cu { font-size: 11px; color: var(--muted, #888); font-weight: 500; }
+.wa-chat { margin-bottom: 16px; padding: 0 !important; overflow: hidden; display: flex; flex-direction: column; }
+.wa-ch { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line, #eee); }
+.wa-ch small { display: block; color: var(--muted, #888); }
+.wa-link { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line, #eee); font-size: 13px; }
+.wa-link select { flex: 1; min-width: 0; }
+.wa-msgs { height: max(240px, calc(100dvh - 500px)); min-height: 240px; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px;
+  background: color-mix(in srgb, var(--bg, #f4f1ec) 92%, #25d366 8%); }
+.wa-b { max-width: 82%; padding: 7px 10px 5px; border-radius: 12px; box-shadow: 0 1px 1px rgba(0,0,0,.08); font-size: 14.5px; white-space: pre-wrap; word-wrap: break-word; }
+.wa-b.in { align-self: flex-start; background: var(--card, #fff); border-top-left-radius: 3px; }
+.wa-b.out { align-self: flex-end; background: #d9fdd3; color: #111; border-top-right-radius: 3px; }
+.wa-b.auto { background: #fff4d6; }
+.wa-m { font-size: 11px; opacity: .65; text-align: right; margin-top: 2px; }
+.wa-tk { font-style: normal; } .wa-tk.read { color: #34b7f1; opacity: 1; } .wa-tk.bad { color: #c8102e; }
+.wa-er { font-size: 12px; color: #c8102e; margin-top: 3px; }
+.wa-file { display: block; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 8px 10px; margin-bottom: 4px; background: rgba(0,0,0,.06); font: inherit; cursor: pointer; color: inherit; }
+.wa-win { font-size: 12.5px; padding: 6px 14px; } .wa-win.ok { color: #1a9e55; } .wa-win.no { color: #b26a00; background: #fff4d6; }
+.wa-comp { display: flex; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--line, #eee); }
+.wa-comp textarea { flex: 1; resize: none; min-height: 42px; max-height: 140px; border-radius: 21px; padding: 10px 14px; }
+.wa-send { border-radius: 50% !important; width: 44px; height: 44px; padding: 0 !important; background: linear-gradient(145deg, #25d366, #128c7e) !important; border: 0 !important; }
+.wa-att { cursor: pointer; }
+.btn.wa-btn { background: linear-gradient(145deg, #25d366, #128c7e); color: #fff; border: 0; }
+@media (prefers-reduced-motion: reduce) { .wa-hero { animation: none; } }

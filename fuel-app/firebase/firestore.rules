@@ -571,6 +571,27 @@ service cloud.firestore {
       allow read, create: if isOffice();
       allow update, delete: if isAdmin();
     }
+    // ---- 8.9.91 WhatsApp (Meta Cloud API): keys main owner only; inbox for the main owner + the people on wacfg/main.uids; messages written by the server ----
+    function waOk() {
+      return isMainOwner() || (active() && exists(/databases/$(database)/documents/wacfg/main)
+        && request.auth.uid in get(/databases/$(database)/documents/wacfg/main).data.get('uids', []));
+    }
+    match /wakeys/{id} {
+      allow read, write: if isMainOwner();
+    }
+    match /wacfg/{id} {
+      allow read: if waOk();
+      allow write: if isMainOwner();
+    }
+    match /wachats/{id} {
+      allow read: if waOk();
+      allow update: if waOk() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread', 'customerId', 'customerName', 'note']);
+      allow delete: if isMainOwner();
+    }
+    match /wamsgs/{id} {
+      allow read: if waOk();
+      allow write: if false;
+    }
     match /qmkeys/{id} {
       allow read, write: if isMainOwner();
     }
