@@ -2918,13 +2918,15 @@
   var TIME_DEFAULTS = {
     // each company's starting values come from config.js; the admin changes them later in Company settings
     warehouses: C.warehouses || [{ id: "ardiya", name: "Ardiya" }, { id: "shuaiba", name: "Shuaiba" }, { id: "mina", name: "Mina Abdulla" }, { id: "yard", name: "Open Yard" }],
-    shifts: C.shifts || [{ id: "morning", name: "Morning", start: "06:00", end: "15:00", otFrom: "15:00" }, { id: "day", name: "Day", start: "08:00", end: "18:00", otFrom: "19:00" }],
+    shifts: C.shifts || [{ id: "morning", name: "Morning", start: "06:00", end: "16:00", otFrom: "16:00" }, { id: "day", name: "Day", start: "08:00", end: "18:00", otFrom: "18:00" }],
     // calc 1 = overtime is the time worked after the shift's "OT from" time, paid hourKD per hour (Friday / holidays: every hour),
     // rounded down to roundTo minutes; calc 0 = the older rule (hours beyond standardHours, salary-based rates ×normal/rest/holiday)
     ot: Object.assign({ calc: 1, hourKD: 1.5, roundTo: 30, standardHours: 10, daysPerMonth: 26, hoursPerDay: 8, normal: 1.25, rest: 1.5, holiday: 2, restDay: 5, roundMin: 15 }, C.ot || {}),
     holidays: []
   };
 
+  var WORK_MIN = 600; // 8.9.72: the normal working day is 10 hours
+  function hhmmOf(min) { min = ((min % 1440) + 1440) % 1440; return ("0" + Math.floor(min / 60)).slice(-2) + ":" + ("0" + (min % 60)).slice(-2); }
   var REG_SHIFTS = [{ id: "regular", name: "Regular", start: "08:00", end: "17:00", noOt: true }, { id: "regular6", name: "Regular", start: "06:00", end: "17:00", noOt: true }];
   function tcfg() {
     var s = st.settings || {}, d = TIME_DEFAULTS;
@@ -2934,6 +2936,9 @@
     // 8.6.4 (owner): a "Regular" shift is always offered – fixed working time, clock in / out, never overtime
     // 8.6.5 (owner): also "Regular 6 to 5 pm, no O/T". Built-in ones are added when missing (name / times can be changed, not removed).
     REG_SHIFTS.forEach(function (r) { if (!shifts.some(function (x) { return x.id === r.id; })) shifts.push(Object.assign({}, r)); });
+    // 8.9.72 (owner: "regular working is 10 hours – 8 am starts → OT from 6 pm, 6 am starts → OT from 4 pm"): every shift with overtime
+    // ends, and its overtime starts, exactly 10 hours after its start time (a saved "Overtime from" / end time no longer counts)
+    shifts = shifts.map(function (x) { if (x.noOt) return x; var e = hhmmOf(minsOf(x.start) + WORK_MIN); return Object.assign({}, x, { end: e, otFrom: e }); });
     return { warehouses: s.warehouses && s.warehouses.length ? s.warehouses : d.warehouses, shifts: shifts,
       ot: ot, holidays: s.holidays || [], mapsKey: s.mapsKey || C.mapsKey || "" };
   }
@@ -3018,6 +3023,12 @@
   function shiftLabel(sh) { return sh.name + " " + sh.start + "–" + sh.end + (sh.noOt ? " · no OT" : ""); }
   /** When overtime starts for a shift: its "Overtime from" time, or when the shift ends. */
   function otFromOf(sh) { return sh && sh.otFrom ? sh.otFrom : sh && sh.end ? sh.end : "18:00"; }
+  /** 8.9.72: the moment overtime starts on this date = shift start + 10 h (past midnight goes to the next day) */
+  function otFromMs(date, sh) {
+    var base = new Date(date + "T00:00:00").getTime();
+    if (sh && !sh.noOt && sh.start) return base + (minsOf(sh.start) + WORK_MIN) * 60000;
+    return new Date(date + "T" + otFromOf(sh) + ":00").getTime();
+  }
   function fixedOt() { return Number(tcfg().ot.calc) === 1; }
 
   // ---- overtime approval in three steps: supervisor/manager checks (customer + details) → CEO approves (hours, KD) → HR/admin adds to payroll
@@ -3027,6 +3038,7 @@
   /** What this person should do with an overtime day now: "check", "ceo", "pay" or "". Never their own. */
   function otStep(o) {
     if (!o || o.ownerUid === st.user.uid) return "";
+    if (o.status === "pending" && !(o.otMin > 0) && !o.manual) return ""; // 8.9.72: recalculated to no overtime
     if (o.status === "pending" && isOffice()) return "check";
     if (o.status === "checked" && isCEO()) return "ceo";
     if (o.status === "ceo" && isHR()) return "pay";
@@ -3048,7 +3060,7 @@
   /** Worked minutes and overtime for one person on one day. OT = time beyond the normal working hours; on rest days and holidays all of it. */
   function dayCalc(entries, u, date, closedOnly) {
     var t = Date.now(), worked = 0, after = 0, sh0 = shiftOf(u);
-    var from = new Date(date + "T" + otFromOf(sh0) + ":00").getTime(); // this day's overtime start (phone's local time = Kuwait)
+    var from = otFromMs(date, sh0); // this day's overtime start = shift start + 10 h (phone's local time = Kuwait)
     entries.forEach(function (e) {
       if (e.date !== date || (closedOnly && !e.outAt)) return;
       var end = e.outAt || t;
@@ -3795,7 +3807,7 @@
     var first = es[0].inAt, last = es.reduce(function (a, e) { return e.outAt ? Math.max(a, e.outAt) : a; }, 0), open = es.some(function (e) { return !e.outAt; });
     var start = first;
     if (r.type === "normal") {
-      var of = new Date(r.date + "T" + otFromOf(shiftOf(r.u)) + ":00").getTime();
+      var of = otFromMs(r.date, shiftOf(r.u));
       start = Math.max(first, of);
       if (!fixedOt() && last) start = Math.max(first, last - r.otMin * 60000);
     }
@@ -4050,14 +4062,16 @@
   function otSweep() {
     var has = {}, g = {}, td = today();
     var from = dateOf(Date.now() - 31 * 86400000); if (from < "2026-12-01") from = "2026-12-01";
-    st.allOtRaw.forEach(function (o) { has[o.id] = 1; });
+    st.allOtRaw.forEach(function (o) { has[o.id] = o; });
     st.allAtt.forEach(function (e) { if (e.date >= from && e.date <= td) (g[e.ownerUid + "_" + e.date] = g[e.ownerUid + "_" + e.date] || []).push(e); });
     Object.keys(g).forEach(function (k) {
-      if (has[k] || otSwept[k]) return;
+      var ex = has[k];
+      // 8.9.72: a day still waiting for the first check (not typed by hand) is worked out again with the 10-hour rule
+      if (otSwept[k] || (ex && (ex.status !== "pending" || ex.manual))) return;
       var es = g[k], e0 = es[0], u = userById(e0.ownerUid);
       if (u.uid === st.user.uid || !u.name || !otDay(u, e0.date) || es.some(function (e) { return !e.outAt; })) return;
       var c = dayCalc(es, u, e0.date, true);
-      if (c.ot <= 0) return;
+      if (ex ? ex.otMin === c.ot && ex.workedMin === c.worked && ex.shift === c.shift : c.ot <= 0) return;
       otSwept[k] = 1;
       S.saveOtDay({ ownerUid: u.uid, staffName: u.name || "", date: e0.date, workedMin: c.worked, scheduledMin: c.scheduled, otMin: c.ot, dayType: c.type, shift: c.shift, status: "pending" });
     });
@@ -4337,10 +4351,10 @@
           (w.lat ? '<a class="btn small" href="' + esc(mapLink(w)) + '" target="_blank" rel="noopener">🗺️ Check on map</a>' : "") + "</div>";
       }).join("") + "</div>" +
       '<div class="card stack"><div class="eyebrow">Shifts</div>' + c.shifts.map(function (sh, i) {
-        return '<div class="set-row" data-sh="' + i + '"><input aria-label="Shift name" data-k="name" value="' + esc(sh.name) + '"><input aria-label="Start" type="time" data-k="start" value="' + esc(sh.start) + '"><input aria-label="End" type="time" data-k="end" value="' + esc(sh.end) + '"><label class="mini-field">Overtime from<input aria-label="Overtime from" type="time" data-k="otFrom" value="' + esc(otFromOf(sh)) + '"></label>' +
+        return '<div class="set-row" data-sh="' + i + '"><input aria-label="Shift name" data-k="name" value="' + esc(sh.name) + '"><input aria-label="Start" type="time" data-k="start" value="' + esc(sh.start) + '"><input aria-label="End" type="time" data-k="end" value="' + esc(sh.end) + '"' + (sh.noOt ? "" : " readonly title=\"Start + 10 hours\"") + '><label class="mini-field">Overtime from<input aria-label="Overtime from" type="time" value="' + esc(otFromOf(sh)) + '" readonly></label>' +
           '<label class="check" style="margin:0"><input type="checkbox" data-k="noOt"' + (sh.noOt ? " checked" : "") + "> No overtime (Regular)</label>" +
           (c.shifts.length > 1 && !REG_SHIFTS.some(function (r) { return r.id === sh.id; }) ? '<button type="button" class="btn small bad" data-act="sh-del" data-i="' + i + '">Remove</button>' : "") + "</div>";
-      }).join("") + '<button type="button" class="btn small" data-act="sh-add">+ Add shift</button><p class="sub" style="margin:0;font-size:12.5px">The shift shows when each person is expected to start. Choose it on the People page.</p></div>' +
+      }).join("") + '<button type="button" class="btn small" data-act="sh-add">+ Add shift</button><p class="sub" style="margin:0;font-size:12.5px">Normal working time is <b>10 hours</b>: each shift ends and its overtime starts 10 hours after its start (start 08:00 → overtime from 18:00, start 06:00 → from 16:00). Change only the start; Regular (no overtime) shifts keep their own end. Choose each person\'s shift on the People page.</p></div>' +
       '<div class="card stack"><div class="eyebrow">Overtime pay</div><div class="grid3">' +
       '<div class="field"><label for="ot-calc">How overtime is worked out</label><select id="ot-calc" data-ot="calc"><option value="1"' + (Number(c.ot.calc) === 1 ? " selected" : "") + ">After the shift's overtime time, fixed KD per hour</option>" +
       '<option value="0"' + (Number(c.ot.calc) === 1 ? "" : " selected") + ">Hours beyond the normal day, salary × rate (Labour Law)</option></select></div>" +
@@ -4378,8 +4392,6 @@
       sh.name = row.querySelector('[data-k="name"]').value.trim() || sh.name;
       sh.start = row.querySelector('[data-k="start"]').value || sh.start;
       sh.end = row.querySelector('[data-k="end"]').value || sh.end;
-      var of = row.querySelector('[data-k="otFrom"]');
-      if (of && of.value) sh.otFrom = of.value;
       var no = row.querySelector('[data-k="noOt"]');
       if (no) { if (no.checked) sh.noOt = true; else delete sh.noOt; }
     });
