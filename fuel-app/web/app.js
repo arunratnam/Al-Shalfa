@@ -2115,7 +2115,8 @@
       '<div class="section-title"><h2>Language</h2></div>' + langPicker() +
       (true ? '<div class="section-title"><h2>Signature</h2></div><div class="card spread">' +
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
-        '<button class="btn small" data-act="change-sig">' + (u.signature ? "Change" : "Add signature") + "</button></div>" : "") +
+        '<div class="row" style="gap:8px;flex-wrap:wrap">' + (u.signature ? '<button class="btn small danger" data-act="del-sig">Remove</button>' : "") +
+        '<button class="btn small" data-act="change-sig">' + (u.signature ? "Change" : "Add signature") + "</button></div></div>" : "") +
       (isOffice() ? '<div class="section-title"><h2>My stamp</h2></div><div class="card spread">' +
         (u.stamp ? '<img class="sig-img" alt="Your stamp" src="' + esc(u.stamp) + '" style="max-height:70px">' : '<span class="sub" style="margin:0">Add your stamp once – it goes next to your signature on every PDF you sign.</span>') +
         '<button class="btn small" data-act="stamp">' + (u.stamp ? "Change" : "Add stamp") + "</button></div>" : "") +
@@ -4882,6 +4883,12 @@
       case "create-claim": createClaim(); break;
       case "change-sig": signatureSheet(); break;
       case "stamp": stampSheet(); break;
+      case "del-sig":
+        sheet('<h2>Remove your signature?</h2><p class="sub">Your saved signature is deleted from your profile. Papers you already signed stay as they are. Next time you approve or create a claim, you sign again with your finger.</p>' +
+          '<div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn danger" id="ds-ok">Remove signature</button></div>', function (el, close) {
+          el.querySelector("#ds-ok").onclick = function () { this.disabled = true; S.updateProfile({ signature: "" }).then(function () { close(); toast("Signature removed"); route(); }, function (e) { toast(e.message || "Couldn't remove"); }); };
+        });
+        break;
       case "report-pdf":
       case "report-share":
         var rm = el.getAttribute("data-m"), ruid = el.getAttribute("data-driver") || "";

@@ -2979,3 +2979,6 @@ table.ots tr.ots-tot td { background: var(--brand-soft); color: var(--brand); fo
 .stp-demo { display: flex; align-items: center; }
 .stp-demo .stp-img { height: 96px; max-width: 70%; object-fit: contain; margin-left: -14px; opacity: .9; }
 .stp-prev .hint, .stp-prev .sub { color: #555 }
+/* 9.0 red "remove" buttons */
+.btn.danger { color: #c8102e; border-color: rgba(200,16,46,.45) }
+.btn.danger:hover { background: rgba(200,16,46,.08) }
