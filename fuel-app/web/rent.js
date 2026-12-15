@@ -97,7 +97,7 @@
   function watchData() {
     if (R.dataOn) return;
     R.dataOn = true;
-    var n = 0, f = [true, true], done = function (i) { if (f[i]) { f[i] = false; if (++n >= 2) { R.loaded = true; setTimeout(notify, 4000); } } A.refresh(); };
+    var n = 0, f = [true, true], done = function (i) { if (f[i]) { f[i] = false; if (++n >= 2) { R.loaded = true; setTimeout(notify, 4000); setTimeout(seed, 1500); } } A.refresh(); };
     R.unsub.push(db().collection("rentplaces").onSnapshot(function (s) {
       R.places = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
       done(0);
@@ -124,6 +124,75 @@
       R.cfg = R.cfg || { uids: [] };
       if (!owner()) { R.ok = false; unsubAll(); R.loaded = false; }
       R.retry = setTimeout(start, owner() ? 5000 : 120000);
+    });
+  }
+  /** 8.9.90 (owner: "add the accommodation from the contract I shared – that's it"): the owner's app adds our current flat once by itself
+   *  (doc rentplaces/flat22, then rentcfg/main.seeded = true, so deleting it never brings it back). Details = DEF + anything saved by the owners (tpl). */
+  function seed() {
+    if (!owner() || !R.loaded || R.places.length || (R.cfg && R.cfg.seeded) || R.seeding) return;
+    R.seeding = true;
+    var o = defaults(), ref = db().collection("rentplaces").doc("flat22"), cfg = db().collection("rentcfg").doc("main");
+    db().runTransaction(function (tx) {
+      return tx.get(ref).then(function (d) {
+        if (d.exists) return false;
+        var p = { name: o.name, area: o.area || "", address: o.address || "", landlord: o.landlord || "", landlordPhone: o.landlordPhone || "", collector: o.collector || "haris",
+          harisName: o.harisName || "", harisPhone: o.harisPhone || "", paci: o.paci || "", flatNo: o.flatNo || "", floor: o.floor || "", block: o.block || "", plot: o.plot || "",
+          use: o.use || "Staff housing", tenant: o.tenant || "", tenantRep: o.tenantRep || "", landlordRep: o.landlordRep || "", landlordCid: o.landlordCid || "", ctRent: r3(o.ctRent),
+          notice: num(o.notice) || 1, util: o.util || "landlord", dueDay: num(o.dueDay) || 1, payHow: o.payHow || "cheque", bank: o.bank || "", start: o.start || "", end: o.end || "",
+          deposit: r3(o.deposit), from: SEED_FROM, note: "", photoIds: [], rates: [{ from: SEED_FROM, amount: r3(o.rent) || 300 }], staff: [], staffNames: {}, others: [], active: true, notified: [],
+          at: Date.now(), by: me().name || "", byUid: me().uid, updatedAt: Date.now(), updatedBy: me().name || "", history: [hist("Added from the rent contract · " + kd3(r3(o.rent) || 300) + " KD a month from " + monName(SEED_FROM))] };
+        tx.set(ref, p); tx.set(cfg, { seeded: true }, { merge: true }); return true;
+      });
+    }).then(function (made) { R.seeding = false; if (made) A.toast("🏠 " + o.name + " added – mark each month’s rent as paid"); }).catch(function () { R.seeding = false; });
+  }
+  var SEED_FROM = "2026-12";
+  /** 8.9.90 payment receipt PDF (rent or one extra) with the proof photos – download / share */
+  function rcptPdf(p, ym, xid) {
+    var q = payOf(p, ym) || {}, x = xid ? ((q.extras || []).filter(function (z) { return z.id === xid; })[0] || {}) : q;
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4" }), M = 16, W = 210 - 2 * M, RED = [200, 16, 46];
+    var ref = "RENT-" + ym.replace("-", "") + "-" + (p.name || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase();
+    if (xid) ref += "-X" + ((q.extras || []).map(function (z) { return z.id; }).indexOf(xid) + 1);
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 10, 42, 42 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (er) {} }
+    doc.setTextColor.apply(doc, RED); doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.text("PAYMENT RECEIPT", 210 - M, 17, { align: "right" });
+    doc.setFontSize(9.5); doc.setTextColor(90); doc.setFont("helvetica", "normal");
+    doc.text((xid ? "Accommodation – extra payment" : "Accommodation rent") + "  ·  " + ref, 210 - M, 23, { align: "right" });
+    doc.text(((A.C || {}).companyName || "EZ Storage") + "  ·  made " + sd(A.today()), 210 - M, 28, { align: "right" });
+    doc.setDrawColor.apply(doc, RED); doc.setLineWidth(0.8); doc.line(M, 34, 210 - M, 34);
+    var amt = num(x.amount), y = 44;
+    doc.setFillColor(252, 238, 240); doc.roundedRect(M, y - 6, W, 22, 3, 3, "F");
+    doc.setTextColor(60); doc.setFontSize(9); doc.text("AMOUNT PAID", M + 5, y); doc.setTextColor.apply(doc, RED); doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.text(kd3(amt) + " KD", M + 5, y + 9);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(80); doc.text(doc.splitTextToSize(A.P.kdWords ? A.P.kdWords(amt) : "", W / 2), 210 - M - 5, y, { align: "right" });
+    y += 24;
+    var rows = [["Accommodation", p.name || ""], ["Address", addrLine(p) || p.area || ""], ["For", xid ? (XK[x.kind] || "Extra").replace(/^\S+\s/, "") + (x.what ? " – " + x.what : "") + " (" + monName(ym) + ")" : "Rent for " + monName(ym) + (num(q.due) && amt < num(q.due) - 0.0005 ? "  (part of " + kd3(q.due) + " KD)" : "")],
+      ["Paid on", sd(x.paidOn)], ["Payment mode", (METHODS[x.method] || x.method || "").replace(/^\S+\s/, "") + (x.chequeNo ? " · cheque no. " + x.chequeNo : "") + (x.bank ? " · " + x.bank : "") + (x.chequeDate && x.chequeDate !== x.paidOn ? " · dated " + sd(x.chequeDate) : "") + (x.ref ? " · ref " + x.ref : "")],
+      ["Paid to", (xid ? x.paidTo || "" : q.paidTo || collText(p)) || ""], ["Their mobile", xid ? "" : q.paidPhone || ""], ["Receipt no.", (x.rcptNo || "") + (x.rcptDate ? "  (" + sd(x.rcptDate) + ")" : "")],
+      ["Handed over by", x.handedBy || ""], ["Note", x.note || ""], ["Recorded by", (x.by || "") + (x.at ? "  ·  " + sd(new Date(x.at).toISOString().slice(0, 10)) : "")], ["Proof attached", (x.photoIds || []).length ? (x.photoIds || []).length + " photo(s) – next page" : "None"]].filter(function (r) { return r[1]; });
+    doc.setFontSize(10);
+    rows.forEach(function (r, i) {
+      var t = doc.splitTextToSize(String(r[1]), W - 52), h = Math.max(8, t.length * 4.6 + 3.5);
+      if (i % 2 === 0) { doc.setFillColor(247, 247, 249); doc.rect(M, y, W, h, "F"); }
+      doc.setTextColor(110); doc.setFont("helvetica", "normal"); doc.text(r[0], M + 3, y + 5.4);
+      doc.setTextColor(r[0] === "Proof attached" && r[1] === "None" ? 200 : 25, 25, 25); doc.setFont("helvetica", "bold"); doc.text(t, M + 50, y + 5.4); y += h;
+    });
+    y += 14; doc.setDrawColor(150); doc.setLineWidth(0.3); doc.line(M, y + 18, M + 70, y + 18); doc.line(210 - M - 70, y + 18, 210 - M, y + 18);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90); doc.text("Received by (signature)", M, y + 23); doc.text("For " + ((A.C || {}).companyName || "EZ Storage") + " – stamp", 210 - M - 70, y + 23);
+    if (A.P.coStamp) A.P.coStamp(doc, 210 - M - 35, y + 8, 26);
+    return Promise.all((x.photoIds || []).map(loadPhoto)).then(function (ph) {
+      ph.filter(Boolean).forEach(function (d, i) {
+        doc.addPage(); doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor.apply(doc, RED); doc.text("PROOF " + (i + 1) + " · " + ref, M, 16);
+        try { var ip = doc.getImageProperties(d), k = Math.min(W / ip.width, 250 / ip.height); doc.addImage(d, M + (W - ip.width * k) / 2, 22, ip.width * k, ip.height * k); } catch (er) {}
+      });
+      return { blob: doc.output("blob"), name: "Payment receipt " + ref + ".pdf", ref: ref };
+    });
+  }
+  function rcptSheet(pid, ym, xid) {
+    var p = place(pid); if (!p) return;
+    A.sheet('<h2>🧾 Payment receipt</h2><p class="sub" style="margin:-4px 0 10px">' + e(p.name) + " · " + e(monName(ym)) + (xid ? " · extra payment" : "") + " – PDF with the payment details and the attached proof.</p>" +
+      '<div class="btn-row"><button class="btn" id="rc-dl">⬇ Download PDF</button>' + (A.canShare() ? '<button class="btn primary" id="rc-sh">↗ Share</button>' : "") + "</div>" +
+      '<div class="btn-row"><button class="btn" data-close>Close</button></div>', function (el, close) {
+      function go(share) { A.toast("Making the PDF…"); rcptPdf(p, ym, xid).then(function (r) { if (share) A.shareFile(r.blob, r.name, "Payment receipt " + r.ref).catch(function () {}); else A.saveFile(r.blob, r.name); close(); }).catch(function () { A.toast("Couldn't make the PDF"); }); }
+      el.querySelector("#rc-dl").onclick = function () { go(false); };
+      var sh = el.querySelector("#rc-sh"); if (sh) sh.onclick = function () { go(true); };
     });
   }
   function ensure() { if (owner() && !R.dataOn) { R.ok = true; watchData(); } }
@@ -293,7 +362,7 @@
     return '<div class="rn-paid">✅ ' + kd3(p.amount) + " KD paid " + e(A.fmtDate(p.paidOn)) + " · " + e(METHODS[p.method] || p.method || "") +
       (p.method === "cheque" && p.chequeNo ? " no. " + e(p.chequeNo) + (p.bank ? " (" + e(p.bank) + ")" : "") + (p.chequeDate && p.chequeDate !== p.paidOn ? " dated " + e(A.fmtDate(p.chequeDate)) : "") : "") +
       (p.method === "transfer" && p.ref ? " · ref " + e(p.ref) : "") + (p.method === "cash" && p.handedBy ? " · handed by " + e(p.handedBy) : "") + (p.paidTo ? " · to " + e(p.paidTo) + (p.paidPhone ? " (" + e(p.paidPhone) + ")" : "") : "") + (p.rcptNo ? " · 🧾 receipt " + e(p.rcptNo) + (p.rcptDate ? " (" + e(A.fmtDate(p.rcptDate)) + ")" : "") : "") +
-      ((p.photoIds || []).length ? ' · <button class="link" data-rn="rcpt" data-v="' + e(p.id) + '">📷 Receipt (' + p.photoIds.length + ")</button>" : "") + (p.note ? "<br><i>" + e(p.note) + "</i>" : "") + "</div>";
+      ((p.photoIds || []).length ? ' · <button class="link" data-rn="rcpt" data-v="' + e(p.id) + '">📷 Proof (' + p.photoIds.length + ")</button>" : "") + ' · <button class="link" data-rn="rpdf" data-v="' + e(p.placeId) + '" data-ym="' + e(p.ym) + '">🧾 Receipt PDF</button>' + (p.note ? "<br><i>" + e(p.note) + "</i>" : "") + "</div>";
   }
   function viewMonth() {
     var ym = R.ym, list = R.places.filter(function (p) { return inMonth(p, ym); });
@@ -316,7 +385,7 @@
         (p.payHow ? '<span class="rn-chip">' + e(METHODS[p.payHow] || "") + "</span>" : "") + "</div>" +
         (s.state === "part" || (s.state === "over" && s.paid) ? '<div class="rn-left">Still to pay: <b>' + kd3(s.left) + " KD</b></div>" : "") +
         payLine(s) + extrasBox(p, ym) +
-        '<div class="row rn-btns">' + (s.state !== "paid" ? '<button class="btn small good" data-rn="pay" data-v="' + e(p.id) + '">💵 Mark paid</button>' : (!((s.pay || {}).photoIds || []).length ? '<button class="btn small good" data-rn="pay" data-v="' + e(p.id) + '">🧾 Add receipt</button>' : "") + '<button class="link" data-rn="pay" data-v="' + e(p.id) + '">✏️ Change payment</button><button class="link" data-rn="unpay" data-v="' + e(p.id) + '">Undo</button>') +
+        '<div class="row rn-btns">' + (s.state !== "paid" ? '<button class="btn small good" data-rn="pay" data-v="' + e(p.id) + '">💵 Mark paid</button>' : (!((s.pay || {}).photoIds || []).length ? '<button class="btn small good" data-rn="pay" data-v="' + e(p.id) + '">📎 Add proof</button>' : "") + '<button class="link" data-rn="pay" data-v="' + e(p.id) + '">✏️ Change payment</button><button class="link" data-rn="unpay" data-v="' + e(p.id) + '">Undo</button>') +
         '<button class="btn small" data-rn="extra" data-v="' + e(p.id) + '">➕ Extra payment</button>' +
         telBtn(collPhone(p), collOf(p) === "haris" ? "Haris" : collOf(p) === "office" ? "Office" : "Landlord") + "</div></div>";
     }).join("");
@@ -327,7 +396,7 @@
     var xs = extrasOf(p, ym); if (!xs.length) return "";
     return '<div class="rn-xs"><div class="rn-xh"><span>➕ Extras this month</span><b>' + kd3(extraSum(p, ym)) + " KD</b></div>" + xs.map(function (x) {
       return '<div class="rn-x"><span>' + e(XK[x.kind] || "✏️ Other") + (x.what ? " · " + e(x.what) : "") + '<small>' + e(A.fmtDate(x.paidOn)) + " · " + e((METHODS[x.method] || "").replace(/^\S+\s/, "")) + (x.note ? " · " + e(x.note) : "") + (x.rcptNo ? " · 🧾 " + e(x.rcptNo) : "") +
-        ((x.photoIds || []).length ? ' · <button class="link" data-rn="xph" data-v="' + e(p.id) + '" data-x="' + e(x.id) + '">📷</button>' : "") + "</small></span><b>" + kd3(x.amount) +
+        ((x.photoIds || []).length ? ' · <button class="link" data-rn="xph" data-v="' + e(p.id) + '" data-x="' + e(x.id) + '">📷</button>' : "") + ' · <button class="link" data-rn="rpdf" data-v="' + e(p.id) + '" data-ym="' + e(ym) + '" data-x="' + e(x.id) + '">🧾 PDF</button>' + "</small></span><b>" + kd3(x.amount) +
         '</b><button class="rn-xdel" data-rn="xdel" data-v="' + e(p.id) + '" data-x="' + e(x.id) + '" aria-label="Remove">×</button></div>';
     }).join("") + '<div class="rn-xall">Rent ' + kd3(stateOf(p, ym).due) + " + extras " + kd3(extraSum(p, ym)) + " = <b>" + kd3(stateOf(p, ym).due + extraSum(p, ym)) + " KD</b></div></div>";
   }
@@ -829,6 +898,7 @@
         };
       });
     }
+    else if (a === "rpdf") rcptSheet(v, el.getAttribute("data-ym"), el.getAttribute("data-x") || "");
     else if (a === "rcpt") { var q = R.pays[v]; if (q) showPhotos(q.photoIds, "Receipt · " + (q.placeName || "") + " · " + monName(q.ym)); }
     else if (a === "cfile") { var pf = place(v); if (pf && pf.cfile) openFile(pf.cfile.id, pf.cfile.name); }
     else if (a === "cphotos") { var pc = place(v); if (pc) showPhotos(pc.photoIds, "Contract · " + pc.name); }
