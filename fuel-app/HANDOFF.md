@@ -60,7 +60,24 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-08)
 
-### Where we stopped (2026-12-12, latest) – START HERE
+### Where we stopped (2026-12-15, latest) – START HERE
+- Online **8.9.91** (update.json 10.3-7ea9c9c7), APK 10.3 (versionCode 115; next APK 10.4 / 116). Release branch `claude/always-on-display-task-ha76x0`.
+- Just built: **💬 WhatsApp** (8.9.91, Meta WhatsApp Cloud API, no respond.io) – `functions/whatsapp.js` (`waHook` webhook + `whatsapp` callable) and
+  `web/whatsapp.js` (#/wa chats, #/wa/c/<number>, #/wa/new, #/wa/set connection, #/wa/access) + goods note "💬 Send by WhatsApp (EZ)". Tested only with a
+  pretend Meta server on the emulator – **not yet with the real Meta account**.
+- **Waiting on the owner (WhatsApp):** 1) `firebase deploy --only functions,firestore:rules` from the new `firebase/ez-storages-server.zip` (also publishes
+  every rule still waiting: rent 8.9.80, stamp 8.9.79, wa 8.9.91); 2) App → More → WhatsApp → ⚙️ Connection: paste Phone number ID, WABA ID, access token
+  (never in chat); 3) Meta → WhatsApp → Configuration → Webhook: Callback URL `https://us-central1-ezfuel-20933.cloudfunctions.net/waHook` + the verify token
+  from the app, subscribe field **messages**; then "📲 Send Hello World" to his own number (must be on Meta's test recipient list) and reply "Hi".
+- **Next WhatsApp steps once it works:** permanent token (Meta Business → System user → token with whatsapp_business_messaging + management), an approved
+  template `goods_note` (Document header, body {{1}} customer {{2}} note no {{3}} date) → App settings box "Goods note template", then move the real company
+  number (coexistence with the WhatsApp Business app, if Meta offers it in Kuwait – otherwise the number leaves the phone app). Ideas offered: auto-send on
+  note save, menu buttons (stock / my goods) for customers.
+- **Rent (8.9.80–8.9.90):** the owner's app adds "Mahboula flat 22" by itself once the rules are published; he then types the Haris name via Edit.
+  Personal contract data (names, Civil ID, PACI) never goes into the code – the repo is public.
+- Still unanswered: 8.9.82 – count fuel claims in Expenses by paid date (current) or bill date?
+
+### Where we stopped (2026-12-12)
 - Latest web: **8.9.91** (WhatsApp Cloud API: chats, auto-reply, goods notes to customers – needs functions deploy + rules + Meta setup; 8.9.90 rent: flat added by itself, payment receipt PDFs with proof; 8.9.89 rent: New accommodation filled with default details; 8.9.88 rent: short form + private fill link, basic payment – date, mode, paid to + mobile; 8.9.87 rent contract details from the Word file + receipt no.; 8.9.84 rent paid to the Haris; 8.9.83 audit-style Expenses report; 8.9.82 rent inside Expenses, fuel + rent in the Expenses report; 8.9.81 rent extra payments; 8.9.80 Accommodation rent page – owners + allowed people; RULES to publish: rentcfg / rentplaces / rentpays / rentphotos; earlier settings/stamp rules too)
 - Built 2026-12-11/12 (details in section 8 and CLAUDE.md 8.9.30 – 8.9.36): red "expiring within 30 days" card higher on Home (8.9.30); PC: arrow keys /
   ‹ › on wide tables (8.9.31), full-width pages + ⛶ Full screen button (8.9.32); compact customer "Goods in store now" (8.9.33) and Move goods
