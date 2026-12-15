@@ -457,21 +457,29 @@
   /** Rows for a period ("2026-12" or "2026"): staff expenses (not rejected) and the office's maintenance records. */
   function reportData(period) {
     var inP = function (d) { return (d || "").indexOf(period) === 0; };
+    var day = function (ms) { return ms ? A.dateOf(ms) : ""; };
+    // 8.9.83 audit report: every row carries ref, dates, payee, method, who approved / paid, receipts
     var exps = V.exps.filter(function (x) { return inP(x.date) && x.status !== "rejected"; }).map(function (x) {
-      return { date: x.date, kind: "Expense", category: x.category || "Other", who: x.ownerName || "", plate: x.plate || "", place: x.place || "", desc: x.desc || "", no: x.no || "",
-        status: x.status, amount: Number(x.status === "paid" ? x.paidAmount || x.amount : x.amount) || 0, paid: x.status === "paid" };
+      var paid = x.status === "paid";
+      return { ref: x.no || "", date: x.date, paidOn: paid ? day(x.paidAt) : "", kind: "Staff expense", category: x.category || "Other", who: x.ownerName || "", plate: x.plate || "", place: x.place || "",
+        desc: x.desc || "", method: paid ? (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") : "", approvedBy: x.approvedBy || "", verifiedBy: x.verifiedBy || "", paidBy: x.paidBy || "",
+        receipts: (x.photoIds || []).length, confirmed: paid ? (x.receivedAt ? "Yes " + A.fmtDate(day(x.receivedAt)) : "Not yet") : "", no: x.no || "",
+        status: x.status, amount: Number(paid ? x.paidAmount || x.amount : x.amount) || 0, paid: paid };
     });
     var maint = V.maint.filter(function (m) { return inP(m.date) && Number(m.cost) > 0; }).map(function (m) {
-      return { date: m.date, kind: "Maintenance", category: "Maintenance: " + (m.kind || "Other"), who: m.createdBy || "", plate: m.plate || "", place: m.workshop || "", desc: m.notes || "", no: "",
-        status: "recorded", amount: Number(m.cost) || 0, paid: true };
+      return { ref: "VM-" + String(m.id || "").slice(0, 6).toUpperCase(), date: m.date, paidOn: m.date, kind: "Vehicle maintenance", category: "Vehicle: " + (m.kind || "Other"), who: m.workshop || "", plate: m.plate || "", place: m.workshop || "",
+        desc: (m.notes || m.kind || "") , method: "", approvedBy: "", paidBy: m.createdBy || "", receipts: (m.photoIds || []).length, confirmed: "", no: "", status: "recorded", amount: Number(m.cost) || 0, paid: true };
     });
-    // 8.9.82: fuel claims paid in the period (paid date), and rent paid (only for people who may see the rent)
-    var fuel = ((A.st && A.st.all) || []).filter(function (c) { return c.status === "paid" && c.paidAt && inP(A.dateOf(c.paidAt)); }).map(function (c) {
-      return { date: A.dateOf(c.paidAt), kind: "Fuel", category: "Fuel claims (paid)", who: c.driverName || "", plate: "", place: "", desc: (c.claimNo || "Fuel claim") + (c.paidRef ? " · ref " + c.paidRef : ""), no: c.claimNo || "",
-        status: "paid", amount: Number(c.paidAmount || c.amountApproved || c.totalAmount) || 0, paid: true };
+    // fuel claims paid in the period (paid date), rent paid (only for people who may see the rent), facility maintenance paid (main owner)
+    var fuel = ((A.st && A.st.all) || []).filter(function (c) { return c.status === "paid" && c.paidAt && inP(day(c.paidAt)); }).map(function (c) {
+      var n = (c.totals && c.totals.count) || (c.billIds || []).length || 0;
+      return { ref: c.claimNo || "", date: c.submissionDate || day(c.submittedAt) || day(c.paidAt), paidOn: day(c.paidAt), kind: "Fuel", category: "Fuel claims (paid)", who: c.driverName || "", plate: c.vehicle || "", place: "",
+        desc: "Fuel claim · " + n + " bills" + (c.totals && c.totals.litres ? " · " + (Math.round(c.totals.litres * 100) / 100) + " L" : ""), method: c.paidRef ? "Ref " + c.paidRef : "", approvedBy: c.approvedBy || "", verifiedBy: c.verifiedBy || "", paidBy: c.paidBy || "",
+        receipts: n, confirmed: "", no: c.claimNo || "", status: "paid", amount: Number(c.paidAmount || c.amountApproved || (c.totals && c.totals.amount)) || 0, paid: true };
     });
     var rent = window.EZRent && window.EZRent.paidRows ? window.EZRent.paidRows(period) : [];
-    var rows = exps.concat(maint, fuel, rent).sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); });
+    var fac = window.EZMaint && window.EZMaint.paidRows ? window.EZMaint.paidRows(period) : [];
+    var rows = exps.concat(maint, fuel, rent, fac).sort(function (a, b) { return ((a.paidOn || a.date) || "").localeCompare((b.paidOn || b.date) || ""); });
     var group = function (key) {
       var g = {};
       rows.forEach(function (r) { var k = r[key] || "—"; g[k] = g[k] || { name: k, n: 0, total: 0 }; g[k].n++; g[k].total += r.amount; });
@@ -479,7 +487,16 @@
     };
     var sum = function (l) { return l.reduce(function (a, r) { return a + r.amount; }, 0); };
     return { rows: rows, byCat: group("category"), byWho: group("who").filter(function (x) { return x.name !== "—"; }), byVeh: group("plate").filter(function (x) { return x.name !== "—"; }),
-      total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), fuelTotal: sum(fuel), rentTotal: sum(rent), hasRent: !!(window.EZRent && window.EZRent.can()), unpaid: sum(exps.filter(function (r) { return !r.paid; })) };
+      total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), fuelTotal: sum(fuel), rentTotal: sum(rent), facTotal: sum(fac), hasRent: !!(window.EZRent && window.EZRent.can()), hasFac: !!(A.isMainOwner && A.isMainOwner()),
+      paidTotal: sum(rows.filter(function (r) { return r.paid; })),
+      kinds: [["Staff expenses", exps], ["Vehicle maintenance", maint], ["Fuel claims", fuel], ["Accommodation", rent], ["Facility maintenance", fac]].filter(function (k, i) { return i < 3 || (i === 3 ? !!(window.EZRent && window.EZRent.can()) : !!(A.isMainOwner && A.isMainOwner())); })
+        .map(function (k) { var l = k[1]; return { name: k[0], n: l.length, paid: sum(l.filter(function (r) { return r.paid; })), unpaid: sum(l.filter(function (r) { return !r.paid; })) }; }),
+      audit: { noRcpt: rows.filter(function (r) { return r.paid && !r.receipts; }), notConf: exps.filter(function (r) { return r.paid && r.confirmed === "Not yet"; }), waiting: exps.filter(function (r) { return !r.paid; }) },
+      unpaid: sum(exps.filter(function (r) { return !r.paid; })) };
+  }
+  function auditLine(list, bad, good) {
+    if (!list.length) return '<div class="xr-ok">✓ ' + e(good) + "</div>";
+    return '<div class="xr-bad">⚠ <b>' + list.length + "</b> " + e(bad) + '<small>' + list.slice(0, 8).map(function (r) { return e((r.ref || r.category) + " · " + kd(r.amount) + " KD"); }).join(" · ") + (list.length > 8 ? " · +" + (list.length - 8) + " more" : "") + "</small></div>";
   }
   function periodLabel(p) { return p.length === 4 ? "Year " + p : A.monthLabel(p); }
   function expReport() {
@@ -495,12 +512,18 @@
     };
     return '<div class="chips" style="margin-bottom:12px"><button class="chip' + (V.rep === year ? " on" : "") + '" data-va="rep" data-v="' + year + '">Year ' + year + "</button>" +
       months.map(function (k) { return '<button class="chip' + (V.rep === k ? " on" : "") + '" data-va="rep" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>"; }).join("") + "</div>" +
-      '<div class="kpis">' + A.kpi("Total spent", kd(d.total), "KD", periodLabel(V.rep), true) + A.kpi("Staff expenses", kd(d.expTotal), "KD", kd(d.unpaid) + " KD not paid yet") +
-      A.kpi("Maintenance", kd(d.maintTotal), "KD", "vehicle service and repairs") + A.kpi("Fuel paid", kd(d.fuelTotal), "KD", "fuel claims paid") +
-      (d.hasRent ? A.kpi("Accommodation", kd(d.rentTotal), "KD", "rent + extras paid") : "") + A.kpi("Entries", d.rows.length, "", "") + "</div>" +
+      '<div class="kpis">' + A.kpi("Paid out", kd(d.paidTotal), "KD", periodLabel(V.rep), true) + A.kpi("Not paid yet", kd(d.unpaid), "KD", d.audit.waiting.length + " staff expenses waiting") +
+      A.kpi("Entries", d.rows.length, "", "every payment with its reference") + "</div>" +
+      '<div class="card flush xr-acc"><div class="xr-h">📒 Accounts · ' + e(periodLabel(V.rep)) + '</div>' + d.kinds.map(function (k) {
+        return '<div class="xr-r"><span>' + e(k.name) + "<small>" + A.plural(k.n, "entry").replace("entrys", "entries") + (k.unpaid ? " · " + kd(k.unpaid) + " KD not paid yet" : "") + "</small></span><b>" + kd(k.paid) + " KD</b></div>";
+      }).join("") + '<div class="xr-r xr-t"><span>Total paid out</span><b>' + kd(d.paidTotal) + " KD</b></div></div>" +
+      '<div class="card xr-aud"><div class="xr-h">🔎 Audit checks</div>' +
+        auditLine(d.audit.noRcpt, "paid without a receipt photo", "All payments have a receipt / bill photo") +
+        auditLine(d.audit.notConf, "staff payments not yet confirmed by the staff member", "Every staff payment confirmed as received") +
+        auditLine(d.audit.waiting, "staff expenses approved / waiting, not paid yet", "No staff expense waiting to be paid") + "</div>" +
       '<div class="btn-row" style="margin:8px 0 4px"><button class="btn small primary" data-va="rep-file" data-v="pdf">⬇ PDF</button><button class="btn small primary" data-va="rep-file" data-v="xlsx">⬇ Excel</button>' +
       '<button class="btn small wa" data-va="rep-file" data-v="pdf" data-share="1">Share PDF</button><button class="btn small wa" data-va="rep-file" data-v="xlsx" data-share="1">Share Excel</button></div>' +
-      (d.rows.length ? tbl("By type", d.byCat) + tbl("By person", d.byWho) + tbl("By vehicle", d.byVeh) : '<div class="card empty"><b>Nothing spent in ' + e(periodLabel(V.rep)) + "</b></div>");
+      (d.rows.length ? tbl("By type", d.byCat) + tbl("By person / paid to", d.byWho) + tbl("By vehicle", d.byVeh) : '<div class="card empty"><b>Nothing spent in ' + e(periodLabel(V.rep)) + "</b></div>");
   }
   function reportFile(kind, share) {
     var d = reportData(V.rep), label = periodLabel(V.rep), name = (A.C.companyName || "") + " expenses " + V.rep;
@@ -508,15 +531,22 @@
       var blob;
       if (kind === "xlsx") {
         var r3 = function (n) { return Math.round(n * 1000) / 1000; };
+        var run = 0;
         blob = window.EZBackup.xlsx([
-          { name: "Summary", rows: [["Expenses and maintenance", label], ["Total spent (KD)", r3(d.total)], ["Staff expenses (KD)", r3(d.expTotal)], ["Not paid yet (KD)", r3(d.unpaid)], ["Maintenance (KD)", r3(d.maintTotal)], ["Fuel claims paid (KD)", r3(d.fuelTotal)]].concat(d.hasRent ? [["Accommodation rent + extras paid (KD)", r3(d.rentTotal)]] : []).concat([[""], ["Type", "Entries", "KD"]])
-            .concat(d.byCat.map(function (g) { return [g.name, g.n, r3(g.total)]; })).concat([[""], ["Person", "Entries", "KD"]]).concat(d.byWho.map(function (g) { return [g.name, g.n, r3(g.total)]; }))
-            .concat([[""], ["Vehicle", "Entries", "KD"]]).concat(d.byVeh.map(function (g) { return [g.name, g.n, r3(g.total)]; })) },
-          { name: "All entries", rows: [["Date", "Kind", "Type", "Who", "Vehicle", "Where", "Details", "No.", "Status", "KD"]].concat(d.rows.map(function (r) {
-            return [r.date, r.kind, r.category, r.who, r.plate, r.place, r.desc, r.no, r.status, r3(r.amount)]; })) }]);
+          { name: "Accounts", title: "Expenses report · " + label, rows: [["Account", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.kinds.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; }))
+            .concat([["Total", d.rows.length, r3(d.paidTotal), r3(d.unpaid)]]) },
+          { name: "Ledger", title: "Payments ledger · " + label, rows: [["No.", "Reference", "Date", "Paid on", "Account", "Type", "Paid to / person", "Vehicle", "Details", "Method / ref", "Approved by", "Paid / recorded by", "Receipts", "Staff confirmed", "Status", "KD", "Running total (KD)"]]
+            .concat(d.rows.filter(function (r) { return r.paid; }).map(function (r, i) { run += r.amount; return [i + 1, r.ref, r.date, r.paidOn, r.kind, r.category, r.who, r.plate, r.desc, r.method, r.approvedBy, r.paidBy, r.receipts, r.confirmed, r.status, r3(r.amount), r3(run)]; }))
+            .concat([["Total", "", "", "", "", "", "", "", "", "", "", "", "", "", "", r3(d.paidTotal), ""]]) },
+          { name: "Not paid yet", rows: [["Reference", "Date", "Person", "Type", "Details", "Status", "Approved by", "KD"]].concat(d.audit.waiting.map(function (r) { return [r.ref, r.date, r.who, r.category, r.desc, r.status, r.approvedBy, r3(r.amount)]; }))
+            .concat([["Total", "", "", "", "", "", "", r3(d.unpaid)]]) },
+          { name: "By type", rows: [["Type", "Entries", "KD"]].concat(d.byCat.map(function (g) { return [g.name, g.n, r3(g.total)]; })) },
+          { name: "By person", rows: [["Person / paid to", "Entries", "KD"]].concat(d.byWho.map(function (g) { return [g.name, g.n, r3(g.total)]; })) },
+          { name: "Audit checks", rows: [["Check", "Count", "References"]].concat([["Paid without a receipt photo", d.audit.noRcpt], ["Staff payments not confirmed as received", d.audit.notConf], ["Staff expenses not paid yet", d.audit.waiting]].map(function (c) {
+            return [c[0], c[1].length, c[1].map(function (r) { return (r.ref || r.category) + " (" + r3(r.amount) + ")"; }).join(", ")]; })) }]);
         name += ".xlsx";
       } else {
-        blob = A.P.buildExpenseReport({ label: label, d: d }, A.C).output("blob");
+        blob = A.P.buildExpenseReport({ label: label, d: d, by: (user().name || "") }, A.C).output("blob");
         name += ".pdf";
       }
       if (share) A.shareFile(blob, name, "Expenses " + label); else A.saveFile(blob, name);

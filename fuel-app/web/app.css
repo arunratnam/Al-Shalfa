@@ -3056,3 +3056,13 @@ html[data-theme="dark"] .rn-ppl span { background: rgba(255,90,110,.14); color: 
 .rn-exp-t small{color:var(--muted,#667);font-size:12.5px}
 .rn-exp-t em{font-style:normal;color:#d32f2f;font-weight:700;font-size:12.5px}
 .rn-exp-a{color:var(--muted,#667);font-weight:700}
+/* 8.9.83 expenses report: accounts + audit checks */
+.xr-acc,.xr-aud{margin:10px 0 12px;overflow:hidden}
+.xr-h{font-weight:800;padding:10px 14px;background:linear-gradient(90deg,#9e0f22,#c8102e);color:#fff;font-size:14px}
+.xr-aud .xr-h{margin:-14px -14px 10px;background:linear-gradient(90deg,#263238,#455a64)}
+.xr-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid var(--line,#e5e5ea)}
+.xr-r span{display:flex;flex-direction:column}.xr-r small{color:var(--muted,#667);font-size:12px}
+.xr-r b{white-space:nowrap}.xr-t{background:rgba(200,16,46,.07);font-weight:800}.xr-t b{color:var(--red,#c8102e);font-size:16px}
+.xr-ok{color:#2e7d32;font-weight:600;padding:4px 0}
+.xr-bad{color:#c62828;font-weight:600;padding:6px 0;border-top:1px dashed var(--line,#e5e5ea)}
+.xr-bad small{display:block;color:var(--muted,#667);font-weight:400;font-size:12px;margin-top:2px}

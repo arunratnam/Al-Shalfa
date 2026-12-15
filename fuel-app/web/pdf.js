@@ -1995,37 +1995,150 @@
   }
 
   /** Expenses and maintenance for a month or a year: totals, by type / person / vehicle, then every entry. d: { label, d: reportData } */
+  /**
+   * 8.9.83 audit-style expenses report (A4 landscape): A. accounts summary, B. payments ledger (every payment with reference, dates, paid to,
+   * method / cheque / ref, approved by, paid / recorded by, receipts, staff confirmation, KD and running total), C. not paid yet, D. by type / person,
+   * E. audit checks, F. sign-off with the company stamp. p = {label, d (reportData), by}
+   */
   function buildExpenseReport(p, cfg) {
     var jsPDF = window.jspdf.jsPDF;
-    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), d = p.d;
+    var doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true }), d = p.d;
+    var LM = 12, TW = 273, PB = 192;
     var dmy = function (iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
-    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text("EXPENSES REPORT", M + W, 16, { align: "right" });
-    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(11);
-    doc.text(String(p.label).toUpperCase(), M + W, 23, { align: "right" });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-    doc.text(cfg.companyName || "", M + W, 29, { align: "right" });
+    var y = 0;
+    function head1() {
+      if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", LM, 8, 34, 34 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(RED[0], RED[1], RED[2]);
+      doc.text("EXPENSES REPORT", LM + TW, 15, { align: "right" });
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(11);
+      doc.text(String(p.label).toUpperCase() + "  ·  PAYMENTS LEDGER AND AUDIT", LM + TW, 21.5, { align: "right" });
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      doc.text((cfg.companyName || "") + "  ·  Confidential  ·  amounts in Kuwaiti Dinar (KD)", LM + TW, 27, { align: "right" });
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+      y = 34;
+    }
+    function sec(t) {
+      if (y > PB - 22) { doc.addPage(); y = 14; }
+      doc.setFont("helvetica", "bolditalic"); doc.setFontSize(11); doc.setTextColor(RED[0], RED[1], RED[2]);
+      doc.text(t, LM, y); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal"); y += 2;
+    }
+    // cols: [title, width, align]; rows: arrays; o.total (last row bold + fill), o.rh
+    function tbl(cols, rows, o) {
+      o = o || {}; var rh = o.rh || 6.6;
+      function th() {
+        var x = LM;
+        cols.forEach(function (c) {
+          doc.setFillColor(RED[0], RED[1], RED[2]); doc.setDrawColor(RED[0], RED[1], RED[2]); doc.rect(x, y, c[1], 7, "FD");
+          doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold");
+          fit(doc, c[0], x + c[1] / 2, y + 4.7, c[1] - 2, 7.5, { align: "center" }); x += c[1];
+        });
+        doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal"); y += 7;
+      }
+      th();
+      rows.forEach(function (r, ri) {
+        if (y + rh > PB) { doc.addPage(); y = 14; th(); }
+        var last = o.total && ri === rows.length - 1, x = LM;
+        if (last) { doc.setFillColor(FILL[0], FILL[1], FILL[2]); doc.rect(LM, y, TW_(cols), rh, "F"); }
+        else if (ri % 2) { doc.setFillColor(248, 248, 250); doc.rect(LM, y, TW_(cols), rh, "F"); }
+        cols.forEach(function (c, k) {
+          doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.setLineWidth(0.2); doc.rect(x, y, c[1], rh);
+          doc.setFont("helvetica", last || (o.boldCol === k) ? "bold" : "normal");
+          var v = r[k] == null ? "" : String(r[k]);
+          if (o.red && o.red(r, k)) doc.setTextColor(200, 30, 45);
+          if (v) {
+            if (c[2] === "left") fit(doc, v, x + 1.5, y + rh / 2 + 1.3, c[1] - 3, 7.6);
+            else if (c[2] === "right") fit(doc, v, x + c[1] - 1.5, y + rh / 2 + 1.3, c[1] - 3, 7.6, { align: "right" });
+            else fit(doc, v, x + c[1] / 2, y + rh / 2 + 1.3, c[1] - 2, 7.6, { align: "center" });
+          }
+          doc.setTextColor(INK[0], INK[1], INK[2]); x += c[1];
+        });
+        y += rh;
+      });
+      doc.setFont("helvetica", "normal"); y += 6;
+    }
+    function TW_(cols) { return cols.reduce(function (a, c) { return a + c[1]; }, 0); }
+
+    head1();
+    // summary boxes
+    var boxes = [["PAID OUT", kd(d.paidTotal || 0) + " KD"], ["NOT PAID YET", kd(d.unpaid || 0) + " KD"], ["PAYMENTS", String(d.rows.filter(function (r) { return r.paid; }).length)],
+      ["AUDIT ISSUES", String((d.audit ? d.audit.noRcpt.length + d.audit.notConf.length : 0))]];
+    var bw = TW / boxes.length;
+    boxes.forEach(function (b, i) {
+      var x = LM + i * bw;
+      doc.setFillColor(i === 0 ? RED[0] : 246, i === 0 ? RED[1] : 246, i === 0 ? RED[2] : 248); doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      doc.roundedRect(x + 1, y, bw - 2, 15, 2, 2, i === 0 ? "F" : "FD");
+      doc.setTextColor(i === 0 ? 255 : MUTED[0], i === 0 ? 255 : MUTED[1], i === 0 ? 255 : MUTED[2]); doc.setFontSize(7.5); doc.setFont("helvetica", "bold");
+      doc.text(b[0], x + 5, y + 5.2);
+      doc.setTextColor(i === 0 ? 255 : INK[0], i === 0 ? 255 : INK[1], i === 0 ? 255 : INK[2]); doc.setFontSize(13);
+      doc.text(b[1], x + 5, y + 12);
+    });
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal"); y += 22;
+
+    sec("A. ACCOUNTS SUMMARY");
+    var kinds = d.kinds || [];
+    tbl([["Account", 120, "left"], ["Entries", 30], ["Paid out (KD)", 50, "right"], ["Not paid yet (KD)", 45, "right"], ["Share of paid", 28]],
+      kinds.map(function (k) { return [k.name, k.n, kd(k.paid), k.unpaid ? kd(k.unpaid) : "-", d.paidTotal ? Math.round(k.paid / d.paidTotal * 100) + "%" : "-"]; })
+        .concat([["Total", d.rows.length, kd(d.paidTotal || 0), kd(d.unpaid || 0), "100%"]]), { total: true });
+
+    sec("B. PAYMENTS LEDGER (every payment made, in date order)");
+    var run = 0, paid = d.rows.filter(function (r) { return r.paid; });
+    var lrows = paid.map(function (r, i) {
+      run += r.amount;
+      return [i + 1, r.ref || "-", dmy(r.paidOn || r.date), r.kind, r.category, r.who + (r.plate ? " · " + r.plate : ""), r.desc, r.method || "-", r.approvedBy || "-", r.paidBy || "-",
+        r.receipts ? String(r.receipts) : "NONE", kd(r.amount), kd(run)];
+    });
+    if (!lrows.length) lrows.push(["", "", "", "", "Nothing paid in this period", "", "", "", "", "", "", "", ""]);
+    lrows.push(["", "", "", "", "", "", "Total paid out", "", "", "", "", kd(d.paidTotal || 0), ""]);
+    tbl([["No.", 8], ["Reference", 26, "left"], ["Paid on", 18], ["Account", 24, "left"], ["Type", 28, "left"], ["Paid to / person", 30, "left"], ["Details", 38, "left"],
+      ["Method / cheque / ref", 26, "left"], ["Approved by", 18, "left"], ["Paid / recorded by", 18, "left"], ["Rcpt", 9], ["KD", 15, "right"], ["Running", 15, "right"]], lrows,
+      { total: true, red: function (r, k) { return k === 10 && r[10] === "NONE"; } });
+
+    var waiting = d.audit ? d.audit.waiting : [];
+    if (waiting.length) {
+      sec("C. NOT PAID YET (staff expenses waiting)");
+      tbl([["Reference", 30, "left"], ["Date", 20], ["Person", 40, "left"], ["Type", 40, "left"], ["Details", 66, "left"], ["Status", 22], ["Approved by", 30, "left"], ["KD", 25, "right"]],
+        waiting.map(function (r) { return [r.ref, dmy(r.date), r.who, r.category, r.desc, r.status, r.approvedBy || "-", kd(r.amount)]; }).concat([["Total", "", "", "", "", "", "", kd(d.unpaid || 0)]]), { total: true });
+    }
+    sec((waiting.length ? "D" : "C") + ". BY TYPE AND BY PERSON / PAID TO");
+    var by = function (l) { return l.map(function (g) { return [g.name, g.n, kd(g.total), d.total ? Math.round(g.total / d.total * 100) + "%" : ""]; }); };
+    var yy = y, pageAt = doc.getCurrentPageInfo().pageNumber;
+    tbl([["Type", 70, "left"], ["Entries", 18], ["KD", 25, "right"], ["Share", 18]], by(d.byCat));
+    var yEnd1 = y, pg1 = doc.getCurrentPageInfo().pageNumber;
+    if (pg1 === pageAt && d.byWho.length) { // second table beside the first when it fits
+      var LM0 = LM; doc.setPage(pageAt); y = yy; LM = LM0 + 140;
+      tbl([["Person / paid to", 70, "left"], ["Entries", 18], ["KD", 25, "right"], ["Share", 18]], by(d.byWho));
+      LM = LM0; if (doc.getCurrentPageInfo().pageNumber === pageAt) y = Math.max(y, yEnd1);
+    } else if (d.byWho.length) tbl([["Person / paid to", 70, "left"], ["Entries", 18], ["KD", 25, "right"], ["Share", 18]], by(d.byWho));
+
+    var L = waiting.length ? ["E", "F"] : ["D", "E"];
+    sec(L[0] + ". AUDIT CHECKS");
+    var au = d.audit || { noRcpt: [], notConf: [] };
+    var chk = [["Payments without a receipt / bill photo", au.noRcpt], ["Staff payments not yet confirmed as received by the staff member", au.notConf], ["Staff expenses approved / waiting, not paid", waiting]];
+    tbl([["Check", 110, "left"], ["Result", 30], ["References", 133, "left"]], chk.map(function (c) {
+      return [c[0], c[1].length ? c[1].length + " found" : "OK", c[1].length ? c[1].slice(0, 12).map(function (r) { return (r.ref || r.category) + " (" + kd(r.amount) + ")"; }).join(", ") + (c[1].length > 12 ? " +" + (c[1].length - 12) + " more" : "") : "-"];
+    }), { red: function (r, k) { return k === 1 && r[1] !== "OK"; } });
+    doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text("Paid out = money actually paid in the period (by the paid date). Fuel claims count when paid; rent and extras on the day they were paid. Every row comes from the app's own records.", LM, y - 1);
+    doc.setTextColor(INK[0], INK[1], INK[2]); y += 6;
+
+    if (y > PB - 34) { doc.addPage(); y = 16; }
+    sec(L[1] + ". SIGN-OFF");
+    y += 4; doc.setFontSize(9);
+    [["Prepared by", p.by || ""], ["Checked by (accounts)", ""], ["Approved by", ""]].forEach(function (f, i) {
+      var xx = LM + i * 92;
+      doc.text(f[0] + ":", xx, y);
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.line(xx, y + 14, xx + 80, y + 14);
+      if (f[1]) doc.text(f[1], xx, y + 19);
+      doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("Signature / date", xx + 80, y + 19, { align: "right" }); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(9);
+      if (i === 0) coStamp(doc, xx + 58, y + 8, 22);
+    });
+    var n = doc.getNumberOfPages();
+    for (var i = 1; i <= n; i++) {
+      doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      doc.text("Expenses report · " + p.label + "  ·  " + d.rows.length + " entries  ·  generated " + dt(Date.now()) + " " + new Date().toTimeString().slice(0, 5) + (p.by ? " by " + p.by : ""), LM, 203);
+      doc.text("Page " + i + " of " + n, LM + TW, 203, { align: "right" });
+    }
     doc.setTextColor(INK[0], INK[1], INK[2]);
-    var hd = [["Total (KD)"], ["Staff exp. (KD)"], ["Not paid (KD)"], ["Maintenance (KD)"], ["Fuel paid (KD)"]], vv = [kd(d.total), kd(d.expTotal), kd(d.unpaid), kd(d.maintTotal), kd(d.fuelTotal || 0)];
-    if (d.hasRent) { hd.push(["Rent (KD)"]); vv.push(kd(d.rentTotal || 0)); }
-    hd = hd.map(function (h) { return [h[0], W / hd.length]; });
-    var y = table(doc, 38, hd, [vv], {}) + 6;
-    var group = function (title, list) {
-      if (!list.length) return;
-      if (y > 250) { doc.addPage(); y = 16; }
-      doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text(title, M, y); y += 2;
-      y = table(doc, y, [["", 96, "left"], ["Entries", 26], ["KD", 30, "right"], ["Share", 30]],
-        list.map(function (g) { return [g.name, g.n, kd(g.total), (d.total ? Math.round(g.total / d.total * 100) : 0) + "%"]; }), {}) + 6;
-    };
-    group("By type", d.byCat); group("By person", d.byWho); group("By vehicle", d.byVeh);
-    if (y > 240) { doc.addPage(); y = 16; }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("All entries", M, y); y += 2;
-    var rows = d.rows.map(function (r) { return [dmy(r.date), r.category, r.who, r.plate, r.desc || r.place, kd(r.amount)]; });
-    if (!rows.length) rows.push(["", "Nothing in this period", "", "", "", ""]);
-    rows.push(["", "", "", "", "Total", kd(d.total)]);
-    table(doc, y, [["Date", 20], ["Type", 42, "left"], ["Who", 32, "left"], ["Vehicle", 22, "left"], ["Details", 44, "left"], ["KD", 22, "right"]], rows, { boldLast: true });
-    footer(doc, { claimNo: "Expenses · " + p.label });
     return doc;
   }
 

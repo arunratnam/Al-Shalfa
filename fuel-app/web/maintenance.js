@@ -1414,5 +1414,15 @@
       add(function () { if (T.costUnsub) { T.costUnsub(); T.costUnsub = null; } if (T.payUnsub) { T.payUnsub(); T.payUnsub = null; } T.pays = []; });
     }
   });
-  window.EZMaint = { counts: function () { return counts(); } };
+  /** 8.9.83: facility maintenance paid (mtpay, main owner only) for the Expenses report */
+  function paidRows(period) {
+    if (!A || !owner()) return [];
+    ownerSide();
+    return (T.pays || []).filter(function (x) { return (x.date || "").indexOf(period) === 0 && Number(x.amount) > 0; }).map(function (x) {
+      return { ref: x.jobNo || "", date: x.date, paidOn: x.date, kind: "Facility maintenance", category: "Facility maintenance" + (x.service ? " (service)" : ""), who: x.paidTo || "", plate: "",
+        place: x.placeName || "", desc: (x.title || "") + (x.placeName ? " · " + x.placeName : ""), method: (x.method || "") + (x.ref ? " · " + x.ref : ""), approvedBy: "Owner", paidBy: x.by || "",
+        receipts: (x.photos || []).length, confirmed: "", status: "paid", amount: Number(x.amount) || 0, paid: true };
+    });
+  }
+  window.EZMaint = { counts: function () { return counts(); }, paidRows: paidRows };
 })();
