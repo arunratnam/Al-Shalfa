@@ -69,6 +69,10 @@
   }
   var ST = { paid: ["good", "✅ Paid"], part: ["warn", "◐ Part paid"], over: ["bad", "⛔ Overdue"], soon: ["warn", "⏰ Due soon"], wait: ["muted", "Not due yet"] };
   function pill(s) { var x = ST[s.state]; return '<span class="status ' + x[0] + '">' + x[1] + (s.state === "over" ? " · " + (-s.days) + " day" + (s.days === -1 ? "" : "s") : s.state === "soon" ? (s.days === 0 ? " · today" : " · in " + s.days + " day" + (s.days === 1 ? "" : "s")) : "") + "</span>"; }
+  var XK = { maint: "🛠️ Maintenance", docs: "📄 Staff documents", util: "💡 Electricity / water", other: "✏️ Other" };
+  function extrasOf(p, ym) { var q = payOf(p, ym); return (q && q.extras) || []; }
+  function extraSum(p, ym) { return r3(extrasOf(p, ym).reduce(function (a, x) { return a + num(x.amount); }, 0)); }
+  function xName(x) { return (XK[x.kind] || "✏️ Other").replace(/^\S+\s/, "") + (x.what ? " – " + x.what : ""); }
   function people(p) { return (p.staff || []).length + (p.others || []).filter(Boolean).length; }
   function perHead(p, ym) { var n = people(p); return n ? rentFor(p, ym || ymNow()) / n : 0; }
   function staffNames(p) {
@@ -162,8 +166,9 @@
 
   /* ---------- views ---------- */
   function monthTotals(ym) {
-    var t = { due: 0, paid: 0, left: 0, n: 0, over: 0, people: 0 };
-    R.places.forEach(function (p) { if (!inMonth(p, ym)) return; var s = stateOf(p, ym); t.n++; t.due += s.due; t.paid += s.paid; t.left += s.left; if (s.state === "over") t.over++; t.people += people(p); });
+    var t = { due: 0, paid: 0, left: 0, n: 0, over: 0, people: 0, extra: 0 };
+    R.places.forEach(function (p) { t.extra += extraSum(p, ym); if (!inMonth(p, ym)) return; var s = stateOf(p, ym); t.n++; t.due += s.due; t.paid += s.paid; t.left += s.left; if (s.state === "over") t.over++; t.people += people(p); });
+    t.extra = r3(t.extra); t.all = r3(t.due + t.extra);
     return t;
   }
   function hero() {
@@ -171,6 +176,7 @@
     return '<div class="cm-hero rn-hero"><div class="cm-h1"><span>🏠 Accommodation rent</span><em>🔒 ' + (owner() ? "Owners + people you allow" : "Confidential") + "</em></div>" +
       '<div class="cm-mon"><button class="cm-nav" data-rn="prev" aria-label="Previous month">‹</button><b>' + e(monName(ym)) + '</b><button class="cm-nav" data-rn="next" aria-label="Next month">›</button></div>' +
       '<div class="cm-big">' + kd3(t.due) + ' <small>KD rent</small></div><div class="cm-st">' + (t.n ? t.n + " accommodation" + (t.n === 1 ? "" : "s") + " · " + t.people + " staff living" : "No accommodation yet") + (t.over ? " · ⛔ " + t.over + " overdue" : "") + "</div>" +
+      (t.extra ? '<div class="cm-st rn-xtot">➕ Extras ' + kd3(t.extra) + " KD · <b>Total spent " + kd3(t.all) + " KD</b></div>" : "") +
       '<div class="cm-k"><div><small>Paid</small><b>' + kd3(t.paid) + '</b></div><div><small>Still to pay</small><b>' + kd3(t.left) + '</b></div><div><small>Places</small><b>' + t.n + '</b></div><div><small>Per person</small><b>' + (t.people ? kd3(t.due / t.people) : "—") + "</b></div></div></div>";
   }
   function tabs() {
@@ -205,12 +211,21 @@
         '<div class="rn-mid">' + pill(s) + '<span class="rn-chip">📅 Due ' + e(A.fmtDate(s.dd)) + "</span>" + '<span class="rn-chip">👥 ' + n + " living" + (n ? " · " + kd3(s.due / n) + " KD each" : "") + "</span>" +
         (p.payHow ? '<span class="rn-chip">' + e(METHODS[p.payHow] || "") + "</span>" : "") + "</div>" +
         (s.state === "part" || (s.state === "over" && s.paid) ? '<div class="rn-left">Still to pay: <b>' + kd3(s.left) + " KD</b></div>" : "") +
-        payLine(s) +
+        payLine(s) + extrasBox(p, ym) +
         '<div class="row rn-btns">' + (s.state !== "paid" ? '<button class="btn small good" data-rn="pay" data-v="' + e(p.id) + '">💵 Mark paid</button>' : '<button class="link" data-rn="pay" data-v="' + e(p.id) + '">✏️ Change payment</button><button class="link" data-rn="unpay" data-v="' + e(p.id) + '">Undo</button>') +
+        '<button class="btn small" data-rn="extra" data-v="' + e(p.id) + '">➕ Extra payment</button>' +
         (p.landlordPhone ? '<a class="btn small" href="tel:' + e(p.landlordPhone.replace(/[^\d+]/g, "")) + '">📞 Landlord</a>' : "") + "</div></div>";
     }).join("");
     var acts = '<div class="row cm-acts"><button class="btn small" data-rn="pdf">⬇ PDF</button>' + (A.canShare() ? '<button class="btn small" data-rn="share">↗ Share</button>' : "") + '<button class="btn small" data-rn="xls">⬇ Excel</button></div>';
     return bh + h + acts + add;
+  }
+  function extrasBox(p, ym) {
+    var xs = extrasOf(p, ym); if (!xs.length) return "";
+    return '<div class="rn-xs"><div class="rn-xh"><span>➕ Extras this month</span><b>' + kd3(extraSum(p, ym)) + " KD</b></div>" + xs.map(function (x) {
+      return '<div class="rn-x"><span>' + e(XK[x.kind] || "✏️ Other") + (x.what ? " · " + e(x.what) : "") + '<small>' + e(A.fmtDate(x.paidOn)) + " · " + e((METHODS[x.method] || "").replace(/^\S+\s/, "")) + (x.note ? " · " + e(x.note) : "") +
+        ((x.photoIds || []).length ? ' · <button class="link" data-rn="xph" data-v="' + e(p.id) + '" data-x="' + e(x.id) + '">📷</button>' : "") + "</small></span><b>" + kd3(x.amount) +
+        '</b><button class="rn-xdel" data-rn="xdel" data-v="' + e(p.id) + '" data-x="' + e(x.id) + '" aria-label="Remove">×</button></div>';
+    }).join("") + '<div class="rn-xall">Rent ' + kd3(stateOf(p, ym).due) + " + extras " + kd3(extraSum(p, ym)) + " = <b>" + kd3(stateOf(p, ym).due + extraSum(p, ym)) + " KD</b></div></div>";
   }
   function endChip(p) {
     var cl = contractLeft(p); if (cl == null) return "";
@@ -233,7 +248,8 @@
   function ordinal(n) { return n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"; }
   function yearMonths() { var y = R.ym.slice(0, 4), l = []; for (var i = 1; i <= 12; i++) l.push(y + "-" + ("0" + i).slice(-2)); return l; }
   function viewYear() {
-    var ms = yearMonths(), y = R.ym.slice(0, 4), tot = {}, grand = 0, paidAll = 0;
+    var ms = yearMonths(), y = R.ym.slice(0, 4), tot = {}, grand = 0, paidAll = 0, xAll = 0;
+    R.places.forEach(function (p) { ms.forEach(function (m) { xAll += extraSum(p, m); }); });
     var rows = R.places.filter(function (p) { return ms.some(function (m) { return inMonth(p, m); }); }).map(function (p) {
       var sum = 0;
       var cells = ms.map(function (m) {
@@ -248,6 +264,7 @@
     if (!rows) return '<div class="card empty"><b>No rent in ' + y + "</b></div>";
     return '<div class="row cm-acts"><button class="btn small" data-rn="yprev">‹ ' + (Number(y) - 1) + '</button><b style="align-self:center">' + y + '</b><button class="btn small" data-rn="ynext">' + (Number(y) + 1) + " ›</button></div>" +
       '<div class="card rn-sum"><div><small>Rent in ' + y + '</small><b>' + kd3(grand) + ' KD</b></div><div><small>Paid</small><b>' + kd3(paidAll) + '</b></div><div><small>Not paid</small><b>' + kd3(grand - paidAll) + "</b></div></div>" +
+      (xAll ? '<div class="card rn-sum"><div><small>➕ Extras in ' + y + '</small><b>' + kd3(xAll) + ' KD</b></div><div><small>Rent + extras</small><b>' + kd3(grand + xAll) + " KD</b></div><div></div></div>" : "") +
       '<div class="card flush table-wrap"><table class="rn-ytbl"><thead><tr><th>Accommodation</th>' + ms.map(function (m) { return "<th>" + monShort(m) + "</th>"; }).join("") + '<th class="r">Total KD</th></tr></thead><tbody>' + rows +
       '<tr class="tot"><td><b>Total</b></td>' + ms.map(function (m) { return '<td class="rn-y">' + (tot[m] ? Math.round(tot[m]) : "") + "</td>"; }).join("") + '<td class="r"><b>' + kd3(grand) + "</b></td></tr></tbody></table></div>" +
       '<p class="sub cm-note">✓ paid · ◐ part paid · ✗ overdue · · not due yet. Numbers are KD. Tap a month to open it.</p>' +
@@ -291,7 +308,7 @@
       (rates(p).length > 1 ? '<div class="card stack"><div class="eyebrow">💱 Rent changes</div>' + rates(p).map(function (x) { return "<div>From " + e(monName(x.from)) + ": <b>" + kd3(x.amount) + " KD</b></div>"; }).join("") + "</div>" : "") +
       '<div class="section-title"><h2>Last 12 months</h2></div><div class="card flush list">' + (ms.length ? ms.map(function (m) {
         var s = stateOf(p, m);
-        return '<div class="item"><div class="main"><div class="t">' + e(monName(m)) + " " + pill(s) + '</div><div class="s">Due ' + e(A.fmtDate(s.dd)) + (s.pay && num(s.pay.amount) ? " · paid " + kd3(s.pay.amount) + " KD on " + e(A.fmtDate(s.pay.paidOn)) + " · " + e(METHODS[s.pay.method] || "") + (s.pay.chequeNo ? " " + e(s.pay.chequeNo) : "") + (s.pay.ref ? " " + e(s.pay.ref) : "") : "") + "</div></div>" +
+        return '<div class="item"><div class="main"><div class="t">' + e(monName(m)) + " " + pill(s) + '</div><div class="s">Due ' + e(A.fmtDate(s.dd)) + (s.pay && num(s.pay.amount) ? " · paid " + kd3(s.pay.amount) + " KD on " + e(A.fmtDate(s.pay.paidOn)) + " · " + e(METHODS[s.pay.method] || "") + (s.pay.chequeNo ? " " + e(s.pay.chequeNo) : "") + (s.pay.ref ? " " + e(s.pay.ref) : "") : "") + (extraSum(p, m) ? " · ➕ extras " + kd3(extraSum(p, m)) + " KD (" + e(extrasOf(p, m).map(xName).join(", ")) + ")" : "") + "</div></div>" +
           '<div class="amt"><b>' + kd3(s.due) + "</b>" + (s.state !== "paid" ? '<button class="btn small good" data-rn="pay" data-v="' + e(p.id) + '" data-ym="' + m + '">Pay</button>' : (s.pay.photoIds || []).length ? '<button class="link" data-rn="rcpt" data-v="' + e(s.pay.id) + '">📷</button>' : "") + "</div></div>";
       }).join("") : '<div class="item"><div class="main">No months yet.</div></div>') + "</div>" +
       ((p.history || []).length ? '<details class="card cm-log"><summary>🗂 Record of changes (' + p.history.length + ")</summary>" + p.history.slice().reverse().map(function (x) { return "<div><b>" + e(A.fmtDate(A.dateOf(x.at))) + "</b> · " + e(x.by || "") + " – " + e(x.text || "") + "</div>"; }).join("") + "</details>" : "") +
@@ -438,7 +455,7 @@
     var s = stateOf(p, ym), old = s.pay || {}, how = old.method || p.payHow || "cheque";
     var f = function (k, lbl, v, extra) { return '<div class="field"><label>' + lbl + '</label><input id="rn-' + k + '" value="' + e(v == null ? "" : v) + '"' + (extra || "") + "></div>"; };
     A.sheet("<h2>💵 Rent paid · " + e(p.name) + '</h2><p class="sub" style="margin:-4px 0 10px">' + e(monName(ym)) + " · rent " + kd3(s.due) + " KD · due " + e(A.fmtDate(s.dd)) + "</p>" +
-      '<div class="stack"><div class="grid2">' + f("pa", "Amount paid (KD)", old.amount != null ? r3(old.amount) : s.due, ' inputmode="decimal"') + f("pd", "Paid on", old.paidOn || A.today(), ' type="date"') + "</div>" +
+      '<div class="stack"><div class="grid2">' + f("pa", "Amount paid (KD)", old.amount > 0 ? r3(old.amount) : s.due, ' inputmode="decimal"') + f("pd", "Paid on", old.paidOn || A.today(), ' type="date"') + "</div>" +
       '<div class="field"><label>How</label><div class="chips" id="rn-pm">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + (how === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
       '<div class="rn-m" data-m="cheque"><div class="grid2">' + f("cn", "Cheque number", old.chequeNo) + f("cb", "Bank", old.bank || p.bank) + "</div>" + f("cd", "Cheque date (if post-dated)", old.chequeDate || "", ' type="date"') + "</div>" +
       '<div class="rn-m" data-m="transfer">' + f("tr", "Transfer / WAMD reference", old.ref) + "</div>" +
@@ -461,12 +478,44 @@
         var btn = this; btn.disabled = true; btn.textContent = "Saving…";
         savePh(old.photoIds).then(function (ids) {
           d.photoIds = ids;
-          return db().collection("rentpays").doc(p.id + "_" + ym).set(d);
+          return db().collection("rentpays").doc(p.id + "_" + ym).set(d, { merge: true });
         }).then(function () {
           db().collection("rentplaces").doc(p.id).update({ history: FV().arrayUnion(hist(monName(ym) + ": paid " + kd3(amt) + " KD · " + (METHODS[how] || how).replace(/^\S+\s/, ""))) }).catch(function () {});
           A.ping(team().filter(function (u) { return u !== me().uid; }), { title: "✅ Rent paid: " + p.name, body: monName(ym) + " · " + kd3(amt) + " KD · " + (METHODS[how] || how).replace(/^\S+\s/, "") + " · by " + (me().name || ""), href: "#/rent" });
           close(); A.toast(amt >= s.due - 0.0005 ? "Marked paid" : "Part payment saved – " + kd3(s.due - amt) + " KD still to pay");
         }).catch(function (er) { btn.disabled = false; btn.textContent = "Save payment"; A.toast(errText(er)); });
+      };
+    });
+  }
+  function extraSheet(id, ym) {
+    var p = place(id); if (!p) return;
+    ym = ym || R.ym;
+    var kind = "maint", how = p.payHow || "cash";
+    var f = function (k, lbl, v, extra) { return '<div class="field"><label>' + lbl + '</label><input id="rn-' + k + '" value="' + e(v == null ? "" : v) + '"' + (extra || "") + "></div>"; };
+    A.sheet("<h2>➕ Extra payment · " + e(p.name) + '</h2><p class="sub" style="margin:-4px 0 10px">' + e(monName(ym)) + " · paid on top of the rent – kept separate from the rent, added to the month's total.</p>" +
+      '<div class="stack"><div class="field"><label>What for</label><div class="chips" id="rn-xk">' + Object.keys(XK).map(function (k) { return '<button type="button" class="chip' + (kind === k ? " on" : "") + '" data-v="' + k + '">' + XK[k] + "</button>"; }).join("") + "</div></div>" +
+      f("xw", "Details (for example “AC repair”, “visa papers for Ravi”)", "") +
+      '<div class="grid2">' + f("xa", "Amount (KD)", "", ' inputmode="decimal"') + f("xd", "Paid on", A.today(), ' type="date"') + "</div>" +
+      '<div class="field"><label>How</label><div class="chips" id="rn-xm">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + (how === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
+      f("xn", "Paid to / note (optional)", "") + photoBox([], "📷 Receipt photo (optional, up to 2)") +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rn-xgo">Save extra</button></div></div>', function (el, close) {
+      function chips(sel, set) { el.querySelector(sel).onclick = function (ev) { var b = ev.target.closest("[data-v]"); if (!b) return; set(b.getAttribute("data-v")); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); }; }
+      chips("#rn-xk", function (v) { kind = v; }); chips("#rn-xm", function (v) { how = v; });
+      var savePh = wirePhotos(el, [], 2);
+      el.querySelector("#rn-xgo").onclick = function () {
+        var g = function (k) { return el.querySelector("#rn-" + k).value.trim(); };
+        var amt = r3(g("xa"));
+        if (!(amt > 0)) { A.toast("Type the amount"); return; }
+        if (kind === "other" && !g("xw")) { A.toast("Type what it was for"); return; }
+        var btn = this; btn.disabled = true; btn.textContent = "Saving…";
+        savePh([]).then(function (ids) {
+          var x = { id: "x" + Date.now().toString(36), kind: kind, what: g("xw"), amount: amt, paidOn: g("xd") || A.today(), method: how, note: g("xn"), photoIds: ids, by: me().name || "", byUid: me().uid, at: Date.now() };
+          return db().collection("rentpays").doc(p.id + "_" + ym).set({ placeId: p.id, placeName: p.name, ym: ym, extras: FV().arrayUnion(x) }, { merge: true }).then(function () { return x; });
+        }).then(function (x) {
+          db().collection("rentplaces").doc(p.id).update({ history: FV().arrayUnion(hist(monName(ym) + ": extra " + kd3(amt) + " KD · " + xName(x))) }).catch(function () {});
+          A.ping(team().filter(function (u) { return u !== me().uid; }), { title: "➕ Extra paid: " + p.name, body: monName(ym) + " · " + xName(x) + " · " + kd3(amt) + " KD · by " + (me().name || ""), href: "#/rent" });
+          close(); A.toast("Extra saved – " + kd3(amt) + " KD");
+        }).catch(function (er) { btn.disabled = false; btn.textContent = "Save extra"; A.toast(errText(er)); });
       };
     });
   }
@@ -496,28 +545,32 @@
     var rows = list.map(function (p) { var s = stateOf(p, ym), n = people(p); return [p.name, p.landlord || "", sd(s.dd), kd3(s.due), String(n), n ? kd3(s.due / n) : "-", s.paid ? kd3(s.paid) : "-", s.paid ? sd(s.pay.paidOn) : "", howText(s.pay), ST[s.state][1].replace(/^\S+\s/, "")]; });
     rows.push(["Total", "", "", kd3(t.due), String(t.people), t.people ? kd3(t.due / t.people) : "-", kd3(t.paid), "", "", ""]);
     var ppl = list.map(function (p) { return [p.name, String(people(p)), staffNames(p).join(", ")]; });
+    var xrows = [];
+    R.places.forEach(function (p) { extrasOf(p, ym).forEach(function (x) { xrows.push([p.name, (XK[x.kind] || "Other").replace(/^\S+\s/, ""), [x.what, x.note].filter(Boolean).join(" · "), sd(x.paidOn), (METHODS[x.method] || "").replace(/^\S+\s/, ""), kd3(x.amount)]); }); });
+    xrows.push(["Total extras", "", "", "", "", kd3(t.extra)]);
     return { title: "ACCOMMODATION RENT – MONTH", sub: "Confidential", foot: "Accommodation rent", period: monName(ym), by: me().name || "",
-      kpis: [["Rent this month", kd3(t.due) + " KD"], ["Paid", kd3(t.paid) + " KD"], ["Still to pay", kd3(t.left) + " KD"], ["Accommodations", String(t.n)], ["Staff living", String(t.people)], ["Average per person", t.people ? kd3(t.due / t.people) + " KD" : "-"]],
+      kpis: [["Rent this month", kd3(t.due) + " KD"], ["Paid", kd3(t.paid) + " KD"], ["Still to pay", kd3(t.left) + " KD"], ["Extras", kd3(t.extra) + " KD"], ["Rent + extras", kd3(t.all) + " KD"], ["Staff living", String(t.people)]],
       sections: [
         { title: "RENT AND PAYMENTS", boldLast: true, rows: rows, cols: [["Accommodation", 30, "left"], ["Landlord", 24, "left"], ["Due", 17, "left"], ["Rent KD", 16, "right"], ["Staff", 9, "right"], ["Each KD", 14, "right"], ["Paid KD", 16, "right"], ["Paid on", 17, "left"], ["How", 25, "left"], ["Status", 14, "left"]] },
+      ].concat(xrows.length > 1 ? [{ title: "EXTRAS (MAINTENANCE, DOCUMENTS, OTHER)", boldLast: true, rows: xrows, cols: [["Accommodation", 34, "left"], ["What for", 30, "left"], ["Details", 44, "left"], ["Paid on", 20, "left"], ["How", 22, "left"], ["KD", 32, "right"]] }] : []).concat([
         { title: "WHO LIVES WHERE", rows: ppl, cols: [["Accommodation", 40, "left"], ["Staff", 12, "right"], ["Names", 130, "left"]] }
-      ] };
+      ]) };
   }
   function yearPdfData() {
-    var ms = yearMonths(), y = R.ym.slice(0, 4), grand = 0, paid = 0;
+    var ms = yearMonths(), y = R.ym.slice(0, 4), grand = 0, paid = 0, xg = 0;
     var rows = R.places.filter(function (p) { return ms.some(function (m) { return inMonth(p, m); }); }).map(function (p) {
-      var due = 0, pd = 0, n = 0, late = 0;
-      ms.forEach(function (m) { if (!inMonth(p, m)) return; var s = stateOf(p, m); due += s.due; pd += s.paid; n++; if (s.state === "over") late++; });
-      grand += due; paid += pd;
-      return [p.name, p.landlord || "", String(n), kd3(due), kd3(pd), kd3(due - pd), late ? String(late) : "-", String(people(p))];
+      var due = 0, pd = 0, n = 0, late = 0, xt = 0;
+      ms.forEach(function (m) { xt += extraSum(p, m); if (!inMonth(p, m)) return; var s = stateOf(p, m); due += s.due; pd += s.paid; n++; if (s.state === "over") late++; });
+      grand += due; paid += pd; xg += xt;
+      return [p.name, String(n), kd3(due), kd3(pd), kd3(due - pd), late ? String(late) : "-", kd3(xt), kd3(due + xt)];
     });
-    rows.push(["Total", "", "", kd3(grand), kd3(paid), kd3(grand - paid), "", ""]);
-    var mrows = ms.map(function (m) { var t = monthTotals(m); return [monName(m), kd3(t.due), kd3(t.paid), kd3(t.left)]; }).filter(function (r) { return r[1] !== "0.000"; });
+    rows.push(["Total", "", kd3(grand), kd3(paid), kd3(grand - paid), "", kd3(xg), kd3(grand + xg)]);
+    var mrows = ms.map(function (m) { var t = monthTotals(m); return [monName(m), kd3(t.due), kd3(t.paid), kd3(t.left), kd3(t.extra), kd3(t.all)]; }).filter(function (r) { return r[5] !== "0.000"; });
     return { title: "ACCOMMODATION RENT – YEAR " + y, sub: "Confidential", foot: "Accommodation rent", period: "Year " + y, by: me().name || "",
-      kpis: [["Rent in " + y, kd3(grand) + " KD"], ["Paid", kd3(paid) + " KD"], ["Not paid", kd3(grand - paid) + " KD"], ["Accommodations", String(rows.length - 1)]],
+      kpis: [["Rent in " + y, kd3(grand) + " KD"], ["Paid", kd3(paid) + " KD"], ["Not paid", kd3(grand - paid) + " KD"], ["Extras", kd3(xg) + " KD"], ["Rent + extras", kd3(grand + xg) + " KD"], ["Accommodations", String(rows.length - 1)]],
       sections: [
-        { title: "BY ACCOMMODATION", boldLast: true, rows: rows, cols: [["Accommodation", 40, "left"], ["Landlord", 32, "left"], ["Months", 15, "right"], ["Rent KD", 22, "right"], ["Paid KD", 22, "right"], ["Not paid KD", 22, "right"], ["Overdue", 15, "right"], ["Staff", 14, "right"]] },
-        { title: "MONTH BY MONTH", rows: mrows, cols: [["Month", 60, "left"], ["Rent KD", 40, "right"], ["Paid KD", 40, "right"], ["Not paid KD", 42, "right"]] }
+        { title: "BY ACCOMMODATION", boldLast: true, rows: rows, cols: [["Accommodation", 42, "left"], ["Months", 14, "right"], ["Rent KD", 22, "right"], ["Paid KD", 22, "right"], ["Not paid KD", 22, "right"], ["Overdue", 15, "right"], ["Extras KD", 21, "right"], ["Total KD", 24, "right"]] },
+        { title: "MONTH BY MONTH", rows: mrows, cols: [["Month", 42, "left"], ["Rent KD", 28, "right"], ["Paid KD", 28, "right"], ["Not paid KD", 28, "right"], ["Extras KD", 28, "right"], ["Total KD", 28, "right"]] }
       ] };
   }
   function pdf(share, year) {
@@ -536,11 +589,13 @@
         pay.push([monName(m), p.name, p.area || "", p.landlord || "", s.dd, s.due, n, n ? r3(s.due / n) : 0, s.paid, q.paidOn || "", (METHODS[q.method] || "").replace(/^\S+\s/, ""), q.chequeNo || "", q.bank || "", q.chequeDate || "", q.ref || "", q.handedBy || "", s.left, ST[s.state][1].replace(/^\S+\s/, ""), q.note || ""]);
       });
     });
+    var xs = [["Month", "Accommodation", "What for", "Details", "Amount KD", "Paid on", "How", "Note", "By"]];
+    ms.forEach(function (m) { R.places.forEach(function (p) { extrasOf(p, m).forEach(function (x) { xs.push([monName(m), p.name, (XK[x.kind] || "Other").replace(/^\S+\s/, ""), x.what || "", num(x.amount), x.paidOn || "", (METHODS[x.method] || "").replace(/^\S+\s/, ""), x.note || "", x.by || ""]); }); }); });
     var ppl = [["Accommodation", "Area", "Rent KD (now)", "Staff living", "KD per person", "Name"]];
     R.places.forEach(function (p) { var r = rentFor(p, ymNow()), nm = staffNames(p); (nm.length ? nm : [""]).forEach(function (x) { ppl.push([p.name, p.area || "", r, nm.length, nm.length ? r3(r / nm.length) : 0, x]); }); });
     var pl = [["Accommodation", "Area", "Address", "Landlord", "Landlord mobile", "Rent KD (now)", "Due day", "Usually paid by", "Bank / account", "Contract start", "Contract end", "Deposit KD", "Tracked from", "Active"]];
     R.places.forEach(function (p) { pl.push([p.name, p.area || "", p.address || "", p.landlord || "", p.landlordPhone || "", rentFor(p, ymNow()), num(p.dueDay || 1), (METHODS[p.payHow] || "").replace(/^\S+\s/, ""), p.bank || "", p.start || "", p.end || "", num(p.deposit), p.from || "", p.active === false ? "No" : "Yes"]); });
-    try { A.saveFile(window.EZBackup.xlsx([{ name: "Rent and payments", rows: pay }, { name: "Who lives where", rows: ppl }, { name: "Accommodations", rows: pl }]), "Accommodation rent " + (year ? R.ym.slice(0, 4) : R.ym) + ".xlsx"); }
+    try { A.saveFile(window.EZBackup.xlsx([{ name: "Rent and payments", rows: pay }, { name: "Extras", rows: xs }, { name: "Who lives where", rows: ppl }, { name: "Accommodations", rows: pl }]), "Accommodation rent " + (year ? R.ym.slice(0, 4) : R.ym) + ".xlsx"); }
     catch (er) { A.toast("Couldn't make the Excel file: " + er.message); }
   }
 
@@ -581,10 +636,25 @@
       A.sheet("<h2>Undo the payment?</h2><p class=\"sub\">" + e(p.name) + " · " + e(monName(R.ym)) + " goes back to not paid. Receipt photos are deleted.</p><div class=\"btn-row\"><button class=\"btn\" data-close>Cancel</button><button class=\"btn primary\" id=\"rn-ugo\">Undo</button></div>", function (el2, close) {
         el2.querySelector("#rn-ugo").onclick = function () {
           var pay = payOf(p, R.ym) || {};
-          db().collection("rentpays").doc(p.id + "_" + R.ym).delete().then(function () {
+          var ref = db().collection("rentpays").doc(p.id + "_" + R.ym);
+          ((pay.extras || []).length ? ref.update({ amount: 0, paidOn: "", method: "", chequeNo: "", bank: "", chequeDate: "", ref: "", handedBy: "", note: "", photoIds: [] }) : ref.delete()).then(function () {
             (pay.photoIds || []).forEach(function (id) { db().collection("rentphotos").doc(id).delete().catch(function () {}); });
             db().collection("rentplaces").doc(p.id).update({ history: FV().arrayUnion(hist(monName(R.ym) + ": payment removed")) }).catch(function () {});
             close(); A.toast("Payment removed");
+          }).catch(function (er) { A.toast(errText(er)); });
+        };
+      });
+    }
+    else if (a === "extra") extraSheet(v, el.getAttribute("data-ym"));
+    else if (a === "xph") { var xp = place(v), xx = xp && extrasOf(xp, R.ym).filter(function (y2) { return y2.id === el.getAttribute("data-x"); })[0]; if (xx) showPhotos(xx.photoIds, "Receipt · " + xName(xx)); }
+    else if (a === "xdel") {
+      var xpl = place(v), xid = el.getAttribute("data-x"), xs = xpl ? extrasOf(xpl, R.ym) : [], xr = xs.filter(function (y2) { return y2.id === xid; })[0]; if (!xr) return;
+      A.sheet("<h2>Remove this extra?</h2><p class=\"sub\">" + e(xName(xr)) + " · " + kd3(xr.amount) + " KD</p><div class=\"btn-row\"><button class=\"btn\" data-close>Cancel</button><button class=\"btn danger\" id=\"rn-xr\">Remove</button></div>", function (el2, close) {
+        el2.querySelector("#rn-xr").onclick = function () {
+          db().collection("rentpays").doc(xpl.id + "_" + R.ym).update({ extras: xs.filter(function (y2) { return y2.id !== xid; }) }).then(function () {
+            (xr.photoIds || []).forEach(function (id) { db().collection("rentphotos").doc(id).delete().catch(function () {}); });
+            db().collection("rentplaces").doc(xpl.id).update({ history: FV().arrayUnion(hist(monName(R.ym) + ": extra removed – " + xName(xr) + " " + kd3(xr.amount) + " KD")) }).catch(function () {});
+            close(); A.toast("Removed");
           }).catch(function (er) { A.toast(errText(er)); });
         };
       });
