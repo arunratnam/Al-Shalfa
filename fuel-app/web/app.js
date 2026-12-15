@@ -3523,19 +3523,37 @@
     Object.keys(days).forEach(function (d) { var dc = dayCalc(days[d], st.user, d, false); worked += dc.worked; regular += dc.regular; });
     var appr = sum(ots.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; });
     var wait = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; });
-    var h = '<h1>My time</h1><p class="sub">' + (regShift(st.user) ? esc(shiftLabel(shiftOf(st.user))) + " · " : "") + (fixedOt() ? "Normal day 10 hours: in at 6 am → overtime from 4 pm, in at 8 am → from 6 pm (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
-      '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Regular hours", hm(regular), "", "total worked " + hm(worked)) +
-      (noOtRole(st.user) ? kpi("Overtime", "None", "", "managers / admins") : kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0)) + "</div>";
+    // 8.9.76 (owner: "attractive like now but well organised – easy to read and understand for staff"): red month hero, one clear card per day
+    var noOtMe = noOtRole(st.user);
+    var h = '<h1>My time</h1>' + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
+      '<div class="ots-hero mtm-hero"><div class="ots-hl"><span class="ots-k">MY TIME</span><b class="ots-m">' + esc(monthLabel(m)) + '</b>' +
+      '<span class="ots-meta">' + (regShift(st.user) ? esc(shiftLabel(shiftOf(st.user))) : "Normal day = 10 hours") + "</span></div>" +
+      '<div class="ots-stats mtm-stats"><div><b>' + Object.keys(days).length + "</b><span>Days</span></div><div><b>" + hm(regular) + "</b><span>Regular</span></div>" +
+      (noOtMe ? "<div><b>—</b><span>No overtime</span></div>" : '<div class="ots-kd"><b>' + hm(appr) + "</b><span>OT approved</span></div>" + (wait ? "<div><b>" + hm(wait) + "</b><span>OT waiting</span></div>" : "")) + "</div></div>" +
+      (fixedOt() && !noOtMe && !regShift(st.user) ? '<div class="mtm-rule"><span>🕕 Start 6 am → OT from <b>4 pm</b></span><span>🕗 Start 8 am → OT from <b>6 pm</b></span><span>🗓️ Friday / holiday → <b>all hours OT</b></span></div>' : "");
     var list = Object.keys(days).sort().reverse();
-    h += '<div class="section-title"><h2>Days</h2></div>';
+    h += '<div class="section-title"><h2>My days</h2></div>';
     if (!list.length) return h + '<div class="card empty"><b>No time recorded this month</b>Clock in on the Home screen when you start work.</div>';
-    h += '<div class="card flush">' + list.map(function (d) {
-      var c = dayCalc(days[d], st.user, d, false), o = ots.filter(function (x) { return x.date === d; })[0];
-      return '<div class="day-row"><div class="main"><b>' + esc(fmtDate(d)) + (c.type !== "normal" ? ' <span class="status info">' + esc(holidayName(d) || DAY_LABEL[c.type]) + "</span>" : "") + "</b>" +
-        days[d].sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
-          return "<span>" + (e.inLoc && e.inLoc.auto ? "🔄 " : "") + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · " + clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "now") + (e.source === "supervisor" || e.editedBy ? " · by " + esc(e.editedBy || "supervisor") : "") + "</span>";
-        }).join("") + (o && o.manual ? "<span>✍ Overtime added by " + esc(o.manualBy || "the office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + "</span>" : "") +
-        '</div><div class="side te-split"><span class="te-reg">Regular <b>' + hm(c.regular) + "</b></span>" + (o ? otChip(o) : c.ot ? '<span class="status muted">OT ' + hm(c.ot) + "</span>" : "") + "</div></div>";
+    var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    function otWord(o) {
+      return o.status === "approved" ? "✅ Approved" : o.status === "ceo" ? "✔ CEO approved · HR next" : o.status === "checked" ? "👀 Checked · CEO next"
+        : o.status === "rejected" ? "❌ Not approved" : "⏳ Waiting for supervisor";
+    }
+    h += '<div class="mtm-list">' + list.map(function (d) {
+      var c = dayCalc(days[d], st.user, d, false), o = ots.filter(function (x) { return x.date === d; })[0], dt = new Date(d + "T12:00:00");
+      var open = days[d].some(function (e) { return !e.outAt; }), sp = c.type !== "normal";
+      var otMin = o ? otMinOf(o) || 0 : c.ot, cls = o ? (o.status === "approved" ? " ok" : o.status === "rejected" ? " bad" : " wait") : "";
+      var rows = days[d].sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
+        return '<div class="mtm-in"><span class="mtm-wh">' + (e.inLoc && e.inLoc.auto ? "🔄 " : "") + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + "</span>" +
+          '<span class="mtm-t">' + ampm(e.inAt) + " → " + (e.outAt ? ampm(e.outAt) : '<b class="mtm-now">● now</b>') + "</span></div>" +
+          (e.source === "supervisor" || e.editedBy ? '<div class="mtm-by">✍ added by ' + esc(e.editedBy || "supervisor") + "</div>" : "");
+      }).join("");
+      return '<div class="mtm-day' + (sp ? " fri" : "") + (open ? " live" : "") + '"><div class="mtm-date"><b>' + dt.getDate() + "</b><span>" + WD[dt.getDay()] + "</span></div>" +
+        '<div class="mtm-body">' + (sp ? '<div class="mtm-tag">' + esc(holidayName(d) || "Friday") + " · all hours are overtime</div>" : "") + rows +
+        (o && o.manual ? '<div class="mtm-by">✍ Overtime added by ' + esc(o.manualBy || "the office") + (o.manualNote ? " · " + esc(o.manualNote) : "") + "</div>" : "") +
+        '<div class="mtm-nums"><div class="mtm-n reg"><span>Regular</span><b>' + hm(c.regular) + "</b></div>" +
+        (noOtMe ? "" : '<div class="mtm-n ot' + (otMin ? " on" : "") + cls + '"><span>Overtime</span><b>' + (otMin ? hm(otMin) : "—") + "</b>" +
+          (o ? "<em>" + otWord(o) + (o.recalc ? " · 🔄 corrected" : "") + "</em>" : otMin && open ? "<em>so far</em>" : "") + "</div>") + "</div></div></div>";
     }).join("") + "</div>";
     return h;
   }
