@@ -161,6 +161,15 @@
   }
 
   /** D. driver declaration and E. company verification, then the "Company Use Only" line. */
+  /** 9.0: the company stamp (settings/stamp → window.EZStamp) centred at cx, cy, longest side `size` mm. */
+  function coStamp(doc, cx, cy, size) {
+    var s = window.EZStamp;
+    if (!s) return;
+    try {
+      var p = doc.getImageProperties(s), k = (size || 24) / Math.max(p.width, p.height), w = p.width * k, h = p.height * k;
+      doc.addImage(s, "PNG", cx - w / 2, cy - h / 2, w, h, "ezcostamp");
+    } catch (e) {}
+  }
   function signOff(doc, claim, y) {
     // ---- D ----
     y += 7;
@@ -191,6 +200,7 @@
     var remarks = claim.remarks || "";
     if (claim.status === "paid" && claim.paidRef) remarks = (remarks ? remarks + " · " : "") + "Paid, ref. " + claim.paidRef;
     pairRow(doc, y, 14, [["Signature / Stamp", claim.approverSignature ? { image: claim.approverSignature } : "", 34, 62], ["Remarks", "", 34, 52]]);
+    if (["approved", "paid"].indexOf(claim.status) >= 0) coStamp(doc, M + 34 + 62 - 13, y + 7, 22);
     if (remarks) {
       doc.setFontSize(8.5);
       var rl = doc.splitTextToSize(remarks, 48).slice(0, 3);
@@ -651,6 +661,7 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(x, y + 9, x + 54, y + 9);
       if (f[1]) doc.text(f[1], x, y + 7);
+      if (i === 0) coStamp(doc, x + 42, y + 3, 22);
     });
     footer(doc, { claimNo: "Payroll " + data.label });
     return doc;
@@ -720,6 +731,7 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(x, y + 9, x + 54, y + 9);
       if (f[1]) doc.text(f[1], x, y + 7);
+      if (i === 0) coStamp(doc, x + 42, y + 3, 22);
     });
     footer(doc, { claimNo: "Payslip " + data.label + " · " + (r.name || "") });
     return doc;
@@ -981,6 +993,7 @@
           doc.addImage(b[2], "PNG", x + 3, y + 7, iw, ih);
         } catch (e) {}
       }
+      if (i === 0) coStamp(doc, x + bw - 17, y + 15, 24);
       doc.line(x + 2, y + 25, x + bw - 2, y + 25);
       doc.setFontSize(9);
       doc.text("Name: " + (b[1] || ""), x + 2, y + 29.5);
@@ -1177,6 +1190,7 @@
           doc.addImage(b[2], "PNG", x + 3, y + 7, iw, ih);
         } catch (e) {}
       }
+      if (i === 0) coStamp(doc, x + bw - 17, y + 15, 24);
       doc.line(x + 2, y + 24, x + bw - 2, y + 24);
       doc.setFontSize(9);
       fit(doc, "Name: " + clean(b[1] || ""), x + 2, y + 28.5, bw - 4, 9);
@@ -1260,6 +1274,7 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(x, y + 9, x + 54, y + 9);
       if (f[1]) doc.text(f[1], x, y + 7);
+      if (i === 0) coStamp(doc, x + 42, y + 3, 22);
     });
     footer(doc, { claimNo: d.title.charAt(0) + d.title.slice(1).toLowerCase() + " · " + d.label });
     return doc;
@@ -1307,6 +1322,7 @@
     y += 10;
     section(doc, (x.desc ? "C" : "B") + ". APPROVAL", y);
     y += 2;
+    if (["approved", "paid"].indexOf(x.status) >= 0) coStamp(doc, M + W - 16, y + 9, 24);
     [[["Verified by", x.verifiedBy || ""], ["Approved by", x.approvedBy || ""]], [["Paid on", x.paidAt ? dt(x.paidAt) : ""], ["Paid amount", x.paidAt ? kd(x.paidAmount || x.amount) + " " + (cfg.currency || "KD") : ""]],
       [["Payment method", x.paidAt ? (x.paidMethod || "") : ""], ["Payment ref.", x.paidRef || ""]], [["Paid out by", x.paidBy || ""], ["Receipts", String((x.photoIds || []).length)]]].forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
@@ -1631,6 +1647,7 @@
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setFontSize(9);
     doc.text("Prepared by: " + (dd.by || ""), M, y + 10);
+    coStamp(doc, M + 75, y + 8, 22);
     doc.text("Date: " + d(dd.today || ""), M + W, y + 10, { align: "right" });
     footer(doc, { claimNo: "Storage charges · " + (c.name || "") + " · " + dd.from + " - " + dd.to + "  ·  " + (cfg.companyName || "") });
     return doc;
@@ -1653,6 +1670,7 @@
     var y = table(doc, 34, [["Customer", 48, "left"], ["Opening CBM", 21, "right"], ["Received", 20, "right"], ["Removed", 20, "right"], ["Closing CBM", 21, "right"], ["Billing", 26, "left"], ["Amount", 26, "right"]], rows, { boldLast: true }) + 8;
     doc.setFontSize(9);
     doc.text("Prepared by: " + (dd.by || ""), M, y);
+    coStamp(doc, M + 75, y - 2, 22);
     doc.text("Date: " + d(dd.today || ""), M + W, y, { align: "right" });
     footer(doc, { claimNo: "Storage charges · " + (dd.month || "") + "  ·  " + (cfg.companyName || "") });
     return doc;
@@ -1712,6 +1730,7 @@
     y += 10;
     doc.setFontSize(9);
     doc.text("Prepared by: " + (o.by || ""), M, y);
+    coStamp(doc, M + 75, y - 2, 22);
     doc.text("Date: " + d(o.today || ""), M + W, y, { align: "right" });
     doc.setFontSize(8);
     doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
@@ -1943,6 +1962,7 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
+      if (i === 2 && x.status === "approved") coStamp(doc, xx + 30, y + 7, 22);
     });
     footer(doc, { claimNo: "Leave · " + (x.ownerName || "") + " · " + d(x.from) });
     return doc;
@@ -2349,6 +2369,7 @@
     doc.setFontSize(11);
     [[20.5, "for " + (cfg.companyName || "")], [126, "for Client"]].forEach(function (c) {
       doc.text("Signatures:", c[0], sy);
+      if (c[0] < 100) coStamp(doc, c[0] + 62, sy + 14, 28);
       doc.text(c[1], c[0] + (c[0] > 100 ? 1 : 0), sy + 9.6);
       doc.text("Name: ____________________", c[0] + 1.3, sy + 19.5);
       doc.text("Date: _____________________", c[0] + 1.3, sy + 29);
@@ -2574,6 +2595,7 @@
     if (sy + 24 > 264) { doc.addPage(); letterhead(doc, co, art, cfg); sy = 50; }
     doc.setFontSize(11);
     [[L + 6, "for " + (cfg.companyName || ""), "Authorized signature: ____________________"], [120, "Received by (customer)", "Name & signature: ____________________"]].forEach(function (c) {
+      if (c[0] < 100) coStamp(doc, c[0] + 62, sy + 10, 26);
       doc.text(c[1], c[0], sy);
       doc.text(c[2], c[0], sy + 16);
     });
@@ -2627,6 +2649,7 @@
     y += 10;
     doc.setFontSize(9);
     doc.text("Prepared by: " + (o.by || ""), M, y);
+    coStamp(doc, M + 75, y - 2, 22);
     doc.text("Date: " + d(o.today || ""), M + W, y, { align: "right" });
     doc.setFontSize(8);
     doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
@@ -2821,6 +2844,7 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
+      if (i2 === 0) coStamp(doc, xx + 42, y + 6, 22);
     });
     footer(doc, { claimNo: "Generator running hours · " + (d.period || "") });
     return doc;
@@ -2873,11 +2897,12 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
+      if (i2 === 0) coStamp(doc, xx + 42, y + 6, 22);
     });
     footer(doc, { claimNo: (d.foot || "Generator diesel") + " · " + (d.period || "") });
     return doc;
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();

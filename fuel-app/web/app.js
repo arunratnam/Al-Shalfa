@@ -438,6 +438,8 @@
   }
   /** A saved signature with my stamp next to it (when I have one); otherwise the signature as it is. */
   function withStamp(url) {
+    return url; // 9.0: the company stamp is drawn by the PDFs on the signature section
+    /* eslint-disable no-unreachable */
     if (!url || !st.user || !st.user.stamp) return url;
     var img = imgOf(url);
     if (!img || !stampReady()) return url;
@@ -445,6 +447,8 @@
   }
   /** Same, waiting for the pictures to load (for a signature just drawn). */
   function stampP(url) {
+    return Promise.resolve(url); // 9.0: see withStamp
+    /* eslint-disable no-unreachable */
     if (!url || !st.user || !st.user.stamp) return Promise.resolve(url);
     function ld(u) { return new Promise(function (res) { var i = imgOf(u); if (i) return res(i); var c = stampC[u]; c.img.addEventListener("load", function () { res(c.img); }); c.img.addEventListener("error", function () { res(null); }); }); }
     return Promise.all([ld(url), ld(st.user.stamp)]).then(function (r) { return r[0] && r[1] ? composeStamp(r[0], r[0].naturalWidth, r[0].naturalHeight) || url : url; });
@@ -480,13 +484,13 @@
   }
   function stampSheet() {
     var u = st.user, data = u.stamp || "";
-    sheet('<h2>My stamp</h2><p class="sub" style="margin-top:-6px">Stamp it on white paper and take a close photo. The app removes the paper and puts the stamp next to your signature on every PDF you sign.</p><div class="stack">' +
+    sheet('<h2>Company stamp</h2><p class="sub" style="margin-top:-6px">Stamp it on white paper and take a close photo. The app removes the paper and puts the stamp on the signature section of every report and PDF – claims, goods notes, damage reports, expenses, leave, invoices, proposals, maintenance and the other reports.</p><div class="stack">' +
       '<div class="stp-prev" id="stp-prev"></div>' +
       '<div class="btn-row"><label class="btn">📷 Take photo<input type="file" accept="image/*" capture="environment" hidden data-stp></label><label class="btn">🖼️ Choose<input type="file" accept="image/*" hidden data-stp></label></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button>' + (u.stamp ? '<button class="btn danger" id="stp-del">Remove stamp</button>' : "") + '<button class="btn primary" id="stp-save">Save stamp</button></div></div>', function (el, close) {
       function show() {
         var sg = u.signature ? '<img alt="" src="' + esc(u.signature) + '" style="height:46px">' : '<span class="sub" style="margin:0">Your signature</span>';
-        el.querySelector("#stp-prev").innerHTML = data ? '<div class="stp-demo">' + sg + '<img alt="Stamp" src="' + esc(data) + '" class="stp-img"></div><div class="hint">This is how it looks next to your signature.</div>' : '<div class="sub" style="margin:0">No stamp yet.</div>';
+        el.querySelector("#stp-prev").innerHTML = data ? '<div class="stp-demo">' + sg + '<img alt="Stamp" src="' + esc(data) + '" class="stp-img"></div><div class="hint">This is how it looks on the signature section.</div>' : '<div class="sub" style="margin:0">No stamp yet.</div>';
       }
       show();
       Array.prototype.forEach.call(el.querySelectorAll("[data-stp]"), function (inp) {
@@ -497,10 +501,11 @@
         };
       });
       var del = el.querySelector("#stp-del");
-      if (del) del.onclick = function () { S.updateProfile({ stamp: "" }).then(function () { close(); toast("Stamp removed"); route(); }); };
+      function pub(x) { return S.db().collection("settings").doc("stamp").set({ data: x, at: Date.now(), by: u.name || "", byUid: u.uid }); }
+      if (del) del.onclick = function () { Promise.all([S.updateProfile({ stamp: "" }), pub("")]).then(function () { close(); toast("Stamp removed"); route(); }, function (e) { toast(e.message || "Couldn't remove"); }); };
       el.querySelector("#stp-save").onclick = function () {
         if (!data) { toast("Take a photo of the stamp first."); return; }
-        S.updateProfile({ stamp: data }).then(function () { close(); toast("Stamp saved – it goes next to your signature"); route(); }, function (e) { toast(e.message || "Couldn't save"); });
+        Promise.all([S.updateProfile({ stamp: data }), pub(data)]).then(function () { window.EZStamp = data; close(); toast("Stamp saved – it goes on every report's signature section"); route(); }, function (e) { toast(e.message || "Couldn't save"); });
       };
     });
   }
@@ -573,7 +578,7 @@
         out.width = Math.round(w * s);
         out.height = Math.round(h * s);
         out.getContext("2d").drawImage(cv, minX - pad, minY - pad, w, h, 0, 0, out.width, out.height);
-        return (mine && composeStamp(out, out.width, out.height)) || out.toDataURL("image/png");
+        return out.toDataURL("image/png");
       }
     };
   }
@@ -2117,8 +2122,8 @@
         (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '">' : '<span class="sub" style="margin:0">Not set yet. You sign once, on your first claim.</span>') +
         '<div class="row" style="gap:8px;flex-wrap:wrap">' + (u.signature ? '<button class="btn small danger" data-act="del-sig">Remove</button>' : "") +
         '<button class="btn small" data-act="change-sig">' + (u.signature ? "Change" : "Add signature") + "</button></div></div>" : "") +
-      (isOffice() ? '<div class="section-title"><h2>My stamp</h2></div><div class="card spread">' +
-        (u.stamp ? '<img class="sig-img" alt="Your stamp" src="' + esc(u.stamp) + '" style="max-height:70px">' : '<span class="sub" style="margin:0">Add your stamp once – it goes next to your signature on every PDF you sign.</span>') +
+      (!LOCAL && isMainOwner() ? '<div class="section-title"><h2>Company stamp</h2></div><div class="card spread">' +
+        (u.stamp ? '<img class="sig-img" alt="Company stamp" src="' + esc(u.stamp) + '" style="max-height:70px">' : '<span class="sub" style="margin:0">Add the stamp once – it goes on the signature section of every report and PDF the app makes.</span>') +
         '<button class="btn small" data-act="stamp">' + (u.stamp ? "Change" : "Add stamp") + "</button></div>" : "") +
       (LOCAL ? "" : '<div class="section-title"><h2>Notifications</h2></div><div class="card stack" style="font-size:14px">' + popupSetting() + "</div>") + updatePart() +
       '<div class="section-title"><h2>Install on your phone</h2></div><div class="card stack" style="font-size:14px">' +
@@ -5720,6 +5725,8 @@
     if (!LOCAL) {
       st.unsub.push(S.watchSettings(function (x) { st.settings = x; refresh(); }));
       if (S.watchFuelPrices) st.unsub.push(S.watchFuelPrices(function (x) { st.fuelPrices = x || {}; refresh(); }));
+      // 9.0: company stamp (settings/stamp, set by the main owner) on the signature section of every report PDF
+      st.unsub.push(S.db().collection("settings").doc("stamp").onSnapshot(function (d) { window.EZStamp = d.exists ? (d.data().data || "") : ""; }, function () {}));
       st.unsub.push(S.watchAttendance("mine", null, function (list) { st.att = list; st.attLoaded = true; syncTracking(); refresh(); }));
       st.unsub.push(S.watchOt("mine", function (list) { st.ot = list; refresh(); }));
     }

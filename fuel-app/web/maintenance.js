@@ -730,7 +730,8 @@
     }).concat([["", "", "", "Total", "", "", kd(tm + te)]]), true);
     if (y > 250) { doc.addPage(); y = 20; }
     doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.text("Prepared and verified by", M, y + 4); doc.text("Received by (Accounts / Management)", W / 2 + 4, y + 4);
-    if (user().signature) { try { doc.addImage(A.withStamp(user().signature), "PNG", M, y + 6, 40, 15); } catch (er) {} }
+    if (user().signature) { try { doc.addImage(user().signature, "PNG", M, y + 6, 40, 15); } catch (er) {} }
+    EZPdf.coStamp(doc, M + 58, y + 14, 24);
     doc.line(M, y + 24, M + 70, y + 24); doc.line(W / 2 + 4, y + 24, W / 2 + 74, y + 24); doc.text(user().name || "", M, y + 29); doc.text("Name / date", W / 2 + 4, y + 29);
     var n = doc.getNumberOfPages();
     for (var pg = 1; pg <= n; pg++) { doc.setPage(pg); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text((inc ? "Maintenance & expenses " : "Maintenance expenses ") + label + " · page " + pg + " of " + n, W / 2, 292, { align: "center" }); }
@@ -992,6 +993,7 @@
           var x = M + k * ((W - 2 * M) / 2 + 2);
           if (sg[0]) { try { doc.addImage(sg[0], "PNG", x, y, 55, 20); } catch (er) {} doc.setDrawColor(80, 80, 80); doc.line(x, y + 22, x + 70, y + 22); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(sg[1], x, y + 27); }
         });
+        if (j.confirmSig) EZPdf.coStamp(doc, M + 60, y + 11, 24);
         y += 34;
       }
       var n = doc.getNumberOfPages();
@@ -1057,7 +1059,8 @@
       doc.setFontSize(10); doc.setFont("helvetica", "normal");
       doc.text("Approved  /  Not approved  (" + to + ")", M, y); doc.line(M, y + 18, M + 80, y + 18); doc.text("Name, signature, date", M, y + 23);
       doc.text("Requested by", W / 2 + 6, y);
-      if (user().signature) { try { doc.addImage(A.withStamp(user().signature), "PNG", W / 2 + 6, y + 2, 40, 15); } catch (er) {} }
+      if (user().signature) { try { doc.addImage(user().signature, "PNG", W / 2 + 6, y + 2, 40, 15); } catch (er) {} }
+      EZPdf.coStamp(doc, W / 2 + 62, y + 9, 24);
       doc.line(W / 2 + 6, y + 18, W - M, y + 18); doc.text(user().name || "", W / 2 + 6, y + 23);
       return { blob: doc.output("blob"), name: "Maintenance approval request " + A.today() + ".pdf", title: "Maintenance approval request" };
     });
@@ -1174,7 +1177,8 @@
       if (y + 40 > 285) { doc.addPage(); y = 20; } else y += 14;
       doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setDrawColor(60, 60, 60);
       doc.text("Verified and submitted by", M, y); doc.text("Received by (" + to + ")", W / 2 + 4, y);
-      if (user().signature) { try { doc.addImage(A.withStamp(user().signature), "PNG", M, y + 2, 40, 16); } catch (er) {} }
+      if (user().signature) { try { doc.addImage(user().signature, "PNG", M, y + 2, 40, 16); } catch (er) {} }
+      EZPdf.coStamp(doc, M + 58, y + 10, 24);
       doc.line(M, y + 20, M + 70, y + 20); doc.line(W / 2 + 4, y + 20, W / 2 + 74, y + 20);
       doc.text(user().name || "", M, y + 25); doc.text("Name / date", W / 2 + 4, y + 25);
       var n = doc.getNumberOfPages();

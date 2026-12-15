@@ -126,8 +126,8 @@ service cloud.firestore {
     // ---- company settings: warehouses, shifts, overtime rules, holidays ----
     match /settings/{doc} {
       allow read: if active();
-      // 8.7.9: App settings (settings/appcfg) – only the main owner (8.7.10: not the second owners)
-      allow write: if (doc != 'appcfg' && isAdmin()) || (doc == 'appcfg' && isMainOwner());
+      // 8.7.9: App settings (settings/appcfg) – only the main owner (8.7.10: not the second owners); 9.0 company stamp (settings/stamp) too
+      allow write: if (!(doc in ['appcfg', 'stamp']) && isAdmin()) || (doc in ['appcfg', 'stamp'] && isMainOwner());
     }
 
     // ---- salaries: only the owner, the CEO and HR see them; HR and the owner set them (before an owner is set: every admin) ----
