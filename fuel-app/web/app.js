@@ -3955,6 +3955,15 @@
   /** 8.9.63 (owner: "add attendance / OT for whoever missed – straight to final approval and payment"): the CEO, HR and the owner may
    *  save a by-hand day as final approved at once (all three steps by them, `direct: true`). */
   function canDirect() { return !LOCAL && isHR(); }
+  /** 8.9.75 (owner: "enter again one by one, everyone, from the beginning – full options, only me and Harichandra"): the owners
+   *  (main + second owners) add / change any person's attendance and overtime on any day, also final approved days and people turned off */
+  function ownAll() { return !LOCAL && canPeople() && isHR(); }
+  function handStaff(otOnly) {
+    if (!ownAll()) return staffList().filter(function (u) { return u.uid !== st.user.uid && (!otOnly || !noOtRole(u)); });
+    return (st.users || []).filter(function (u) { return u.uid !== st.user.uid && !u.pending && !isMainOwnerU(u) && (!otOnly || !noOtRole(u)); })
+      .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+  }
+  function staffOpt(u, sel) { return '<option value="' + esc(u.uid) + '"' + (sel ? " selected" : "") + ">" + esc(u.name) + (u.active === false ? " (turned off)" : "") + "</option>"; }
   function directFields(min, note) {
     var me = st.user, t = Date.now();
     return { status: "approved", direct: true, checkedMin: min, checkedBy: me.name || "", checkedByUid: me.uid, checkedAt: t, ceoMin: min, ceoBy: me.name || "", ceoByUid: me.uid, ceoAt: t,
@@ -3967,12 +3976,13 @@
   /** 8.9.43 the office types a person's overtime by hand (forgot to clock in / out, phone broken or repaired, worked outside the app). */
   function otAddSheet(uidPreset, datePreset) {
     if (!isOffice()) { toast("Only supervisors and above add overtime by hand."); return; }
-    var staff = staffList().filter(function (u) { return u.uid !== st.user.uid && !noOtRole(u); });
+    var staff = handStaff(true);
     if (!staff.length) { toast("There is nobody to add overtime for."); return; }
     var uid = uidPreset || (st.office.timeStaff && st.office.timeStaff !== "all" ? st.office.timeStaff : staff[0].uid), date = datePreset || today();
     var REASONS = ["Forgot to clock in / out", "Phone repaired / no phone", "No signal / app problem", "Worked outside the app", "Correction"];
     var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. Only supervisors and above can do this, never for themselves. ' + (canDirect() ? "CEO / HR / owner: tick “Final approve now” to send it straight to payment." : "It still goes through the approval steps.") + '</p><div class="stack">' +
-      '<div class="field"><label for="oa-staff">Staff</label><select id="oa-staff">' + staff.map(function (u) { return '<option value="' + esc(u.uid) + '"' + (u.uid === uid ? " selected" : "") + ">" + esc(u.name) + "</option>"; }).join("") + "</select></div>" +
+      (ownAll() ? '<div class="banner good" style="font-size:13px">👑 Owner – full options: any person, any day since the start, also days already final approved (saving replaces them).</div>' : "") +
+      '<div class="field"><label for="oa-staff">Staff</label><select id="oa-staff">' + staff.map(function (u) { return staffOpt(u, u.uid === uid); }).join("") + "</select></div>" +
       '<div class="field"><label for="oa-date">Date</label><input id="oa-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div id="oa-info" class="banner" style="font-size:13.5px"></div>' +
       '<div class="grid2"><div class="field"><label for="oa-from">OT from</label><input id="oa-from" type="time"></div><div class="field"><label for="oa-to">OT to</label><input id="oa-to" type="time"><span class="hint">After midnight is fine (e.g. 6:00 PM → 1:00 AM = 7 h).</span></div></div>' +
@@ -3993,10 +4003,10 @@
         cur = dayCalc(es, u, d, true);
         var ty = dayType(d), t = (ty !== "normal" ? "<b>" + esc(holidayName(d) || "Friday") + ": all hours are overtime.</b> " : "") +
           (es.length ? "Clock-ins that day: " + es.map(function (e) { return clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "open"); }).join(", ") + " · regular " + hm(cur.regular) + " · app overtime " + hm(cur.ot) + "." : "No clock-in that day. You can also add the attendance with “+ Add attendance”.") +
-          (ex ? "<br>Already: " + otChip(ex) + (ex.status === "approved" ? " – already final approved." : ex.status !== "pending" && ex.status !== "rejected" && !canDirect() ? " – it is past the first step, change it in the approval steps." : " – saving replaces it.") : "");
+          (ex ? "<br>Already: " + otChip(ex) + (ex.status === "approved" && !ownAll() ? " – already final approved." : ex.status === "approved" ? " – saving with “Final approve now” replaces it." : ex.status !== "pending" && ex.status !== "rejected" && !canDirect() ? " – it is past the first step, change it in the approval steps." : " – saving replaces it.") : "");
         if (!otDay(u, d)) t += "<br><b>" + esc(u.name) + " doesn't get overtime on this day</b> (" + (noOtRole(u) ? "manager / admin" : "Regular shift – only Friday and holidays") + ").";
         info.innerHTML = t;
-        var v = ex && ex.status === "pending" ? ex.otMin || 0 : cur.ot;
+        var v = ex && (ex.status === "pending" || ownAll()) ? otMinOf(ex) || 0 : cur.ot;
         el.querySelector("#oa-h").value = Math.floor(v / 60); el.querySelector("#oa-m").value = v % 60;
         if (ex && ex.manualNote) el.querySelector("#oa-note").value = ex.manualNote;
         if (ex && ex.customer) el.querySelector("#oa-cust").value = ex.customer;
@@ -4025,7 +4035,7 @@
         if (!v) { toast("Type the overtime hours / minutes."); return; }
         if (!note) { toast("Write why it is added by hand."); return; }
         var dir = !!(el.querySelector("#oa-direct") && el.querySelector("#oa-direct").checked);
-        if (ex && ex.status === "approved") { toast("This day is already final approved."); return; }
+        if (ex && ex.status === "approved" && !(ownAll() && dir)) { toast(ownAll() ? "This day is final approved – tick “Final approve now” to replace it." : "This day is already final approved."); return; }
         if (ex && ex.status !== "pending" && ex.status !== "rejected" && !dir) { toast("This day is already " + ex.status + " – change it in the approval steps."); return; }
         var doc = { ownerUid: u.uid, staffName: u.name || "", date: d, workedMin: cur.worked, scheduledMin: cur.scheduled || 0, otMin: v, dayType: dayType(d), shift: shiftLabel(shiftOf(u)), status: "pending",
           manual: true, manualBy: st.user.name || "", manualByUid: st.user.uid, manualAt: Date.now(), manualNote: note };
@@ -4130,13 +4140,13 @@
   function entrySheet(id, uidPreset) {
     if (!isOffice()) { toast("Only supervisors and above add or change attendance."); return; }
     var e = id ? st.allAtt.filter(function (x) { return x.id === id; })[0] : null;
-    var staff = staffList().filter(function (u) { return u.uid !== st.user.uid; });
+    var staff = handStaff(false);
+    if (e && !staff.some(function (u) { return u.uid === e.ownerUid; })) staff.push(userById(e.ownerUid));
     if (!staff.length) { toast("There is nobody else to add time for yet."); return; }
     var uid = e ? e.ownerUid : uidPreset || staff[0].uid, date = e ? e.date : today();
     var h = "<h2>" + (e ? "Edit time entry" : "Add time entry") + '</h2><div class="stack">' +
-      '<div class="field"><label for="en-staff">Staff</label><select id="en-staff"' + (e ? " disabled" : "") + ">" + staff.map(function (u) {
-        return '<option value="' + esc(u.uid) + '"' + (u.uid === uid ? " selected" : "") + ">" + esc(u.name) + "</option>";
-      }).join("") + "</select></div>" +
+      (ownAll() ? '<div class="banner good" style="font-size:13px">👑 Owner – full options: any person, any day since the start. Tick “Final approve now” to set the overtime of the day, also on days already final approved.</div>' : "") +
+      '<div class="field"><label for="en-staff">Staff</label><select id="en-staff"' + (e ? " disabled" : "") + ">" + staff.map(function (u) { return staffOpt(u, u.uid === uid); }).join("") + "</select></div>" +
       '<div class="grid2"><div class="field"><label for="en-date">Date</label><input id="en-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div class="field"><label for="en-wh">Started at</label><select id="en-wh">' + tcfg().warehouses.map(function (w) {
         return '<option value="' + esc(w.id) + '"' + (e && e.warehouse === w.id ? " selected" : "") + ">" + esc(w.name) + "</option>";
@@ -4161,7 +4171,7 @@
         var others = st.allAtt.filter(function (x) { return x.ownerUid === u.uid && x.date === d && (!e || x.id !== e.id); });
         var c = dayCalc(others.concat([{ date: d, inAt: inAt, outAt: outAt }]), u, d, true), ty = dayType(d);
         var dw = el.querySelector("#en-dirw"), exo = (st.allOtRaw || st.allOt).filter(function (o) { return o.id === u.uid + "_" + d; })[0];
-        if (dw) dw.style.display = otDay(u, d) && c.ot > 0 && !(exo && exo.status === "approved") ? "" : "none";
+        if (dw) dw.style.display = otDay(u, d) && c.ot > 0 && !(exo && exo.status === "approved" && !ownAll()) ? "" : "none";
         box.innerHTML = (ty !== "normal" ? '<div class="te-prev-fri">' + esc(holidayName(d) || "Friday") + ": all hours are overtime</div>" : "") +
           '<div class="te-nums"><div class="te-n reg"><span>Regular</span><b>' + hm(c.regular) + '</b></div><div class="te-n ot' + (c.ot ? " on" : "") + '"><span>Overtime</span><b>' + (c.ot ? hm(c.ot) : "—") + "</b>" +
           ((isCEO() || isHR()) && fixedOt() && c.ot ? "<em>" + kd(otKD(c.ot)) + " KD</em>" : "") + "</div></div>" +
