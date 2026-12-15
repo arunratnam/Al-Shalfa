@@ -5777,7 +5777,7 @@
   function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (canPeople() || u.mvgo === true); }
   window.EZApp = {
     canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
-    isMainOwner: isMainOwner,
+    isMainOwner: isMainOwner, ownerUids: ownerUids,
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,

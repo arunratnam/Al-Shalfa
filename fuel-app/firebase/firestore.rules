@@ -498,6 +498,27 @@ service cloud.firestore {
       allow update: if isMainOwner() || (commOk() && resource.data.get('status', '') != 'confirmed');
       allow delete: if isMainOwner();
     }
+    // ---- 8.9.80 accommodation rent: the owners and only the people they list in rentcfg/main.uids ----
+    function rentOk() {
+      return isOwner() || (active() && exists(/databases/$(database)/documents/rentcfg/main)
+        && request.auth.uid in get(/databases/$(database)/documents/rentcfg/main).data.get('uids', []));
+    }
+    match /rentcfg/{id} {
+      allow read: if rentOk();
+      allow write: if isOwner();
+    }
+    match /rentplaces/{id} {
+      allow read, create, update: if rentOk();
+      allow delete: if isOwner();
+    }
+    match /rentpays/{id} {
+      allow read, create, update, delete: if rentOk();
+    }
+    match /rentphotos/{id} {
+      allow read, delete: if rentOk();
+      allow create: if rentOk() && request.resource.data.byUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+    }
     match /whcap/{id} {
       allow read, write: if isMainOwner();
     }
