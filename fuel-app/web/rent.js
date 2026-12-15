@@ -490,17 +490,17 @@
       '<div class="grid2">' + f("cr", "Rent written in the contract (KD)", p.ctRent || "", ' inputmode="decimal"') + f("no", "Notice to leave (months before the end)", p.notice || 1, ' inputmode="numeric"') + "</div>" +
       '<div class="field"><label>Electricity & water</label><div class="chips" id="rn-ut">' + Object.keys(UTIL).map(function (k) { return '<button type="button" class="chip' + ((p.util || "landlord") === k ? " on" : "") + '" data-v="' + k + '">' + UTIL[k] + "</button>"; }).join("") + "</div></div></div>" +
       '<div class="field"><label>Rent is paid to</label><div class="chips" id="rn-col">' + Object.keys(COLL).map(function (k) { return '<button type="button" class="chip' + ((id ? collOf(p) : "haris") === k ? " on" : "") + '" data-v="' + k + '">' + COLL[k] + "</button>"; }).join("") + "</div></div>" +
-      '<div class="grid2">' + f("hn", "Haris name (building guard)", p.harisName) + f("hp", "Haris mobile", p.harisPhone, ' inputmode="tel"') + "</div>" +
+      '<div class="grid2">' + f("hn", "Haris name (optional)", p.harisName) + f("hp", "Haris mobile", p.harisPhone, ' inputmode="tel"') + "</div>" +
       '<div class="grid2">' + f("ll", "Landlord / owner / company", toEn(p.landlord), ' dir="auto"') + f("lp", "Landlord mobile (optional)", p.landlordPhone, ' inputmode="tel"') + "</div>" +
       (id ? "" : '<div class="grid2">' + f("rt", "Monthly rent (KD)", r, ' inputmode="decimal"') + "") +
       (id ? '<div class="grid2">' : "") + '<div class="field"><label>Due on day</label><select id="rn-dd" data-nosearch>' + Array.apply(null, Array(28)).map(function (_, i) { return '<option value="' + (i + 1) + '"' + (num(p.dueDay || 1) === i + 1 ? " selected" : "") + ">" + (i + 1) + ordinal(i + 1) + " of the month</option>"; }).join("") + "</select></div>" +
       (id ? '<div class="field"><label>Monthly rent</label><input value="' + kd3(r) + ' KD – use 💱 Change rent" disabled></div>' : "") + "</div>" +
       '<div class="field"><label>Usually paid by</label><div class="chips" id="rn-how">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + ((p.payHow || "cheque") === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
-      f("bk", "Bank / account / IBAN (optional)", p.bank) +
+      '<details class="rn-more"><summary>More details (optional) – bank, deposit, note, photos</summary><div class="stack" style="margin-top:8px">' + f("bk", "Bank / account / IBAN (optional)", p.bank) +
       '<div class="grid2">' + f("cs", "Contract start", p.start, ' type="date"') + f("ce", "Contract end (reminder 60 days before)", p.end, ' type="date"') + "</div>" +
       '<div class="grid2">' + f("dp", "Deposit KD (optional)", p.deposit || "", ' inputmode="decimal"') +
       '<div class="field"><label>Track payments from</label><select id="rn-fm" data-nosearch>' + months.map(function (m) { return '<option value="' + m + '"' + ((p.from || ymNow()) === m ? " selected" : "") + ">" + monName(m) + "</option>"; }).join("") + "</select></div></div>" +
-      f("nt", "Note (optional)", p.note) + photoBox(p.photoIds, "📄 Contract photos (up to 4)") +
+      f("nt", "Note (optional)", p.note) + photoBox(p.photoIds, "📄 Contract photos (up to 4)") + "</div></details>" +
       '<p class="sub" style="margin:0">Months before “Track payments from” are not counted. Choose an earlier month to record rent you already paid.</p>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rn-go">Save</button></div></div>', function (el, close) {
       var how = p.payHow || "cheque", col = id ? collOf(p) : "haris";
@@ -536,7 +536,6 @@
           ctRent: r3(g("cr")), notice: num(g("no")) || 1, util: util, dueDay: num(g("dd")) || 1, payHow: how, bank: g("bk"),
           start: g("cs"), end: g("ce"), deposit: r3(g("dp")), from: g("fm"), note: g("nt"), updatedAt: Date.now(), updatedBy: me().name || "" };
         if (!d.name) { A.toast("Type the name"); return; }
-        if (col === "haris" && !d.harisName) { A.toast("Type the Haris name"); return; }
         if (d.start && d.end && d.end < d.start) { A.toast("The contract end is before its start"); return; }
         if (!id) { var rt = num(g("rt")); if (!(rt > 0)) { A.toast("Type the monthly rent"); return; } d.rates = [{ from: d.from, amount: r3(rt) }]; }
         if (id && p.end !== d.end) d.notified = (p.notified || []).filter(function (x) { return x.indexOf("end|") !== 0; });
@@ -603,12 +602,13 @@
     A.sheet("<h2>💵 Rent paid · " + e(p.name) + '</h2><p class="sub" style="margin:-4px 0 10px">' + e(monName(ym)) + " · rent " + kd3(s.due) + " KD · due " + e(A.fmtDate(s.dd)) + "</p>" +
       '<div class="stack"><div class="grid2">' + f("pa", "Amount paid (KD)", old.amount > 0 ? r3(old.amount) : s.due, ' inputmode="decimal"') + f("pd", "Paid on", old.paidOn || A.today(), ' type="date"') + "</div>" +
       '<div class="field"><label>How</label><div class="chips" id="rn-pm">' + Object.keys(METHODS).map(function (k) { return '<button type="button" class="chip' + (how === k ? " on" : "") + '" data-v="' + k + '">' + METHODS[k] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="grid2">' + f("rn", "🧾 Receipt no.", old.rcptNo) + f("pt", "Paid to", old.paidTo || collText(p)) + "</div>" +
+      photoBox(old.photoIds, "🧾 Receipt photo – can be added later") +
+      '<details class="rn-more"' + (old.chequeNo || old.ref || old.note || old.rcptDate ? " open" : "") + '><summary>More details (optional)</summary><div class="stack" style="margin-top:8px">' +
       '<div class="rn-m" data-m="cheque"><div class="grid2">' + f("cn", "Cheque number", old.chequeNo) + f("cb", "Bank", old.bank || p.bank) + "</div>" + f("cd", "Cheque date (if post-dated)", old.chequeDate || "", ' type="date"') + "</div>" +
       '<div class="rn-m" data-m="transfer">' + f("tr", "Transfer / WAMD reference", old.ref) + "</div>" +
       '<div class="rn-m" data-m="cash">' + f("hb", "Handed over by", old.handedBy || me().name || "") + "</div>" +
-      f("pt", "Paid to (who received the rent)", old.paidTo || collText(p)) +
-      '<div class="grid2">' + f("rn", "🧾 Receipt no.", old.rcptNo) + f("rd", "Receipt date", old.rcptDate || "", ' type="date"') + "</div>" +
-      f("pn", "Note (optional)", old.note) + photoBox(old.photoIds, "🧾 Receipt photo (and cheque, up to 3) – can be added later") +
+      f("rd", "Receipt date", old.rcptDate || "", ' type="date"') + f("pn", "Note", old.note) + "</div></details>" +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rn-pgo">Save payment</button></div></div>', function (el, close) {
       function showM() { el.querySelectorAll(".rn-m").forEach(function (x) { x.hidden = x.getAttribute("data-m") !== how; }); }
       el.querySelector("#rn-pm").onclick = function (ev) { var b = ev.target.closest("[data-v]"); if (!b) return; how = b.getAttribute("data-v"); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); showM(); };
@@ -619,7 +619,6 @@
         var amt = r3(g("pa"));
         if (!(amt > 0)) { A.toast("Type the amount paid"); return; }
         if (!g("pd")) { A.toast("Choose the date"); return; }
-        if (how === "cheque" && !g("cn")) { A.toast("Type the cheque number"); return; }
         var d = { placeId: p.id, placeName: p.name, ym: ym, due: s.due, amount: amt, paidOn: g("pd"), method: how,
           chequeNo: how === "cheque" ? g("cn") : "", bank: how === "cheque" ? g("cb") : "", chequeDate: how === "cheque" ? g("cd") : "", ref: how === "transfer" ? g("tr") : "",
           handedBy: how === "cash" ? g("hb") : "", paidTo: g("pt"), rcptNo: g("rn"), rcptDate: g("rd"), note: g("pn"), by: me().name || "", byUid: me().uid, at: Date.now() };
