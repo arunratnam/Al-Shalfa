@@ -3030,6 +3030,20 @@
     return new Date(date + "T" + otFromOf(sh) + ":00").getTime();
   }
   function fixedOt() { return Number(tcfg().ot.calc) === 1; }
+  /** 8.9.73 (owner: "full shift 10 hrs, start times 8 am and 6 am – follow from there"): the shift of a day follows the first clock-in –
+   *  the overtime shift whose start is nearest (6 am shift when in before 7:00, else 8 am shift). A Regular (no OT) person keeps their shift. */
+  function shiftAt(u, inAt) {
+    var own = shiftOf(u);
+    if ((u && u.shiftId && own.noOt) || !inAt) return own;
+    var d = new Date(inAt), m = d.getHours() * 60 + d.getMinutes(), best = null, bd = 1e9;
+    tcfg().shifts.forEach(function (x) {
+      if (x.noOt || !x.start) return;
+      var k = Math.abs(minsOf(x.start) - m); k = Math.min(k, 1440 - k);
+      if (k < bd || (k === bd && minsOf(x.start) > minsOf(best.start))) { best = x; bd = k; }
+    });
+    return best || own;
+  }
+  function firstIn(entries, date) { return entries.reduce(function (a, e) { return e.date === date && e.inAt && (!a || e.inAt < a) ? e.inAt : a; }, 0); }
 
   // ---- overtime approval in three steps: supervisor/manager checks (customer + details) → CEO approves (hours, KD) → HR/admin adds to payroll
   var OT_WAIT = ["pending", "checked", "ceo"];
@@ -3059,7 +3073,7 @@
 
   /** Worked minutes and overtime for one person on one day. OT = time beyond the normal working hours; on rest days and holidays all of it. */
   function dayCalc(entries, u, date, closedOnly) {
-    var t = Date.now(), worked = 0, after = 0, sh0 = shiftOf(u);
+    var t = Date.now(), worked = 0, after = 0, sh0 = shiftAt(u, firstIn(entries, date));
     var from = otFromMs(date, sh0); // this day's overtime start = shift start + 10 h (phone's local time = Kuwait)
     entries.forEach(function (e) {
       if (e.date !== date || (closedOnly && !e.outAt)) return;
@@ -3156,7 +3170,7 @@
 
   function attendanceCard() {
     if (!clocks(st.user)) return ""; // 8.6.3: only the main owner doesn't clock in
-    var c = tcfg(), sh = shiftOf(st.user), open = openEntry(st.att, st.user.uid), td = today();
+    var c = tcfg(), td = today(), open = openEntry(st.att, st.user.uid), sh = shiftAt(st.user, firstIn(st.att.filter(function (e) { return e.ownerUid === st.user.uid; }), td));
     var dc = dayCalc(st.att, st.user, td, false), type = dayType(td);
     var h = '<div class="card stack att-card' + (open ? " on" : "") + '"><div class="spread"><div><div class="eyebrow">Attendance · ' + esc(shiftLabel(sh)) + "</div>";
     if (open) {
@@ -3507,7 +3521,7 @@
     Object.keys(days).forEach(function (d) { var dc = dayCalc(days[d], st.user, d, false); worked += dc.worked; regular += dc.regular; });
     var appr = sum(ots.filter(function (o) { return o.status === "approved"; }), function (o) { return o.approvedMin || 0; });
     var wait = sum(ots.filter(function (o) { return OT_WAIT.indexOf(o.status) >= 0; }), function (o) { return otMinOf(o) || 0; });
-    var h = '<h1>My time</h1><p class="sub">' + esc(shiftLabel(shiftOf(st.user))) + (fixedOt() ? " · overtime after " + otFromOf(shiftOf(st.user)) + " (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
+    var h = '<h1>My time</h1><p class="sub">' + (regShift(st.user) ? esc(shiftLabel(shiftOf(st.user))) + " · " : "") + (fixedOt() ? "Normal day 10 hours: in at 6 am → overtime from 4 pm, in at 8 am → from 6 pm (Friday and holidays: all hours)" : " · overtime after " + hm(standardMin()) + " a day") + "</p>" + attendanceCard() + monthChips(myHref("time") + "/", m, keys) +
       '<div class="kpis">' + kpi("Days worked", Object.keys(days).length, "", "") + kpi("Regular hours", hm(regular), "", "total worked " + hm(worked)) +
       (noOtRole(st.user) ? kpi("Overtime", "None", "", "managers / admins") : kpi("Overtime approved", hm(appr), "", "") + kpi("Overtime waiting", hm(wait), "", "", wait > 0)) + "</div>";
     var list = Object.keys(days).sort().reverse();
@@ -3807,7 +3821,7 @@
     var first = es[0].inAt, last = es.reduce(function (a, e) { return e.outAt ? Math.max(a, e.outAt) : a; }, 0), open = es.some(function (e) { return !e.outAt; });
     var start = first;
     if (r.type === "normal") {
-      var of = otFromMs(r.date, shiftOf(r.u));
+      var of = otFromMs(r.date, shiftAt(r.u, first));
       start = Math.max(first, of);
       if (!fixedOt() && last) start = Math.max(first, last - r.otMin * 60000);
     }
@@ -3869,7 +3883,7 @@
           "<td>" + teStatus(r) + "</td><td>" + (can ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">Edit</button>' : "") + "</td></tr>";
       }).join("") +
       '<tr class="ots-tot"><td colspan="5">TOTAL · ' + plural(d.rows.length, "line") + '</td><td class="r">' + d.hrs + "</td>" + (showKD ? '<td></td><td class="r">' + kd(d.kd) + "</td>" : "") + "<td></td><td></td></tr></tbody></table></div>" +
-      '<p class="sub" style="font-size:12.5px;margin-top:8px">From the clock-in / out records. Normal days: overtime from the shift\'s overtime time (' + esc(otFromOf(shiftOf(null))) + ' on the default shift); Friday and holidays: all hours. Work details come from the supervisor\'s check. Total hours = the hours of the latest approval step.' + (showKD ? " <b>OT Amount is added only after the CEO approves</b> (CEO approved / Final approved); waiting lines show —." : "") + "</p>";
+      '<p class="sub" style="font-size:12.5px;margin-top:8px">From the clock-in / out records. Normal days: 10 hours, then overtime – clocked in around 6 am → from 4 pm, around 8 am → from 6 pm; Friday and holidays: all hours. Work details come from the supervisor\'s check. Total hours = the hours of the latest approval step.' + (showKD ? " <b>OT Amount is added only after the CEO approves</b> (CEO approved / Final approved); waiting lines show —." : "") + "</p>";
     return h;
   }
   var OTS_ST = { pending: ["Waiting check", "amb"], checked: ["Waiting CEO", "amb"], ceo: ["CEO approved", "ok"], approved: ["Final approved", "ok"], rejected: ["Rejected", "bad"] };
