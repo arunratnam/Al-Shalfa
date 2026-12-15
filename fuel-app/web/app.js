@@ -2938,6 +2938,7 @@
     REG_SHIFTS.forEach(function (r) { if (!shifts.some(function (x) { return x.id === r.id; })) shifts.push(Object.assign({}, r)); });
     // 8.9.72 (owner: "regular working is 10 hours – 8 am starts → OT from 6 pm, 6 am starts → OT from 4 pm"): every shift with overtime
     // ends, and its overtime starts, exactly 10 hours after its start time (a saved "Overtime from" / end time no longer counts)
+    ot.hourKD = 1.5; // 8.9.74 (owner): overtime is paid 1.500 KD per hour
     shifts = shifts.map(function (x) { if (x.noOt) return x; var e = hhmmOf(minsOf(x.start) + WORK_MIN); return Object.assign({}, x, { end: e, otFrom: e }); });
     return { warehouses: s.warehouses && s.warehouses.length ? s.warehouses : d.warehouses, shifts: shifts,
       ot: ot, holidays: s.holidays || [], mapsKey: s.mapsKey || C.mapsKey || "" };
@@ -3501,6 +3502,7 @@
   }
   function otChip(o) {
     if (!o) return "";
+    if (o.recalc && o.status !== "pending" && o.status !== "rejected") return otChip(Object.assign({}, o, { recalc: null })).replace("</span>", " · 🔄 corrected (was " + hm(o.recalc.old || 0) + ")</span>");
     if (o.status === "approved") return '<span class="status good">OT ' + hm(o.approvedMin) + (o.direct ? " ⚡ final approved" : " approved") + "</span>";
     if (o.status === "rejected") return '<span class="status bad">OT rejected</span>';
     if (o.status === "ceo") return '<span class="status info">OT ' + hm(o.ceoMin) + " CEO approved</span>";
@@ -4075,16 +4077,28 @@
   }
   function otSweep() {
     var has = {}, g = {}, td = today();
-    var from = dateOf(Date.now() - 31 * 86400000); if (from < "2026-12-01") from = "2026-12-01";
+    // 8.9.74 (owner: "put this change on the system from the beginning – whoever missed OT"): every day from 1 Dec 2026 (the start), not only 31 days
+    var from = "2026-12-01", boss = isCEO() && isHR();
     st.allOtRaw.forEach(function (o) { has[o.id] = o; });
     st.allAtt.forEach(function (e) { if (e.date >= from && e.date <= td) (g[e.ownerUid + "_" + e.date] = g[e.ownerUid + "_" + e.date] || []).push(e); });
     Object.keys(g).forEach(function (k) {
       var ex = has[k];
-      // 8.9.72: a day still waiting for the first check (not typed by hand) is worked out again with the 10-hour rule
-      if (otSwept[k] || (ex && (ex.status !== "pending" || ex.manual))) return;
+      if (otSwept[k] || (ex && (ex.manual || ex.direct || ex.status === "rejected"))) return;
       var es = g[k], e0 = es[0], u = userById(e0.ownerUid);
       if (u.uid === st.user.uid || !u.name || !otDay(u, e0.date) || es.some(function (e) { return !e.outAt; })) return;
       var c = dayCalc(es, u, e0.date, true);
+      if (ex && ex.status !== "pending") {
+        // 8.9.74: a day already checked / CEO approved / final approved is corrected in place (status kept) by the owner's / CEO's app,
+        // only when nobody changed the hours by hand on the way (every step kept the app's hours)
+        if (!boss || ex.otMin === c.ot) return;
+        var steps = ["checkedMin", "ceoMin", "approvedMin"].filter(function (f) { return ex[f] !== undefined && ex[f] !== null; });
+        if (steps.some(function (f) { return Number(ex[f]) !== Number(ex.otMin); })) return;
+        otSwept[k] = 1;
+        var f = { otMin: c.ot, workedMin: c.worked, shift: c.shift, dayType: c.type, recalc: { at: Date.now(), by: st.user.name || "", old: ex.otMin || 0, rule: "10 hours from the first clock-in" } };
+        steps.forEach(function (x) { f[x] = c.ot; });
+        S.decideOt(k, f, true).catch(function () { otSwept[k] = 0; });
+        return;
+      }
       if (ex ? ex.otMin === c.ot && ex.workedMin === c.worked && ex.shift === c.shift : c.ot <= 0) return;
       otSwept[k] = 1;
       S.saveOtDay({ ownerUid: u.uid, staffName: u.name || "", date: e0.date, workedMin: c.worked, scheduledMin: c.scheduled, otMin: c.ot, dayType: c.type, shift: c.shift, status: "pending" });
@@ -4372,7 +4386,7 @@
       '<div class="card stack"><div class="eyebrow">Overtime pay</div><div class="grid3">' +
       '<div class="field"><label for="ot-calc">How overtime is worked out</label><select id="ot-calc" data-ot="calc"><option value="1"' + (Number(c.ot.calc) === 1 ? " selected" : "") + ">After the shift's overtime time, fixed KD per hour</option>" +
       '<option value="0"' + (Number(c.ot.calc) === 1 ? "" : " selected") + ">Hours beyond the normal day, salary × rate (Labour Law)</option></select></div>" +
-      '<div class="field"><label for="ot-hourKD">Overtime KD per hour</label><input id="ot-hourKD" data-ot="hourKD" type="number" step="0.001" min="0" value="' + c.ot.hourKD + '"></div>' +
+      '<div class="field"><label for="ot-hourKD">Overtime KD per hour</label><input id="ot-hourKD" data-ot="hourKD" type="number" step="0.001" min="0" value="' + c.ot.hourKD + '" readonly><span class="hint">Fixed: 1.500 KD per hour.</span></div>' +
       '<div class="field"><label for="ot-roundTo">Round down to (minutes)</label><input id="ot-roundTo" data-ot="roundTo" type="number" step="5" min="1" value="' + c.ot.roundTo + '"></div></div>' +
       '<p class="sub" style="margin:0;font-size:12.5px">With the fixed rate: on normal days only the time after each shift\'s <b>Overtime from</b> time counts (see Shifts); on the weekly rest day and public holidays every hour counts. Rounded down, e.g. 1h 20m → 1h 00m with 30 minutes.</p></div>' +
       '<div class="card stack"><div class="eyebrow">Labour Law rule (used only when chosen above)</div><div class="grid3">' +
