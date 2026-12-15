@@ -473,21 +473,40 @@
   }
 
   /* ---------- sheets ---------- */
+  // 8.9.89 (owner: "fill these details always by default"): New accommodation starts filled with the default details –
+  // our current flat (company-level facts only here; the code is public) + what the owners saved last (rentcfg/main.tpl, owners / allowed people only).
+  var DEF = { name: "Mahboula flat 22", rent: 300, dueDay: 1, collector: "haris", payHow: "cheque", area: "Mahboula", flatNo: "22", floor: "6th", block: "1/A", plot: "92",
+    use: "Staff housing", tenant: "Easy Global Storage Warehousing Co.", landlord: "Al Bint Al Masriya Building Construction Co.", ctRent: 280, notice: 1, util: "landlord",
+    start: "2026-07-01", end: "2027-06-30" };
+  var TPL_KEYS = ["name", "rent", "dueDay", "collector", "harisName", "harisPhone", "payHow", "area", "address", "paci", "flatNo", "floor", "block", "plot", "use", "tenant", "tenantRep",
+    "landlord", "landlordPhone", "landlordRep", "landlordCid", "ctRent", "notice", "util", "start", "end", "bank", "deposit"];
+  function defaults() {
+    var o = Object.assign({}, DEF), t = (R.cfg && R.cfg.tpl) || {};
+    TPL_KEYS.forEach(function (k) { if (t[k] != null && t[k] !== "") o[k] = t[k]; });
+    return o;
+  }
+  function saveTpl(o) {
+    if (!A.canPeople || !A.canPeople()) return Promise.resolve();
+    var t = {}; TPL_KEYS.forEach(function (k) { if (o[k] != null && o[k] !== "") t[k] = o[k]; });
+    t.at = Date.now();
+    return db().collection("rentcfg").doc("main").set({ tpl: t }, { merge: true }).catch(function () {});
+  }
   function placeSheet(id, pre) {
+    if (!id && !pre) pre = defaults();
     var p = id ? place(id) || {} : (pre || {}), r = id ? rentFor(p, ymNow()) : (p.rent || "");
     var f = function (k, lbl, v, extra) { return '<div class="field"><label>' + lbl + '</label><input id="rn-' + k + '" value="' + e(v == null ? "" : v) + '"' + (extra || "") + "></div>"; };
     var months = []; for (var i = -24; i <= 2; i++) months.push(addYm(ymNow(), i));
     var ctN = ["area", "paci", "flatNo", "floor", "block", "plot", "tenant", "landlord", "landlordRep", "start", "end"].filter(function (k) { return p[k]; }).length;
     // 8.9.88 (owner): the form is short – name, rent, due day, who gets it. The contract details are fixed data, filled once (Word upload) and folded away.
     A.sheet("<h2>" + (id ? "Edit accommodation" : "New accommodation") + '</h2><div class="stack">' +
-      (pre && !id ? '<div class="rn-pre">✅ Contract details are filled in – check the name and rent, then tap <b>Save</b>.</div>' : "") +
+      (pre && !id ? '<div class="rn-pre">✅ Default details are filled in – change anything that is different, then tap <b>Save</b>.</div>' : "") +
       f("nm", "Name (for example “Mahboula flat 12”)", p.name) +
       (id ? '<div class="grid2">' : '<div class="grid2">' + f("rt", "Monthly rent (KD)", r, ' inputmode="decimal"')) +
       '<div class="field"><label>Due on day</label><select id="rn-dd" data-nosearch>' + Array.apply(null, Array(28)).map(function (_, i) { return '<option value="' + (i + 1) + '"' + (num(p.dueDay || 1) === i + 1 ? " selected" : "") + ">" + (i + 1) + ordinal(i + 1) + " of the month</option>"; }).join("") + "</select></div>" +
       (id ? '<div class="field"><label>Monthly rent</label><input value="' + kd3(r) + ' KD – use 💱 Change rent" disabled></div>' : "") + "</div>" +
       '<div class="field"><label>Rent is paid to</label><div class="chips" id="rn-col">' + Object.keys(COLL).map(function (k) { return '<button type="button" class="chip' + ((id ? collOf(p) : p.collector || "haris") === k ? " on" : "") + '" data-v="' + k + '">' + COLL[k] + "</button>"; }).join("") + "</div></div>" +
       '<div class="grid2">' + f("hn", "Name (optional)", p.harisName) + f("hp", "Mobile number", p.harisPhone, ' inputmode="tel"') + "</div>" +
-      '<details class="rn-more"' + (pre && !id ? " open" : "") + '><summary>📄 Contract details' + (ctN ? " · " + ctN + " filled ✓" : " – upload the Word contract, it fills them") + '</summary><div class="stack" style="margin-top:8px">' +
+      '<details class="rn-more"' + '><summary>📄 Contract details' + (ctN ? " · " + ctN + " filled ✓" : " – upload the Word contract, it fills them") + '</summary><div class="stack" style="margin-top:8px">' +
       '<div class="field"><label>📎 Contract file – Word, PDF or photo (a Word contract fills the details below by itself)</label><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="btn small">📎 Choose file<input type="file" id="rn-cf" accept=".docx,.pdf,.doc,image/*,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label><span class="sub" id="rn-cfn">' + (p.cfile ? "📎 " + e(p.cfile.name) + ' <button type="button" class="link" id="rn-cfx">Remove</button>' : "No file yet") + "</span></div></div>" +
       '<div class="grid2">' + f("ar", "Area", p.area) + f("pc", "PACI no. (الرقم الآلي)", p.paci, ' inputmode="numeric"') + "</div>" +
       '<div class="grid2">' + f("fn", "Flat no.", p.flatNo) + f("fl", "Floor", p.floor) + "</div>" +
@@ -539,6 +558,7 @@
           ctRent: r3(g("cr")), notice: num(g("no")) || 1, util: util, dueDay: num(g("dd")) || 1, payHow: how, bank: g("bk"),
           start: g("cs"), end: g("ce"), deposit: r3(g("dp")), from: g("fm"), note: g("nt"), updatedAt: Date.now(), updatedBy: me().name || "" };
         if (!d.name) { A.toast("Type the name"); return; }
+        if (R.places.some(function (q) { return q.id !== id && (q.name || "").trim().toLowerCase() === d.name.toLowerCase(); })) { A.toast("“" + d.name + "” is already saved – give this one another name"); return; }
         if (d.start && d.end && d.end < d.start) { A.toast("The contract end is before its start"); return; }
         if (!id) { var rt = num(g("rt")); if (!(rt > 0)) { A.toast("Type the monthly rent"); return; } d.rates = [{ from: d.from, amount: r3(rt) }]; }
         if (id && p.end !== d.end) d.notified = (p.notified || []).filter(function (x) { return x.indexOf("end|") !== 0; });
@@ -550,7 +570,7 @@
           if (id) { d.history = FV().arrayUnion(hist("Details changed")); return db().collection("rentplaces").doc(id).update(d); }
           Object.assign(d, { staff: [], staffNames: {}, others: [], active: true, notified: [], at: Date.now(), by: me().name || "", byUid: me().uid, history: [hist("Added · " + kd3(d.rates[0].amount) + " KD a month from " + monName(d.from))] });
           return db().collection("rentplaces").add(d).then(function (ref) { id = ref.id; });
-        }).then(function () { close(); A.toast("Saved"); if (!p.id || !place(p.id)) location.hash = "#/rent/p/" + id; }).catch(function (er) { btn.disabled = false; btn.textContent = "Save"; A.toast(errText(er)); });
+        }).then(function () { saveTpl(Object.assign({}, d, { rent: id ? rentFor(place(id) || d, ymNow()) : d.rates ? d.rates[0].amount : "" })); close(); A.toast("Saved"); if (!p.id || !place(p.id)) location.hash = "#/rent/p/" + id; }).catch(function (er) { btn.disabled = false; btn.textContent = "Save"; A.toast(errText(er)); });
       };
     });
   }
@@ -887,6 +907,7 @@
             try { history.replaceState(null, "", "#/rent"); } catch (x) {}
             if (!can()) { A.toast("Only the owners and allowed people"); return; }
             var o; try { o = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, "+").replace(/_/g, "/"))))); } catch (x) { A.toast("This link is broken"); return; }
+            saveTpl(o);
             var dup = R.places.filter(function (q) { return q.name === o.name; })[0];
             if (dup) { A.toast("“" + o.name + "” is already saved"); location.hash = "#/rent/p/" + dup.id; return; }
             placeSheet(null, o);
