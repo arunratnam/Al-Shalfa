@@ -282,7 +282,7 @@
     if (!R.ym) R.ym = ymNow();
     if (!R.loaded) return '<div class="card empty"><b>Loading…</b></div>';
     var body = R.tab === "places" ? viewPlaces() : R.tab === "year" ? viewYear() : R.tab === "access" && owner() ? viewAccess() : viewMonth();
-    return '<div class="cm rn">' + hero() + tabs() + body + "</div>";
+    return '<a class="link back-link" href="#/exp">← Expenses</a><div class="cm rn">' + hero() + tabs() + body + "</div>";
   }
   /** one accommodation: details, people, rent history, last 12 months */
   function viewPlace(id) {
@@ -696,7 +696,29 @@
     }
   });
 
-  window.EZRent = { can: function () { return can(); } };
+  function overCount() { var over = 0; if (R.loaded) R.places.forEach(function (p) { if (p.active !== false) over += unpaid(p).filter(function (x) { return x.s.state === "over"; }).length; }); return over; }
+  /** 8.9.82: the entry card inside Expenses (owners + allowed people only) */
+  function card() {
+    A = window.EZApp; if (!can()) return ""; ensure();
+    var ym = ymNow(), due = 0, paid = 0, n = 0, over = overCount();
+    if (R.loaded) R.places.forEach(function (p) { if (p.active === false || !inMonth(p, ym)) return; var s = stateOf(p, ym); n++; due += s.due + extraSum(p, ym); paid += s.paid + extraSum(p, ym); });
+    return '<a class="card rn-exp' + (over ? " over" : "") + '" href="#/rent"><span class="rn-exp-i">🏠</span><span class="rn-exp-t"><b>Accommodation rent</b><small>' +
+      (R.loaded ? (n ? e(monName(ym)) + " · " + kd3(due) + " KD · paid " + kd3(paid) + " KD" : "Add your staff accommodation") : "Loading…") + "</small>" +
+      (over ? '<em>⛔ ' + over + " overdue</em>" : "") + '</span><span class="rn-exp-a">🔒 ›</span></a>';
+  }
+  /** 8.9.82: rent + extras actually paid in a period ("YYYY-MM" or "YYYY"), for the Expenses report – owners + allowed people only */
+  function paidRows(period) {
+    A = window.EZApp; if (!can() || !R.loaded) return [];
+    var out = [], inP = function (d) { return (d || "").indexOf(period) === 0; };
+    Object.keys(R.pays).forEach(function (k) {
+      var y = R.pays[k]; if (!y) return;
+      var pl = place(y.placeId) || {}, nm = pl.name || y.placeName || "Accommodation";
+      if (num(y.amount) > 0 && inP(y.paidOn)) out.push({ date: y.paidOn, kind: "Rent", category: "Accommodation rent", who: nm, plate: "", place: nm, desc: "Rent " + monName(y.ym) + (y.chequeNo ? " · cheque " + y.chequeNo : ""), no: "", status: "paid", amount: num(y.amount), paid: true });
+      (y.extras || []).forEach(function (x) { if (num(x.amount) > 0 && inP(x.paidOn)) out.push({ date: x.paidOn, kind: "Rent", category: "Accommodation: " + (XK[x.kind] || "Other").replace(/^\S+\s/, ""), who: nm, plate: "", place: nm, desc: x.what || "", no: "", status: "paid", amount: num(x.amount), paid: true }); });
+    });
+    return out;
+  }
+  window.EZRent = { can: function () { return can(); }, card: card, paidRows: paidRows };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {
@@ -705,10 +727,9 @@
     menu: function () {
       A = window.EZApp;
       if (!can()) return [];
-      var over = 0; if (R.loaded) R.places.forEach(function (p) { if (p.active !== false) over += unpaid(p).filter(function (x) { return x.s.state === "over"; }).length; });
-      return [{ href: "#/rent", label: "Accommodation rent", icon: A.ICON.list, note: "🔒 " + (over ? "⛔ " + over + " overdue" : "Monthly rent, payments, who lives where") }];
+      return []; // 8.9.82: opened from inside Expenses only (EZRent.card)
     },
-    banners: function () { A = window.EZApp; ensure(); return banner(); },
+    banners: function () { A = window.EZApp; ensure(); return ""; }, // 8.9.82: only inside Expenses (data still loads for the pop-ups)
     subscribe: function (st, add) {
       A = window.EZApp;
       R.ok = false; R.loaded = false; R.cfg = null; R.notifyRan = ""; unsubAll(); clearTimeout(R.retry);

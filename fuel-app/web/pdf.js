@@ -2001,14 +2001,16 @@
     var dmy = function (iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
     if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 36, 36 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
     doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text("EXPENSES AND MAINTENANCE", M + W, 16, { align: "right" });
+    doc.text("EXPENSES REPORT", M + W, 16, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(11);
     doc.text(String(p.label).toUpperCase(), M + W, 23, { align: "right" });
     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
     doc.text(cfg.companyName || "", M + W, 29, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]);
-    var y = table(doc, 38, [["Total spent (KD)", 46], ["Staff expenses (KD)", 46], ["Not paid yet (KD)", 45], ["Maintenance (KD)", 45]],
-      [[kd(d.total), kd(d.expTotal), kd(d.unpaid), kd(d.maintTotal)]], {}) + 6;
+    var hd = [["Total (KD)"], ["Staff exp. (KD)"], ["Not paid (KD)"], ["Maintenance (KD)"], ["Fuel paid (KD)"]], vv = [kd(d.total), kd(d.expTotal), kd(d.unpaid), kd(d.maintTotal), kd(d.fuelTotal || 0)];
+    if (d.hasRent) { hd.push(["Rent (KD)"]); vv.push(kd(d.rentTotal || 0)); }
+    hd = hd.map(function (h) { return [h[0], W / hd.length]; });
+    var y = table(doc, 38, hd, [vv], {}) + 6;
     var group = function (title, list) {
       if (!list.length) return;
       if (y > 250) { doc.addPage(); y = 16; }

@@ -432,6 +432,7 @@
     var mine = V.exps.filter(function (x) { return x.ownerUid === me; });
     var h = (isOffice() ? back("#/more", "More") : back("#/more", "More")) + '<div class="spread"><h1>Expenses</h1><a class="btn small primary" href="#/exp/new">+ New expense</a></div>' +
       '<p class="sub">Money you paid yourself for work: tea, sugar and pantry items, meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>';
+    if (window.EZRent && window.EZRent.can()) h += window.EZRent.card();
     if (isOffice()) {
       var todo = V.exps.filter(toAct), inMonth = V.exps.filter(function (x) { return A.monthOf(x.date) === V.month; });
       h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To do" + (todo.length ? " (" + todo.length + ")" : "")], ["all", "All"], ["report", "📊 Report"], ["mine", "Mine"]].map(function (t) {
@@ -464,7 +465,13 @@
       return { date: m.date, kind: "Maintenance", category: "Maintenance: " + (m.kind || "Other"), who: m.createdBy || "", plate: m.plate || "", place: m.workshop || "", desc: m.notes || "", no: "",
         status: "recorded", amount: Number(m.cost) || 0, paid: true };
     });
-    var rows = exps.concat(maint).sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); });
+    // 8.9.82: fuel claims paid in the period (paid date), and rent paid (only for people who may see the rent)
+    var fuel = ((A.st && A.st.all) || []).filter(function (c) { return c.status === "paid" && c.paidAt && inP(A.dateOf(c.paidAt)); }).map(function (c) {
+      return { date: A.dateOf(c.paidAt), kind: "Fuel", category: "Fuel claims (paid)", who: c.driverName || "", plate: "", place: "", desc: (c.claimNo || "Fuel claim") + (c.paidRef ? " · ref " + c.paidRef : ""), no: c.claimNo || "",
+        status: "paid", amount: Number(c.paidAmount || c.amountApproved || c.totalAmount) || 0, paid: true };
+    });
+    var rent = window.EZRent && window.EZRent.paidRows ? window.EZRent.paidRows(period) : [];
+    var rows = exps.concat(maint, fuel, rent).sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); });
     var group = function (key) {
       var g = {};
       rows.forEach(function (r) { var k = r[key] || "—"; g[k] = g[k] || { name: k, n: 0, total: 0 }; g[k].n++; g[k].total += r.amount; });
@@ -472,7 +479,7 @@
     };
     var sum = function (l) { return l.reduce(function (a, r) { return a + r.amount; }, 0); };
     return { rows: rows, byCat: group("category"), byWho: group("who").filter(function (x) { return x.name !== "—"; }), byVeh: group("plate").filter(function (x) { return x.name !== "—"; }),
-      total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), unpaid: sum(exps.filter(function (r) { return !r.paid; })) };
+      total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), fuelTotal: sum(fuel), rentTotal: sum(rent), hasRent: !!(window.EZRent && window.EZRent.can()), unpaid: sum(exps.filter(function (r) { return !r.paid; })) };
   }
   function periodLabel(p) { return p.length === 4 ? "Year " + p : A.monthLabel(p); }
   function expReport() {
@@ -489,10 +496,11 @@
     return '<div class="chips" style="margin-bottom:12px"><button class="chip' + (V.rep === year ? " on" : "") + '" data-va="rep" data-v="' + year + '">Year ' + year + "</button>" +
       months.map(function (k) { return '<button class="chip' + (V.rep === k ? " on" : "") + '" data-va="rep" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>"; }).join("") + "</div>" +
       '<div class="kpis">' + A.kpi("Total spent", kd(d.total), "KD", periodLabel(V.rep), true) + A.kpi("Staff expenses", kd(d.expTotal), "KD", kd(d.unpaid) + " KD not paid yet") +
-      A.kpi("Maintenance", kd(d.maintTotal), "KD", "vehicle service and repairs") + A.kpi("Entries", d.rows.length, "", "") + "</div>" +
+      A.kpi("Maintenance", kd(d.maintTotal), "KD", "vehicle service and repairs") + A.kpi("Fuel paid", kd(d.fuelTotal), "KD", "fuel claims paid") +
+      (d.hasRent ? A.kpi("Accommodation", kd(d.rentTotal), "KD", "rent + extras paid") : "") + A.kpi("Entries", d.rows.length, "", "") + "</div>" +
       '<div class="btn-row" style="margin:8px 0 4px"><button class="btn small primary" data-va="rep-file" data-v="pdf">⬇ PDF</button><button class="btn small primary" data-va="rep-file" data-v="xlsx">⬇ Excel</button>' +
       '<button class="btn small wa" data-va="rep-file" data-v="pdf" data-share="1">Share PDF</button><button class="btn small wa" data-va="rep-file" data-v="xlsx" data-share="1">Share Excel</button></div>' +
-      (d.rows.length ? tbl("By type", d.byCat) + tbl("By person", d.byWho) + tbl("By vehicle", d.byVeh) : '<div class="card empty"><b>No expenses or maintenance in ' + e(periodLabel(V.rep)) + "</b></div>");
+      (d.rows.length ? tbl("By type", d.byCat) + tbl("By person", d.byWho) + tbl("By vehicle", d.byVeh) : '<div class="card empty"><b>Nothing spent in ' + e(periodLabel(V.rep)) + "</b></div>");
   }
   function reportFile(kind, share) {
     var d = reportData(V.rep), label = periodLabel(V.rep), name = (A.C.companyName || "") + " expenses " + V.rep;
@@ -501,7 +509,7 @@
       if (kind === "xlsx") {
         var r3 = function (n) { return Math.round(n * 1000) / 1000; };
         blob = window.EZBackup.xlsx([
-          { name: "Summary", rows: [["Expenses and maintenance", label], ["Total spent (KD)", r3(d.total)], ["Staff expenses (KD)", r3(d.expTotal)], ["Not paid yet (KD)", r3(d.unpaid)], ["Maintenance (KD)", r3(d.maintTotal)], [""], ["Type", "Entries", "KD"]]
+          { name: "Summary", rows: [["Expenses and maintenance", label], ["Total spent (KD)", r3(d.total)], ["Staff expenses (KD)", r3(d.expTotal)], ["Not paid yet (KD)", r3(d.unpaid)], ["Maintenance (KD)", r3(d.maintTotal)], ["Fuel claims paid (KD)", r3(d.fuelTotal)]].concat(d.hasRent ? [["Accommodation rent + extras paid (KD)", r3(d.rentTotal)]] : []).concat([[""], ["Type", "Entries", "KD"]])
             .concat(d.byCat.map(function (g) { return [g.name, g.n, r3(g.total)]; })).concat([[""], ["Person", "Entries", "KD"]]).concat(d.byWho.map(function (g) { return [g.name, g.n, r3(g.total)]; }))
             .concat([[""], ["Vehicle", "Entries", "KD"]]).concat(d.byVeh.map(function (g) { return [g.name, g.n, r3(g.total)]; })) },
           { name: "All entries", rows: [["Date", "Kind", "Type", "Who", "Vehicle", "Where", "Details", "No.", "Status", "KD"]].concat(d.rows.map(function (r) {
