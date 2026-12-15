@@ -157,7 +157,7 @@
         var lv = cl < 0 ? "ended" : cl <= 30 ? "30" : "60", tg = "end|" + p.end + "|" + lv;
         if (sent.indexOf(tg) < 0) {
           add.push(tg);
-          A.ping(to.filter(function (v) { return v !== me().uid; }), { title: "📄 Rent contract " + (cl < 0 ? "ended" : "ends in " + cl + " days") + ": " + p.name, body: "Contract end " + A.fmtDate(p.end) + (p.landlord ? " · " + p.landlord : "") + " – renew or give notice.", href: "#/rent/p/" + p.id, prio: cl <= 30 ? "high" : "" });
+          A.ping(to.filter(function (v) { return v !== me().uid; }), { title: "📄 Rent contract " + (cl < 0 ? "ended" : "ends in " + cl + " days") + ": " + p.name, body: "Contract end " + A.fmtDate(p.end) + (p.landlord ? " · " + toEn(p.landlord) : "") + " – renew or give notice.", href: "#/rent/p/" + p.id, prio: cl <= 30 ? "high" : "" });
         }
       }
       if (add.length) db().collection("rentplaces").doc(p.id).update({ notified: FV().arrayUnion.apply(null, add) }).catch(function () {});
@@ -187,7 +187,7 @@
   // who collects the rent: in Kuwait usually the building's Haris (guard / caretaker)
   var COLL = { haris: "🛡️ Haris (building guard)", landlord: "👤 Landlord", office: "🏢 Real estate office" };
   function collOf(p) { return p.collector || (p.harisName || p.harisPhone ? "haris" : "landlord"); }
-  function collName(p) { var c = collOf(p); return c === "haris" ? p.harisName || "" : p.landlord || ""; }
+  function collName(p) { var c = collOf(p); return c === "haris" ? toEn(p.harisName) : toEn(p.landlord); }
   function collPhone(p) { var c = collOf(p); return c === "haris" ? p.harisPhone || "" : p.landlordPhone || ""; }
   function collText(p) { var c = collOf(p), n = collName(p); return (c === "haris" ? "Haris" : c === "office" ? "Real estate office" : "Landlord") + (n ? " " + n : ""); }
   var FLOORS = { "الارضي": "Ground", "الأرضي": "Ground", "الاول": "1st", "الأول": "1st", "الثاني": "2nd", "الثالث": "3rd", "الرابع": "4th", "الخامس": "5th", "السادس": "6th", "السابع": "7th", "الثامن": "8th", "التاسع": "9th", "العاشر": "10th", "الميزانين": "Mezzanine", "السرداب": "Basement" };
@@ -214,10 +214,48 @@
     if (/أول كل شهر/.test(t)) o.dueDay = 1;
     if ((m = /قبل انتهاء[^.]{0,80}?ب(شهر واحد|شهرين|ثلاثة أشهر|(\d+)\s*(?:شهر|أشهر))/.exec(t))) o.notice = m[2] ? Number(m[2]) : m[1] === "شهرين" ? 2 : m[1] === "ثلاثة أشهر" ? 3 : 1;
     if (/يتحمل الطرف الا?ول قيمة استهلاك الكهرباء/.test(t.replace(/أ/g, "ا"))) o.util = "landlord"; else if (/يتحمل الطرف الثان[يى] قيمة استهلاك الكهرباء/.test(t)) o.util = "us";
+    ["landlord", "landlordRep", "tenant", "tenantRep"].forEach(function (k) { if (o[k]) o[k] = toEn(o[k]); });
+    if (o.area) o.area = toEn(o.area);
     return o;
   }
   var AREAS = { "مهبولة": "Mahboula", "فنطاس": "Fintas", "ابو حليفة": "Abu Halifa", "أبو حليفة": "Abu Halifa", "منقف": "Mangaf", "فحيحيل": "Fahaheel", "صباحية": "Sabahiya", "رقة": "Riqqa", "جليب الشيوخ": "Jleeb Al-Shuyoukh", "جليب": "Jleeb Al-Shuyoukh", "خيطان": "Khaitan", "فروانية": "Farwaniya", "حولي": "Hawalli", "سالمية": "Salmiya", "شويخ": "Shuwaikh", "احمدي": "Ahmadi", "أحمدي": "Ahmadi", "مرقاب": "Mirqab", "شرق": "Sharq", "جهراء": "Jahra", "صليبية": "Sulaibiya", "عارضية": "Ardiya", "اندلس": "Andalus", "رابية": "Rabiya", "صبحان": "Subhan", "عديلية": "Adailiya", "ري": "Rai", "شعيبة": "Shuaiba", "صباح السالم": "Sabah Al-Salem", "مسيلة": "Messila", "عقيلة": "Egaila" };
   function areaEn(a) { var k = String(a || "").replace(/^ال/, "").trim(); return AREAS[k] || AREAS[a] || a; }
+  /** Arabic names / company names → English (known words first, then letter by letter) */
+  var PHR = [["للتخزين في المستودعات", "Warehousing"], ["لتشييد المباني", "Building Construction"], ["للتجارة العامة والمقاولات", "General Trading & Contracting"], ["للتجارة العامة", "General Trading"], ["العقارية", "Real Estate"], ["للعقارات", "Real Estate"], ["عبد الله", "Abdullah"], ["عبد ال", "Abdul-"]];
+  var WORDS = { "شركة": "", "شركه": "", "مؤسسة": "", "ايزي": "Easy", "إيزي": "Easy", "جلوبال": "Global", "ستوريج": "Storage", "البنت": "Al Bint", "المصرية": "Al Masriya", "المصريه": "Al Masriya", "ذ.م.م": "W.L.L.", "ش.م.ك": "K.S.C.",
+    "محمد": "Mohammed", "احمد": "Ahmed", "أحمد": "Ahmed", "الاحمد": "Al-Ahmad", "الأحمد": "Al-Ahmad", "خالد": "Khaled", "الخالد": "Al-Khaled", "الصباح": "Al-Sabah", "ابراهيم": "Ibrahim", "إبراهيم": "Ibrahim", "نبوية": "Nabawiya", "نبويه": "Nabawiya",
+    "البندارى": "Al-Bandari", "البنداري": "Al-Bandari", "علي": "Ali", "على": "Ali", "عبدالله": "Abdullah", "عبد الله": "Abdullah", "حسن": "Hassan", "حسين": "Hussain", "مصطفى": "Mustafa", "يوسف": "Yousef", "سالم": "Salem", "سعد": "Saad",
+    "فهد": "Fahad", "ناصر": "Nasser", "جاسم": "Jassim", "صالح": "Saleh", "عمر": "Omar", "فاطمة": "Fatima", "مريم": "Mariam", "سارة": "Sara", "عادل": "Adel", "طارق": "Tareq", "وليد": "Waleed", "سليمان": "Sulaiman", "عبدالرحمن": "Abdulrahman",
+    "عبدالعزيز": "Abdulaziz", "عبدالرحمن": "Abdulrahman", "المطيري": "Al-Mutairi", "العنزي": "Al-Enezi", "العجمي": "Al-Ajmi", "الرشيدي": "Al-Rashidi", "الشمري": "Al-Shammari", "الكندري": "Al-Kandari", "الهاجري": "Al-Hajri", "محمود": "Mahmoud", "بدر": "Badr", "منصور": "Mansour", "الدوسري": "Al-Dosari", "الخليج": "Al-Khaleej", "النور": "Al-Noor", "الكويت": "Kuwait", "الكويتية": "Kuwaiti", "المتحدة": "United", "الوطنية": "National", "الدولية": "International", "للنقل": "Transport", "والتخزين": "& Storage" };
+  var TL = { "ا": "a", "أ": "a", "إ": "i", "آ": "a", "ء": "", "ؤ": "u", "ئ": "i", "ب": "b", "ت": "t", "ث": "th", "ج": "j", "ح": "h", "خ": "kh", "د": "d", "ذ": "dh", "ر": "r", "ز": "z", "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q", "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h", "ة": "a", "و": "w", "ي": "i", "ى": "a", "ـ": "" };
+  function tlWord(w) {
+    var pre = "";
+    if (/^ال/.test(w) && w.length > 3) { pre = "Al-"; w = w.slice(2); }
+    var o = "";
+    for (var i = 0; i < w.length; i++) {
+      var c = w[i], t = TL[c];
+      if (t == null) { o += c; continue; }
+      if (c === "و") t = i === 0 ? "w" : /[aiu]$/.test(o) ? "w" : "o";
+      if (c === "ي") t = i === 0 ? "y" : i === w.length - 1 ? "i" : /[aiu]$/.test(o) ? "y" : "ee";
+      o += t;
+    }
+    o = o.replace(/aa+/g, "a");
+    return pre + (o.charAt(0).toUpperCase() + o.slice(1));
+  }
+  function hasAr(s) { return /[؀-ۿ]/.test(String(s || "")); }
+  function toEn(s) {
+    s = String(s || "").trim(); if (!hasAr(s)) return s;
+    var co = /^(?:شركة|شركه)\s/.test(s);
+    PHR.forEach(function (p) { s = s.split(p[0]).join(" " + p[1] + " "); });
+    var out = s.split(/\s+/).map(function (w) {
+      if (!w) return ""; if (!hasAr(w)) return w;
+      var k = w.replace(/[،,.]+$/, "");
+      if (WORDS[k] != null) return WORDS[k];
+      if (/^ل/.test(k) && WORDS[k.slice(1)] != null) return WORDS[k.slice(1)];
+      return tlWord(k);
+    }).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    return co && !/\b(Co\.|W\.L\.L\.|K\.S\.C\.)$/.test(out) ? out + " Co." : out;
+  }
   var UTIL = { landlord: "Landlord pays electricity & water", us: "We pay electricity & water" };
   function readFile(f) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsDataURL(f); }); }
   function openFile(id, name) {
@@ -240,8 +278,8 @@
     var nd = p.end ? addDays(p.end, -30 * num(p.notice || 1)) : "";
     return '<div class="card stack rn-ct"><div class="eyebrow">📄 Contract</div>' + (has ? "" : '<p class="sub" style="margin:0">Not filled yet – tap ✏️ Edit and choose the contract file (a Word contract fills the details by itself).</p>') +
       (addrLine(p) ? '<div class="rn-ctad">🏠 ' + e(addrLine(p)) + (p.area ? " · " + e(p.area) : "") + "</div>" : "") +
-      row("Use", e(p.use || "")) + row("Landlord", e(p.landlord || "")) + row("Landlord's representative", e([p.landlordRep, p.landlordCid ? "Civil ID " + p.landlordCid : ""].filter(Boolean).join(" · "))) +
-      row("Tenant", e(p.tenant || "")) + row("Signed for us by", e(p.tenantRep || "")) +
+      row("Use", e(p.use || "")) + row("Landlord", e(toEn(p.landlord))) + row("Landlord's representative", e([toEn(p.landlordRep), p.landlordCid ? "Civil ID " + p.landlordCid : ""].filter(Boolean).join(" · "))) +
+      row("Tenant", e(toEn(p.tenant))) + row("Signed for us by", e(toEn(p.tenantRep))) +
       row("Rent in contract", p.ctRent ? kd3(p.ctRent) + " KD a month" + (p.dueDay ? ", due on the " + num(p.dueDay) + ordinal(num(p.dueDay)) : "") : "") + diff +
       row("Electricity & water", e(p.util ? UTIL[p.util] : "")) +
       row("Period", p.start ? e(A.fmtDate(p.start) + " → " + (p.end ? A.fmtDate(p.end) : "…")) + " · renews by itself" : "") +
@@ -367,7 +405,7 @@
       '<button class="btn small" data-rn="stop" data-v="' + e(p.id) + '">' + (p.active === false ? "▶ Start again" : "⏹ Stop (left the place)") + "</button></div>" +
       contractCard(p, r, row) +
       '<div class="card stack"><div class="eyebrow">Details</div>' + row("Rent paid to", e(COLL[collOf(p)])) + row("Haris (building guard)", e(p.harisName || "")) + row("Haris mobile", p.harisPhone ? '<a href="tel:' + e(p.harisPhone.replace(/[^\d+]/g, "")) + '">' + e(p.harisPhone) + "</a>" : "") +
-      row("Landlord / owner", e(p.landlord || "")) + row("Landlord mobile", p.landlordPhone ? '<a href="tel:' + e(p.landlordPhone.replace(/[^\d+]/g, "")) + '">' + e(p.landlordPhone) + "</a>" : "") +
+      row("Landlord / owner", e(toEn(p.landlord))) + row("Landlord mobile", p.landlordPhone ? '<a href="tel:' + e(p.landlordPhone.replace(/[^\d+]/g, "")) + '">' + e(p.landlordPhone) + "</a>" : "") +
       row("Usually paid by", e(METHODS[p.payHow] || "")) + row("Bank / account", e(p.bank || "")) + row("Contract", p.start ? e(A.fmtDate(p.start) + " → " + (p.end ? A.fmtDate(p.end) : "…")) + (p.end ? "<br>" + endChip(p) : "") : p.end ? endChip(p) : "") +
       row("Deposit", p.deposit ? kd3(p.deposit) + " KD" : "") + row("Payments tracked from", e(monName(p.from || ymNow()))) + row("Note", e(p.note || "")) +
       ((p.photoIds || []).length ? '<button class="btn small" data-rn="cphotos" data-v="' + e(p.id) + '">📄 Contract photos (' + p.photoIds.length + ")</button>" : "") + "</div>" +
@@ -447,13 +485,13 @@
       '<div class="grid2">' + f("fn", "Flat no.", p.flatNo) + f("fl", "Floor", p.floor) + "</div>" +
       '<div class="grid2">' + f("bl", "Block (قطعة)", p.block) + f("pl", "Plot (قسيمة)", p.plot) + "</div>" +
       f("ad", "Street / address (optional)", p.address) + f("us", "Use", p.use || "Staff housing") +
-      f("tn", "Tenant (our company on the contract)", p.tenant, ' dir="auto"') + f("tr", "Signed for us by", p.tenantRep, ' dir="auto"') +
-      f("lr", "Landlord's representative", p.landlordRep, ' dir="auto"') + f("lc", "Representative Civil ID", p.landlordCid, ' inputmode="numeric"') +
+      f("tn", "Tenant (our company on the contract)", toEn(p.tenant), ' dir="auto"') + f("tr", "Signed for us by", toEn(p.tenantRep), ' dir="auto"') +
+      f("lr", "Landlord's representative", toEn(p.landlordRep), ' dir="auto"') + f("lc", "Representative Civil ID", p.landlordCid, ' inputmode="numeric"') +
       '<div class="grid2">' + f("cr", "Rent written in the contract (KD)", p.ctRent || "", ' inputmode="decimal"') + f("no", "Notice to leave (months before the end)", p.notice || 1, ' inputmode="numeric"') + "</div>" +
       '<div class="field"><label>Electricity & water</label><div class="chips" id="rn-ut">' + Object.keys(UTIL).map(function (k) { return '<button type="button" class="chip' + ((p.util || "landlord") === k ? " on" : "") + '" data-v="' + k + '">' + UTIL[k] + "</button>"; }).join("") + "</div></div></div>" +
       '<div class="field"><label>Rent is paid to</label><div class="chips" id="rn-col">' + Object.keys(COLL).map(function (k) { return '<button type="button" class="chip' + ((id ? collOf(p) : "haris") === k ? " on" : "") + '" data-v="' + k + '">' + COLL[k] + "</button>"; }).join("") + "</div></div>" +
       '<div class="grid2">' + f("hn", "Haris name (building guard)", p.harisName) + f("hp", "Haris mobile", p.harisPhone, ' inputmode="tel"') + "</div>" +
-      '<div class="grid2">' + f("ll", "Landlord / owner / company", p.landlord, ' dir="auto"') + f("lp", "Landlord mobile (optional)", p.landlordPhone, ' inputmode="tel"') + "</div>" +
+      '<div class="grid2">' + f("ll", "Landlord / owner / company", toEn(p.landlord), ' dir="auto"') + f("lp", "Landlord mobile (optional)", p.landlordPhone, ' inputmode="tel"') + "</div>" +
       (id ? "" : '<div class="grid2">' + f("rt", "Monthly rent (KD)", r, ' inputmode="decimal"') + "") +
       (id ? '<div class="grid2">' : "") + '<div class="field"><label>Due on day</label><select id="rn-dd" data-nosearch>' + Array.apply(null, Array(28)).map(function (_, i) { return '<option value="' + (i + 1) + '"' + (num(p.dueDay || 1) === i + 1 ? " selected" : "") + ">" + (i + 1) + ordinal(i + 1) + " of the month</option>"; }).join("") + "</select></div>" +
       (id ? '<div class="field"><label>Monthly rent</label><input value="' + kd3(r) + ' KD – use 💱 Change rent" disabled></div>' : "") + "</div>" +
@@ -704,7 +742,7 @@
     var ppl = [["Accommodation", "Area", "Rent KD (now)", "Staff living", "KD per person", "Name"]];
     R.places.forEach(function (p) { var r = rentFor(p, ymNow()), nm = staffNames(p); (nm.length ? nm : [""]).forEach(function (x) { ppl.push([p.name, p.area || "", r, nm.length, nm.length ? r3(r / nm.length) : 0, x]); }); });
     var pl = [["Accommodation", "Area", "Address", "Flat", "Floor", "Block", "Plot", "PACI no", "Use", "Tenant", "Landlord rep", "Rep Civil ID", "Rent in contract KD", "Notice months", "Electricity & water", "Contract file", "Rent paid to", "Haris name", "Haris mobile", "Landlord", "Landlord mobile", "Rent KD (now)", "Due day", "Usually paid by", "Bank / account", "Contract start", "Contract end", "Deposit KD", "Tracked from", "Active"]];
-    R.places.forEach(function (p) { pl.push([p.name, p.area || "", p.address || "", p.flatNo || "", p.floor || "", p.block || "", p.plot || "", p.paci || "", p.use || "", p.tenant || "", p.landlordRep || "", p.landlordCid || "", num(p.ctRent), num(p.notice || 1), p.util ? UTIL[p.util] : "", p.cfile ? p.cfile.name : "", COLL[collOf(p)].replace(/^\S+\s/, ""), p.harisName || "", p.harisPhone || "", p.landlord || "", p.landlordPhone || "", rentFor(p, ymNow()), num(p.dueDay || 1), (METHODS[p.payHow] || "").replace(/^\S+\s/, ""), p.bank || "", p.start || "", p.end || "", num(p.deposit), p.from || "", p.active === false ? "No" : "Yes"]); });
+    R.places.forEach(function (p) { pl.push([p.name, p.area || "", p.address || "", p.flatNo || "", p.floor || "", p.block || "", p.plot || "", p.paci || "", p.use || "", toEn(p.tenant), toEn(p.landlordRep), p.landlordCid || "", num(p.ctRent), num(p.notice || 1), p.util ? UTIL[p.util] : "", p.cfile ? p.cfile.name : "", COLL[collOf(p)].replace(/^\S+\s/, ""), p.harisName || "", p.harisPhone || "", toEn(p.landlord), p.landlordPhone || "", rentFor(p, ymNow()), num(p.dueDay || 1), (METHODS[p.payHow] || "").replace(/^\S+\s/, ""), p.bank || "", p.start || "", p.end || "", num(p.deposit), p.from || "", p.active === false ? "No" : "Yes"]); });
     try { A.saveFile(window.EZBackup.xlsx([{ name: "Rent and payments", rows: pay }, { name: "Extras", rows: xs }, { name: "Who lives where", rows: ppl }, { name: "Accommodations", rows: pl }]), "Accommodation rent " + (year ? R.ym.slice(0, 4) : R.ym) + ".xlsx"); }
     catch (er) { A.toast("Couldn't make the Excel file: " + er.message); }
   }
