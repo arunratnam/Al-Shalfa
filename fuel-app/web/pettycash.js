@@ -45,7 +45,7 @@
   function can() { A = A || window.EZApp; return !!(A && live() && (seeAll() || myFunds().length || apprFunds().length)); }
   /** may check + approve this claim: its approver, or an owner */
   function canCheck(c) { return c.custUid !== me().uid && (owner() || (!!c.apprUid && c.apprUid === me().uid)); }
-  function apprName(c) { return c.apprUid ? c.apprName || "the approver" : "the owner"; }
+  function apprName(c) { return c.apprUid ? c.apprName || "the approver" : "EZ Management"; }
   function fund(id) { return P.funds.filter(function (f) { return f.id === id; })[0] || null; }
   function claim(id) { return P.claims.filter(function (c) { return c.id === id; })[0] || null; }
   function isCust(f) { return !!f && f.custUid === me().uid; }
@@ -125,19 +125,19 @@
   function view() {
     if (!can()) return back("#/exp", "Expenses") + '<div class="card empty"><b>Petty cash</b>Only the warehouse petty cash holders, managers and above.</div>';
     var h = back("#/exp", "Expenses") + '<div class="spread"><h1>💵 Petty cash</h1>' + (owner() ? '<button class="btn small" data-pc="funds">⚙ Set up funds</button>' : "") + "</div>" +
-      '<p class="sub">Each warehouse has its own cash. The cash holder pays small costs, adds every bill with a photo and claims them; the fund\'s approver checks and approves, accounts / the owner pay the fund back up, then the cash holder confirms and signs.</p>';
+      '<p class="sub">Each warehouse has its own cash. The cash holder pays small costs, adds every bill with a photo and claims them; the fund\'s approver checks and approves, EZ Management pays the fund back up, then the cash holder confirms and signs.</p>';
     if (P.err) h += '<div class="banner bad">' + e(P.err) + "</div>";
     if (!loaded()) return h + '<div class="card empty">Loading…</div>';
     var td = todo();
     if (td.length) h += '<div class="section-title"><h2>📝 For you to do (' + td.length + ")</h2></div>" + claimList(td);
     var fs = (seeAll() ? P.funds : myView()).slice().sort(function (a, b) { return (a.whName || "").localeCompare(b.whName || ""); });
-    if (!fs.length) return h + '<div class="card empty"><b>No petty cash funds yet</b>' + (owner() ? "Tap ⚙ Set up funds: choose each warehouse, its amount and who holds the cash." : "The owner sets them up.") + "</div>";
+    if (!fs.length) return h + '<div class="card empty"><b>No petty cash funds yet</b>' + (owner() ? "Tap ⚙ Set up funds: choose each warehouse, its amount and who holds the cash." : "EZ Management sets them up.") + "</div>";
     h += '<div class="section-title"><h2>Funds</h2></div><div class="pc-funds">' + fs.map(function (f) {
       var b = balance(f), fl = num(f.float), pct = fl > 0 ? Math.max(0, Math.min(100, b / fl * 100)) : 0, ob = openBills(f.id), w = waiting(f.id);
       return '<a class="card pc-fund' + (b < 0 ? " neg" : "") + (f.active === false ? " off" : "") + '" href="#/pc/f/' + e(f.id) + '"><div class="spread"><b>🏭 ' + e(f.whName || whName(f.wh)) + "</b>" + balPill(f) + "</div>" +
         '<div class="pc-bar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="sub">Cash on hand ' + kd3(b) + " of " + kd3(fl) + " KD · 👤 " + e(f.custName || "no holder yet") + "</div>" +
-        '<div class="sub">✔ Approves: ' + e(f.approverUid ? f.approverName || "–" : "the owner") + "</div>" +
+        '<div class="sub">✔ Approves: ' + e(f.approverUid ? f.approverName || "–" : "EZ Management") + "</div>" +
         '<div class="sub">' + (ob.length ? "🧾 " + ob.length + " bill" + (ob.length === 1 ? "" : "s") + " not claimed yet" : "No open bills") + (w.length ? " · ⏳ " + w.length + " claim" + (w.length === 1 ? "" : "s") + " waiting" : "") + (f.active === false ? " · switched off" : "") + "</div></a>";
     }).join("") + "</div>";
     var recent = P.claims.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); }).slice(0, 15);
@@ -158,7 +158,7 @@
     if (!f || !(seeAll() || isCust(f) || f.approverUid === me().uid)) return back("#/pc", "Petty cash") + '<div class="card empty"><b>Fund not found</b></div>';
     var ob = openBills(f.id), b = balance(f), fl = num(f.float), spent = r3(ob.reduce(function (s, x) { return s + num(x.amount); }, 0));
     var h = back("#/pc", "Petty cash") + '<div class="pc-hero' + (b < 0 ? " neg" : "") + '"><div class="pc-h1">PETTY CASH · ' + e((f.whName || whName(f.wh)).toUpperCase()) + "</div>" +
-      '<div class="pc-h2">' + kd3(b) + ' <small>KD on hand</small></div><div class="pc-h3">Fund ' + kd3(fl) + " KD · 👤 " + e(f.custName || "no holder") + " · ✔ " + e(f.approverUid ? f.approverName || "" : "owner") + " approves</div>" +
+      '<div class="pc-h2">' + kd3(b) + ' <small>KD on hand</small></div><div class="pc-h3">Fund ' + kd3(fl) + " KD · 👤 " + e(f.custName || "no holder") + " · ✔ " + e(f.approverUid ? f.approverName || "" : "EZ Management") + " approves</div>" +
       (b < 0 ? '<div class="pc-neg">⚠ Below zero – ' + e(f.custName || "the holder") + " paid " + kd3(-b) + " KD from their own pocket. Claim the bills so the fund is paid back.</div>" : "") + "</div>";
     if (canAdd(f)) h += '<div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0"><button class="btn primary" data-pc="add" data-f="' + e(f.id) + '">＋ Add bill</button>' +
       (ob.length && (isCust(f) || owner()) ? '<button class="btn" data-pc="claim" data-f="' + e(f.id) + '">📤 Claim ' + ob.length + " bill" + (ob.length === 1 ? "" : "s") + " · " + kd3(spent) + " KD</button>" : "") + "</div>";
@@ -200,7 +200,7 @@
     var btn = { verify: '<button class="btn primary" data-pc="act" data-a="verify">👀 Verify – bills checked</button>', approve: '<button class="btn primary" data-pc="act" data-a="approve">✔ Checked – approve</button>',
       pay: '<button class="btn primary" data-pc="act" data-a="pay">💵 Mark as paid (refill the fund)</button>', receive: '<button class="btn primary" data-pc="rcv">✍ I received it – confirm and sign</button>' }[step];
     if (!btn && (c.status === "submitted" || c.status === "verified")) h += '<div class="banner">⏳ Waiting for ' + e(apprName(c)) + " to check the bills and approve.</div>";
-    if (!btn && c.status === "approved") h += '<div class="banner">✔ Approved by ' + e(c.approvedBy || "") + " – waiting for accounts / the owner to pay.</div>";
+    if (!btn && c.status === "approved") h += '<div class="banner">✔ Approved by ' + e(c.approvedBy || "") + " – waiting for EZ Management to pay.</div>";
     if (btn) h += '<div class="row pc-acts" data-c="' + e(c.id) + '" style="gap:8px;flex-wrap:wrap;margin:10px 0">' + btn + (step !== "receive" ? '<button class="btn" data-pc="act" data-a="return">↩ Return to fix</button><button class="btn bad" data-pc="act" data-a="reject">❌ Reject</button>' : "") + "</div>";
     h += '<div class="card flush table-wrap"><table class="pc-reg"><thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Payee</th><th>Purpose</th><th>Account</th><th class="r">Cash out</th><th class="r">Balance</th><th>Bill</th></tr></thead><tbody>' +
       '<tr class="pc-open"><td></td><td colspan="6">Opening balance</td><td class="r"><b>' + kd3(run) + "</b></td><td></td></tr>" +
@@ -217,12 +217,12 @@
   /* ---------- sheets ---------- */
   function fundsSheet() {
     var whs = A.tcfg().warehouses || [], users = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
-    A.sheet('<h2 style="margin:0 0 6px">⚙ Petty cash funds</h2><p class="sub">One fund per warehouse: the amount the fund is topped back up to, who holds the cash and adds the bills, and who checks and approves the claims (then accounts / the owner pay).</p><form id="pc-ff" class="stack">' +
+    A.sheet('<h2 style="margin:0 0 6px">⚙ Petty cash funds</h2><p class="sub">One fund per warehouse: the amount the fund is topped back up to, who holds the cash and adds the bills, and who checks and approves the claims (then EZ Management pays).</p><form id="pc-ff" class="stack">' +
       whs.map(function (w) {
         var f = fund(w.id) || {};
         return '<div class="card pc-frow" data-w="' + e(w.id) + '"><b>🏭 ' + e(w.name) + '</b><div class="grid2"><div class="field"><label>Fund amount (KD)</label><input type="number" inputmode="decimal" step="any" min="0" name="fl" value="' + e(f.float != null ? f.float : FLOAT) + '"></div>' +
           '<div class="field"><label>Holds the cash</label><select name="cu" data-nosearch><option value="">– No fund for this warehouse –</option>' + users.map(function (u) { return '<option value="' + e(u.uid) + '"' + (f.custUid === u.uid && f.active !== false ? " selected" : "") + ">" + e(u.name || u.email) + " · " + e(A.roleOf ? A.roleOf(u) : u.role) + "</option>"; }).join("") + "</select></div></div>" +
-          '<div class="field"><label>✔ Checks &amp; approves the claims</label><select name="ap" data-nosearch><option value="">👑 The owner (me)</option>' + users.map(function (u) { return '<option value="' + e(u.uid) + '"' + (f.approverUid === u.uid ? " selected" : "") + ">" + e(u.name || u.email) + " · " + e(A.roleOf ? A.roleOf(u) : u.role) + "</option>"; }).join("") + "</select></div></div>";
+          '<div class="field"><label>✔ Checks &amp; approves the claims</label><select name="ap" data-nosearch><option value="">👑 EZ Management</option>' + users.map(function (u) { return '<option value="' + e(u.uid) + '"' + (f.approverUid === u.uid ? " selected" : "") + ">" + e(u.name || u.email) + " · " + e(A.roleOf ? A.roleOf(u) : u.role) + "</option>"; }).join("") + "</select></div></div>";
       }).join("") + '<div id="pc-fm" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
       var f = box.querySelector("#pc-ff");
       f.addEventListener("submit", function (ev) {
@@ -314,7 +314,7 @@
     if (!ob.length) return;
     var before = r3(num(f.float) - billsOf(f.id).filter(function (x) { return x.claimId && unpaid(x); }).reduce(function (s, x) { return s + num(x.amount); }, 0));
     A.sheet('<h2 style="margin:0 0 6px">📤 Claim the petty cash</h2><p class="sub">' + ob.length + " bill" + (ob.length === 1 ? "" : "s") + " · <b>" + kd3(total) + " KD</b> from " + sd(ob[0].date) + " to " + sd(ob[ob.length - 1].date) +
-      ". " + e(f.approverUid ? f.approverName || "The approver" : "The owner") + " checks and approves it, then accounts / the owner pay the fund back up.</p><div class=\"btn-row\"><button type=\"button\" class=\"btn\" data-close>Cancel</button><button type=\"button\" class=\"btn primary\" id=\"pc-go\">📤 Send claim</button></div>", function (box, close) {
+      ". " + e(f.approverUid ? f.approverName || "The approver" : "EZ Management") + " checks and approves it, then EZ Management pays the fund back up.</p><div class=\"btn-row\"><button type=\"button\" class=\"btn\" data-close>Cancel</button><button type=\"button\" class=\"btn primary\" id=\"pc-go\">📤 Send claim</button></div>", function (box, close) {
       box.querySelector("#pc-go").addEventListener("click", function () {
         var bt = this; bt.disabled = true; bt.textContent = "Sending…";
         var ref = db().collection("pcclaims").doc(), yr = A.today().slice(0, 4);
