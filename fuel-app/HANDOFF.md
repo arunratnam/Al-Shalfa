@@ -60,7 +60,22 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 
 ## 6. Waiting on the owner (2026-12-08)
 
-### Where we stopped (2026-12-15, latest) – START HERE
+### Where we stopped (2026-12-16, latest) – START HERE
+- **WhatsApp LIVE (2026-12-16):** company number **+965 6030 8464** on the Cloud API (moved out of the WhatsApp Business app – it can no longer be
+  used in the phone app; chat only in EZ app → WhatsApp). Phone number ID 1417580028115820, WABA 1822179485751506, Meta app published, webhook verified +
+  field **messages** subscribed, **permanent System User token** "EZ APP" (assets: app + WhatsApp accounts, full access) saved in the app. Tested: customer
+  "Hi" arrives, reply from the app arrives. Server deployed by IT with `EZ-server-update.bat` (runtime nodejs22). Payment card added to the WABA
+  (Mastercard ···9668, **expires 02/2027** – remind them to renew). Template **ez_document** (Utility, Document header, English `en`) submitted, was
+  "In review". The Meta business account is the IT person's personal Facebook – he wants to keep it that way (advised 2-factor login).
+- **To do (IT person):** enter ez_document / en on the Connection page when Active, test "Send by WhatsApp (EZ)" on a goods note, tick customers'
+  "send automatically". Later maybe change to another company number (change Phone number ID only; one number at a time).
+- **PLANNED – AI auto-replies on WhatsApp (IT person agreed, "soon we start"):** Claude answers customer WhatsApp messages from `waHook`
+  (English + Arabic): company info / services / hours, the customer's own stock and last notes (existing STOCK / LAST data), new inquiries → Inquiries &
+  jobs, hand-over to staff when unsure or asked (alert the office). Needs: Anthropic API key (stored like the WA token, server-only), the company's
+  services / hours / price rules (asked for – not received yet), a monthly spending limit, server update. Cost quoted: Sonnet 5.5 ≈ $8–10 per 1,000
+  replies (recommended start), Opus 5.5 ≈ $15–20, Haiku 5.5 ≈ $1; Meta service replies within 24 h are free.
+
+### Where we stopped (2026-12-15)
 - Online **8.9.91** (update.json 10.3-7ea9c9c7), APK 10.3 (versionCode 115; next APK 10.4 / 116). Release branch `claude/always-on-display-task-ha76x0`.
 - Just built: **💬 WhatsApp** (8.9.91, Meta WhatsApp Cloud API, no respond.io) – `functions/whatsapp.js` (`waHook` webhook + `whatsapp` callable) and
   `web/whatsapp.js` (#/wa chats, #/wa/c/<number>, #/wa/new, #/wa/set connection, #/wa/access) + goods note "💬 Send by WhatsApp (EZ)". Tested only with a
