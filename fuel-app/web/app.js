@@ -369,6 +369,7 @@
   }
 
   function makePdf(claim) {
+    try { stampSync(); } catch (x) {}
     toast("Preparing PDF…");
     return Promise.all((claim.receipts || []).map(function (r) { return getPhoto(claim.id, r.photoId); }))
       .then(function (photos) {
@@ -782,8 +783,10 @@
    *  (a stamp saved before the rules were published never reached settings/stamp, so no PDF showed it). Run on every render. */
   function stampSync() {
     if (LOCAL || !st.user || !st.stampLoaded) return;
-    var mine = isMainOwner() && st.user.stamp ? st.user.stamp : "";
-    window.EZStamp = st.stampPub || mine || "";
+    var me = st.user, mainU = (st.users || []).filter(function (x) { return x.stamp && (x.mainOwner === true || (st.owner && st.owner.uid === x.uid)); })[0];
+    var mine = (isMainOwner() || me.mainOwner === true) && me.stamp ? me.stamp : "";
+    // fall-backs so the stamp still shows if settings/stamp is empty: the main owner's own stamp (his phone, or his users doc), then an owner's own
+    window.EZStamp = st.stampPub || mine || (mainU && mainU.stamp) || (canPeople() && me.stamp ? me.stamp : "") || "";
     if (mine && st.stampPub !== mine && !st.stampPushing) {
       st.stampPushing = true;
       S.db().collection("settings").doc("stamp").set({ data: mine, at: Date.now(), by: st.user.name || "", byUid: st.user.uid })
@@ -4629,6 +4632,7 @@
 
   function route() {
     stampReady();
+    try { stampSync(); } catch (x) {}
     renderTop();
     renderNav();
     if (!st.ready) {
