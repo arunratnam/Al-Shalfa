@@ -5938,9 +5938,20 @@
     // Android: newer app files are downloaded from the website (see WebUpdate.java); checked on start and when reopened
     // only the version EZ Management allowed (appupdate/main) is taken; checked once signed in, and when reopened
     if (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl) {
+      // 8.9.110: the files this page started with; if newer ones were swapped in but the page never reloaded
+      // (the "ready" call was missed), switch over by itself – Profile showed the new version while the old screens ran
+      try { st.bootVer = String((window.EZAndroid.webVersion && window.EZAndroid.webVersion()) || ""); } catch (e) { st.bootVer = ""; }
+      var verCheck = function () {
+        try {
+          var v = String((window.EZAndroid.webVersion && window.EZAndroid.webVersion()) || "");
+          if (st.bootVer && v && v !== st.bootVer && !st.verSeen) { st.verSeen = true; window.EZUpdateReady(v); }
+        } catch (e) {}
+      };
+      setInterval(verCheck, 60 * 1000);
       setInterval(function () { if (st.user) maybeUpdate(false); }, 31 * 60 * 1000); // 8.6.6: also while the app stays open all day
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) return;
+        verCheck();
         maybeUpdate(false);
         // 8.5: back from the location settings – redraw only when the location state changed
         try { var ls = window.EZAndroid.locState ? String(window.EZAndroid.locState()) : ""; if (st.user && ls !== st.lastLocState) { st.lastLocState = ls; refresh(); } } catch (e) {}
