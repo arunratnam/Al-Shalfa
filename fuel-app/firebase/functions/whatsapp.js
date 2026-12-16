@@ -184,7 +184,7 @@ function menuText() {
 }
 const n3 = (x) => (Math.round((Number(x) || 0) * 1000) / 1000).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const nq = (x) => { const v = Math.round((Number(x) || 0) * 100) / 100; return v.toLocaleString("en-US"); };
-const PK = { pallet: "pallets", box: "boxes", carton: "cartons", pcs: "pcs", pq: "pcs", bag: "bags", drum: "drums", roll: "rolls", crate: "crates", bundle: "bundles" };
+const PK = { pallet: "pallets", box: "boxes", carton: "cartons", pcs: "pcs", pq: "pcs", bag: "bags", drum: "drums", roll: "rolls", crate: "crates", bundle: "bundles", cs: "cartons", cm: "cartons", cl: "cartons", c20: "x 20ft containers", c40: "x 40ft containers", other: "" };
 /** 4.5 boxes of 4 → "4 + 2 pcs" */
 function fq(q, per, pk) {
   if (per > 1) { const w = Math.floor(q + 1e-9), l = Math.round((q - w) * per); if (l > 0) return nq(w) + " " + pk + " + " + l + " pcs"; }
