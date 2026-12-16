@@ -349,7 +349,7 @@
       '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-wa-file="dmg" hidden></label></div></div></div>';
   }
   /** 8.7.8: the photos of one line (not damage – the goods themselves). */
-  /** 8.7.9: the owners pick the note format in App settings (settings/appcfg.whFormat): "photos" (default) or "standard". */
+  /** 8.7.9: EZ Management pick the note format in App settings (settings/appcfg.whFormat): "photos" (default) or "standard". */
   function linePhotosOn() { return W.fmt !== "standard"; }
   function drawLinePhotos(key) {
     var box = document.querySelector('[data-lph="' + key + '"]'), d = W.lph[key];
@@ -1682,7 +1682,7 @@
 
   /** Add / edit customer in a sheet. onSaved(id) after saving. */
   // ------------------------------------------------------------------ 8.7.19 item list (SKU) per customer – demo
-  // Owner: "try this as a demo before going final". App settings → Item list: off | owner (main owner only) | all.
+  // EZ Management: "try this as a demo before going final". App settings → Item list: off | owner (main EZ Management account only) | all.
   // whitems/{id} {customerId, code, name, pkg, per, l, w, h, note, active, at, by, byUid}. A goods line picked from the list
   // carries sku = code; stock is then kept per customer + item code (EZInv.keyOf), whatever the description says.
   function itemsOn() { return W.itemsMode === "all" || (W.itemsMode === "owner" && !!(A.isMainOwner && A.isMainOwner())); }
@@ -1904,7 +1904,7 @@
   function viewItems(cid) {
     loadItemStock(cid);
     var c = findCust(cid);
-    if (!itemsOn()) return back("#/wh/customer/" + e(cid), (c || {}).name || "Customer") + '<div class="card empty"><b>Item list is switched off</b>The owner switches it on in More → App settings.</div>';
+    if (!itemsOn()) return back("#/wh/customer/" + e(cid), (c || {}).name || "Customer") + '<div class="card empty"><b>Item list is switched off</b>EZ Management switches it on in More → App settings.</div>';
     if (!c) return back("#/wh/customers", "Customers") + '<div class="card empty"><b>' + (W.loaded ? "Customer not found" : "Loading…") + "</b></div>";
     var list = custItems(cid, true), q = (W.iq || "").toLowerCase();
     var shown = q ? list.filter(function (x) { return (x.code + " " + x.name).toLowerCase().indexOf(q) >= 0; }) : list;
@@ -1913,7 +1913,7 @@
       '<button class="btn primary small" data-wa="item-new" data-cid="' + e(cid) + '">+ Add item</button></div></div>' +
       '<p class="sub">' + e(c.name) + " · " + A.plural(list.filter(function (x) { return x.active !== false; }).length, "item") +
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
-      (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
+      (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell EZ Management." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 3 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
       (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>FEFO</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
@@ -1980,7 +1980,7 @@
         f.querySelector("button[type=submit]").disabled = true;
         var ref = isNew ? A.S.db().collection("whitems").doc() : A.S.db().collection("whitems").doc(x.id);
         ref.set(v, { merge: true }).then(function () { A.toast("Item " + v.code + " saved"); close(); })
-          .catch(function (er) { f.querySelector("button[type=submit]").disabled = false; msg.hidden = false; msg.textContent = /permission/i.test(er.message) ? "The new Firebase rules are not published yet – tell the owner." : er.message; });
+          .catch(function (er) { f.querySelector("button[type=submit]").disabled = false; msg.hidden = false; msg.textContent = /permission/i.test(er.message) ? "The new Firebase rules are not published yet – tell EZ Management." : er.message; });
       });
     });
   }
@@ -2026,7 +2026,7 @@
 
 
   // ------------------------------------------------------------------ 8.7.7 unsaved notes kept on the phone
-  // Owner: "screen touched by accident, the app closed / went to the home screen – 10, 20 lines gone, we start again".
+  // EZ Management: "screen touched by accident, the app closed / went to the home screen – 10, 20 lines gone, we start again".
   // Every change on the Goods IN / OUT form is kept in this phone's storage (per person and per note) and comes back
   // when the form opens again – after the app closed, the phone restarted or someone tapped away. Cleared once saved or thrown away.
   var DRAFT_DAYS = 7;
@@ -2524,7 +2524,7 @@
       add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) {
         var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
         W.shelfMax = Number(d.shelfMax) > 0 ? Number(d.shelfMax) : 8; // 8.9.15 CBM limit per shelf / pallet
-        W.mfgOn = d.mfg === true; // 8.9.29 MFG date box only when the owner turns it on (App settings)
+        W.mfgOn = d.mfg === true; // 8.9.29 MFG date box only when EZ Management turns it on (App settings)
         if (f !== W.fmt || im !== W.itemsMode) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
       }, function () {}));
       add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; });

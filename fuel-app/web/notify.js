@@ -315,7 +315,7 @@
       b.disabled = true; b.setAttribute("data-busy", "1"); b.textContent = "Saving…";
       db().collection("annacks").doc(aid + "_" + u.uid).set({ annId: aid, uid: u.uid, name: u.name || "", at: Date.now() })
         .then(function () { A.toast("Confirmed ✓"); }).catch(function (x) { b.disabled = false; b.removeAttribute("data-busy"); b.textContent = was;
-          A.toast(x && x.code === "permission-denied" ? "Could not confirm: the new Firebase rules are not published yet – tell the owner." : A.S.friendly(x).message); });
+          A.toast(x && x.code === "permission-denied" ? "Could not confirm: the new Firebase rules are not published yet – tell EZ Management." : A.S.friendly(x).message); });
       return;
     }
     var ak = ev.target.closest("[data-acks]");

@@ -1,5 +1,5 @@
 /* EZ-STORAGES – App settings (8.7.9, owner: "two formats selectable, only me and Harichandra, a separate settings option").
-   Only the main owner opens it (8.7.10: not the second owners); rules: settings/appcfg write isMainOwner().
+   Only the main EZ Management account opens it (8.7.10: not the second EZ Management accounts); rules: settings/appcfg write isMainOwner().
    settings/appcfg {whFormat: "photos" | "standard", at, by, byUid} – read by every active person (warehouse.js watches it). */
 (function () {
   "use strict";
@@ -12,7 +12,7 @@
       art: '<div class="as-art two"><span><b class="p s"></b><i class="t"></i></span><span><b class="p s"></b><i class="t"></i></span><span><b class="p s"></b><i class="t"></i></span></div>' }
   ];
   function e(s) { return A.esc(s); }
-  function can() { return !!(A && A.isMainOwner && A.isMainOwner()); } // owner: "only me" (not the second owners)
+  function can() { return !!(A && A.isMainOwner && A.isMainOwner()); } // owner: "only me" (not the second EZ Management accounts)
   function watch() {
     var uid = (A.st.user || {}).uid || "";
     if (K.unsub && K.uid === uid) return;
@@ -22,11 +22,11 @@
       function (x) { K.err = x.message; K.cfg = {}; A.refresh(); });
   }
   function view() {
-    if (!can()) return '<div class="card empty"><b>Only the owner can open App settings</b></div>';
+    if (!can()) return '<div class="card empty"><b>Only EZ Management can open App settings</b></div>';
     watch();
     if (!K.cfg) return '<h1>⚙️ App settings</h1><div class="card empty">Loading…</div>';
     var cur = K.cfg.whFormat === "standard" ? "standard" : "photos";
-    return '<h1>⚙️ App settings</h1><p class="sub">🔒 Only you (the owner) see this page. Changes reach every phone at once.</p>' +
+    return '<h1>⚙️ App settings</h1><p class="sub">🔒 Only you (EZ Management) see this page. Changes reach every phone at once.</p>' +
       (K.err ? '<div class="banner bad">' + e(K.err) + "</div>" : "") +
       '<div class="section-title"><h2>📦 Goods IN / OUT note format</h2></div>' +
       '<div class="as-fmts">' + FMT.map(function (f) {
@@ -39,7 +39,7 @@
       shelfCard() + mfgCard() + itemsCard() + qmCard() +
       '<div class="section-title"><h2>💬 WhatsApp connection</h2></div><a class="card item" href="#/wa/set"><div class="main"><b>Company WhatsApp inside the app</b><span>Connect Meta\'s WhatsApp Business Platform: chats, auto-reply, goods notes to customers</span></div><div class="side">›</div></a>';
   }
-  // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main owner only; server: functions/quickmove.js)
+  // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main EZ Management account only; server: functions/quickmove.js)
   var Q = { cfg: null, out: [], log: [], subs: [], uid: "" };
   function qmWatch() {
     var uid = (A.st.user || {}).uid || "";
@@ -135,7 +135,7 @@
   function shelfCard() {
     var cur = Number(K.cfg.shelfMax) > 0 ? Number(K.cfg.shelfMax) : 8;
     return '<div class="section-title"><h2>📍 Shelf limit</h2></div><div class="card stack">' +
-      '<p class="sub" style="margin:0">Most CBM on one shelf. Putting more on a shelf (Goods IN, put on shelves, Move goods) shows a red alert; only a manager, admin or the owner can approve it in an emergency (with a reason, the managers are told).</p>' +
+      '<p class="sub" style="margin:0">Most CBM on one shelf. Putting more on a shelf (Goods IN, put on shelves, Move goods) shows a red alert; only a manager, admin or EZ Management can approve it in an emergency (with a reason, the managers are told).</p>' +
       '<div class="row" style="gap:8px;align-items:end"><label class="field" style="flex:1;margin:0"><span>CBM per shelf</span><input id="as-shelf" type="number" inputmode="decimal" min="0.1" step="0.1" value="' + cur + '"></label>' +
       '<button class="btn primary" data-as="shelf">Save</button></div></div>';
   }

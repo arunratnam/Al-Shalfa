@@ -1,5 +1,5 @@
 /* EZ-STORAGES – Stock count (8.9.96, owner: "we didn't count stock for a long time – from 1 Jan we need every customer's exact stock";
-   counting both ways: shelf by shelf and customer by customer; warehouse staff + office count; the owners approve the differences).
+   counting both ways: shelf by shelf and customer by customer; warehouse staff + office count; EZ Management approve the differences).
    stockcounts/{id} {no SC-YYYY-NNNN (whcounters/sc-YYYY), name, date (stock "as on" – end of that day), note, status counting | approved | cancelled,
      createdAt, createdBy, createdByUid, approvedAt/By/ByUid, adjIds, sum {lines, plus, minus, custs, notCounted}}
    countlines/{countId_hash} one counted item at one place {countId, wh, loc, cust, custName, ik, desc, pkg, per, sku, exp, qty, loose, cbmEa, found, by, byUid, at}
@@ -32,7 +32,7 @@
   function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
   function cur(id) { return (K.list || []).filter(function (c) { return c.id === id; })[0]; }
   function denied(x) { return x && (x.code === "permission-denied" || /permission/i.test(x.message || "")); }
-  function errMsg(x) { return denied(x) ? "The new Firebase rules are not published yet – tell the owner (Stock count)." : (x && x.message) || String(x); }
+  function errMsg(x) { return denied(x) ? "The new Firebase rules are not published yet – tell EZ Management (Stock count)." : (x && x.message) || String(x); }
 
   // ------------------------------------------------------------------ data
 
@@ -57,7 +57,7 @@
   // ------------------------------------------------------------------ home
 
   function viewHome() {
-    var h = back("#/inv", "Stock") + '<div class="mvx-hero sc-hero"><div class="sc-hero-ic">📋</div><h1>Stock count</h1><p>Count every customer’s goods – shelf by shelf or customer by customer. The owner approves the differences, then the app’s stock is exactly what you counted.</p></div>';
+    var h = back("#/inv", "Stock") + '<div class="mvx-hero sc-hero"><div class="sc-hero-ic">📋</div><h1>Stock count</h1><p>Count every customer’s goods – shelf by shelf or customer by customer. EZ Management approves the differences, then the app’s stock is exactly what you counted.</p></div>';
     if (K.err) h += '<div class="banner warn">' + e(K.err) + "</div>";
     if (!K.list) return h + '<div class="card empty"><b>Loading…</b></div>';
     if (canStart()) h += '<div class="btn-row" style="margin:0 0 14px"><button class="btn primary" data-sc="start">＋ Start a stock count</button></div>';
@@ -388,7 +388,7 @@
       }).join("");
     }
     if (c.status === "counting" && canApprove()) h += '<div class="sc-bar"><button class="btn primary" data-sc="approve"' + (t.plus + t.minus ? "" : " disabled") + ">✅ Approve " + (t.plus + t.minus) + " differences</button></div>";
-    else if (c.status === "counting") h += '<p class="sub">Only the owners approve the differences.</p>';
+    else if (c.status === "counting") h += '<p class="sub">Only EZ Management approve the differences.</p>';
     if (c.status === "approved" && canApprove()) h += '<div class="btn-row" style="margin-top:14px"><button class="btn danger" data-sc="unapprove">↩ Cancel the approval</button></div>';
     if (c.status === "counting" && canStart()) h += '<div class="btn-row" style="margin-top:10px"><button class="btn" data-sc="cancel">Cancel this count</button></div>';
     return h;

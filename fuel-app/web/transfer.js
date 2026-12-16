@@ -302,7 +302,7 @@
     }, function (x) {
       M.saving = false; redrawBar();
       if (x && x.quiet) return;
-      var msg = x && x.code === "permission-denied" || /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – tell the owner." : x.message;
+      var msg = x && x.code === "permission-denied" || /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – tell EZ Management." : x.message;
       A.toast(msg, 7000);
     });
   }
@@ -475,7 +475,7 @@
     pages: {
       mv: function (parts) {
         A = window.EZApp;
-        if (!can()) return '<div class="card empty"><b>Move goods is only for people the owner allows</b>The owner can allow you on the People page (⇄ Move goods &amp; warehouse reports).</div>';
+        if (!can()) return '<div class="card empty"><b>Move goods is only for people EZ Management allows</b>EZ Management can allow you on the People page (⇄ Move goods &amp; warehouse reports).</div>';
         if (parts[1] === "t") return viewOne(parts[2]);
         if (parts[1] === "new") {
           var kind = parts[2] === "wh" ? "wh" : "loc", key = parts.slice(2).join("/");
@@ -500,7 +500,7 @@
       add(A.S.db().collection("whtransfers").orderBy("createdAt", "desc").limit(200).onSnapshot(function (s) {
         M.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         A.refresh();
-      }, function (x) { M.list = []; M.err = /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – the owner must publish them before goods can be moved." : x.message; A.refresh(); }));
+      }, function (x) { M.list = []; M.err = /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – EZ Management must publish them before goods can be moved." : x.message; A.refresh(); }));
     }
   });
 })();

@@ -111,7 +111,7 @@
         if (t && t.driverUid && t.driverUid !== me.uid) A.ping([t.driverUid], { title: "🚚 " + v.plate + " handed over", body: (me.name || "") + " took it at " + km(kmV) + " · your trip is closed", href: "#/vt" });
         location.hash = "#/vt";
       });
-    }).catch(function (x) { btn.disabled = false; btn.textContent = "Try again"; A.toast(/permission/i.test(x && x.message || "") ? "Not allowed – the new Firebase rules are not published yet (tell the owner)." : x.message, 7000); });
+    }).catch(function (x) { btn.disabled = false; btn.textContent = "Try again"; A.toast(/permission/i.test(x && x.message || "") ? "Not allowed – the new Firebase rules are not published yet (tell EZ Management)." : x.message, 7000); });
   }
 
   /** The vehicle's last returned trip still waiting for its end km (filled by the next driver's starting km). */

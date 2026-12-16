@@ -305,7 +305,7 @@
   function provCard(key, logo, title, sub) {
     var off = (key === "gmail" && !gId() && !isAndroid()) || (key === "outlook" && !mId());
     return '<button class="ml-prov ml-' + key + (off ? " off" : "") + '" data-ml="pick" data-v="' + key + '"><span class="ml-plogo">' + logo + "</span><span><b>" + title + "</b><small>" +
-      (off ? "Not set up yet" + (A.isAdmin() ? " – tap to set up" : " – ask the owner / admin") : sub) + "</small></span><i>›</i></button>";
+      (off ? "Not set up yet" + (A.isAdmin() ? " – tap to set up" : " – ask EZ Management / admin") : sub) + "</small></span><i>›</i></button>";
   }
   var LOGO = {
     gmail: '<svg viewBox="0 0 48 48"><path fill="#4285f4" d="M6 40h7V22L3 15v22c0 1.7 1.3 3 3 3z"/><path fill="#34a853" d="M35 40h7c1.7 0 3-1.3 3-3V15l-10 7z"/><path fill="#fbbc04" d="M35 9v13l10-7v-3c0-3.7-4.2-5.8-7.2-3.6z"/><path fill="#ea4335" d="M13 22V9l11 8 11-8v13l-11 8z"/><path fill="#c5221f" d="M3 12v3l10 7V9l-2.8-2.1C7.2 4.7 3 6.8 3 10.5z"/></svg>',
@@ -324,7 +324,7 @@
   }
   function viewSetup(k) {
     var h = back("#/mail", "Email");
-    if (!A.isAdmin()) return h + '<div class="card empty"><b>Not set up yet</b>Ask the owner or an admin to set up ' + (k === "gmail" ? "Gmail" : "Outlook") + " sign-in.</div>";
+    if (!A.isAdmin()) return h + '<div class="card empty"><b>Not set up yet</b>Ask EZ Management or an admin to set up ' + (k === "gmail" ? "Gmail" : "Outlook") + " sign-in.</div>";
     if (k === "gmail") h += '<h1>Set up Gmail sign-in</h1><div class="card stack"><ol class="ml-steps">' +
       "<li>console.cloud.google.com → project <b>ezfuel-20933</b> → APIs &amp; Services → Library → <b>Gmail API</b> → Enable.</li>" +
       "<li>OAuth consent screen: app name EZ-STORAGES, support email. User type <b>Internal</b> (Google Workspace) or <b>External</b> – then add each person's Gmail as a <b>Test user</b>.</li>" +

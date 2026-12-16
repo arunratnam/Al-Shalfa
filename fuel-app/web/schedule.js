@@ -71,7 +71,7 @@
   function onTeam(o) { return (o.team || []).indexOf(user().uid) >= 0; }
   // 7.16.25 (owner): everyone watches the schedule; only supervisors and above, or people with the People tick "🗓️ Updates the schedule"
   // (users.schedop), mark truck arrived / start / finish
-  // 7.16.27 (owner): only the responsible person ⭐, the person who booked it, the owner, or people ticked "🗓️ Updates the schedule"
+  // 7.16.27 (owner): only the responsible person ⭐, the person who booked it, EZ Management, or people ticked "🗓️ Updates the schedule"
   // 8.7.30 (owner: "only the responsible person opens and works on it, all others only monitor"): ONLY the responsible person ⭐ (leadUid);
   // an order without a responsible person: the person who booked it. Booker, owner and schedop people now only watch (office may still edit / cancel).
   function canWork(o) { var u = user(); return !!u.uid && (o.leadUid ? o.leadUid === u.uid : o.createdByUid === u.uid); }
@@ -246,9 +246,9 @@
     return h + "</div>" + add + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a></div>";
   }
 
-  // owner first (7.16.8): only the owner sets the link; the button shows to the owner only until the owner picks "Supervisors, managers and admins"
+  // owner first (7.16.8): only EZ Management sets the link; the button shows to EZ Management only until EZ Management picks "Supervisors, managers and admins"
   function isOwnerNow() { return !!(A.canPeople && A.canPeople()); }
-  // 7.16.12: the owner, or an admin the owner ticked on People ("📊 Changes the schedule sheet link", users.sheet)
+  // 7.16.12: EZ Management, or an admin EZ Management ticked on People ("📊 Changes the schedule sheet link", users.sheet)
   function sheetEdit() { return isOwnerNow() || (A.isAdmin() && (user() || {}).sheet === true); }
   function sheetSee() { return sheetEdit() || ((O.sheet.who === "office" || O.sheet.who === "all") && A.isOffice()) || (O.sheet.who === "all" && canSee()); }
   // 7.16.9: staff (not office) get the read-only view of the sheet (Google's /preview page); editing stays with supervisors / managers / admins
@@ -257,7 +257,7 @@
   function sheetBox() {
     var url = O.sheet.url || "", h = "";
     if (url && sheetSee()) h += '<a class="ops-sheet" href="' + e(sheetView() ? previewUrl(url) : url) + '" target="_blank" rel="noopener"><span class="ops-sheet-i">📊</span><span><b>' + e(O.sheet.name || "Schedule sheet") + "</b><small>" + (sheetView() ? "View the full schedule (read only)" : "Open in Google Sheets · full schedule details") + "</small></span><i>↗</i></a>";
-    if (sheetEdit()) h += '<button type="button" class="ops-sheet-set" data-ssheet="1">' + (url ? "✏️ Change sheet link · " + (O.sheet.who === "all" ? "everyone sees it, office edits" : O.sheet.who === "office" ? "seen by supervisors, managers, admins" : "only the owner and sheet editors see it") : "🔗 Add Google Sheet link") + "</button>";
+    if (sheetEdit()) h += '<button type="button" class="ops-sheet-set" data-ssheet="1">' + (url ? "✏️ Change sheet link · " + (O.sheet.who === "all" ? "everyone sees it, office edits" : O.sheet.who === "office" ? "seen by supervisors, managers, admins" : "only EZ Management and sheet editors see it") : "🔗 Add Google Sheet link") + "</button>";
     return h;
   }
   function editSheet() {
@@ -265,7 +265,7 @@
     A.sheet('<h2 style="margin:0 0 4px">Schedule sheet (Google Sheets)</h2><p class="sub">Paste the link of the Google Sheet with the operations schedule. Choose who sees the button below. In Google Sheets → Share, give them access (or “Anyone with the link”).</p>' +
       '<form id="ss-form" class="stack">' + A.field("ssname", "Name on the button", "text", cur.name || "Schedule sheet", 'maxlength="40"') +
       A.field("ssurl", "Google Sheet link", "url", cur.url || "", 'placeholder="https://docs.google.com/spreadsheets/d/…" inputmode="url"') +
-      '<div class="field"><label>Who sees the button</label><label class="check"><input type="radio" name="sswho" value="owner"' + (cur.who === "office" || cur.who === "all" ? "" : " checked") + '><span>' + (isOwnerNow() ? "Only me (check it first)" : "Only the owner and sheet editors (check it first)") + '</span></label>' +
+      '<div class="field"><label>Who sees the button</label><label class="check"><input type="radio" name="sswho" value="owner"' + (cur.who === "office" || cur.who === "all" ? "" : " checked") + '><span>' + (isOwnerNow() ? "Only me (check it first)" : "Only EZ Management and sheet editors (check it first)") + '</span></label>' +
       '<label class="check"><input type="radio" name="sswho" value="office"' + (cur.who === "office" ? " checked" : "") + "><span>Supervisors, managers and admins</span></label>" +
       '<label class="check"><input type="radio" name="sswho" value="all"' + (cur.who === "all" ? " checked" : "") + "><span>Everyone – supervisors, managers and admins work on it, other staff only view it</span></label></div>" +
       '<p class="msg error" id="ss-msg" hidden></p><div class="btn-row"><button class="btn primary" type="submit">Save link</button>' +

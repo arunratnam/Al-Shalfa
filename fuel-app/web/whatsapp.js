@@ -1,7 +1,7 @@
 /* EZ-STORAGES – 💬 WhatsApp (8.9.91, owner: "connect WhatsApp to our app – automatic replies and service – no respond.io").
    Meta's WhatsApp Business Platform (Cloud API) straight from the app: server functions/whatsapp.js (waHook = Meta's webhook, whatsapp = send).
-   #/wa (chats), #/wa/c/<number> (one chat), #/wa/set (connection, main owner), #/wa/access (who uses the inbox, main owner).
-   wakeys/main (main owner only: phoneId, wabaId, token, verify, appSecret, on, autoOn, autoText, tplDoc, tplLang) · wacfg/main {uids, names}
+   #/wa (chats), #/wa/c/<number> (one chat), #/wa/set (connection, main EZ Management account), #/wa/access (who uses the inbox, main EZ Management account).
+   wakeys/main (main EZ Management account only: phoneId, wabaId, token, verify, appSecret, on, autoOn, autoText, tplDoc, tplLang) · wacfg/main {uids, names}
    wachats/{number} {phone, name, customerId/Name, last, lastAt, lastIn, unread} · wamsgs/{id} {chat, dir in|out, type, text, fileName, mediaId, status, at}
    window.EZWa {can(), sendSheet({to, name, caption, params, ref, fileName, make})} – used by the goods note page. */
 (function () {
@@ -72,7 +72,7 @@
   function view(parts) {
     start();
     if (!Z.acc) return '<div class="card empty">Loading…</div>';
-    if (!can()) return '<div class="card empty"><b>🔒 WhatsApp</b>Only the owner and the people he allows use the company WhatsApp.</div>';
+    if (!can()) return '<div class="card empty"><b>🔒 WhatsApp</b>Only EZ Management and the people he allows use the company WhatsApp.</div>';
     watchChats();
     var p1 = parts[1] || "";
     if (p1 === "c" && parts[2]) return viewChat(parts[2]);

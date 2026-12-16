@@ -128,7 +128,7 @@
     else if (a === "del") {
       var c = t.getAttribute("data-v");
       if (!confirm("Remove " + c + " from the " + whName(L.wh) + " list? (It comes back by itself if goods are put there.)")) return;
-      remove(L.wh, c).then(function () { delete L.docs[L.wh].codes[c]; A.toast("Removed " + c); A.refresh(); }, function (x) { A.toast(/permission/i.test(x.message) ? "Only admins / the owner remove locations (or the new Firebase rules are not published yet)" : x.message, 6000); });
+      remove(L.wh, c).then(function () { delete L.docs[L.wh].codes[c]; A.toast("Removed " + c); A.refresh(); }, function (x) { A.toast(/permission/i.test(x.message) ? "Only admins / EZ Management remove locations (or the new Firebase rules are not published yet)" : x.message, 6000); });
     }
   });
   document.addEventListener("input", function (ev) {
@@ -154,7 +154,7 @@
       add2(A.S.db().collection("whlocs").onSnapshot(function (s) {
         L.docs = {}; s.docs.forEach(function (d) { L.docs[d.id] = d.data(); });
         L.loaded = true; L.err = ""; A.refresh();
-      }, function (x) { L.loaded = true; L.err = /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – the owner must publish them to keep the shelf list." : x.message; A.refresh(); }));
+      }, function (x) { L.loaded = true; L.err = /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – EZ Management must publish them to keep the shelf list." : x.message; A.refresh(); }));
     }
   });
 })();

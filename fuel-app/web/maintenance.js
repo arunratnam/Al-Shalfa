@@ -12,8 +12,8 @@
  * mtphotos/{id}: {data, ownerUid, createdAt} – readable by every active person so the worker sees the reporter's photos.
  * 8.9.19 (owner: "any financial thing has to be my side" – every cost, only he sees KD, approval only, no payment record):
  * "💰 Needs money" (assigned person or office) → mtcost/{id} {jobId, jobNo, title, placeName, amount, forWhat, note, photos [≤ 2 data URLs], by, byUid, at,
- *   status waiting | approved | rejected, decidedAt, reason} – read / decide only by the main owner (rules isMainOwner()). The job itself carries no KD, only
- *   money "" | waiting | approved | rejected (+ moneyNote); while waiting the work can't start / be marked fixed. The owner's app writes settings/appcfg.mtOwner
+ *   status waiting | approved | rejected, decidedAt, reason} – read / decide only by the main EZ Management account (rules isMainOwner()). The job itself carries no KD, only
+ *   money "" | waiting | approved | rejected (+ moneyNote); while waiting the work can't start / be marked fixed. EZ Management's app writes settings/appcfg.mtOwner
  *   (its uid) so the request pings reach only him.
  */
 (function () {
@@ -62,7 +62,7 @@
   function waitingMoney() { return T.list.filter(function (j) { return j.money === "waiting" && live(j); }); }
   function kd(x) { return (Number(x) || 0).toFixed(3); }
   function moneyChip(j) {
-    return j.money === "waiting" ? '<span class="status warn">💰 Waiting for owner</span>' : j.money === "approved" ? '<span class="status good">💰 Approved</span>' :
+    return j.money === "waiting" ? '<span class="status warn">💰 Waiting for EZ Management</span>' : j.money === "approved" ? '<span class="status good">💰 Approved</span>' :
       j.money === "rejected" ? '<span class="status bad">💰 Not approved</span>' : "";
   }
   // 8.9.24 (owner: "a responsible person – after the job is done he marks and submits everything"): j.respUid checks the work and submits it as done
@@ -73,14 +73,14 @@
   function canCheck(j) {
     if (j.status !== "done") return false;
     if (isRep(j) && !isChk(j)) return true; // the reporter checks the finished work and signs
-    if (j.respUid) return j.respUid === me(); // only the in-charge person submits it (the owner can change who is in charge)
+    if (j.respUid) return j.respUid === me(); // only the in-charge person submits it (EZ Management can change who is in charge)
     if (j.doneByUid === me()) return false;
     return isChk(j) ? (j.reportedByUid === me() || owner()) : (j.reportedByUid === me() || office());
   }
-  function checker(j) { return j.respName || (isChk(j) ? j.reportedBy || "the owner" : (j.reportedBy || "the reporter") + " or the office"); }
+  function checker(j) { return j.respName || (isChk(j) ? j.reportedBy || "EZ Management" : (j.reportedBy || "the reporter") + " or the office"); }
   function hist(j, what) { return (j.history || []).concat([{ at: Date.now(), by: user().name || "", what: what }]); }
   function errText(er) {
-    if (er && /permission/i.test((er.code || "") + " " + (er.message || ""))) return "Firebase refused this – the new rules for Maintenance are not published yet. Tell the owner.";
+    if (er && /permission/i.test((er.code || "") + " " + (er.message || ""))) return "Firebase refused this – the new rules for Maintenance are not published yet. Tell EZ Management.";
     return A.S.friendly(er).message;
   }
   function chip(j) {
@@ -340,9 +340,9 @@
     var wait = j.status === "done" && isChk(j) ? (canCheck(j) ? '<div class="banner warn">📝 ' + e(j.doneBy || "") + " sent the report. Read it below, then Mark done or Keep open.</div>" :
       '<div class="banner info">📝 Report sent – waiting for ' + e(checker(j)) + " to review it.</div>") : j.status === "done" ? (canCheck(j) ? '<div class="banner warn">✅ ' + e(j.doneBy || "") + " says this is fixed. Please go and check it, then confirm below.</div>" :
       '<div class="banner info">✅ Marked fixed – waiting for ' + e(checker(j)) + " to check it.</div>") : "";
-    var mon = hold ? '<div class="banner warn">💰 ' + (j.moneyAsk ? "The cost is with " + e(j.moneyAsk) + " for approval" : "A cost was sent to the owner for approval") + " – the work waits until it is approved.</div>" :
-      j.money === "rejected" ? '<div class="banner bad">💰 The owner did not approve the cost' + (j.moneyNote ? ": " + e(j.moneyNote) : "") + ". Ask again with a new cost, or go on without it.</div>" :
-      j.money === "approved" ? '<div class="banner good">💰 The owner approved the cost – go ahead.</div>' : "";
+    var mon = hold ? '<div class="banner warn">💰 ' + (j.moneyAsk ? "The cost is with " + e(j.moneyAsk) + " for approval" : "A cost was sent to EZ Management for approval") + " – the work waits until it is approved.</div>" :
+      j.money === "rejected" ? '<div class="banner bad">💰 EZ Management did not approve the cost' + (j.moneyNote ? ": " + e(j.moneyNote) : "") + ". Ask again with a new cost, or go on without it.</div>" :
+      j.money === "approved" ? '<div class="banner good">💰 EZ Management approved the cost – go ahead.</div>' : "";
     return back("#/mt", "Maintenance") + '<div class="spread"><h1>' + (j.prio === "urgent" ? "🚨 " : "") + e(j.title || "") + "</h1>" + chip(j) + "</div>" +
       '<p class="sub">' + e(j.no || "") + " · " + e(placeLabel(j)) + (j.area ? " · " + e(j.area) : "") + " · " + e(catName(j.cat)) + "</p>" + steps(j) + wait +
       (j.paused ? '<div class="mt-pzban"><b>⏸ Paused – ' + e(pauseName(j.paused.reason).replace(/^\S+\s/, "")) + "</b><span>Since " + e(new Date(j.paused.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + " · " + e(j.paused.by || "") +
@@ -351,11 +351,11 @@
       (j.planId ? '<div class="banner info">🔁 Regular service' + (planOf(j.planId) ? " – every " + e(everyTxt(planOf(j.planId))) : "") + '. <a href="#/mt/plans">See services →</a></div>' : "") +
       (j.verifiedAt ? '<div class="banner good">✔ Verified by ' + e(j.verifiedBy || "") + " · " + e(new Date(j.verifiedAt).toLocaleString()) + (j.verifyNote ? " · " + e(j.verifyNote) : "") +
         (j.submittedAt ? "<br>📤 Sent to " + e(j.submittedTo || "") + " · " + e(j.reportNo || "") + " · " + e(new Date(j.submittedAt).toLocaleString()) : "") + "</div>" :
-        toVerify(j) ? '<div class="banner warn">🔍 Done and checked – waiting for the owner to verify.</div>' : "") +
+        toVerify(j) ? '<div class="banner warn">🔍 Done and checked – waiting for EZ Management to verify.</div>' : "") +
       (office() && !isChk(j) && live(j) && j.status !== "open" && !coverOf(j) ? '<div class="banner info">❓ Cost / service not decided yet – tap 👷 Change who / cost / due to set it (under service, free or paid).</div>' : "") +
-      (office() && coverOf(j) === "paid" && !j.money && live(j) ? '<div class="banner warn">💰 Paid job – send the cost with 💰 Needs money so the owner approves it.</div>' : "") +
+      (office() && coverOf(j) === "paid" && !j.money && live(j) ? '<div class="banner warn">💰 Paid job – send the cost with 💰 Needs money so EZ Management approves it.</div>' : "") +
       (j.status === "open" && !office() && j.reportedByUid === me() ? '<div class="banner info">📣 Sent to management – they take it from here: who fixes it, which company, under service or paid. You will be told when it moves.</div>' : "") +
-      (canFollow(j) && !canWork(j) ? '<div class="banner info">👁 You reported this job – follow it here: tap 🚚 when the maintenance team arrives, ▶ when they start, ✅ when they finish (photos + their signature). Then check it and sign; the owner verifies.</div>' : "") +
+      (canFollow(j) && !canWork(j) ? '<div class="banner info">👁 You reported this job – follow it here: tap 🚚 when the maintenance team arrives, ▶ when they start, ✅ when they finish (photos + their signature). Then check it and sign; EZ Management verifies.</div>' : "") +
       timeline(j) +
       (overdue(j) ? '<div class="banner bad">⏰ Overdue – it was due ' + e(A.fmtDate(j.due)) + ".</div>" : "") +
       '<div class="btn-row" style="margin:12px 0">' + acts.join("") + "</div>" +
@@ -454,7 +454,7 @@
     if (rp) one = false; // 8.9.38 the reporter records the finish with the team's signature, then checks and signs
     var tsig = j.vendor || rp;
     A.sheet('<h2 style="margin:0 0 4px">' + (rp ? "✅ Work finished" : one ? "✅ Done – sign and submit" : ck ? "📝 Submit report" : "✅ Mark as fixed") + '</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – " +
-      (rp ? "photos of the finished work and the maintenance team's signature. Then you check it and sign." : one ? "it goes to the owner to verify." : e(j.reportedBy || "the reporter") + (ck ? " will review it." : " will be asked to check it.")) + "</p>" +
+      (rp ? "photos of the finished work and the maintenance team's signature. Then you check it and sign." : one ? "it goes to EZ Management to verify." : e(j.reportedBy || "the reporter") + (ck ? " will review it." : " will be asked to check it.")) + "</p>" +
       '<div class="field"><label>' + (ck ? "What you found / did" : "What was done") + '</label><textarea id="mt-note" placeholder="' + (ck ? "e.g. Frozen room at -18 °C, door seal OK, ice on fan 2 – cleaned" : "e.g. Changed the capacitor, AC cooling again") + '"></textarea></div>' +
       '<div class="eyebrow">' + (ck ? "Evidence photos (at least 1)" : "Photo after the work") + '</div><div class="wh-photos" id="mt-ph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-file hidden></label>' +
@@ -486,7 +486,7 @@
           var t0 = Date.now(), d = { status: one ? "closed" : "done", doneAt: t0, doneBy: user().name || "", doneByUid: me(), doneNote: note, donePhotoIds: ids };
           if (vpad && !vpad.isEmpty()) { d.vendorSig = vpad.toDataURL(); d.vendorSigName = (box.querySelector("#mt-vsn").value || "").trim(); d.vendorSigAt = t0; }
           if (one) { d.confirmedAt = t0; d.confirmedBy = user().name || ""; d.confirmedByUid = me(); d.confirmNote = ""; d.confirmSig = sig; }
-          return upd(j, d, one ? "✅ Done, signed and submitted" + (note ? ": " + note : "") : (ck ? "📝 Report sent" : "Marked fixed") + (note ? ": " + note : ""), one ? "Submitted – the owner will verify" : ck ? "Report sent" : "Sent – waiting for the check");
+          return upd(j, d, one ? "✅ Done, signed and submitted" + (note ? ": " + note : "") : (ck ? "📝 Report sent" : "Marked fixed") + (note ? ": " + note : ""), one ? "Submitted – EZ Management will verify" : ck ? "Report sent" : "Sent – waiting for the check");
         }).then(function () {
           if (one) {
             if (T.mtOwner && T.mtOwner !== me()) A.ping([T.mtOwner], { title: "🔍 Verify: " + j.title, body: j.no + " · " + placeLabel(j) + " · done and submitted by " + (user().name || "") + (j.vendor ? " (" + j.vendor + ")" : ""), href: "#/mt/j/" + j.id });
@@ -508,7 +508,7 @@
     return '<div class="eyebrow" style="margin-top:8px">🏗️ ' + e(teamName(j)) + " – their person signs</div>" +
       '<div class="field"><label>Their name</label><input id="mt-vsn" placeholder="e.g. Ahmed (technician)"></div>' + sigBox("mt-vsig", e(teamName(j)) + " signs here");
   }
-  /** 8.9.38 progress the reporter records goes to the owner and whoever assigned it */
+  /** 8.9.38 progress the reporter records goes to EZ Management and whoever assigned it */
   function followPing(j, what) {
     var to = [T.mtOwner, j.assignedByUid, j.respUid, j.assignUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
     A.ping(to.length ? to : ["_office"], { title: what + ": " + j.title, body: j.no + " · " + placeLabel(j) + " · " + (user().name || ""), href: "#/mt/j/" + j.id });
@@ -549,17 +549,17 @@
       };
     });
   }
-  /** 8.9.19: ask the owner for money – KD goes only to mtcost (owner-only), the job just says "waiting". */
+  /** 8.9.19: ask EZ Management for money – KD goes only to mtcost (EZ Management only), the job just says "waiting". */
   function moneySheet(j) {
     T.qph = [];
-    A.sheet('<h2 style="margin:0 0 4px">💰 Needs money</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – goes to the owner for approval. Only the owner sees the amount; the work waits until he approves.</p>" +
+    A.sheet('<h2 style="margin:0 0 4px">💰 Needs money</h2><p class="sub" style="margin:0 0 10px">' + e(j.no) + " · " + e(j.title) + " – goes to EZ Management for approval. Only EZ Management sees the amount; the work waits until he approves.</p>" +
       '<div class="field"><label>Amount KD</label><input id="mt-kd" type="number" inputmode="decimal" min="0" step="0.001" placeholder="e.g. 45.000"></div>' +
       '<div class="field"><label>For</label><select id="mt-for" data-nosearch>' + FOR.map(function (f) { return "<option>" + e(f) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label>Details (what, which shop / company)</label><textarea id="mt-mnote" placeholder="e.g. New AC compressor from Al Ghanim, fitting included"></textarea></div>' +
       '<div class="eyebrow">Quotation / bill photo (up to 2)</div><div class="wh-photos" id="mt-qph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-qfile hidden></label>' +
       '<label class="btn small">Choose<input type="file" accept="image/*" data-mt-qfile hidden></label></div>' +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Send to the owner</button></div>', function (box, close) {
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Send to EZ Management</button></div>', function (box, close) {
       qDraw();
       box.querySelector("#mt-go").onclick = function () {
         var amt = Number(box.querySelector("#mt-kd").value), forWhat = box.querySelector("#mt-for").value, note = box.querySelector("#mt-mnote").value.trim();
@@ -570,11 +570,11 @@
         ref.set({ jobId: j.id, jobNo: j.no || "", title: j.title || "", placeName: placeLabel(j), amount: Math.round(amt * 1000) / 1000, forWhat: forWhat, note: note,
           photos: T.qph.slice(), by: user().name || "", byUid: me(), at: Date.now(), status: "waiting" }).then(function () {
           close();
-          return upd(j, { money: "waiting", moneyNote: "", moneyAt: Date.now() }, "💰 Cost sent to the owner for approval", "Sent to the owner – the work waits for his OK");
+          return upd(j, { money: "waiting", moneyNote: "", moneyAt: Date.now() }, "💰 Cost sent to EZ Management for approval", "Sent to EZ Management – the work waits for his OK");
         }).then(function () {
           T.qph = [];
           if (T.mtOwner && T.mtOwner !== me()) A.ping([T.mtOwner], { title: "💰 Approve " + kd(amt) + " KD: " + j.title, body: j.no + " · " + placeLabel(j) + " · " + forWhat + " · " + note + " · asked by " + (user().name || ""), href: "#/mt/j/" + j.id, prio: "high" });
-        }).catch(function (er) { b.disabled = false; b.textContent = "Send to the owner"; A.toast(errText(er), 6000); });
+        }).catch(function (er) { b.disabled = false; b.textContent = "Send to EZ Management"; A.toast(errText(er), 6000); });
       };
     });
   }
@@ -582,7 +582,7 @@
     var box = document.getElementById("mt-qph");
     if (box) box.innerHTML = T.qph.map(function (d, i) { return '<div class="wh-ph"><img alt="Quotation" src="' + d + '"><button type="button" class="wh-ph-x" data-mt="qph-x" data-i="' + i + '" aria-label="Remove">×</button></div>'; }).join("");
   }
-  /** the owner's own card on the job page: every money request with Approve / Not approved */
+  /** EZ Management's own card on the job page: every money request with Approve / Not approved */
   function paysOf(j) { return T.pays.filter(function (x) { return x.jobId === j.id; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }); }
   function approvedOf(j) { return costsOf(j).filter(function (c) { return c.status === "approved"; }).reduce(function (a, c) { return a + (Number(c.amount) || 0); }, 0); }
   function paidOf(j) { return paysOf(j).reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0); }
@@ -653,7 +653,7 @@
     return ks.sort(function (a, b) { return o[b] - o[a]; }).map(function (k) { return '<div class="mt-bar"><span>' + e(k) + '</span><i style="width:' + Math.round(o[k] / mx * 100) + '%"></i><b>' + kd(o[k]) + "</b></div>"; }).join("");
   }
   function viewPays() {
-    if (!owner()) return back("#/mt", "Maintenance") + '<div class="card empty"><b>Only the owner sees this.</b></div>';
+    if (!owner()) return back("#/mt", "Maintenance") + '<div class="card empty"><b>Only EZ Management sees this.</b></div>';
     loadExp();
     var mk = T.payM || A.today().slice(0, 7), all = rows(), inc = T.payInc !== false, overall = mk === "all";
     var use = all.filter(function (r) { return inc || r.src === "Maintenance"; });
@@ -768,7 +768,7 @@
       if (who) reason = (ok ? "Approved by " : "Refused by ") + who + (reason ? ": " + reason : "");
       db().collection("mtcost").doc(c.id).update({ status: ok ? "approved" : "rejected", decidedAt: Date.now(), reason: reason || "" }).then(function () {
         c.status = ok ? "approved" : "rejected"; c.decidedAt = Date.now(); c.reason = reason || "";
-        return upd(j, { money: ok ? "approved" : "rejected", moneyNote: reason || "", moneyAsk: "" }, ok ? "💰 Cost approved" + (who ? " (" + who + ")" : " by the owner") : "💰 Cost not approved" + (reason ? ": " + reason : ""), ok ? "Approved – they can go ahead" : "Not approved");
+        return upd(j, { money: ok ? "approved" : "rejected", moneyNote: reason || "", moneyAsk: "" }, ok ? "💰 Cost approved" + (who ? " (" + who + ")" : " by EZ Management") : "💰 Cost not approved" + (reason ? ": " + reason : ""), ok ? "Approved – they can go ahead" : "Not approved");
       }).then(function () {
         var to = [c.byUid, j.assignUid, j.assignedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
         if (to.length) A.ping(to, { title: ok ? "💰 Cost approved – go ahead: " + j.title : "💰 Cost not approved: " + j.title, body: j.no + (reason ? " · " + reason : ""), href: "#/mt/j/" + j.id, prio: ok ? "" : "high" });
@@ -782,7 +782,7 @@
   }
   function ownerSide() {
     if (!A || !A.st.user || !owner()) return;
-    // the main owner's app tells the others where money requests go (his uid only, no other detail)
+    // the main EZ Management account's app tells the others where money requests go (his uid only, no other detail)
     if (T.mtOwner !== me() && !T.mtSet) { T.mtSet = true; db().collection("settings").doc("appcfg").set({ mtOwner: me() }, { merge: true }).catch(function () { T.mtSet = false; }); }
     if (!T.payUnsub) T.payUnsub = db().collection("mtpay").onSnapshot(function (s) {
       T.pays = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); A.refresh();
@@ -803,10 +803,10 @@
         close();
         var data = ok ? { verifiedAt: Date.now(), verifiedBy: user().name || "", verifyNote: note }
           : { status: j.assignUid || j.vendor ? "assigned" : "open", reopened: (j.reopened || 0) + 1, doneAt: null, confirmedAt: null, verifyNote: note };
-        upd(j, data, ok ? "✔ Verified by the owner" + (note ? ": " + note : "") : "↩ Owner: not OK – opened again: " + note, ok ? "Verified" : "Opened again").then(function () {
+        upd(j, data, ok ? "✔ Verified by EZ Management" + (note ? ": " + note : "") : "↩ EZ Management: not OK – opened again: " + note, ok ? "Verified" : "Opened again").then(function () {
           if (ok) advancePlan(j);
           var to = [j.doneByUid, j.assignUid, j.assignedByUid, j.confirmedByUid].filter(function (x, i, a) { return x && x !== me() && a.indexOf(x) === i; });
-          if (!ok && to.length) A.ping(to, { title: "↩ Owner: not OK – " + j.title, body: j.no + " · " + note, href: "#/mt/j/" + j.id, prio: "high" });
+          if (!ok && to.length) A.ping(to, { title: "↩ EZ Management: not OK – " + j.title, body: j.no + " · " + note, href: "#/mt/j/" + j.id, prio: "high" });
         }).catch(function () {});
       };
     });
@@ -1199,10 +1199,10 @@
       .concat(filtered().map(function (j) {
         return [j.no, j.at ? new Date(j.at).toLocaleString() : "", j.reportedBy, placeLabel(j), j.area, catName(j.cat).replace(/^\S+\s/, ""), j.title, j.prio === "urgent" ? "Yes" : "",
           (ST[j.status] || [""])[0], whoFix(j).replace(/^\S+\s/, ""), isChk(j) ? "" : coverTxt(j, true), j.due || "", overdue(j) ? "Yes" : "", j.doneAt ? new Date(j.doneAt).toLocaleString() : "", j.doneNote || "",
-          ({ waiting: "Waiting for owner", approved: "Approved", rejected: "Not approved" })[j.money] || "", j.confirmedBy || "", j.confirmedAt ? new Date(j.confirmedAt).toLocaleString() : "", j.reopened || ""];
+          ({ waiting: "Waiting for EZ Management", approved: "Approved", rejected: "Not approved" })[j.money] || "", j.confirmedBy || "", j.confirmedAt ? new Date(j.confirmedAt).toLocaleString() : "", j.reopened || ""];
       }));
     var sheets = [{ name: "Maintenance", rows: rows }];
-    if (owner()) sheets.push({ name: "Costs (owner only)", rows: [["Job", "Title", "Place", "Asked", "By", "For", "KD", "Note", "Status", "Decided", "Reason"]].concat(T.costs.map(function (c) {
+    if (owner()) sheets.push({ name: "Costs (EZ Management only)", rows: [["Job", "Title", "Place", "Asked", "By", "For", "KD", "Note", "Status", "Decided", "Reason"]].concat(T.costs.map(function (c) {
       return [c.jobNo, c.title, c.placeName, c.at ? new Date(c.at).toLocaleString() : "", c.by, c.forWhat, Number(c.amount) || 0, c.note || "", c.status, c.decidedAt ? new Date(c.decidedAt).toLocaleString() : "", c.reason || ""];
     })) });
     A.saveFile(window.EZBackup.xlsx(sheets), "Maintenance " + A.today() + ".xlsx");
@@ -1414,7 +1414,7 @@
       add(function () { if (T.costUnsub) { T.costUnsub(); T.costUnsub = null; } if (T.payUnsub) { T.payUnsub(); T.payUnsub = null; } T.pays = []; });
     }
   });
-  /** 8.9.83: facility maintenance paid (mtpay, main owner only) for the Expenses report */
+  /** 8.9.83: facility maintenance paid (mtpay, main EZ Management account only) for the Expenses report */
   function paidRows(period) {
     if (!A || !owner()) return [];
     ownerSide();

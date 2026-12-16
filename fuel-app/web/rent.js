@@ -3,7 +3,7 @@
  * Owner's answers: owners + people he allows see it; only staff accommodation; paid by cheque, bank transfer / WAMD or cash;
  * list the staff living in each place and the cost per person.
  *
- * More → "Accommodation rent" (#/rent) – only the owners (main + second owners) and the people they add on the 🔒 Access tab.
+ * More → "Accommodation rent" (#/rent) – only EZ Management (main + second EZ Management accounts) and the people they add on the 🔒 Access tab.
  *   rentcfg/main        {uids [], names {uid: name}, at, by}                       – who else may use it (owners write)
  *   rentplaces/{id}     {name, area, address, landlord, landlordPhone, collector haris|landlord|office, harisName, harisPhone, rates [{from "YYYY-MM", amount}], dueDay 1–28, from "YYYY-MM"
  *                        (track payments from), start / end (contract dates), deposit, payHow, bank, staff [uid], staffNames {uid: name},
@@ -36,7 +36,7 @@
   function daysBetween(a, b) { return Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5); }
   function sd(ds) { return ds ? ds.slice(8, 10) + "/" + ds.slice(5, 7) + "/" + ds.slice(0, 4) : ""; }
   function hist(text) { return { at: Date.now(), by: me().name || "", byUid: me().uid || "", text: text }; }
-  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell the owner)." : m; }
+  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell EZ Management)." : m; }
   function owner() { return !!(A && A.canPeople && A.canPeople() && A.st.owner && !A.st.owner.hidden); }
   function can() {
     A = A || window.EZApp;
@@ -120,14 +120,14 @@
       if (!R.ok && was) { unsubAll(); R.loaded = false; }
       A.refresh();
     }, function () {
-      // not allowed (yet), or the owner's details are still loading: look again in a while
+      // not allowed (yet), or EZ Management's details are still loading: look again in a while
       R.cfg = R.cfg || { uids: [] };
       if (!owner()) { R.ok = false; unsubAll(); R.loaded = false; }
       R.retry = setTimeout(start, owner() ? 5000 : 120000);
     });
   }
-  /** 8.9.90 (owner: "add the accommodation from the contract I shared – that's it"): the owner's app adds our current flat once by itself
-   *  (doc rentplaces/flat22, then rentcfg/main.seeded = true, so deleting it never brings it back). Details = DEF + anything saved by the owners (tpl). */
+  /** 8.9.90 (owner: "add the accommodation from the contract I shared – that's it"): EZ Management's app adds our current flat once by itself
+   *  (doc rentplaces/flat22, then rentcfg/main.seeded = true, so deleting it never brings it back). Details = DEF + anything saved by EZ Management (tpl). */
   function seed() {
     if (!owner() || !R.loaded || R.places.length || (R.cfg && R.cfg.seeded) || R.seeding) return;
     R.seeding = true;
@@ -242,7 +242,7 @@
   }
   function hero() {
     var ym = R.ym, t = monthTotals(ym);
-    return '<div class="cm-hero rn-hero"><div class="cm-h1"><span>🏠 Accommodation rent</span><em>🔒 ' + (owner() ? "Owners + people you allow" : "Confidential") + "</em></div>" +
+    return '<div class="cm-hero rn-hero"><div class="cm-h1"><span>🏠 Accommodation rent</span><em>🔒 ' + (owner() ? "EZ Management + people you allow" : "Confidential") + "</em></div>" +
       '<div class="cm-mon"><button class="cm-nav" data-rn="prev" aria-label="Previous month">‹</button><b>' + e(monName(ym)) + '</b><button class="cm-nav" data-rn="next" aria-label="Next month">›</button></div>' +
       '<div class="cm-big">' + kd3(t.due) + ' <small>KD rent</small></div><div class="cm-st">' + (t.n ? t.n + " accommodation" + (t.n === 1 ? "" : "s") + " · " + t.people + " staff living" : "No accommodation yet") + (t.over ? " · ⛔ " + t.over + " overdue" : "") + "</div>" +
       (t.extra ? '<div class="cm-st rn-xtot">➕ Extras ' + kd3(t.extra) + " KD · <b>Total spent " + kd3(t.all) + " KD</b></div>" : "") +
@@ -445,8 +445,8 @@
   }
   function viewAccess() {
     var cf = R.cfg || {}, uids = cf.uids || [], names = cf.names || {};
-    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can see Accommodation rent</h3><p class="sub" style="margin:0 0 10px">The owners always. Add the people who pay or follow the rent (accounts, HR). Nobody else sees the option, and the data is locked for them.</p>' +
-      (uids.length ? uids.map(function (u) { return '<div class="cm-acc"><span>👤 ' + e(names[u] || u) + '</span><button class="btn small bad" data-rn="accdel" data-v="' + e(u) + '">Remove</button></div>'; }).join("") : '<p class="sub">Only the owners for now.</p>') +
+    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can see Accommodation rent</h3><p class="sub" style="margin:0 0 10px">EZ Management always. Add the people who pay or follow the rent (accounts, HR). Nobody else sees the option, and the data is locked for them.</p>' +
+      (uids.length ? uids.map(function (u) { return '<div class="cm-acc"><span>👤 ' + e(names[u] || u) + '</span><button class="btn small bad" data-rn="accdel" data-v="' + e(u) + '">Remove</button></div>'; }).join("") : '<p class="sub">Only EZ Management for now.</p>') +
       '<button class="btn small primary" data-rn="accadd" style="margin-top:10px">+ Allow a person</button></div>';
   }
   function view() {
@@ -543,7 +543,7 @@
 
   /* ---------- sheets ---------- */
   // 8.9.89 (owner: "fill these details always by default"): New accommodation starts filled with the default details –
-  // our current flat (company-level facts only here; the code is public) + what the owners saved last (rentcfg/main.tpl, owners / allowed people only).
+  // our current flat (company-level facts only here; the code is public) + what EZ Management saved last (rentcfg/main.tpl, owners / allowed people only).
   var DEF = { name: "Mahboula flat 22", rent: 300, dueDay: 1, collector: "haris", payHow: "cheque", area: "Mahboula", flatNo: "22", floor: "6th", block: "1/A", plot: "92",
     use: "Staff housing", tenant: "Easy Global Storage Warehousing Co.", landlord: "Al Bint Al Masriya Building Construction Co.", ctRent: 280, notice: 1, util: "landlord",
     start: "2026-07-01", end: "2027-06-30" };
@@ -761,7 +761,7 @@
   function accAdd() {
     var cur = (R.cfg && R.cfg.uids) || [], own = team();
     var us = (A.st.users || []).filter(function (u) { return u.active !== false && !u.pending && own.indexOf(u.uid) < 0 && cur.indexOf(u.uid) < 0; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
-    A.sheet('<h2>Allow a person</h2><p class="sub" style="margin:-4px 0 10px">They will see Accommodation rent under More, mark rent paid and get the reminders. Only the owners can add or remove people.</p><div class="stack"><div class="field"><label>Person</label><select id="rn-au"><option value="">Choose…</option>' +
+    A.sheet('<h2>Allow a person</h2><p class="sub" style="margin:-4px 0 10px">They will see Accommodation rent under More, mark rent paid and get the reminders. Only EZ Management can add or remove people.</p><div class="stack"><div class="field"><label>Person</label><select id="rn-au"><option value="">Choose…</option>' +
       us.map(function (u) { return '<option value="' + e(u.uid) + '">' + e(u.name || u.email) + "</option>"; }).join("") + '</select></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rn-ago">Allow</button></div></div>', function (el, close) {
       el.querySelector("#rn-ago").onclick = function () {
         var uid = el.querySelector("#rn-au").value; if (!uid) { A.toast("Choose the person"); return; }
@@ -969,13 +969,13 @@
     pages: {
       rent: function (parts) {
         A = window.EZApp; if (parts && parts[1] === "p" && parts[2]) return viewPlace(parts[2]);
-        if (parts && parts[1] === "fill" && parts[2]) { // 8.9.88: a private link (sent to the owner, never in the code) opens New accommodation filled in
+        if (parts && parts[1] === "fill" && parts[2]) { // 8.9.88: a private link (sent to EZ Management, never in the code) opens New accommodation filled in
           var raw = parts.slice(2).join("/");
           var tries = 0;
           (function go() {
             if (!R.loaded && tries++ < 25) { setTimeout(go, 300); return; }
             try { history.replaceState(null, "", "#/rent"); } catch (x) {}
-            if (!can()) { A.toast("Only the owners and allowed people"); return; }
+            if (!can()) { A.toast("Only EZ Management and allowed people"); return; }
             var o; try { o = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, "+").replace(/_/g, "/"))))); } catch (x) { A.toast("This link is broken"); return; }
             saveTpl(o);
             var dup = R.places.filter(function (q) { return q.name === o.name; })[0];

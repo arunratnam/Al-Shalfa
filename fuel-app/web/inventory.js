@@ -4,7 +4,7 @@
  * changing or deleting a note corrects the stock at once.
  * - OUT notes pick their lines from the customer's stock (warehouse.js "📦 Pick from stock"; line fields stk = item key, loc);
  *   older OUT lines without stk come off the same item FIFO (oldest location first).
- * - Pages (owner + CEO, or users.inv == true ticked by the owner on People): #/inv (Stock on hand / Report / Locations),
+ * - Pages (owner + CEO, or users.inv == true ticked by EZ Management on People): #/inv (Stock on hand / Report / Locations),
  *   #/inv/i/<bucket key> (one item at one location: history with running balance).
  * - Report periods: day, week (Saturday–Friday), month or chosen dates: opening, IN, OUT, closing per customer and item, plus day by day.
  *   PDFs EZPdf.buildStock / EZPdf.buildStockReport, Excel via EZBackup.xlsx.
@@ -316,7 +316,7 @@
     });
   }
   function whNm(id) { var w = (A.tcfg ? (A.tcfg().warehouses || []) : []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id; }
-  /** who may let a shelf go over the limit in an emergency: the owners, managers and admins */
+  /** who may let a shelf go over the limit in an emergency: EZ Management, managers and admins */
   function canOver() { return !!(A.canPeople && A.canPeople()) || !!(A.canApprove && A.canApprove()); }
   /**
    * Checks shelves (o.moves / o.trs edit the lists like verify) against the limit (owner: shelves only, not pallets).
@@ -337,7 +337,7 @@
           '<ul class="cap-list">' + lines.map(function (l) { return "<li>" + A.esc(l) + "</li>"; }).join("") + "</ul>" +
           (ok ? '<label class="field"><span>Emergency – why must it go over? (required)</span><input id="cap-why" placeholder="e.g. no free shelf today, moved tomorrow"></label>' +
             '<div class="btn-row"><button class="btn" data-close>Change it</button><button class="btn primary cap-okb" id="cap-ok">⚠ Approve – emergency</button></div>'
-            : '<p class="cap-no">Put the goods on another shelf. Only a manager, admin or the owner can approve going over in an emergency.</p>' +
+            : '<p class="cap-no">Put the goods on another shelf. Only a manager, admin or EZ Management can approve going over in an emergency.</p>' +
             '<div class="btn-row"><button class="btn" data-close>Change it</button><button class="btn primary" id="cap-ask">📣 Ask a manager</button></div>') + "</div>", function (box, close) {
           var scrim = box.parentNode;
           scrim.addEventListener("click", function (e) { if (!done && (e.target === scrim || e.target.closest("[data-close]"))) { done = true; var x = new Error("Over " + max + " CBM – not saved."); x.quiet = true; rej(x); } });
@@ -679,7 +679,7 @@
   }
 
   function viewItem(key) {
-    if (!canInv()) return '<div class="card empty"><b>Stock is for the owner, the CEO and people the owner ticks.</b></div>';
+    if (!canInv()) return '<div class="card empty"><b>Stock is for EZ Management, the CEO and people EZ Management ticks.</b></div>';
     if (!I.moves) return '<div class="card empty"><b>Loading…</b></div>';
     var b = buckets().filter(function (x) { return x.key === key; })[0];
     if (!b) return back("#/inv", "Stock") + '<div class="card empty"><b>Item not found</b></div>';

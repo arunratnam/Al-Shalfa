@@ -1688,7 +1688,7 @@
     return doc;
   }
 
-  /** 7.13 storage charges for one customer, like the owner's sheet. d = { customer, from, to, mode, rate, basis, r: {open, lines, total, inC, outC, close}, by, today } */
+  /** 7.13 storage charges for one customer, like EZ Management's sheet. d = { customer, from, to, mode, rate, basis, r: {open, lines, total, inC, outC, close}, by, today } */
   function buildCharges(dd, cfg) {
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -2731,7 +2731,7 @@
       y += nl.length * 4.6 + 5;
     }
     if (p.storage && (p.storage.rows || []).length) {
-      // storage detail, like the owner's sheet: opening, received, removed, closing CBM, rate and amount per week / month
+      // storage detail, like EZ Management's sheet: opening, received, removed, closing CBM, rate and amount per week / month
       var sc = [["Period", 50], ["Opening CBM", 22], ["Received", 20], ["Removed CBM", 22], ["Closing CBM", 22], ["Rate", 20], ["Amount (KWD)", 26]];
       if (y + 24 > 250) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
       doc.setFont("times", "bold"); doc.setFontSize(10.5);
@@ -2757,7 +2757,7 @@
       y += 8;
     }
     if (p.storage && (p.storage.days || []).length) {
-      // the owner's Excel "Invoice" sheet: shipment movement summary, one row per day
+      // EZ Management's Excel "Invoice" sheet: shipment movement summary, one row per day
       var dc = [["Date", 19], ["Opening CBM", 20], ["New CBM", 17], ["Shipment details", 33], ["Removed CBM", 19], ["Removed details", 33], ["Closing CBM", 20], ["Amount", 21]];
       if (y + 30 > 250) { doc.addPage(); letterhead(doc, co, art, cfg); y = 40; }
       doc.setFont("times", "bold"); doc.setFontSize(10.5);

@@ -7,7 +7,7 @@
  * generators/{id}: name, warehouse, tank (L), active, at, by.          Office adds / changes them; generator people read.
  * genlogs/{genId_date}: genId, genName, warehouse, date, hours (0–24, decimal), meter (hour meter, optional), litres (0+), note,
  *   byUid, byName, at, updatedAt, updBy.                                One per generator per day (rules check the id).
- * Who: the office, or users.gen == true (People tick "⚡ Generator log", owner only).
+ * Who: the office, or users.gen == true (People tick "⚡ Generator log", EZ Management only).
  */
 (function () {
   "use strict";
@@ -234,7 +234,7 @@
     }).join("") + "</div>";
   }
   function viewMain() {
-    if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Not for this account</b>Ask the owner for the "⚡ Generator log" tick.</div>';
+    if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Not for this account</b>Ask EZ Management for the "⚡ Generator log" tick.</div>';
     var gs = gensOn();
     var h = back("#/claims", "Fuel") + '<div class="spread"><h1>⚡ Generator diesel</h1>' + (A.isOffice() ? '<button class="btn small" data-gn="gens">⚙ Generators</button>' : "") + "</div>" +
       '<p class="sub">Only at each diesel pump: the hour meter, the litres and the price (' + kd3(PRICE) + " KD a litre, changeable). The app works out the rest.</p>";

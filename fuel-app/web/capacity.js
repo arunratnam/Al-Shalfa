@@ -201,7 +201,7 @@
       function (x) { K.doc = {}; K.unsub = function () {}; K.err = x.code === "permission-denied" ? "The new Firebase rules are not published yet – publish the rules file, then reopen." : x.message; A.refresh(); });
   }
   function view() {
-    if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only the owner can open this page</b></div>';
+    if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only EZ Management can open this page</b></div>';
     watch();
     if (K.doc === null && !K.err) return '<a class="link back-link" href="#/more">← More</a><div class="card empty">Loading…</div>';
     loadStock(false);

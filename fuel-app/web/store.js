@@ -451,7 +451,7 @@
           department: f.department || "", vehicle: f.vehicle || "", lang: f.lang === "ar" ? "ar" : "en", role: "driver", active: false, pending: true, fuel: false, createdAt: now()
         };
         if (f.phone) p2.phone = f.phone;
-        if (f.mgmt) p2.mgmt = true; // signed up as management / CEO (photo and number later); the owner decides the role
+        if (f.mgmt) p2.mgmt = true; // signed up as management / CEO (photo and number later); EZ Management decides the role
         var photo = sessionStorage.getItem("ezfuel-signup-photo") || "", full = sessionStorage.getItem("ezfuel-signup-photo-full") || "";
         if (photo.indexOf("data:image/") === 0 && photo.length < 80000) p2.photo = photo; else photo = "";
         return db.collection("users").doc(user.uid).set(p2).then(function () {
@@ -555,7 +555,7 @@
           throw friendly(e);
         });
       },
-      /** 7.16.23 Owner: delete a person's whole account – sign-in email too (server function deleteUserAccount). err.noServer = not deployed yet. */
+      /** 7.16.23 EZ Management: delete a person's whole account – sign-in email too (server function deleteUserAccount). err.noServer = not deployed yet. */
       deleteAccount: function (uid) {
         var u = auth.currentUser;
         if (!u) return Promise.reject(new Error("Please sign in again."));
@@ -583,7 +583,7 @@
         }).then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (j) {
             if (r.ok && j.result) return j.result;
-            if (r.status === 404) throw Object.assign(new Error("The email server is not set up yet – the owner deploys the server functions once."), { noServer: true });
+            if (r.status === 404) throw Object.assign(new Error("The email server is not set up yet – EZ Management deploys the server functions once."), { noServer: true });
             throw new Error((j.error && j.error.message) || ("Server error " + r.status));
           });
         }, function () { throw new Error("No connection to the server – check the internet and try again."); });
@@ -643,10 +643,10 @@
         if (!current || !token) return Promise.resolve();
         return db.collection("pushtokens").doc(current.uid).set({ tokens: firebase.firestore.FieldValue.arrayUnion(token), at: now() }, { merge: true });
       },
-      /** The owner (owner/main {uid, name}): the one admin who changes people's access and settings. */
+      /** EZ Management (owner/main {uid, name}): the one admin who changes people's access and settings. */
       watchOwner: function (cb) {
-        // not allowed to read = someone else is the owner (their name stays hidden); 8.6.2: look again every minute, so a person
-        // just made a second owner gets the owner options without reopening the app
+        // not allowed to read = someone else is EZ Management (their name stays hidden); 8.6.2: look again every minute, so a person
+        // just made a second EZ Management account gets EZ Management options without reopening the app
         var off = null, timer = null, stopped = false;
         function go() {
           off = db.collection("owner").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : null); }, function () {
@@ -659,13 +659,13 @@
       },
       /** appupdate/main {mode: latest | pin | off, version}: which online update the Android phones may take. */
       watchAppUpdate: function (cb) {
-        return db.collection("appupdate").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : { mode: "latest", none: true }); }, function () { cb({ mode: "latest", none: true }); }); // auto update unless the owner chose otherwise
+        return db.collection("appupdate").doc("main").onSnapshot(function (d) { cb(d.exists ? d.data() : { mode: "latest", none: true }); }, function () { cb({ mode: "latest", none: true }); }); // auto update unless EZ Management chose otherwise
       },
       setAppUpdate: function (data) {
         data.at = now(); data.by = current.name || "";
         return db.collection("appupdate").doc("main").set(data).catch(function (e) { throw friendly(e); });
       },
-      /** 8.6.2 the main owner sets the second owners (owner/main.co). */
+      /** 8.6.2 the main EZ Management account sets the second EZ Management accounts (owner/main.co). */
       setCoOwners: function (co, names) {
         return db.collection("owner").doc("main").update({ co: co, coNames: names || {}, coAt: now() }).catch(function (e) { throw friendly(e); });
       },
@@ -675,7 +675,7 @@
       setUser: function (uid, fields) {
         return db.collection("users").doc(uid).update(fields).catch(function (e) { throw friendly(e); });
       },
-      /** 7.9 the owner edits a staff member's details; their team-contact / photo copies are kept in step. */
+      /** 7.9 EZ Management edits a staff member's details; their team-contact / photo copies are kept in step. */
       editStaff: function (uid, fields, full, mgmt) {
         fields = clean(fields);
         // office notes live apart (the person can read their own users doc): staffnotes/{uid}, office only
@@ -1075,7 +1075,7 @@
           db.collection("contacts").doc(current.uid).set({ name: mgmt ? "" : a.name, phone: a.phone, at: a.at }).catch(function () {})
         ]);
       },
-      /** Owner: after ticking / unticking "Management", take the number out of (or put it back in) the team list. */
+      /** EZ Management: after ticking / unticking "Management", take the number out of (or put it back in) the team list. */
       syncContact: function (u, mgmt) {
         var t = now();
         return Promise.all([

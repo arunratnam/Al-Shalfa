@@ -471,7 +471,7 @@
       return { ref: "VM-" + String(m.id || "").slice(0, 6).toUpperCase(), date: m.date, paidOn: m.date, kind: "Vehicle maintenance", category: "Vehicle: " + (m.kind || "Other"), who: m.workshop || "", plate: m.plate || "", place: m.workshop || "",
         desc: (m.notes || m.kind || "") , method: "", approvedBy: "", paidBy: m.createdBy || "", receipts: (m.photoIds || []).length, confirmed: "", no: "", status: "recorded", amount: Number(m.cost) || 0, paid: true };
     });
-    // fuel claims paid in the period (paid date), rent paid (only for people who may see the rent), facility maintenance paid (main owner)
+    // fuel claims paid in the period (paid date), rent paid (only for people who may see the rent), facility maintenance paid (main EZ Management account)
     var fuel = ((A.st && A.st.all) || []).filter(function (c) { return c.status === "paid" && c.paidAt && inP(day(c.paidAt)); }).map(function (c) {
       var n = (c.totals && c.totals.count) || (c.billIds || []).length || 0;
       return { ref: c.claimNo || "", date: c.submissionDate || day(c.submittedAt) || day(c.paidAt), paidOn: day(c.paidAt), kind: "Fuel", category: "Fuel claims (paid)", who: c.driverName || "", plate: c.vehicle || "", place: "",

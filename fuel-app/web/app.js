@@ -66,8 +66,8 @@
   function role() { return !LOCAL && st.user ? st.user.role || "driver" : "driver"; }
   function isAdmin() { return role() === "admin"; }
   /** Fuel allowance: people without it only use attendance. Accounts from before this setting keep fuel. */
-  /** Only the owner (one admin) changes people's access and settings; before an owner is set, every admin can. */
-  /** Salaries and payroll: only the owner, the CEO and HR (other admins don't see them). HR and the owner set salaries. */
+  /** Only EZ Management (one admin) changes people's access and settings; before an EZ Management account is set, every admin can. */
+  /** Salaries and payroll: only EZ Management, the CEO and HR (other admins don't see them). HR and EZ Management set salaries. */
   function canSalary() { return LOCAL ? isAdmin() : isCEO() || isHR() || canPeople(); }
   function canSetSalary() { return LOCAL ? isAdmin() : isHR() || canPeople(); }
   function ensurePay() {
@@ -78,16 +78,16 @@
   }
   /** Live location map, team contacts, other people's photos and staff details: admins and above only (admin, CEO, owner). */
   function canSeeStaff() { return !LOCAL && isAdmin(); }
-  /** Management (the owner, the CEO, and people the owner ticks "Management – monitors only"): they watch the staff, they are not staff –
+  /** Management (EZ Management, the CEO, and people EZ Management ticks "Management – monitors only"): they watch the staff, they are not staff –
    *  no clock in / out, not in staff lists, counts, task / team pickers or the staff master file, and their number is never shown. */
   function isMgmt(u) { return !LOCAL && !!u && ((u.monitor === true && ["supervisor", "manager", "admin"].indexOf(u.role) >= 0) || u.ceo === true || (!!st.owner && !st.owner.hidden && st.owner.uid === u.uid)); }
-  /** 8.6.3 (owner): everyone clocks in / out except the main owner – managers, admins, the CEO and the second owners too.
-   *  The owner's device marks its own account `mainOwner: true`, so other admins (who can't read owner/main) also know. */
+  /** 8.6.3 (owner): everyone clocks in / out except the main EZ Management account – managers, admins, the CEO and the second EZ Management accounts too.
+   *  EZ Management's device marks its own account `mainOwner: true`, so other admins (who can't read owner/main) also know. */
   function isMainOwnerU(u) { return !!u && ((!!st.owner && !st.owner.hidden && st.owner.uid === u.uid) || u.mainOwner === true); }
   // 8.6.7 (owner: "the CEO only monitors, no IN and OUT"): the CEO never clocks in either; an old open clock-in of the CEO is hidden too
-  // 8.9.7 (owner: "give clock in and out for Harichandra"): the owner may tick "⏱ Clocks in / out" (users.clockOn) for the CEO
+  // 8.9.7 (owner: "give clock in and out for Harichandra"): EZ Management may tick "⏱ Clocks in / out" (users.clockOn) for the CEO
   function clocks(u) { return !LOCAL && !!u && !isMainOwnerU(u) && (u.ceo !== true || u.clockOn === true); }
-  /** 8.6.3 (owner): managers and admins (CEO and second owners included) never get overtime, however long they work. */
+  /** 8.6.3 (owner): managers and admins (CEO and second EZ Management accounts included) never get overtime, however long they work. */
   //  8.6.4: and anyone on a "Regular" shift (a shift with noOt: fixed working time, no overtime payment).
   function noOt(u) { return !LOCAL && !!u && (u.role === "manager" || u.role === "admin" || !!(u.shiftId && shiftOf(u).noOt)); }
   /** 8.9.43 (owner: "whoever works on Friday, it comes under OT automatically"): managers / admins never get OT; a Regular (no-OT) shift
@@ -106,7 +106,7 @@
     roleFix();
   }
   /** 8.9.62 (owner: Lal Chand's role on the server was "staff" – not a real role, so overtime was refused, and People showed him as
-   *  "Driver / Staff" so picking it again changed nothing): the owner's app sets any unknown role back to "driver" (= Staff) by itself. */
+   *  "Driver / Staff" so picking it again changed nothing): EZ Management's app sets any unknown role back to "driver" (= Staff) by itself. */
   var roleFixed = {};
   function badRole(u) { return !!u && !!u.uid && u.role !== undefined && ["driver", "supervisor", "manager", "admin"].indexOf(u.role) < 0; }
   function roleFix() {
@@ -118,12 +118,12 @@
     });
   }
   function staffOnly(list) { return (list || []).filter(function (u) { return !isMgmt(u); }); }
-  /** A management person's number is shown only to the owner and to themselves. */
+  /** A management person's number is shown only to EZ Management and to themselves. */
   function showPhoneOf(u) { return !isMgmt(u) || canPeople() || (u && st.user && u.uid === st.user.uid); }
-  /** 7.16.23 the owner turns off / deletes staff accounts (never their own, never the owner's). */
+  /** 7.16.23 EZ Management turns off / deletes staff accounts (never their own, never EZ Management's). */
   function canDel(u) { return !LOCAL && canPeople() && !!u && !!u.uid && u.uid !== (st.user || {}).uid && !isOwnerUid(u.uid); }
   function canPeople() { return isAdmin() && (!st.owner || isOwnerUid((st.user || {}).uid)); }
-  /** 8.6.2: the owner and the second owners (owner/main.co) – the same powers; only the main owner adds / removes second owners. */
+  /** 8.6.2: EZ Management and the second EZ Management accounts (owner/main.co) – the same powers; only the main EZ Management account adds / removes second EZ Management accounts. */
   function isOwnerUid(uid) { return !!uid && !!st.owner && !st.owner.hidden && (st.owner.uid === uid || (st.owner.co || []).indexOf(uid) >= 0); }
   function isMainOwner() { return !!st.owner && !st.owner.hidden && st.owner.uid === (st.user || {}).uid; }
   function ownerUids() { return st.owner && !st.owner.hidden && st.owner.uid ? [st.owner.uid].concat(st.owner.co || []) : []; }
@@ -138,7 +138,7 @@
   function canTrackHere() { return !!(window.EZAndroid && window.EZAndroid.startTracking); }
   function isOffice() { return ["supervisor", "manager", "admin"].indexOf(role()) >= 0; }
   function canApprove() { return role() === "manager" || role() === "admin"; }
-  /** New accounts: managers and admins may allow them (as staff); roles and other settings stay with the owner. */
+  /** New accounts: managers and admins may allow them (as staff); roles and other settings stay with EZ Management. */
   function canAllow() { return !LOCAL && canApprove(); }
   /** What the signed-in person may do with a claim (never on their own claim). */
   function claimActions(c) {
@@ -779,13 +779,13 @@
       return '<a class="banner warn" href="#/claim/' + esc(c.id) + '" style="display:block;margin-bottom:12px;text-decoration:none"><b>💵 Fuel claim ' + esc(c.claimNo || "") + " paid " + kd(paidAmt(c)) + " KD</b> – please confirm you received the money · <b>Confirm and sign →</b></a>";
     }).join("");
   }
-  /** 8.9.100: the company stamp = settings/stamp; the main owner's app publishes his Profile stamp when it is missing there
+  /** 8.9.100: the company stamp = settings/stamp; the main EZ Management account's app publishes his Profile stamp when it is missing there
    *  (a stamp saved before the rules were published never reached settings/stamp, so no PDF showed it). Run on every render. */
   function stampSync() {
     if (LOCAL || !st.user || !st.stampLoaded) return;
     var me = st.user, mainU = (st.users || []).filter(function (x) { return x.stamp && (x.mainOwner === true || (st.owner && st.owner.uid === x.uid)); })[0];
     var mine = (isMainOwner() || me.mainOwner === true) && me.stamp ? me.stamp : "";
-    // fall-backs so the stamp still shows if settings/stamp is empty: the main owner's own stamp (his phone, or his users doc), then an owner's own
+    // fall-backs so the stamp still shows if settings/stamp is empty: the main EZ Management account's own stamp (his phone, or his users doc), then an EZ Management account's own
     window.EZStamp = st.stampPub || mine || (mainU && mainU.stamp) || (canPeople() && me.stamp ? me.stamp : "") || "";
     if (mine && st.stampPub !== mine && !st.stampPushing) {
       st.stampPushing = true;
@@ -918,7 +918,7 @@
   /** What a person still has to fill in on their profile. */
   function profileMissing(u) {
     if (LOCAL || !u) return [];
-    if (roleKey(u) === "ceo" || u.ceo === true || isMgmt(u) || isOwnerUid(u.uid)) return []; // management, the CEO and the owners are never asked
+    if (roleKey(u) === "ceo" || u.ceo === true || isMgmt(u) || isOwnerUid(u.uid)) return []; // management, the CEO and EZ Management are never asked
     var m = [];
     if (!u.name || u.name.trim().length < 3 || u.name.trim().indexOf(" ") < 0) m.push("full name");
     if (!u.phone) m.push("mobile number");
@@ -1760,7 +1760,7 @@
 
   // ------------------------------------------------------------------ staff (admin)
 
-  /** People row for an admin who isn't the owner: everything shown, nothing changeable. */
+  /** People row for an admin who isn't EZ Management: everything shown, nothing changeable. */
   function lockRow(html) {
     return html.replace(/<(select|input)(?=\s)/g, "<$1 disabled").replace(canAllow() ? /<button[^>]*data-act="(toggle-active|delete-user)"[^>]*>[\s\S]*?<\/button>/g : /<button[^>]*data-act="(allow-user|toggle-active|delete-user)"[^>]*>[\s\S]*?<\/button>/g, "");
   }
@@ -1776,13 +1776,13 @@
   function roleName(r) { return r === "ceo" ? "CEO" : r === "hr" ? "HR" : r === "tl" ? "Team Leader" : S.ROLE_LABELS[r] || r; }
   function roleOf(u) { return u ? roleName(roleKey(u)) : ""; }
 
-  /** 8.6.2 People: who the owners are; the main owner adds / removes second owners (admins only). */
+  /** 8.6.2 People: who EZ Management are; the main EZ Management account adds / removes second EZ Management accounts (admins only). */
   function coOwnerBox() {
     var o = st.owner || {}, co = o.co || [], name = function (uid) { var u = st.users.filter(function (x) { return x.uid === uid; })[0]; return u ? u.name || u.email : (o.coNames || {})[uid] || "?"; };
-    var h = '<div class="card stack" style="margin-bottom:12px;border-left:4px solid var(--brand)"><b>🔒 Owners – only they change people\'s access and settings</b>' +
-      '<div class="sub" style="margin:0">👑 ' + esc(name(o.uid)) + " (main owner)" + co.map(function (u) { return '<br>👑 ' + esc(name(u)) + " (second owner)" + (isMainOwner() ? ' <button class="link bad-link" data-act="co-del" data-uid="' + esc(u) + '">Remove</button>' : ""); }).join("") + "</div>";
-    if (isMainOwner() && co.length < 3) h += '<button class="btn small" data-act="co-add" style="align-self:flex-start">👑 Add a second owner</button>';
-    else if (!isMainOwner()) h += '<div class="sub" style="margin:0;font-size:12.5px">You have every owner option. Only the main owner adds or removes owners.</div>';
+    var h = '<div class="card stack" style="margin-bottom:12px;border-left:4px solid var(--brand)"><b>🔒 EZ Management – only they change people\'s access and settings</b>' +
+      '<div class="sub" style="margin:0">👑 ' + esc(name(o.uid)) + " (main EZ Management account)" + co.map(function (u) { return '<br>👑 ' + esc(name(u)) + " (second EZ Management account)" + (isMainOwner() ? ' <button class="link bad-link" data-act="co-del" data-uid="' + esc(u) + '">Remove</button>' : ""); }).join("") + "</div>";
+    if (isMainOwner() && co.length < 3) h += '<button class="btn small" data-act="co-add" style="align-self:flex-start">👑 Add a second EZ Management account</button>';
+    else if (!isMainOwner()) h += '<div class="sub" style="margin:0;font-size:12.5px">You have every EZ Management option. Only the main EZ Management account adds or removes EZ Management accounts.</div>';
     return h + "</div>";
   }
   function coOwnerSet(co, toastMsg) {
@@ -1798,10 +1798,10 @@
     var order = function (u) { return u.pending && u.active === false ? 0 : u.active === false ? 2 : 1; };
     var users = st.users.slice().sort(function (a, b) { return order(a) - order(b) || (a.name || "").localeCompare(b.name || ""); });
     var offCount = st.users.filter(function (x) { return x.active === false && !x.pending; }).length, lock = !canPeople();
-    var ownerNote = !st.owner ? '<div class="banner info stack" style="margin-bottom:12px"><div><b>Who may change people\'s access?</b> Right now every admin can. Make yourself the owner and only you can change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales, shifts and leave days. Other admins can still see them.</div>' +
-        '<button class="btn small primary" data-act="claim-owner" style="align-self:flex-start">Make me the owner</button></div>'
+    var ownerNote = !st.owner ? '<div class="banner info stack" style="margin-bottom:12px"><div><b>Who may change people\'s access?</b> Right now every admin can. Make yourself EZ Management and only you can change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales, shifts and leave days. Other admins can still see them.</div>' +
+        '<button class="btn small primary" data-act="claim-owner" style="align-self:flex-start">Make me EZ Management</button></div>'
       : isOwnerUid(st.user.uid) ? coOwnerBox()
-      : '<div class="banner warn" style="margin-bottom:12px">🔒 Only the owner can change people\'s access and settings. You can see them here.</div>';
+      : '<div class="banner warn" style="margin-bottom:12px">🔒 Only EZ Management can change people\'s access and settings. You can see them here.</div>';
     var h = ownerNote + (offCount > 1 && !lock ? '<div class="banner warn spread" style="margin-bottom:12px"><span>' + plural(offCount, "account") + ' turned off.</span><button class="btn small primary" data-act="all-on">Turn everyone back on</button></div>' : "") +
       '<div class="spread"><h1>People</h1><a class="btn small" href="#/settings">Company settings</a></div>' + masterBar() + '<p class="sub">Everyone who has created an account. New accounts can\'t use the app until you allow them. Choose each person\'s role and shift here. Tick Fuel allowance only for people who claim fuel; everyone else uses attendance only.</p><div class="card flush list people">';
     h += users.map(function (u) {
@@ -1832,7 +1832,7 @@
       var hrTog = office ? '<label class="fuel-tog"><input type="checkbox" data-flag="hr" data-uid="' + esc(u.uid) + '"' + (u.hr === true ? " checked" : "") + "> HR – final approval of overtime, Hours & OT report</label>" : "";
       var monTog = office ? '<label class="fuel-tog" title="Watches the staff: clocks in, but not in staff pickers or the team list, number hidden"><input type="checkbox" data-flag="monitor" data-uid="' + esc(u.uid) + '"' + (isMgmt(u) ? " checked" : "") + (u.ceo === true ? " disabled" : "") + "> 👔 Management – monitors only" + (u.ceo === true ? " (CEO)" : "") + "</label>" : "";
       var invTog = false && office && !(u.ceo === true) ? // 8.7.31: Stock is for everyone – the tick is gone
-        '<label class="fuel-tog" title="More → Stock: remaining stock by customer and warehouse, PDF and Excel (the owner and the CEO always have it)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Stock reports</label>" : "";
+        '<label class="fuel-tog" title="More → Stock: remaining stock by customer and warehouse, PDF and Excel (EZ Management and the CEO always have it)"><input type="checkbox" data-flag="inv" data-uid="' + esc(u.uid) + '"' + (u.inv === true ? " checked" : "") + "> 📦 Stock reports</label>" : "";
       var sheetTog = u.role === "admin" ? '<label class="fuel-tog" title="May add or change the Google Sheet link on the Operations schedule card"><input type="checkbox" data-flag="sheet" data-uid="' + esc(u.uid) + '"' + (u.sheet === true ? " checked" : "") + "> 📊 Changes the schedule sheet link</label>" : "";
       var genTog = !office ? '<label class="fuel-tog" title="Logs the generator running hours and diesel each day (the office always can)"><input type="checkbox" data-flag="gen" data-uid="' + esc(u.uid) + '"' + (u.gen === true ? " checked" : "") + "> ⚡ Generator log</label>" : "";
       var updTog = '<label class="fuel-tog" title="Always gets the newest app version straight away (Android)"><input type="checkbox" data-updtog="' + esc(u.uid) + '"' + (u.upd === true ? " checked" : "") + "> Early app updates</label>";
@@ -1841,8 +1841,8 @@
       var schTog = false && u.ceo !== true ? // 8.7.30: only the responsible person works on an order – the tick is gone
         '<label class="fuel-tog" title="Starts and finishes any schedule operation (otherwise only the responsible person and the person who booked it can)"><input type="checkbox" data-flag="schedop" data-uid="' + esc(u.uid) + '"' + (u.schedop === true ? " checked" : "") + "> 🗓️ Updates the schedule</label>" : "";
       var clkTog = u.ceo === true && !isMainOwnerU(u) ? '<label class="fuel-tog" title="The CEO normally only monitors; tick to let them clock in / out like everyone"><input type="checkbox" data-flag="clockOn" data-uid="' + esc(u.uid) + '"' + (u.clockOn === true ? " checked" : "") + "> ⏱ Clocks in / out (CEO)</label>" : "";
-      // 8.9.12 (owner): Move goods + warehouse reports = supervisors and above, and staff the owner ticks here
-      // 8.9.13 (owner): only the people the owner ticks – any role, supervisors and above too; the owners always can
+      // 8.9.12 (owner): Move goods + warehouse reports = supervisors and above, and staff EZ Management ticks here
+      // 8.9.13 (owner): only the people EZ Management ticks – any role, supervisors and above too; EZ Management always can
       var mvTog = !isOwnerUid(u.uid) ? '<label class="fuel-tog" title="Move goods between shelves / warehouses, customer stock and warehouse reports – only people you tick"><input type="checkbox" data-flag="mvgo" data-uid="' + esc(u.uid) + '"' + (u.mvgo === true ? " checked" : "") + "> ⇄ Move goods &amp; warehouse reports</label>" : "";
       btn = empId + pick + shiftPick + clkTog + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + mvTog + schTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
@@ -1854,10 +1854,10 @@
       "<b>Driver / Staff:</b> adds their own fuel bills and claims.<br>" +
       "<b>Supervisor:</b> also sees everyone's bills and claims, and verifies claims.<br>" +
       "<b>Manager:</b> also approves claims and marks them paid.<br>" +
-      "<b>Admin:</b> everything in the office; the owner allows people and chooses roles.<br>" +
-      "<b>CEO:</b> more than anyone except the owner: everything an admin does, approves overtime hours and amounts and gives the final approval. Only People and app updates stay with the owner.<br>" +
-      "<b>👔 Management – monitors only:</b> the owner, the CEO and anyone ticked. They watch all staff activity: not in task / schedule pickers, the team list or the staff master file, and their number is not shown to anyone.<br>" +
-      "<b>🕒 Clock in / out:</b> everyone except the owner and the CEO (they only monitor) – managers, admins and second owners too. <b>Managers and admins never get overtime</b>, however long they work (supervisors and staff do).<br>" +
+      "<b>Admin:</b> everything in the office; EZ Management allows people and chooses roles.<br>" +
+      "<b>CEO:</b> more than anyone except EZ Management: everything an admin does, approves overtime hours and amounts and gives the final approval. Only People and app updates stay with EZ Management.<br>" +
+      "<b>👔 Management – monitors only:</b> EZ Management, the CEO and anyone ticked. They watch all staff activity: not in task / schedule pickers, the team list or the staff master file, and their number is not shown to anyone.<br>" +
+      "<b>🕒 Clock in / out:</b> everyone except EZ Management and the CEO (they only monitor) – managers, admins and second EZ Management accounts too. <b>Managers and admins never get overtime</b>, however long they work (supervisors and staff do).<br>" +
       "<b>Regular shift:</b> fixed working time – they clock in and out, but never get overtime. Pick \"Regular\" as the person's shift (times in Company settings).<br>" +
       "<b>HR:</b> a manager who gives the final approval of CEO-approved overtime and gets the Hours & OT report (gets a notification when the CEO approves).<br>" +
       
@@ -2134,9 +2134,9 @@
     st.staffNotes[uid] = "";
     S.getStaffNotes(uid).then(function (t) { if (t) { st.staffNotes[uid] = t; refresh(); } });
   }
-  /** 7.9 the owner edits everything in a staff member's profile (rules: only the owner may change other people's details and employee ID). */
+  /** 7.9 EZ Management edits everything in a staff member's profile (rules: only EZ Management may change other people's details and employee ID). */
   function viewStaffEdit(uid) {
-    if (!canPeople()) return '<a class="link" href="#/staff/' + esc(uid) + '">← Back</a><div class="card empty"><b>Only the owner edits staff details.</b></div>';
+    if (!canPeople()) return '<a class="link" href="#/staff/' + esc(uid) + '">← Back</a><div class="card empty"><b>Only EZ Management edits staff details.</b></div>';
     var u = (st.users || []).filter(function (x) { return x.uid === uid; })[0];
     if (!u) return '<a class="link" href="#/users">← People</a><div class="card empty"><b>Person not found</b></div>';
     st.staffPh = st.staffPh && st.staffPh.uid === uid ? st.staffPh : { uid: uid };
@@ -3337,7 +3337,7 @@
   // ---- staff: clock in / out card ----
 
   function attendanceCard() {
-    if (!clocks(st.user)) return ""; // 8.6.3: only the main owner doesn't clock in
+    if (!clocks(st.user)) return ""; // 8.6.3: only the main EZ Management account doesn't clock in
     var c = tcfg(), td = today(), open = openEntry(st.att, st.user.uid), sh = shiftAt(st.user, firstIn(st.att.filter(function (e) { return e.ownerUid === st.user.uid; }), td));
     var dc = dayCalc(st.att, st.user, td, false), type = dayType(td);
     var h = '<div class="card stack att-card' + (open ? " on" : "") + '"><div class="spread"><div><div class="eyebrow">Attendance · ' + esc(shiftLabel(sh)) + "</div>";
@@ -3390,7 +3390,7 @@
    *  screen until it is on again (Open settings / Check again / Clock out). The office is still told (locOff, 8.5). */
   function locLockState() {
     // 8.9.49 (owner: "our app can't allow sign in while location is off"): everyone who clocks in can't use the app with the location off,
-    // clocked in or not (the main owner and the CEO don't clock in, so they are never locked)
+    // clocked in or not (the main EZ Management account and the CEO don't clock in, so they are never locked)
     if (!st.user || LOCAL || st.user.active === false || st.user.pending || !clocks(st.user)) return "";
     var s = "";
     if (window.EZAndroid && window.EZAndroid.locState) { try { s = String(window.EZAndroid.locState()); } catch (e) {} }
@@ -3638,7 +3638,7 @@
   function qrClock(wh) {
     var w = tcfg().warehouses.filter(function (x) { return x.id === wh; })[0];
     if (!w) return Promise.reject(new Error("This QR is for a warehouse that is not in the app any more."));
-    if (!clocks(st.user)) return Promise.reject(new Error("The owner doesn't clock in."));
+    if (!clocks(st.user)) return Promise.reject(new Error("EZ Management doesn't clock in."));
     var open = openEntry(st.att, st.user.uid);
     if (open && open.warehouse === wh) { attOut(); return Promise.resolve({ kind: "out-sheet", wh: w }); }
     return new Promise(function (ok, bad) {
@@ -4137,11 +4137,11 @@
     if (share) shareFile(blob, fn, "OT sheet " + d.month); else saveFile(blob, fn);
   }
 
-  /** 8.9.63 (owner: "add attendance / OT for whoever missed – straight to final approval and payment"): the CEO, HR and the owner may
+  /** 8.9.63 (owner: "add attendance / OT for whoever missed – straight to final approval and payment"): the CEO, HR and EZ Management may
    *  save a by-hand day as final approved at once (all three steps by them, `direct: true`). */
   function canDirect() { return !LOCAL && isHR(); }
-  /** 8.9.75 (owner: "enter again one by one, everyone, from the beginning – full options, only me and Harichandra"): the owners
-   *  (main + second owners) add / change any person's attendance and overtime on any day, also final approved days and people turned off */
+  /** 8.9.75 (owner: "enter again one by one, everyone, from the beginning – full options, only me and Harichandra"): EZ Management
+   *  (main + second EZ Management accounts) add / change any person's attendance and overtime on any day, also final approved days and people turned off */
   function ownAll() { return !LOCAL && canPeople() && isHR(); }
   function handStaff(otOnly) {
     if (!ownAll()) return staffList().filter(function (u) { return u.uid !== st.user.uid && (!otOnly || !noOtRole(u)); });
@@ -4165,8 +4165,8 @@
     if (!staff.length) { toast("There is nobody to add overtime for."); return; }
     var uid = uidPreset || (st.office.timeStaff && st.office.timeStaff !== "all" ? st.office.timeStaff : staff[0].uid), date = datePreset || today();
     var REASONS = ["Forgot to clock in / out", "Phone repaired / no phone", "No signal / app problem", "Worked outside the app", "Correction"];
-    var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. Only supervisors and above can do this, never for themselves. ' + (canDirect() ? "CEO / HR / owner: tick “Final approve now” to send it straight to payment." : "It still goes through the approval steps.") + '</p><div class="stack">' +
-      (ownAll() ? '<div class="banner good" style="font-size:13px">👑 Owner – full options: any person, any day since the start, also days already final approved (saving replaces them).</div>' : "") +
+    var h = '<h2>⏱ Add overtime by hand</h2><p class="sub" style="margin-top:-6px">For someone who forgot to clock out, had no phone or worked outside the app. Only supervisors and above can do this, never for themselves. ' + (canDirect() ? "CEO / HR / EZ Management: tick “Final approve now” to send it straight to payment." : "It still goes through the approval steps.") + '</p><div class="stack">' +
+      (ownAll() ? '<div class="banner good" style="font-size:13px">👑 EZ Management – full options: any person, any day since the start, also days already final approved (saving replaces them).</div>' : "") +
       '<div class="field"><label for="oa-staff">Staff</label><select id="oa-staff">' + staff.map(function (u) { return staffOpt(u, u.uid === uid); }).join("") + "</select></div>" +
       '<div class="field"><label for="oa-date">Date</label><input id="oa-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div id="oa-info" class="banner" style="font-size:13.5px"></div>' +
@@ -4254,7 +4254,7 @@
       var ud = r[0] && r[0].exists ? r[0].data() : null, od = r[1] && r[1].exists ? r[1].data() : null, why = [];
       if (["supervisor", "manager", "admin"].indexOf(me.role) < 0 || me.active !== true) why.push("You are signed in as <b>" + esc(me.name) + "</b> (" + esc(me.role || "?") + (me.active === true ? "" : ", turned off") + ") – only supervisors and above add overtime.");
       if (!ud) why.push("<b>" + esc(u.name) + "</b> has no account record on the server any more.");
-      else if (["driver", "supervisor"].indexOf(ud.role || "driver") < 0) why.push("On the server <b>" + esc(u.name) + "</b> has the role <b>" + esc(ud.role) + "</b>" + (["manager", "admin"].indexOf(ud.role) < 0 ? " – not a real role. The owner's app fixes it to Staff by itself (open the app as the owner, then save again)." : ". Overtime is only for Staff, Team Leaders and Supervisors – choose the right role on People, then save again."));
+      else if (["driver", "supervisor"].indexOf(ud.role || "driver") < 0) why.push("On the server <b>" + esc(u.name) + "</b> has the role <b>" + esc(ud.role) + "</b>" + (["manager", "admin"].indexOf(ud.role) < 0 ? " – not a real role. EZ Management's app fixes it to Staff by itself (open the app as EZ Management, then save again)." : ". Overtime is only for Staff, Team Leaders and Supervisors – choose the right role on People, then save again."));
       if (od && od.ownerUid !== u.uid) why.push("The saved overtime record for that day belongs to someone else (" + esc(od.staffName || od.ownerUid) + ").");
       if (!why.length) why.push("Everything looks right on this phone, so the <b>Firebase rules on the server are out of date</b>. Publish the latest rules (Firebase console → Firestore Database → Rules → paste → Publish), then try again.");
       sheet('<h2>⚠ Overtime not saved</h2><div class="banner bad" style="font-size:14px">' + why.join("<br><br>") + '</div><p class="sub" style="font-size:12.5px;margin-top:8px">Details: ' + esc(u.name) + " · " + esc(d) +
@@ -4283,7 +4283,7 @@
       if (u.uid === st.user.uid || !u.name || !otDay(u, e0.date) || es.some(function (e) { return !e.outAt; })) return;
       var c = dayCalc(es, u, e0.date, true);
       if (ex && ex.status !== "pending") {
-        // 8.9.74: a day already checked / CEO approved / final approved is corrected in place (status kept) by the owner's / CEO's app,
+        // 8.9.74: a day already checked / CEO approved / final approved is corrected in place (status kept) by EZ Management's / CEO's app,
         // only when nobody changed the hours by hand on the way (every step kept the app's hours)
         if (!boss || ex.otMin === c.ot) return;
         var steps = ["checkedMin", "ceoMin", "approvedMin"].filter(function (f) { return ex[f] !== undefined && ex[f] !== null; });
@@ -4330,7 +4330,7 @@
     if (!staff.length) { toast("There is nobody else to add time for yet."); return; }
     var uid = e ? e.ownerUid : uidPreset || staff[0].uid, date = e ? e.date : today();
     var h = "<h2>" + (e ? "Edit time entry" : "Add time entry") + '</h2><div class="stack">' +
-      (ownAll() ? '<div class="banner good" style="font-size:13px">👑 Owner – full options: any person, any day since the start. Tick “Final approve now” to set the overtime of the day, also on days already final approved.</div>' : "") +
+      (ownAll() ? '<div class="banner good" style="font-size:13px">👑 EZ Management – full options: any person, any day since the start. Tick “Final approve now” to set the overtime of the day, also on days already final approved.</div>' : "") +
       '<div class="field"><label for="en-staff">Staff</label><select id="en-staff"' + (e ? " disabled" : "") + ">" + staff.map(function (u) { return staffOpt(u, u.uid === uid); }).join("") + "</select></div>" +
       '<div class="grid2"><div class="field"><label for="en-date">Date</label><input id="en-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div class="field"><label for="en-wh">Started at</label><select id="en-wh">' + tcfg().warehouses.map(function (w) {
@@ -4401,7 +4401,7 @@
           // the live list may already hold the new entry: count it once
           var all = st.allAtt.filter(function (x) { return x.id !== newId && x.id !== (e && e.id); }).concat([Object.assign({}, data, { id: newId })]);
           if (dir) {
-            // 8.9.63: CEO / HR / owner – the day's overtime is final approved at once (goes to payment)
+            // 8.9.63: CEO / HR / EZ Management – the day's overtime is final approved at once (goes to payment)
             var c = dayCalc(all.filter(function (x) { return x.ownerUid === u.uid; }), u, d, true), note = entry.note || "Attendance added by hand";
             if (c.ot > 0) {
               var od = Object.assign({ ownerUid: u.uid, staffName: u.name || "", date: d, workedMin: c.worked, scheduledMin: c.scheduled || 0, otMin: c.ot, dayType: c.type, shift: c.shift,
@@ -4439,7 +4439,7 @@
 
   // ---- Hours & OT report for HR (7.16: replaces payroll – HR makes the payroll themselves from these numbers) ----
 
-  /** HR's report: the owner, the CEO, HR and admins. */
+  /** HR's report: EZ Management, the CEO, HR and admins. */
   function canHours() { return canSalary() || isAdmin(); }
   function attMin(e) { return e.outAt ? Math.max(0, (e.outAt - e.inAt) / 60000) : 0; }
   function hoursRows(m) {
@@ -4461,7 +4461,7 @@
   }
   function hoursKeys() { return lastMonths(3); }
   function viewHours(m) {
-    if (!canHours()) return '<div class="card empty"><b>HR, CEO, owner and admins</b>The Hours &amp; OT report is for the office.</div>';
+    if (!canHours()) return '<div class="card empty"><b>HR, CEO, EZ Management and admins</b>The Hours &amp; OT report is for the office.</div>';
     var keys = hoursKeys();
     if (!m || keys.indexOf(m) < 0) m = keys[0];
     var rows = hoursRows(m), c = tcfg().ot, fx = Number(c.calc) === 1;
@@ -4502,7 +4502,7 @@
     });
   }
   function viewHoursPerson(m, uid) {
-    if (!canHours()) return '<div class="card empty"><b>HR, CEO, owner and admins</b></div>';
+    if (!canHours()) return '<div class="card empty"><b>HR, CEO, EZ Management and admins</b></div>';
     var u = userById(uid), r = hoursRows(m).filter(function (x) { return x.uid === uid; })[0], days = hoursDays(m, uid);
     if (!r) return '<div class="card empty"><b>Not found</b></div>';
     var h = '<a class="link back-link" href="#/hours/' + m + '">← Hours &amp; OT report</a><div class="spread" style="margin-top:6px"><h1>' + esc(r.name) + '</h1><span class="status info">' + esc(monthLabel(m)) + "</span></div>" +
@@ -4762,33 +4762,33 @@
         break;
       case "co-add": {
         var cands = st.users.filter(function (u) { return u.role === "admin" && u.active !== false && !u.pending && !isOwnerUid(u.uid); });
-        sheet('<h2 style="margin:0 0 8px">👑 Add a second owner</h2><p class="sub">They get every owner option: People access, roles, allow / turn off, ticks, staff details, app updates, CEO / HR steps, deleting accounts. ' +
-          'They can\'t change your account or add / remove owners. Only <b>admins</b> can be owners – make the person Admin first.</p>' +
+        sheet('<h2 style="margin:0 0 8px">👑 Add a second EZ Management account</h2><p class="sub">They get every EZ Management option: People access, roles, allow / turn off, ticks, staff details, app updates, CEO / HR steps, deleting accounts. ' +
+          'They can\'t change your account or add / remove EZ Management accounts. Only <b>admins</b> can be EZ Management accounts – make the person Admin first.</p>' +
           (cands.length ? '<div class="field"><label>Admin</label><select id="co-pick">' + cands.map(function (u) { return '<option value="' + esc(u.uid) + '">' + esc(u.name || u.email) + "</option>"; }).join("") + "</select></div>" +
-            '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="co-go">Make second owner</button></div>'
+            '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="co-go">Make second EZ Management account</button></div>'
             : '<div class="banner warn">No other admin yet. On People, set the person\'s role to Admin, then come back.</div><div class="btn-row"><button class="btn" data-close>Close</button></div>'), function (box, close) {
           var go = box.querySelector("#co-go");
           if (go) go.addEventListener("click", function () {
             var uid = box.querySelector("#co-pick").value, u = st.users.filter(function (x) { return x.uid === uid; })[0];
-            close(); coOwnerSet((st.owner.co || []).concat([uid]), "👑 " + ((u && u.name) || "They") + " is now a second owner");
+            close(); coOwnerSet((st.owner.co || []).concat([uid]), "👑 " + ((u && u.name) || "They") + " is now a second EZ Management account");
           });
         });
         break;
       }
       case "co-del": {
         var cu = el.getAttribute("data-uid"), cn = (st.users.filter(function (x) { return x.uid === cu; })[0] || {}).name || "this person";
-        sheet('<h2 style="margin:0 0 8px">Remove ' + esc(cn) + ' as owner?</h2><p class="sub">They stay an admin but lose the owner options.</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="co-x">Remove</button></div>', function (box, close) {
+        sheet('<h2 style="margin:0 0 8px">Remove ' + esc(cn) + ' as EZ Management?</h2><p class="sub">They stay an admin but lose EZ Management options.</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="co-x">Remove</button></div>', function (box, close) {
           box.querySelector("#co-x").addEventListener("click", function () {
-            close(); coOwnerSet((st.owner.co || []).filter(function (x) { return x !== cu; }), cn + " is no longer an owner");
+            close(); coOwnerSet((st.owner.co || []).filter(function (x) { return x !== cu; }), cn + " is no longer an EZ Management account");
           });
         });
         break;
       }
       case "claim-owner":
-        sheet('<h2 style="margin:0 0 8px">Make yourself the owner?</h2><p class="sub">Only you will be able to change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales access, shifts and leave days. This can only be undone in the Firebase console.</p>' +
-          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="own-go">Make me the owner</button></div>', function (box, close) {
+        sheet('<h2 style="margin:0 0 8px">Make yourself EZ Management?</h2><p class="sub">Only you will be able to change roles, Allow / Turn on / Turn off, fuel allowance, live location, warehouse and sales access, shifts and leave days. This can only be undone in the Firebase console.</p>' +
+          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="own-go">Make me EZ Management</button></div>', function (box, close) {
           box.querySelector("#own-go").addEventListener("click", function () {
-            S.claimOwner().then(function () { close(); toast("You are the owner now"); }).catch(function (x) { toast(x.message); });
+            S.claimOwner().then(function () { close(); toast("You are EZ Management now"); }).catch(function (x) { toast(x.message); });
           });
         });
         break;
@@ -4813,7 +4813,7 @@
             }).catch(function (x) {
               go.disabled = false; go.textContent = "Delete for good";
               var more = box.querySelector("#del-more");
-              if (x.noServer) more.innerHTML = '<div class="banner warn stack" style="margin-top:10px"><div><b>The server is not updated yet.</b> To delete the email too, the owner runs once on the PC: <code>firebase deploy --only functions</code> (new server zip). Until then you can remove them from the app only – the email stays in Firebase (Authentication → Users → delete it there).</div>' +
+              if (x.noServer) more.innerHTML = '<div class="banner warn stack" style="margin-top:10px"><div><b>The server is not updated yet.</b> To delete the email too, EZ Management runs once on the PC: <code>firebase deploy --only functions</code> (new server zip). Until then you can remove them from the app only – the email stays in Firebase (Authentication → Users → delete it there).</div>' +
                 '<button class="btn small bad" id="del-app-only">Remove from the app only</button></div>';
               else more.innerHTML = '<div class="banner bad" style="margin-top:10px">' + esc(x.message) + "</div>";
               var ao = box.querySelector("#del-app-only");
@@ -5067,7 +5067,7 @@
     }
     if (t.hasAttribute("data-role")) {
       var rv = t.value, rf = rv === "ceo" ? { role: "admin", ceo: true, hr: false, tl: false } : rv === "hr" ? { role: "manager", hr: true, ceo: false, tl: false }
-        // Team Leader: a staff member with the tl tick; also gets Warehouse IN/OUT and "Updates the schedule" (ticks the owner can still change)
+        // Team Leader: a staff member with the tl tick; also gets Warehouse IN/OUT and "Updates the schedule" (ticks EZ Management can still change)
         : rv === "tl" ? { role: "driver", tl: true, ceo: false, hr: false, monitor: false, wh: true, schedop: true } : rv === "driver" ? { role: rv, ceo: false, hr: false, tl: false, monitor: false } : { role: rv, ceo: false, hr: false, tl: false };
       S.setUser(t.getAttribute("data-role"), rf).then(function () { toast("Role changed to " + roleName(rv)); }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-mapdate")) {
@@ -5082,7 +5082,7 @@
         if (fl === "mvgo") { toast(t.checked ? "Move goods & warehouse reports on" : "Move goods & warehouse reports off"); return; }
         if (fl === "gen") { toast(t.checked ? "Generator log on" : "Generator log off"); return; }
         if (fl === "schedop") { toast(t.checked ? "May update the schedule" : "Schedule: view only"); return; }
-        if (fl === "sheet") { toast(t.checked ? "May change the schedule sheet link" : "Schedule sheet link: owner only"); return; }
+        if (fl === "sheet") { toast(t.checked ? "May change the schedule sheet link" : "Schedule sheet link: EZ Management only"); return; }
         toast(fl === "monitor" ? (t.checked ? "Management: monitors only – number hidden" : "Staff again: attendance and team list") : (fl === "ceo" ? "CEO approval " : "HR final approval ") + (t.checked ? "on" : "off"));
       }).catch(function (x) { toast(x.message); });
     } else if (t.hasAttribute("data-empid")) {
@@ -5768,7 +5768,7 @@
     if (!LOCAL && S.watchAppUpdate) st.unsub.push(S.watchAppUpdate(function (u) {
       var first = !st.appUpd, changed = st.appUpd && (st.appUpd.mode !== u.mode || st.appUpd.version !== u.version);
       st.appUpd = u;
-      if (first) maybeUpdate(false); else if (changed) maybeUpdate(false, true); // the owner just allowed a version: take it now
+      if (first) maybeUpdate(false); else if (changed) maybeUpdate(false, true); // EZ Management just allowed a version: take it now
       refresh();
     }));
     if (!LOCAL && S.watchContacts && st.user.active !== false) st.unsub.push(S.watchContacts(function (m) {
@@ -5792,7 +5792,7 @@
     if (!LOCAL) {
       st.unsub.push(S.watchSettings(function (x) { st.settings = x; refresh(); }));
       if (S.watchFuelPrices) st.unsub.push(S.watchFuelPrices(function (x) { st.fuelPrices = x || {}; refresh(); }));
-      // 9.0: company stamp (settings/stamp, set by the main owner) on the signature section of every report PDF
+      // 9.0: company stamp (settings/stamp, set by the main EZ Management account) on the signature section of every report PDF
       st.unsub.push(S.db().collection("settings").doc("stamp").onSnapshot(function (d) {
         st.stampPub = d.exists ? (d.data().data || "") : ""; st.stampLoaded = true; stampSync();
       }, function () { st.stampLoaded = true; stampSync(); }));
@@ -5806,7 +5806,7 @@
       ensurePay();
       if (S.watchOwner) st.unsub.push(S.watchOwner(function (o) {
         st.owner = o; dropMgmt();
-        // the owner is management: once, mark it on their account so every screen (also other admins') leaves them out of the staff lists
+        // EZ Management is management: once, mark it on their account so every screen (also other admins') leaves them out of the staff lists
         if (o && !o.hidden && o.uid === st.user.uid && (st.user.monitor === undefined || st.user.mainOwner !== true) && !st.monSet) {
           st.monSet = true;
           var mo = { mainOwner: true }; if (st.user.monitor === undefined) mo.monitor = true;
@@ -5842,7 +5842,7 @@
   }, 60000);
 
   // helpers the section files (warehouse.js ...) use
-  /** 8.9.12 (owner): Move goods, customer stock view and warehouse reports – supervisors and above, or people the owner ticks (users.mvgo) */
+  /** 8.9.12 (owner): Move goods, customer stock view and warehouse reports – supervisors and above, or people EZ Management ticks (users.mvgo) */
   function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (canPeople() || u.mvgo === true); }
   window.EZApp = {
     canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
@@ -5859,23 +5859,23 @@
   function latestWeb() {
     return fetch(C.updateUrl + "update.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); });
   }
-  /** Android: download a newer version only if the owner allowed it (always the latest, or one chosen version). */
-  /** now = the person tapped "Check for updates"; instant = the owner just allowed something (check at once, quietly). */
+  /** Android: download a newer version only if EZ Management allowed it (always the latest, or one chosen version). */
+  /** now = the person tapped "Check for updates"; instant = EZ Management just allowed something (check at once, quietly). */
   function maybeUpdate(now, instant) {
     if (!window.EZAndroid || !window.EZAndroid.checkUpdate || !C.updateUrl) return;
-    // 7.12.1: the owner always gets the newest version first (no ticking needed); people ticked "Early app updates" too
+    // 7.12.1: EZ Management always gets the newest version first (no ticking needed); people ticked "Early app updates" too
     var cfg = st.appUpd, early = (st.user && st.user.upd === true) || canPeople();
     var go = function () { st.quietUpd = !now; try { window.EZAndroid.checkUpdate(C.updateUrl, !!(now || instant)); } catch (e) {} };
-    // people the owner ticked "Early app updates" always get the newest version
+    // people EZ Management ticked "Early app updates" always get the newest version
     if (early || (cfg && cfg.mode === "latest")) { go(); return; }
-    if (!cfg || cfg.mode === "off") { if (now) toast(cfg && cfg.none ? "Updates wait until the owner allows a version" : "Updates are paused by the owner"); return; }
+    if (!cfg || cfg.mode === "off") { if (now) toast(cfg && cfg.none ? "Updates wait until EZ Management allows a version" : "Updates are paused by EZ Management"); return; }
     latestWeb().then(function (j) {
       var mine = window.EZAndroid.webVersion ? window.EZAndroid.webVersion() : "";
       if (j.version === cfg.version && j.version !== mine) go();
-      else if (now) toast(j.version === mine ? "You have the version the owner allowed" : "A newer version is waiting for the owner's approval");
+      else if (now) toast(j.version === mine ? "You have the version EZ Management allowed" : "A newer version is waiting for EZ Management's approval");
     }).catch(function () { if (now) toast("Couldn't check for updates: no connection?"); });
   }
-  /** Owner only: one simple choice – "I check first, then release" (pin) or "everyone at once" (latest). The owner always gets the newest first. */
+  /** EZ Management only: one simple choice – "I check first, then release" (pin) or "everyone at once" (latest). EZ Management always gets the newest first. */
   function updatePart() {
     if (!canPeople() || !C.updateUrl) return "";
     var u = st.appUpd || { mode: "off" }, check = u.mode === "pin" || u.mode === "off";
@@ -5936,7 +5936,7 @@
       $main.innerHTML = '<div class="card empty"><b>The app couldn\'t start</b>' + esc(e.message) + "</div>";
     });
     // Android: newer app files are downloaded from the website (see WebUpdate.java); checked on start and when reopened
-    // only the version the owner allowed (appupdate/main) is taken; checked once signed in, and when reopened
+    // only the version EZ Management allowed (appupdate/main) is taken; checked once signed in, and when reopened
     if (window.EZAndroid && window.EZAndroid.checkUpdate && C.updateUrl) {
       setInterval(function () { if (st.user) maybeUpdate(false); }, 31 * 60 * 1000); // 8.6.6: also while the app stays open all day
       document.addEventListener("visibilitychange", function () {

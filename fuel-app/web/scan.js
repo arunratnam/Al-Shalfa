@@ -794,7 +794,7 @@
     });
   }
   // 8.7.28 Zebra Browser Print (free Zebra app for Windows / Mac): the page sends the ZPL straight to the printer through
-  // its local service (https://127.0.0.1:9101, http :9100). Nothing goes online. Owner: "yes do it" – not tested on a real printer here.
+  // its local service (https://127.0.0.1:9101, http :9100). Nothing goes online. EZ Management: "yes do it" – not tested on a real printer here.
   var BP = ["https://127.0.0.1:9101", "http://127.0.0.1:9100"];
   function bpReq(base, path, body) {
     var o = body == null ? { method: "GET" } : { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: body };
@@ -956,7 +956,7 @@
   }
 
   // ------------------------------------------------------------------ 8.7.22 item labels (item list / SKU)
-  // Owner: "yes" – a QR label for each item code, for goods that come without a barcode. The QR holds the item code as
+  // EZ Management: "yes" – a QR label for each item code, for goods that come without a barcode. The QR holds the item code as
   // plain text, so the Goods IN / OUT "📋 Item" scan button finds the item (per customer).
   function itemInfo(x) {
     var sz = Number(x.l) * Number(x.w) * Number(x.h) > 0 ? x.l + " × " + x.w + " × " + x.h + " cm" : "";

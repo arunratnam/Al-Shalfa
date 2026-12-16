@@ -3,9 +3,9 @@
  * calculated automatically every month; adjust / change when needed; records always kept; very confidential – only people I allow,
  * nobody else even sees the option").
  *
- * More → "Agent commission" (#/comm) – shown ONLY to the main owner and the people he adds on the page's 🔒 Access tab.
+ * More → "Agent commission" (#/comm) – shown ONLY to the main EZ Management account and the people he adds on the page's 🔒 Access tab.
  * Nothing about it is on People or anywhere else; for everyone else the data is refused by the rules (commOk()).
- *   commcfg/main      {uids [], names {uid: name}, at, by}                       – who may use it (main owner writes)
+ *   commcfg/main      {uids [], names {uid: name}, at, by}                       – who may use it (main EZ Management account writes)
  *   commagents/{id}   {name, phone, note, active, at, by, byUid}
  *   commdeals/{id}    {agentId, customerId, customerName, rates [{from "YYYY-MM", type fixed|cbm|pct, amount, rentType cbm|fixed, rent,
  *                      basis avg|end, note, at, by}], to "YYYY-MM" | "", note, history [{at, by, text}], at, by, byUid}
@@ -19,7 +19,7 @@
  *   SQM from the goods lines' L × W. Always the month-end holding (today for this month) – no daily average any more.
  * (older note) CBM of a customer = its stock from the goods notes (all warehouses, moves cancel out): daily average over the month (default) or the
  * month-end CBM. Open months follow the stock by themselves; a finished month is saved automatically; "Confirm" locks a month
- * (only the main owner reopens it).
+ * (only the main EZ Management account reopens it).
  */
 (function () {
   "use strict";
@@ -42,7 +42,7 @@
   function can() {
     A = A || window.EZApp;
     if (!A || !A.st.user) return false;
-    if (isMain() && !C.dataOn) { C.ok = true; watchData(); } // the owner's details may arrive after the start
+    if (isMain() && !C.dataOn) { C.ok = true; watchData(); } // EZ Management's details may arrive after the start
     return isMain() || C.ok;
   }
   function custList() { return (window.EZWh && window.EZWh.customers && window.EZWh.customers()) || []; }
@@ -50,7 +50,7 @@
   function agent(id) { return C.agents.filter(function (a) { return a.id === id; })[0] || null; }
   function hist(text) { return { at: Date.now(), by: me().name || "", byUid: me().uid || "", text: text }; }
   function FV() { return firebase.firestore.FieldValue; }
-  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell the owner)." : m; }
+  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell EZ Management)." : m; }
 
   var TYPES = { month: "Fixed a month", week: "Fixed a week", cbm: "Per CBM", sqm: "Per SQM", fixed: "Fixed a month", pct: "% of the rent" };
   var NEWT = ["month", "week", "cbm", "sqm"];
@@ -231,7 +231,7 @@
     var p = (m.doc && m.doc.paid) || {};
     Object.keys(p).forEach(function (k) { paid += num(p[k].amount); });
     var st = m.doc && m.doc.status === "confirmed" ? "🔒 Confirmed" : m.ym === ymNow() ? "⏱ This month so far – updates by itself" : m.ym > ymNow() ? "Coming month (estimate)" : "Worked out by the app – open";
-    return '<div class="cm-hero"><div class="cm-h1"><span>🔒 Agent commission</span><em>Only you' + (isMain() ? "" : " and the owner") + "</em></div>" +
+    return '<div class="cm-hero"><div class="cm-h1"><span>🔒 Agent commission</span><em>Only you' + (isMain() ? "" : " and EZ Management") + "</em></div>" +
       '<div class="cm-mon"><button class="cm-nav" data-cm="prev" aria-label="Previous month">‹</button><b>' + e(monName(m.ym)) + '</b><button class="cm-nav" data-cm="next" aria-label="Next month">›</button></div>' +
       '<div class="cm-big">' + kd3(m.total) + " <small>KD</small></div><div class=\"cm-st\">" + st + "</div>" +
       '<div class="cm-k"><div><small>Agents</small><b>' + Object.keys(agents).length + '</b></div><div><small>Customers</small><b>' + m.lines.length + '</b></div><div><small>Paid</small><b>' + kd3(paid) + '</b></div><div><small>To pay</small><b>' + kd3(Math.max(0, m.total - paid)) + "</b></div></div></div>";
@@ -593,7 +593,7 @@
     }
     else if (a === "confirm") {
       var m = monthData(C.ym); if (m.loading) return;
-      A.sheet("<h2>Confirm " + e(monName(C.ym)) + '?</h2><p class="sub">Total <b>' + kd3(m.total) + " KD</b>. The month is then kept exactly as it is – later changes to goods notes or commission rates won't change it." + (isMain() ? "" : " Only the owner can reopen it.") +
+      A.sheet("<h2>Confirm " + e(monName(C.ym)) + '?</h2><p class="sub">Total <b>' + kd3(m.total) + " KD</b>. The month is then kept exactly as it is – later changes to goods notes or commission rates won't change it." + (isMain() ? "" : " Only EZ Management can reopen it.") +
         '</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cm-cfg">✅ Confirm</button></div>', function (el2, close) {
         el2.querySelector("#cm-cfg").onclick = function () {
           var data = { ym: C.ym, lines: m.lines, total: m.total, status: "confirmed", confirmedAt: Date.now(), confirmedBy: me().name || "", confirmedByUid: me().uid, updatedAt: Date.now(), history: FV().arrayUnion(hist("Confirmed – total " + kd3(m.total) + " KD")) };

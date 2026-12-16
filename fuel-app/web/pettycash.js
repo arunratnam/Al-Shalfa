@@ -1,11 +1,11 @@
 /*
  * 8.9.103 Petty cash (owner / IT: "petty cash under Expenses – each warehouse its own fund; the warehouse supervisor pays and adds the bill
- * with a photo, the manager verifies, accounts / the owner approve and pay; once paid the supervisor confirms received and signs – same as
+ * with a photo, the manager verifies, accounts / EZ Management approve and pay; once paid the supervisor confirms received and signs – same as
  * our fuel claims"). Owner's answers: a fixed fund per warehouse topped back up to its amount (200 KD) when a claim is paid; going below
- * zero is allowed with a red warning; the owner / accounts check every bill photo before paying.
+ * zero is allowed with a red warning; EZ Management / accounts check every bill photo before paying.
  *
  * Expenses page → "💵 Petty cash" card → #/pc (funds), #/pc/f/<fundId> (register of one fund), #/pc/c/<claimId> (one claim).
- *   pcfunds/{warehouseId} {wh, whName, float (KD, default 200), custUid, custName, active, at, by}        – the owners set them up
+ *   pcfunds/{warehouseId} {wh, whName, float (KD, default 200), custUid, custName, active, at, by}        – EZ Management set them up
  *   pcbills/{id}   {fundId, whName, custUid, date, vno, payee, purpose, account, amount, photoIds [], byUid, byName, at, claimId "", claimNo ""}
  *   pcphotos/{id}  {data (JPEG), ownerUid, createdAt}                                                   – bill photos (1–4 per bill)
  *   pcclaims/{id}  PC-YYYY-NNNN {fundId, whName, float, custUid, custName, opening, billIds, lines [bill snapshot], total, count, from, to,
@@ -32,18 +32,18 @@
   function FV() { return firebase.firestore.FieldValue; }
   function sd(ds) { return ds ? ds.slice(8, 10) + "/" + ds.slice(5, 7) + "/" + ds.slice(2, 4) : ""; }
   function hist(text) { return { at: Date.now(), by: me().name || "", byUid: me().uid || "", text: text }; }
-  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell the owner)." : m; }
+  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell EZ Management)." : m; }
   function owner() { return !!(A.canPeople && A.canPeople()); }
-  /** managers, admins and the owners see every fund */
+  /** managers, admins and EZ Management see every fund */
   function seeAll() { return owner() || A.canApprove(); }
   function canPay() { return owner() || A.isAdmin(); }
   function live() { var u = me(); return !!(u.uid && !u.pending && u.active !== false); }
   function myFunds() { return P.funds.filter(function (f) { return f.custUid === me().uid && f.active !== false; }); }
-  /** funds whose claims I check and approve (8.9.104: e.g. Safdar for Ardiya; empty = the owners) */
+  /** funds whose claims I check and approve (8.9.104: e.g. Safdar for Ardiya; empty = EZ Management) */
   function apprFunds() { return P.funds.filter(function (f) { return f.approverUid && f.approverUid === me().uid; }); }
   function myView() { return P.funds.filter(function (f) { return f.custUid === me().uid || (f.approverUid && f.approverUid === me().uid); }); }
   function can() { A = A || window.EZApp; return !!(A && live() && (seeAll() || myFunds().length || apprFunds().length)); }
-  /** may check + approve this claim: its approver, or an owner */
+  /** may check + approve this claim: its approver, or an EZ Management account */
   function canCheck(c) { return c.custUid !== me().uid && (owner() || (!!c.apprUid && c.apprUid === me().uid)); }
   function apprName(c) { return c.apprUid ? c.apprName || "the approver" : "EZ Management"; }
   function fund(id) { return P.funds.filter(function (f) { return f.id === id; })[0] || null; }
