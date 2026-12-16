@@ -110,6 +110,10 @@ service cloud.firestore {
       }
       allow update: if isOffice() && notOwn() && billsKept()
         && ((role() == 'supervisor' && supervisorStep()) || (canApprove() && managerStep()) || isAdmin());
+      // 8.9.99 after payment the driver signs that they received the money (only these fields, once)
+      allow update: if mine(resource.data) && was('paid') && !('receivedAt' in resource.data)
+        && changes().hasOnly(['receivedAt', 'receivedSig', 'receivedName', 'updatedAt', 'history'])
+        && request.resource.data.receivedSig is string && request.resource.data.receivedSig.size() < 300000;
 
       // the owner can withdraw a claim before anyone checks it, or after it was returned; its bills go back to the list
       allow delete: if (mine(resource.data) && resource.data.status in ['submitted', 'returned']) || isAdmin();

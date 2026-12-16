@@ -53,6 +53,11 @@
     var m = S.STATUS[s] || { label: s, tone: "muted" };
     return '<span class="status ' + m.tone + '">' + esc(m.label) + "</span>";
   }
+  /** 8.9.99: a paid claim the driver has not signed for yet shows "Paid, to confirm" */
+  function claimChip(c) {
+    if (c && c.status === "paid" && !LOCAL) return c.receivedAt ? '<span class="status good">Paid ✓ received</span>' : '<span class="status warn">Paid, to confirm</span>';
+    return statusChip(c.status);
+  }
   function amountOf(c) {
     return c.amountApproved !== undefined && c.amountApproved !== null && ["approved", "paid"].indexOf(c.status) >= 0
       ? Number(c.amountApproved) : (c.totals ? c.totals.amount : 0);
@@ -763,8 +768,17 @@
     }).join("") + "</div>";
   }
   /** Alerts from the sections (vehicle service due, expenses to approve...) shown on the home screen. */
+  /** 8.9.99 fuel claims: paid, waiting for the driver to confirm receiving the money */
+  function rcvWait(c) { return c && c.status === "paid" && !c.receivedAt && !LOCAL; }
+  function rcvBanner() {
+    if (LOCAL || !st.user) return "";
+    var w = (st.mine || []).filter(function (c) { return rcvWait(c) && c.ownerUid === st.user.uid; });
+    return w.map(function (c) {
+      return '<a class="banner warn" href="#/claim/' + esc(c.id) + '" style="display:block;margin-bottom:12px;text-decoration:none"><b>💵 Fuel claim ' + esc(c.claimNo || "") + " paid " + kd(paidAmt(c)) + " KD</b> – please confirm you received the money · <b>Confirm and sign →</b></a>";
+    }).join("");
+  }
   function banners() {
-    var h = profileBanner();
+    var h = rcvBanner() + profileBanner();
     var top = "", high = "";
     mods().forEach(function (md) { if (md.banners) { try { var b = md.banners() || ""; if (md.bannersFirst) top += b; else if (md.bannersHigh) high += b; else h += b; } catch (x) {} } });
     h = top + high + h; // the announcement slider comes first, then urgent cards (8.9.30: customer goods expiring)
@@ -925,7 +939,7 @@
     var t = c.totals || { count: 0, amount: 0 };
     return '<a class="item" href="#/' + (staffView ? "review" : "claim") + "/" + esc(c.id) + '"><div class="main"><b>' + who + esc(c.claimNo || "Draft claim") + "</b><span>" +
       esc(fmtDate(c.periodFrom)) + " – " + esc(fmtDate(c.periodTo)) + " · " + plural(t.count, "bill") +
-      (c.sample ? " · Example" : "") + '</span></div><div class="side"><span class="amt">' + kd(amountOf(c)) + ' KD</span>' + statusChip(c.status) + "</div></a>";
+      (c.sample ? " · Example" : "") + '</span></div><div class="side"><span class="amt">' + kd(amountOf(c)) + ' KD</span>' + claimChip(c) + "</div></a>";
   }
 
   function viewHome() {
@@ -1121,7 +1135,7 @@
     var c = findClaim(id);
     if (!c) return '<div class="card empty"><b>Claim not found</b>It may have been deleted. <a href="#/home">Go home</a></div>';
     var u = st.user, eff = efficiency(c.receipts || []);
-    var h = '<div class="spread" style="margin-bottom:4px"><h1>' + esc(c.claimNo || "Draft claim") + "</h1>" + statusChip(c.status) + "</div>" +
+    var h = '<div class="spread" style="margin-bottom:4px"><h1>' + esc(c.claimNo || "Draft claim") + "</h1>" + claimChip(c) + "</div>" +
       '<p class="sub">' + esc(c.driverName) + " · " + esc(c.vehicle || "No vehicle") + (c.sample ? " · Example data" : "") + "</p>";
 
     if (c.status === "returned") h += '<div class="banner warn" style="margin-bottom:14px"><b>Returned for correction.</b> ' + esc(c.remarks || "") + "</div>";
@@ -1173,7 +1187,7 @@
     var c = findClaim(id);
     if (!c) return '<div class="card empty"><b>Claim not found</b>It may have been deleted. <a href="#/home">Go home</a></div>';
     var admin = isOffice() && c.ownerUid !== st.user.uid, own = c.ownerUid === st.user.uid || LOCAL, acts0 = claimActions(c);
-    var h = '<div class="spread" style="margin-bottom:4px"><h1>' + esc(c.claimNo || "Claim") + "</h1>" + statusChip(c.status) + "</div>" +
+    var h = '<div class="spread" style="margin-bottom:4px"><h1>' + esc(c.claimNo || "Claim") + "</h1>" + claimChip(c) + "</div>" +
       '<p class="sub">' + (admin ? esc(c.driverName) + " · " : "") + esc(fmtDate(c.periodFrom)) + " – " + esc(fmtDate(c.periodTo)) + " · " + esc(c.vehicle || "") + "</p>";
 
     // status message
@@ -1182,7 +1196,7 @@
     else if (c.status === "submitted") msg = '<div class="banner info">' + (admin ? (canApprove() ? "Check the bills and photos, then verify or approve, return or reject this claim." : "Check the bills and photos, then verify it for the manager, or return it to the driver.") : LOCAL ? "Send the PDF to the office. When the money arrives, tap <b>Mark as paid</b>." : "Waiting for the admin to check and approve it.") + "</div>";
     else if (c.status === "verified") msg = '<div class="banner info"><b>Verified</b> by ' + esc(c.verifiedBy || "") + " on " + esc(fmtTime(c.verifiedAt)) + (admin && canApprove() ? ". Approve it, return it or reject it." : ". Waiting for the manager to approve it.") + (c.remarks ? "<br>" + esc(c.remarks) : "") + "</div>";
     else if (c.status === "approved") msg = '<div class="banner good"><b>Approved ' + kd(c.amountApproved) + " KD</b> by " + esc(c.approvedBy || "") + " on " + esc(fmtTime(c.approvedAt)) + (admin ? ". Mark it paid when the money is sent." : ". Waiting for payment.") + (c.remarks ? "<br>" + esc(c.remarks) : "") + "</div>";
-    else if (c.status === "paid") msg = '<div class="banner good"><b>Paid ' + kd(paidAmt(c)) + " KD</b> on " + esc(fmtDate(dateOf(c.paidAt))) + (c.paidRef ? " · Ref. " + esc(c.paidRef) : "") + "</div>";
+    else if (c.status === "paid") msg = '<div class="banner good"><b>Paid ' + kd(paidAmt(c)) + " KD</b> on " + esc(fmtDate(dateOf(c.paidAt))) + (c.paidMethod ? " · " + esc(c.paidMethod) : "") + (c.paidRef ? " · Ref. " + esc(c.paidRef) : "") + (c.paidBy ? " · by " + esc(c.paidBy) : "") + "</div>" + claimRcv(c);
     else if (c.status === "returned") msg = '<div class="banner warn"><b>Returned by the admin:</b> ' + esc(c.remarks || "") + (own && !admin ? "<br>Delete this claim to fix the bills, then create it again." : "") + "</div>";
     else if (c.status === "rejected") msg = '<div class="banner bad"><b>Rejected:</b> ' + esc(c.remarks || "") + "</div>";
     if (msg) h += msg.replace('class="banner', 'style="margin-bottom:14px" class="banner');
@@ -1228,6 +1242,35 @@
     return h;
   }
 
+  /** 8.9.99: after payment the driver signs that they received the money (like expenses). */
+  function claimRcv(c) {
+    if (LOCAL || c.status !== "paid") return "";
+    if (c.receivedAt) return '<div class="card stack received" style="margin-top:12px"><div class="eyebrow">Payment received</div><div>✓ <b>' + esc(c.receivedName || c.driverName) + "</b> confirmed receiving <b>" + kd(paidAmt(c)) + " KD</b>" + (c.paidMethod ? " (" + esc(c.paidMethod) + ")" : "") + " on " +
+      esc(new Date(c.receivedAt).toLocaleString()) + "</div>" + (c.receivedSig ? '<img class="sig-img" alt="Signature" src="' + esc(c.receivedSig) + '">' : "") + "</div>";
+    if (c.ownerUid === st.user.uid) return '<div class="card stack" style="margin-top:12px;border-left:4px solid var(--warn)"><b>You were paid ' + kd(paidAmt(c)) + " KD" + (c.paidMethod ? " by " + esc(c.paidMethod) : "") + "</b>" +
+      '<span class="sub" style="margin:0">Please confirm with your signature once you have received the money.</span><button class="btn primary" data-act="claim-rcv" data-id="' + esc(c.id) + '" style="align-self:flex-start">Confirm and sign</button></div>';
+    return '<div class="banner warn" style="margin-top:12px">Waiting for ' + esc(c.driverName || "the driver") + " to confirm receiving the money.</div>";
+  }
+  function claimRcvSheet(id) {
+    var c = findClaim(id);
+    if (!c || !rcvWait(c)) return;
+    sheet('<h2 style="margin:0 0 6px">Confirm payment received</h2><p class="sub">' + esc(c.claimNo || "") + " · <b>" + kd(paidAmt(c)) + " KD</b>" + (c.paidMethod ? " by " + esc(c.paidMethod) : "") + (c.paidRef ? " · " + esc(c.paidRef) : "") + "</p>" +
+      '<div class="field"><label>Your signature</label><div class="sig" id="r-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here with your finger</div></div><button type="button" class="link" id="r-clear">Clear signature</button></div>' +
+      '<label class="check"><input type="checkbox" id="r-ok"><span>I received ' + kd(paidAmt(c)) + " KD for this fuel claim.</span></label>" +
+      '<div id="r-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Not yet</button><button class="btn primary" id="r-go">Confirm</button></div>', function (box, close) {
+      var pad = signaturePad(box.querySelector("#r-sig"));
+      box.querySelector("#r-clear").addEventListener("click", function () { pad.clear(); });
+      box.querySelector("#r-go").addEventListener("click", function () {
+        var m = box.querySelector("#r-msg"), b = this;
+        if (pad.isEmpty()) { m.hidden = false; m.textContent = "Please sign."; return; }
+        if (!box.querySelector("#r-ok").checked) { m.hidden = false; m.textContent = "Please tick that you received the money."; return; }
+        b.disabled = true;
+        S.receiveClaim(c, pad.toDataURL()).then(function () { close(); toast("Thank you, payment confirmed"); })
+          .catch(function (er) { b.disabled = false; m.hidden = false; m.textContent = er.message; });
+      });
+    });
+  }
+
   /** Admin approval: amount, remarks and the admin's signature (saved once, like the driver's). */
   function approveSheet(id) {
     var c = findClaim(id), u = st.user;
@@ -1260,13 +1303,16 @@
     var h = '<h2>Mark as paid</h2><p class="sub" style="margin-top:-6px">' + esc(c.claimNo) + " · " + kd(c.totals.amount) + ' KD claimed</p><div class="stack">' +
       '<div class="grid2"><div class="field"><label for="p-amount">Amount received (KD)</label><input id="p-amount" type="number" step="0.001" min="0" inputmode="decimal" value="' + kd(c.approvedAt ? c.amountApproved : c.totals.amount) + '"></div>' +
       '<div class="field"><label for="p-date">Date paid</label><input id="p-date" type="date" value="' + today() + '" max="' + today() + '"></div></div>' +
+      (LOCAL ? "" : '<div class="field"><label>How was it paid?</label><div class="chips" id="p-how">' + ["Cash", "Link paid", "WAMD transfer", "Bank transfer"].map(function (x, i) { return '<button type="button" class="chip' + (i ? "" : " on") + '" data-v="' + x + '">' + x + "</button>"; }).join("") + "</div></div>") +
       '<div class="field"><label for="p-ref">Reference (optional)</label><input id="p-ref" placeholder="e.g. salary, cash voucher number"></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="p-go">Mark as paid</button></div></div>';
     sheet(h, function (el, close) {
+      var how = el.querySelector("#p-how");
+      if (how) how.addEventListener("click", function (ev) { var t = ev.target.closest(".chip"); if (!t) return; how.querySelectorAll(".chip").forEach(function (x) { x.classList.toggle("on", x === t); }); });
       el.querySelector("#p-go").onclick = function () {
         var amt = parseFloat(el.querySelector("#p-amount").value), d = el.querySelector("#p-date").value || today();
         if (isNaN(amt) || amt < 0) { toast("Enter the amount you received."); return; }
-        S.act(c, "markPaid", { amount: Math.round(amt * 1000) / 1000, paidAt: new Date(d + "T12:00:00").getTime(), reference: el.querySelector("#p-ref").value.trim() })
+        S.act(c, "markPaid", { amount: Math.round(amt * 1000) / 1000, paidAt: new Date(d + "T12:00:00").getTime(), reference: el.querySelector("#p-ref").value.trim(), method: how ? ((how.querySelector(".chip.on") || {}).getAttribute ? how.querySelector(".chip.on").getAttribute("data-v") : "") : "" })
           .then(function () { close(); toast("Marked as paid"); })
           .catch(function (e) { toast(e.message); });
       };
@@ -4795,6 +4841,7 @@
         break;
       case "do": doAction(el.getAttribute("data-id"), el.getAttribute("data-a")); break;
       case "mark-paid": if (LOCAL || canApprove()) markPaid(el.getAttribute("data-id")); break;
+      case "claim-rcv": claimRcvSheet(el.getAttribute("data-id")); break;
       case "approve": if (canApprove()) approveSheet(el.getAttribute("data-id")); break;
       case "photo-big": case "photo-view": photoViewer(el.getAttribute("data-src") || el.getAttribute("src"), el.getAttribute("data-title") || el.getAttribute("alt") || ""); break;
       case "web-upd-now": if (st.webCheck) st.webCheck(true); break;

@@ -207,6 +207,12 @@
       doc.text(rl, M + 34 + 62 + 34 + 2, y + 4.5);
     }
     y += 14;
+    if (claim.status === "paid" && claim.receivedAt) {
+      // 8.9.99: the driver's signed confirmation that the money was received
+      pairRow(doc, y, 14, [["Received By", claim.receivedSig ? { image: claim.receivedSig } : (claim.receivedName || ""), 34, 62],
+        ["Date", dt(claim.receivedAt) + (claim.paidMethod ? " · " + claim.paidMethod : ""), 34, 52]]);
+      y += 14;
+    }
 
     doc.setFont("helvetica", "italic");
     doc.setFontSize(9);

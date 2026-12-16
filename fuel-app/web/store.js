@@ -779,6 +779,14 @@
           return batch.commit();
         }).catch(function (e) { throw friendly(e); });
       },
+      /** 8.9.99: the driver signs that they received the money for a paid claim (rules: own claim, once, only these fields). */
+      receiveClaim: function (claim, sig) {
+        var at = now(), h = (claim.history || []).concat([{ status: "paid", action: "received", byUid: current.uid, byName: current.name, at: at, note: "Payment received (signed)" }]);
+        return db.collection("claims").doc(claim.id).update({ receivedAt: at, receivedSig: sig, receivedName: current.name, updatedAt: at, history: h }).then(function () {
+          var to = claim.paidByUid ? [claim.paidByUid] : ["_managers"];
+          store.ping(to, { title: current.name + " confirmed receiving " + (Math.round((claim.paidAmount != null ? claim.paidAmount : claim.amountApproved || 0) * 1000) / 1000).toFixed(3) + " KD", body: "Fuel claim " + (claim.claimNo || ""), href: "#/claim/" + claim.id });
+        }).catch(function (e) { throw friendly(e); });
+      },
       act: function (claim, action, data) {
         var c = clean(claim), id = c.id;
         data = data || {};
@@ -812,12 +820,11 @@
           c.paidAmount = Number(data.amount);
           c.paidRef = data.reference || "";
           c.paidBy = current.name;
+          c.paidByUid = current.uid;
+          c.paidMethod = data.method || "";
         } else if (action === "reopen") {
           c.status = c.approvedAt ? "approved" : "submitted";
-          delete c.paidAt;
-          delete c.paidAmount;
-          delete c.paidRef;
-          delete c.paidBy;
+          ["paidAt", "paidAmount", "paidRef", "paidBy", "paidByUid", "paidMethod", "receivedAt", "receivedSig", "receivedName"].forEach(function (k) { delete c[k]; });
         } else {
           return Promise.reject(new Error("Unknown action"));
         }
