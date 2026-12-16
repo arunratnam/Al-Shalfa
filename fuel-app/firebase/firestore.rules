@@ -626,6 +626,10 @@ service cloud.firestore {
     match /qmkeys/{id} {
       allow read, write: if isMainOwner();
     }
+    // 8.9.102 morning stock email: Gmail address + app password, read / written by the main owner only (the server reads it)
+    match /mailkeys/{id} {
+      allow read, write: if isMainOwner();
+    }
     match /qmout/{id} {
       allow read: if isMainOwner();
       allow write: if false;
