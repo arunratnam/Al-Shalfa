@@ -55,7 +55,7 @@
   }
   /** 8.9.99: a paid claim the driver has not signed for yet shows "Paid, to confirm" */
   function claimChip(c) {
-    if (c && c.status === "paid" && !LOCAL) return c.receivedAt ? '<span class="status good">Paid ✓ received</span>' : '<span class="status warn">Paid, to confirm</span>';
+    if (c && c.status === "paid" && !LOCAL && (c.receivedAt || rcvWait(c))) return c.receivedAt ? '<span class="status good">Paid ✓ received</span>' : '<span class="status warn">Paid, to confirm</span>';
     return statusChip(c.status);
   }
   function amountOf(c) {
@@ -769,7 +769,8 @@
   }
   /** Alerts from the sections (vehicle service due, expenses to approve...) shown on the home screen. */
   /** 8.9.99 fuel claims: paid, waiting for the driver to confirm receiving the money */
-  function rcvWait(c) { return c && c.status === "paid" && !c.receivedAt && !LOCAL; }
+  var RCV_FROM = new Date("2026-12-10T00:00:00+03:00").getTime(); // claims paid before this never asked for a signature
+  function rcvWait(c) { return c && c.status === "paid" && !c.receivedAt && !LOCAL && (c.paidAt || 0) >= RCV_FROM; }
   function rcvBanner() {
     if (LOCAL || !st.user) return "";
     var w = (st.mine || []).filter(function (c) { return rcvWait(c) && c.ownerUid === st.user.uid; });
@@ -1245,6 +1246,7 @@
   /** 8.9.99: after payment the driver signs that they received the money (like expenses). */
   function claimRcv(c) {
     if (LOCAL || c.status !== "paid") return "";
+    if (!c.receivedAt && !rcvWait(c)) return "";
     if (c.receivedAt) return '<div class="card stack received" style="margin-top:12px"><div class="eyebrow">Payment received</div><div>✓ <b>' + esc(c.receivedName || c.driverName) + "</b> confirmed receiving <b>" + kd(paidAmt(c)) + " KD</b>" + (c.paidMethod ? " (" + esc(c.paidMethod) + ")" : "") + " on " +
       esc(new Date(c.receivedAt).toLocaleString()) + "</div>" + (c.receivedSig ? '<img class="sig-img" alt="Signature" src="' + esc(c.receivedSig) + '">' : "") + "</div>";
     if (c.ownerUid === st.user.uid) return '<div class="card stack" style="margin-top:12px;border-left:4px solid var(--warn)"><b>You were paid ' + kd(paidAmt(c)) + " KD" + (c.paidMethod ? " by " + esc(c.paidMethod) : "") + "</b>" +

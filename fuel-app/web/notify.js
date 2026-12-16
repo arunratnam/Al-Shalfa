@@ -163,7 +163,7 @@
       }
     }
     (st.mine || []).forEach(function (c) {
-      if (c.status === "paid" && !c.receivedAt && c.ownerUid === me && A.S && A.S.receiveClaim) todo.push({ n: 1, text: "confirm you received the payment for fuel claim " + (c.claimNo || ""), href: "#/claim/" + c.id });
+      if (c.status === "paid" && !c.receivedAt && c.ownerUid === me && A.S && A.S.receiveClaim && (c.paidAt || 0) >= new Date("2026-12-10T00:00:00+03:00").getTime()) todo.push({ n: 1, text: "confirm you received the payment for fuel claim " + (c.claimNo || ""), href: "#/claim/" + c.id });
       if (c.status === "returned" && c.ownerUid === me) todo.push({ n: 1, text: "fuel claim " + (c.claimNo || "") + " was returned to you", href: "#/claim/" + c.id });
       (c.history || []).forEach(function (h) {
         if (!h.at || h.byUid === me || h.byUid === "me" || !CLAIM[h.action]) return;
