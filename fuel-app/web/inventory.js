@@ -105,8 +105,18 @@
     var q = A.S.db().collection("whtransfers");
     if (cid) q = q.where("customerId", "==", cid);
     // rules not published yet / offline → the notes alone (never break the stock)
-    return q.get().then(function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); }, function () { return Array.isArray(I.trs) ? I.trs : []; });
+    var t = q.get().then(function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); }, function () { return Array.isArray(I.trs) ? I.trs : []; });
+    return Promise.all([t, fetchAdj(cid)]).then(function (r) { return r[0].concat(r[1]); });
   }
+  // 8.9.96 (owner: "stock count for every customer, exact stock from 1 Jan"): an approved stock count writes stockadj/{id}
+  // {kind "adj", customerId, customerName, date, time, countId, no, lines [{ik, desc, pkg, per, sku, wh, loc, diff (packages, + / −), cbmEa, l, w, h}], status}.
+  // The engine puts / takes the difference on the bucket like a move (events tr + adj), so every page shows the counted stock.
+  function fetchAdj(cid) {
+    var q = A.S.db().collection("stockadj");
+    if (cid) q = q.where("customerId", "==", cid);
+    return q.get().then(function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; x.kind = "adj"; return x; }); }, function () { return Array.isArray(I.adj) ? I.adj : []; });
+  }
+  function allTrs() { return (Array.isArray(I.trs) ? I.trs : []).concat(Array.isArray(I.adj) ? I.adj : []); }
   function build(moves, exclude, trs) {
     var B = {};
     function bucket(m, it, wh, ik, loc) {
@@ -118,7 +128,7 @@
     }
     sortMoves(moves.concat(trList(trs).map(function (t) { return Object.assign({ isTr: true }, t); }))).forEach(function (m) {
       if (exclude && m.id === exclude) return;
-      if (m.isTr) return moveTr(m);
+      if (m.isTr) return m.kind === "adj" ? adjTr(m) : moveTr(m);
       if (!m.customerId || !m.date) return;
       var wh = m.warehouse || "";
       (m.items || []).forEach(function (it) {
@@ -166,6 +176,22 @@
         });
       });
     });
+    function adjTr(t) {
+      (t.lines || []).forEach(function (ln) {
+        var d = Number(ln.diff) || 0;
+        if (!ln.ik || Math.abs(d) < 1e-9) return;
+        var wh = ln.wh || "", loc = locOf(ln.loc), b = B[t.customerId + "|" + wh + "|" + ln.ik + "|" + loc] || bucket(t, ln, wh, ln.ik, loc);
+        var pp = b.qty > 1e-9 && b.cbm > 0 ? b.cbm / b.qty : Number(ln.cbmEa) || 0, c = Math.abs(d) * pp;
+        if (d > 0) {
+          b.qty += d; b.cbm += c;
+          if (!b.first) b.first = t.date;
+          if (!b.l && ln.l) { b.l = ln.l; b.w = ln.w; b.h = ln.h; }
+        } else { b.qty += d; b.cbm -= c; if (Math.abs(b.qty) < 1e-9) { b.qty = 0; b.cbm = 0; } }
+        b.last = t.date;
+        var lbl = "stock count " + (t.no || "");
+        b.ev.push({ date: t.date, no: t.no || "", id: t.countId || t.id, tr: true, adj: true, type: d > 0 ? "mvin" : "mvout", qty: Math.abs(d), cbm: c, from: lbl, to: lbl });
+      });
+    }
     function moveTr(t) {
       (t.lines || []).forEach(function (ln) {
         var q = units(ln);
@@ -346,7 +372,7 @@
 
   // ------------------------------------------------------------------ data for the pages
 
-  function buckets() { return Array.isArray(I.moves) ? build(I.moves, null, I.trs) : []; }
+  function buckets() { return Array.isArray(I.moves) ? build(I.moves, null, allTrs()) : []; }
   function match(b) {
     if (I.wh !== "all" && b.wh !== I.wh) return false;
     if (I.cust !== "all" && b.cust !== I.cust) return false;
@@ -510,7 +536,7 @@
   // ------------------------------------------------------------------ 8.9.11 warehouse report (each warehouse and overall)
   /** the last move that brought a batch to where it is now: "moved 10 Dec from A-01-01" */
   function lastMove(b) {
-    for (var i = b.ev.length - 1; i >= 0; i--) if (b.ev[i].type === "mvin") return b.ev[i];
+    for (var i = b.ev.length - 1; i >= 0; i--) if (b.ev[i].type === "mvin" && !b.ev[i].adj) return b.ev[i];
     return null;
   }
   function ageDays(ds) { if (!ds) return 0; var t = new Date(); t.setHours(12, 0, 0, 0); return Math.max(0, Math.round((t - dms(ds)) / 864e5)); }
@@ -655,7 +681,7 @@
     if (!b) return back("#/inv", "Stock") + '<div class="card empty"><b>Item not found</b></div>';
     var bq = 0, bc = 0, rows = b.ev.map(function (v) {
       var s = sgn(v); bq += s * v.qty; bc += s * v.cbm;
-      return '<tr data-href="' + (v.tr ? "#/mv/t/" : "#/wh/m/") + e(v.id) + '" style="cursor:pointer"><td>' + e(A.fmtDate(v.date)) + "</td><td>" + e(v.no) + "</td><td>" + (v.tr ? '<span class="status mvx-tag">⇄ ' + (s < 0 ? "Moved to " + e(v.to) : "Moved from " + e(v.from)) + "</span>" : v.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>') +
+      return '<tr data-href="' + (v.adj ? "#/count/c/" : v.tr ? "#/mv/t/" : "#/wh/m/") + e(v.id) + '" style="cursor:pointer"><td>' + e(A.fmtDate(v.date)) + "</td><td>" + e(v.no) + "</td><td>" + (v.adj ? '<span class="status mvx-tag">📋 Stock count ' + (s < 0 ? "−" : "+") + "</span>" : v.tr ? '<span class="status mvx-tag">⇄ ' + (s < 0 ? "Moved to " + e(v.to) : "Moved from " + e(v.from)) + "</span>" : v.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>') +
         '</td><td class="r in">' + (s > 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r out">' + (s < 0 ? e(fq(v.qty, b.per)) : "") + '</td><td class="r"><b>' + e(fq(bq, b.per)) + '</b></td><td class="r">' + n3(bc) + "</td></tr>";
     });
     return back("#/inv", "Stock") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
@@ -749,7 +775,7 @@
     I.qt = setTimeout(function () { A.route(); var s = document.querySelector('[data-inv="q"]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 350);
   });
 
-  window.EZInv = { shelfMax: shelfMax, capCheck: capCheck, capGuard: capGuard, lastMove: lastMove, ageDays: ageDays, mvText: function (t) { A = A || window.EZApp; return mvText(t); }, whRepData: function (l, cid) { A = A || window.EZApp; return whRepData(l, cid); }, verify: verify, problemText: problemText, trsFor: trsFor, follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); },
+  window.EZInv = { shelfMax: shelfMax, capCheck: capCheck, capGuard: capGuard, lastMove: lastMove, ageDays: ageDays, mvText: function (t) { A = A || window.EZApp; return mvText(t); }, whRepData: function (l, cid) { A = A || window.EZApp; return whRepData(l, cid); }, verify: verify, problemText: problemText, trsFor: trsFor, follow: follow, sgn: sgn, live: function () { return buckets(); }, stockFor: stockFor, stockCust: stockCust, skuBase: skuBase, stockAt: stockAt, itemKey: itemKey, keyOf: keyOf, baseOf: baseOf, expOk: expOk, daysTo: daysTo, expChip: expChip, expiring: expiring, locOf: locOf, units: units, parts: parts, palletLoc: palletLoc, pidList: pidList, fq: fq, canInv: function () { return canInv(); }, build: function (m, x, t) { A = A || window.EZApp; return build(m, x, t); }, fetchTrs: fetchTrs, sortB: function (l) { return sortB(l); }, pkgName: function (k) { A = A || window.EZApp; return pkgName(k); },
     locations: function (wh) { var m = {}; buckets().forEach(function (b) { if (b.loc && (!wh || b.wh === wh)) m[b.loc] = true; }); return Object.keys(m).sort(); } };
 
   /** 8.9.2 (owner): phone pop-ups to the managers when customer goods are 30 / 7 days from expiry and when they expire.
@@ -823,7 +849,12 @@
       A = window.EZApp;
       I.moves = null;
       I.trs = null;
+      I.adj = null;
       if (!canInv()) return;
+      add(A.S.db().collection("stockadj").onSnapshot(function (s) {
+        I.adj = s.docs.map(function (d) { var x = d.data(); x.id = d.id; x.kind = "adj"; return x; });
+        A.refresh();
+      }, function () { I.adj = []; }));
       add(A.S.db().collection("whtransfers").onSnapshot(function (s) {
         I.trs = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         A.refresh();

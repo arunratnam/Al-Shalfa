@@ -429,6 +429,7 @@
           '<button class="btn" data-scan="relabel" data-id="' + e(m.id) + '">🏷️ Print label again</button></div>' +
           '<div class="section-title"><h2>Movements</h2><span class="sub" style="margin:0">' + ev.length + "</span></div>" +
           (ev.length ? '<div class="list">' + ev.map(function (x) {
+            if (x.adj) return '<a class="item" href="#/count/c/' + e(x.id) + '"><div class="main"><div class="t">📋 ' + e(x.from) + '</div><div class="s">' + e(A.fmtDate(x.date)) + "</div></div>" + '<div class="amt">' + (x.type === "mvin" ? "+" : "−") + e(fq(x.qty, per)) + "</div></a>";
             if (x.tr) return '<a class="item" href="#/mv/t/' + e(x.id) + '"><div class="main"><div class="t">⇄ ' + e(x.no) + " · " + (x.type === "mvin" ? "moved from " + e(x.from) : "moved to " + e(x.to)) + '</div><div class="s">' + e(A.fmtDate(x.date)) + "</div></div>" +
               '<div class="amt">' + (x.type === "mvin" ? "+" : "−") + e(fq(x.qty, per)) + "</div></a>";
             return '<a class="item mv-' + x.type + '" href="#/wh/m/' + e(x.id) + '"><div class="main"><div class="t">' + (x.type === "in" ? "▼ IN " : "▲ OUT ") + e(x.no) + '</div><div class="s">' + e(A.fmtDate(x.date)) + "</div></div>" +
