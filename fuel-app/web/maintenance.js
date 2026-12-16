@@ -951,53 +951,153 @@
   // ------------------------------------------------------------------ 8.9.20 report to accounts / boss (owner)
 
   /** 8.9.23 one job as a PDF (details, problem photos, company, work done + after photos) – to send to the company or share after it is done. No KD. */
+  /** 8.9.108 (owner / IT: "this report looks messy – very attractive, well organised, highly professional"): one-job report.
+   *  Page 1 = summary: header with logo, title band with status, 1 details grid, 2 problem, 3 timeline table, 4 work done, 5 sign-off
+   *  (checked + signature | verified by EZ Management + company stamp). Then photo evidence pages: before / after, 3 equal framed cells a row,
+   *  each photo fitted and centred with a caption. Small header + footer (company · job no · page x of y) on every page. */
   function jobPdf(j, share) {
     var jsPDF = window.jspdf && window.jspdf.jsPDF;
     if (!jsPDF) return A.toast("PDF maker not loaded");
     A.toast("Making the PDF…");
-    Promise.all([Promise.all((j.photoIds || []).slice(0, 6).map(getPh)), Promise.all((j.donePhotoIds || []).slice(0, 6).map(getPh))]).then(function (ph) {
-      var doc = safeDoc(new jsPDF({ unit: "mm", format: "a4", compress: true })), W = 210, M = 14, y = 16, red = [200, 16, 46];
-      doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(red[0], red[1], red[2]); doc.text((j.prio === "urgent" ? "URGENT " : "") + (isChk(j) ? "CHECK REPORT" : "MAINTENANCE JOB"), M, y);
-      doc.setFontSize(11); doc.setTextColor(40, 40, 40); doc.text((j.no || "") + "  ·  " + (A.C.companyName || ""), W - M, y, { align: "right" });
-      y += 6; doc.setDrawColor(red[0], red[1], red[2]); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); y += 8;
-      doc.setFontSize(14); doc.setTextColor(20, 20, 20); var tl = doc.splitTextToSize(j.title || "", W - 2 * M); doc.text(tl, M, y); y += tl.length * 6 + 2;
-      var kvs = [["Place", placeLabel(j) + (j.area ? " · " + j.area : "")], ["Kind", catName(j.cat)], ["Reported by", (j.reportedBy || "") + " · " + new Date(j.at).toLocaleString()],
-        ["Status", (ST[j.status] || [""])[0] + (j.verifiedAt ? " · verified" : "")], ["Company", (j.vendor || j.suggestVendor || "-") + ((j.vendorPhone || j.suggestPhone) ? " · " + (j.vendorPhone || j.suggestPhone) : "")],
-        ["Our contact", (j.assignName || "-") + (j.due ? " · due " + A.fmtDate(j.due) : "")], ["Cost / service", isChk(j) ? "-" : coverTxt(j, true)]];
-      doc.setFontSize(10);
-      kvs.forEach(function (r, i) { var x = M + (i % 2) * ((W - 2 * M) / 2); if (i % 2 === 0 && i) y += 11;
-        doc.setFont("helvetica", "normal"); doc.setTextColor(110, 110, 110); doc.text(r[0], x, y); doc.setTextColor(20, 20, 20); doc.setFont("helvetica", "bold");
-        doc.text(doc.splitTextToSize(String(r[1]), (W - 2 * M) / 2 - 4)[0], x, y + 5); });
-      y += 14;
-      var para = function (h, t) { if (!t) return; if (y > 260) { doc.addPage(); y = 16; } doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text(h, M, y); y += 5;
-        doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(20, 20, 20); var l = doc.splitTextToSize(t, W - 2 * M); doc.text(l, M, y + 1); y += l.length * 5 + 4; };
-      var pics = function (h, list) {
-        list = list.filter(Boolean); if (!list.length) return;
-        if (y > 230) { doc.addPage(); y = 16; } doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text(h, M, y); y += 3;
-        var bw = (W - 2 * M - 6) / 2, bh = 70;
-        list.forEach(function (d, i) { if (i % 2 === 0 && i) y += bh + 4; if (y + bh > 285) { doc.addPage(); y = 16; }
-          try { var pp = doc.getImageProperties(d), r = Math.min(bw / pp.width, bh / pp.height); doc.addImage(d, "JPEG", M + (i % 2) * (bw + 6), y, pp.width * r, pp.height * r); } catch (er) {} });
-        y += bh + 8;
+    Promise.all([Promise.all((j.photoIds || []).slice(0, 9).map(getPh)), Promise.all((j.donePhotoIds || []).slice(0, 12).map(getPh))]).then(function (ph) {
+      var doc = safeDoc(new jsPDF({ unit: "mm", format: "a4", compress: true })), PW = 210, M = 14, CW = PW - 2 * M, BOT = 279, y = 0;
+      var RED = [200, 16, 46], INK = [33, 37, 41], GREY = [108, 117, 125], LINE = [222, 226, 230], SOFT = [248, 249, 250], TINT = [253, 236, 239];
+      var co = A.C.companyName || "EZ Storage", chk = isChk(j), title = chk ? "CHECK REPORT" : "MAINTENANCE JOB REPORT";
+      var fmt = function (ms) { if (!ms) return "-"; var d = new Date(ms); return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+      var fill = function (c) { doc.setFillColor(c[0], c[1], c[2]); }, ink = function (c) { doc.setTextColor(c[0], c[1], c[2]); }, draw = function (c) { doc.setDrawColor(c[0], c[1], c[2]); };
+      var font = function (st, sz) { doc.setFont("helvetica", st); doc.setFontSize(sz); };
+      var smallHead = function () {
+        font("bold", 9); ink(RED); doc.text(title, M, 11); ink(GREY); font("normal", 8.5); doc.text((j.no || "") + "  |  " + co, PW - M, 11, { align: "right" });
+        draw(LINE); doc.setLineWidth(0.3); doc.line(M, 14, PW - M, 14); y = 20;
       };
-      para(isChk(j) ? "WHAT TO CHECK" : "THE PROBLEM", j.desc || "");
+      var newPage = function () { doc.addPage(); smallHead(); };
+      var need = function (h) { if (y + h > BOT) newPage(); };
+      var section = function (n, t) {
+        need(16); fill(RED); doc.rect(M, y, 1.6, 6.5, "F"); font("bold", 10.5); ink(INK); doc.text((n ? n + ".  " : "") + t.toUpperCase(), M + 4, y + 4.8);
+        draw(LINE); doc.setLineWidth(0.3); doc.line(M + 4 + doc.getTextWidth((n ? n + ".  " : "") + t.toUpperCase()) + 3, y + 3.3, PW - M, y + 3.3); y += 10;
+      };
+      var box = function (text, by) {
+        font("normal", 10); var l = doc.splitTextToSize(String(text || "-"), CW - 10), h = l.length * 5 + 8 + (by ? 6 : 0);
+        need(h); fill(SOFT); draw(LINE); doc.setLineWidth(0.3); doc.roundedRect(M, y, CW, h, 1.5, 1.5, "FD");
+        ink(INK); doc.text(l, M + 5, y + 7); if (by) { font("italic", 8.5); ink(GREY); doc.text(by, M + 5, y + h - 4); }
+        y += h + 6;
+      };
+
+      // ---- page 1 header
+      var lh = 0;
+      if (window.EZ_LOGO) { try { lh = 38 * (window.EZ_LOGO_RATIO || 134 / 308); doc.addImage(window.EZ_LOGO, "PNG", M, 9, 38, lh); } catch (er) { lh = 0; } }
+      if (!lh) { font("bold", 16); ink(RED); doc.text(co, M, 18); }
+      font("bold", 15); ink(RED); doc.text(title, PW - M, 15, { align: "right" });
+      font("bold", 11); ink(INK); doc.text(j.no || "", PW - M, 21.5, { align: "right" });
+      font("normal", 8.5); ink(GREY); doc.text("Report date: " + new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), PW - M, 27, { align: "right" });
+      fill(RED); doc.rect(M, 32, CW, 0.8, "F"); y = 38;
+
+      // ---- title band with status pill
+      var stTxt = ((ST[j.status] || [""])[0] || "").replace(/^\S+\s/, "") + (j.verifiedAt ? " - VERIFIED" : ""), ok = j.verifiedAt || j.status === "closed" || j.status === "done";
+      font("bold", 14); var tl = doc.splitTextToSize(j.title || "-", CW - 70), bh = Math.max(20, tl.length * 6 + 12);
+      fill(TINT); doc.roundedRect(M, y, CW, bh, 2, 2, "F"); fill(RED); doc.rect(M, y, 2.2, bh, "F");
+      ink(INK); doc.text(tl, M + 7, y + 8.5);
+      font("normal", 9); ink(GREY); doc.text(catName(j.cat) + "  |  " + placeLabel(j) + (j.prio === "urgent" ? "  |  URGENT" : ""), M + 7, y + bh - 4.5);
+      font("bold", 8.5); var pw = doc.getTextWidth(stTxt.toUpperCase()) + 8, pc = ok ? [25, 135, 84] : [230, 126, 34];
+      fill(pc); doc.roundedRect(PW - M - pw - 5, y + bh / 2 - 3.5, pw, 7, 3.5, 3.5, "F"); ink([255, 255, 255]); doc.text(stTxt.toUpperCase(), PW - M - 5 - pw / 2, y + bh / 2 + 1.2, { align: "center" });
+      y += bh + 8;
+
+      // ---- 1 details grid
+      section(1, "Job details");
+      var kv = [["Place", placeLabel(j) + (j.area ? " - " + j.area : "")], ["Kind of work", catName(j.cat)], ["Reported by", (j.reportedBy || "-")], ["Reported on", fmt(j.at)],
+        ["In charge (our contact)", j.assignName || "-"], ["Due date", j.due ? A.fmtDate(j.due) : "-"],
+        ["Company / team", (j.vendor || j.suggestVendor || "Our own team") + ((j.vendorPhone || j.suggestPhone) ? "  (" + (j.vendorPhone || j.suggestPhone) + ")" : "")], ["Cost / service", chk ? "-" : coverTxt(j, true)]];
+      var cw = CW / 2, rh = 12.5;
+      need(Math.ceil(kv.length / 2) * rh + 4);
+      draw(LINE); doc.setLineWidth(0.3);
+      kv.forEach(function (r, i) {
+        var x = M + (i % 2) * cw, yy = y + Math.floor(i / 2) * rh;
+        if (Math.floor(i / 2) % 2 === 0) { fill(SOFT); doc.rect(x, yy, cw, rh, "F"); }
+        doc.rect(x, yy, cw, rh, "S");
+        font("normal", 7.5); ink(GREY); doc.text(r[0].toUpperCase(), x + 3.5, yy + 4.6);
+        font("bold", 9.5); ink(INK); doc.text(doc.splitTextToSize(String(r[1]), cw - 7)[0], x + 3.5, yy + 9.6);
+      });
+      y += Math.ceil(kv.length / 2) * rh + 8;
+
+      // ---- 2 problem
+      section(2, chk ? "What to check" : "The problem");
+      box(j.desc, (ph[0].filter(Boolean).length ? ph[0].filter(Boolean).length + " photo(s) of the problem - see Photo evidence" : ""));
+
+      // ---- 3 timeline table
       var tt = steps2(j);
-      if (tt.length > 1) para("TIMELINE", tt.map(function (x) { return x[0].replace(/^\S+\s/, "") + ": " + new Date(x[1]).toLocaleString() + (x[2] ? " - " + x[2] : ""); }).join("\n") + (j.arrivedAt && j.doneAt ? "\nOn site: " + dur(j.doneAt - j.arrivedAt - (j.pauseMs || 0)) + (j.pauseMs ? " (paused " + dur(j.pauseMs) + ")" : "") : ""));
-      pics("PHOTOS – PROBLEM", ph[0]);
-      if (j.doneAt) para(isChk(j) ? "REPORT – FOUND / DONE" : "WORK DONE", (j.doneBy || "") + " · " + new Date(j.doneAt).toLocaleString() + "\n" + (j.doneNote || ""));
-      pics("PHOTOS – AFTER / EVIDENCE", ph[1]);
-      if (j.confirmedAt) para("CHECKED", (j.confirmedBy || "") + " · " + new Date(j.confirmedAt).toLocaleString() + (j.confirmNote ? " · " + j.confirmNote : "") + (j.verifiedAt ? "\nVerified by " + (j.verifiedBy || "") : ""));
-      if (j.confirmSig || j.vendorSig) {
-        if (y > 245) { doc.addPage(); y = 16; }
-        doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(red[0], red[1], red[2]); doc.text("SIGNATURES", M, y); y += 4; doc.setTextColor(20, 20, 20);
-        [[j.confirmSig, "Checked and signed: " + (j.confirmedBy || "")], [j.vendorSig, teamName(j) + ": " + (j.vendorSigName || "")]].forEach(function (sg, k) {
-          var x = M + k * ((W - 2 * M) / 2 + 2);
-          if (sg[0]) { try { doc.addImage(sg[0], "PNG", x, y, 55, 20); } catch (er) {} doc.setDrawColor(80, 80, 80); doc.line(x, y + 22, x + 70, y + 22); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(sg[1], x, y + 27); }
+      if (tt.length) {
+        section(3, "Timeline");
+        var c1 = 78, c2 = 52, th = 7;
+        need(th * (tt.length + 1) + 12);
+        fill(INK); doc.rect(M, y, CW, th, "F"); font("bold", 8.5); ink([255, 255, 255]);
+        doc.text("STEP", M + 7, y + 4.8); doc.text("DATE & TIME", M + c1 + 3, y + 4.8); doc.text("BY", M + c1 + c2 + 3, y + 4.8); y += th;
+        tt.forEach(function (x, i) {
+          if (i % 2) { fill(SOFT); doc.rect(M, y, CW, th, "F"); }
+          draw(LINE); doc.line(M, y + th, PW - M, y + th);
+          var last = i === tt.length - 1; fill(last ? [25, 135, 84] : RED); doc.circle(M + 3.5, y + th / 2, 1.1, "F");
+          font(last ? "bold" : "normal", 9); ink(INK);
+          doc.text(doc.splitTextToSize(x[0].replace(/^\S+\s/, ""), c1 - 9)[0], M + 7, y + 4.8);
+          doc.text(fmt(x[1]), M + c1 + 3, y + 4.8); doc.text(doc.splitTextToSize(x[2] || "-", CW - c1 - c2 - 5)[0], M + c1 + c2 + 3, y + 4.8);
+          y += th;
         });
-        if (j.confirmSig) EZPdf.coStamp(doc, M + 60, y + 11, 24);
-        y += 34;
+        if (j.arrivedAt && j.doneAt) { font("bold", 9); ink(RED); doc.text("Time on site: " + dur(j.doneAt - j.arrivedAt - (j.pauseMs || 0)) + (j.pauseMs ? "   (paused " + dur(j.pauseMs) + ")" : ""), PW - M, y + 5, { align: "right" }); y += 7; }
+        y += 6;
       }
-      var n = doc.getNumberOfPages();
-      for (var pg = 1; pg <= n; pg++) { doc.setPage(pg); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text((j.no || "") + " · " + (A.C.companyName || "") + " · page " + pg + " of " + n, W / 2, 292, { align: "center" }); }
+
+      // ---- 4 work done
+      var n = tt.length ? 4 : 3;
+      if (j.doneAt) { section(n++, chk ? "Report - found / done" : "Work done"); box(j.doneNote, "By " + (j.doneBy || "-") + "  |  " + fmt(j.doneAt) + (ph[1].filter(Boolean).length ? "  |  " + ph[1].filter(Boolean).length + " photo(s) - see Photo evidence" : "")); }
+
+      // ---- 5 sign-off
+      if (j.confirmedAt || j.verifiedAt || j.confirmSig || j.vendorSig) {
+        section(n++, "Sign-off");
+        var sh = 44, half = (CW - 6) / 2; need(sh + 4);
+        var card = function (x, head, sig, name, when, stamp) {
+          fill([255, 255, 255]); draw(LINE); doc.setLineWidth(0.3); doc.roundedRect(x, y, half, sh, 1.5, 1.5, "FD");
+          fill(SOFT); doc.rect(x + 0.2, y + 0.2, half - 0.4, 7, "F"); font("bold", 8); ink(GREY); doc.text(head.toUpperCase(), x + 4, y + 5);
+          if (sig) { try { doc.addImage(sig, "PNG", x + 4, y + 10, 48, 17); } catch (er) {} }
+          if (stamp) EZPdf.coStamp(doc, x + half - 17, y + 20, 24);
+          draw([150, 150, 150]); doc.line(x + 4, y + 30, x + half - 4, y + 30);
+          font("bold", 9.5); ink(INK); doc.text(name || "-", x + 4, y + 35.5); font("normal", 8); ink(GREY); doc.text(when || "", x + 4, y + 40);
+        };
+        if (j.vendorSig && !j.confirmSig) card(M, teamName(j) + " - signature", j.vendorSig, j.vendorSigName, fmt(j.doneAt), false);
+        else card(M, "Work checked & signed", j.confirmSig, j.confirmedBy, j.confirmedAt ? fmt(j.confirmedAt) + (j.confirmNote ? " - " + j.confirmNote : "") : "", false);
+        card(M + half + 6, "Verified - EZ Management", null, j.verifiedAt ? (j.verifiedBy || "EZ Management") : "Waiting for verification", j.verifiedAt ? fmt(j.verifiedAt) : "", !!j.verifiedAt);
+        y += sh + 6;
+        if (j.vendorSig && j.confirmSig) {
+          need(sh + 4); card(M, teamName(j) + " - signature", j.vendorSig, j.vendorSigName, fmt(j.doneAt), false); y += sh + 6;
+        }
+      }
+
+      // ---- photo evidence
+      var grid = function (head, list) {
+        list = list.filter(Boolean); if (!list.length) return;
+        var gap = 4, w = (CW - 2 * gap) / 3, h = 66, cap = 6;
+        section(0, head + "  (" + list.length + ")");
+        list.forEach(function (d, i) {
+          var col = i % 3; if (col === 0 && i) y += h + cap + gap;
+          if (y + h + cap > BOT) { newPage(); section(0, head + " (continued)"); }
+          var x = M + col * (w + gap);
+          fill(SOFT); draw(LINE); doc.setLineWidth(0.3); doc.rect(x, y, w, h, "FD");
+          try { var pp = doc.getImageProperties(d), r = Math.min((w - 2) / pp.width, (h - 2) / pp.height), iw = pp.width * r, ih = pp.height * r;
+            doc.addImage(d, "JPEG", x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); } catch (er) {}
+          font("normal", 7.5); ink(GREY); doc.text(head.split(" ")[0] + " photo " + (i + 1), x + w / 2, y + h + 4, { align: "center" });
+        });
+        y += h + cap + 8;
+      };
+      if (ph[0].filter(Boolean).length || ph[1].filter(Boolean).length) {
+        if (y > 150) newPage(); else y += 4;
+        font("bold", 13); ink(RED); doc.text("PHOTO EVIDENCE", M, y + 2); y += 9;
+        grid(chk ? "Before - what to check" : "Before - the problem", ph[0]);
+        grid(chk ? "After - found / done" : "After - work done", ph[1]);
+      }
+
+      // ---- footer on every page
+      var np = doc.getNumberOfPages();
+      for (var pg = 1; pg <= np; pg++) {
+        doc.setPage(pg); fill(RED); doc.rect(M, 285, CW, 0.5, "F"); font("normal", 7.5); ink(GREY);
+        doc.text(co + "  |  Maintenance", M, 290); doc.text(j.no || "", PW / 2, 290, { align: "center" }); doc.text("Page " + pg + " of " + np, PW - M, 290, { align: "right" });
+      }
       var blob = doc.output("blob"), name = (j.no || "Maintenance") + " " + String(j.title || "").replace(/[^\w ]+/g, "").slice(0, 40) + ".pdf";
       if (share) A.shareFile(blob, name, (j.no || "") + " " + (j.title || "")); else A.saveFile(blob, name);
     }).catch(function (er) { A.toast(er.message || "Couldn't make the PDF"); });
