@@ -130,3 +130,8 @@ exports.quickmove = qm.quickmove;
 const wa = require("./whatsapp");
 exports.waHook = wa.waHook;
 exports.whatsapp = wa.whatsapp;
+
+// 8.9.102 Morning stock summary email (read-only): stockMailDaily (08:00 Kuwait), stockMail (callable test, main owner)
+const sm = require("./stockmail");
+exports.stockMailDaily = sm.stockMailDaily;
+exports.stockMail = sm.stockMail;

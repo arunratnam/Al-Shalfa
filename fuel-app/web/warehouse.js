@@ -1915,11 +1915,12 @@
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell the owner." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 3 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
-      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>FEFO</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
+      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>FEFO</th><th>Min · ❄</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
           var cb = itemCbm(x);
           return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b>" + (x.barcode ? '<div class="wh-skuc">▮▮ ' + e(x.barcode) + "</div>" : "") + "</td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
             "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") + "</td><td>" + (x.rcv ? e(A.fmtDate(x.rcv)) : "—") + "</td><td>" + (x.fefo ? '<span class="chip">📅 FEFO</span>' : "—") +
+            "</td><td>" + (Number(x.min) > 0 ? "Min " + e(x.min) + (itemStock(x).qty < Number(x.min) - 1e-9 ? ' <span class="chip" style="background:#7048e8;color:#fff">📉 Low</span>' : "") : "—") + (x.frozen ? ' <span class="chip">❄ Frozen</span>' : "") +
             '</td><td class="r">' + itemStockCell(x) + '</td><td><div class="row" style="flex-wrap:nowrap;gap:6px">' +
             (x.active !== false ? '<button class="btn small" data-wa="item-in" data-id="' + e(x.id) + '">📥 Receive</button>' : "") +
             (itemStock(x).qty > 1e-9 ? '<button class="btn small primary" data-wa="item-out" data-id="' + e(x.id) + '">📤 Release</button>' : "") +
@@ -1944,6 +1945,9 @@
       // 8.9.2 (owner): no expiry date on the item – each shipment has its own, typed on the Goods IN line
       A.field("rcv", "📥 Received date (optional)", "date", x.rcv || "", "") +
       '<label class="check"><input type="checkbox" name="fefo"' + (x.fefo ? " checked" : "") + "><span>📅 Has an expiry date (FEFO) – Goods IN must type it, Goods OUT takes the earliest first</span></label>" +
+      // 8.9.102 (owner / IT: morning stock email): a minimum for "low stock" and a frozen tick
+      A.field("min", "📉 Minimum in store (optional – packages, all warehouses; below it = low stock in the morning email)", "number", Number(x.min) > 0 ? x.min : "", 'inputmode="decimal" min="0" step="any"') +
+      '<label class="check"><input type="checkbox" name="frozen"' + (x.frozen ? " checked" : "") + "><span>❄ Frozen goods – listed under frozen in the morning stock email</span></label>" +
       (!isNew ? '<label class="check"><input type="checkbox" name="active"' + (x.active === false ? "" : " checked") + "><span>In use (untick to hide it from Goods IN / OUT)</span></label>" : "") +
       '<div id="item-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row">' + (!isNew && A.isAdmin && A.isAdmin() ? '<button type="button" class="btn bad" data-idel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
@@ -1970,7 +1974,7 @@
         ev.preventDefault(); ev.stopPropagation();
         var g = function (k) { var i = f.querySelector('[name="' + k + '"]'); return i ? i.value.trim() : ""; };
         var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
-          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: g("rcv"), exp: "", fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
+          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: g("rcv"), exp: "", fefo: !!f.querySelector('[name="fefo"]').checked, min: Number(g("min")) > 0 ? Number(g("min")) : 0, frozen: !!f.querySelector('[name="frozen"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
           at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
         if (!v.code || !v.name) { msg.hidden = false; msg.textContent = "Please type the item code and the name."; return; }
         var dup = custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.code).toUpperCase() === v.code; })[0];

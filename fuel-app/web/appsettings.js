@@ -36,9 +36,66 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      shelfCard() + mfgCard() + itemsCard() + qmCard() +
+      shelfCard() + mfgCard() + itemsCard() + smCard() + qmCard() +
       '<div class="section-title"><h2>💬 WhatsApp connection</h2></div><a class="card item" href="#/wa/set"><div class="main"><b>Company WhatsApp inside the app</b><span>Connect Meta\'s WhatsApp Business Platform: chats, auto-reply, goods notes to customers</span></div><div class="side">›</div></a>';
   }
+  // 8.9.102 Morning stock email (mailkeys/stock – main owner only; server: functions/stockmail.js, 08:00 Kuwait time, read-only)
+  var M = { cfg: null, unsub: null, uid: "" };
+  function smWatch() {
+    var uid = (A.st.user || {}).uid;
+    if (M.unsub && M.uid === uid) return;
+    if (M.unsub) M.unsub();
+    M.uid = uid; M.cfg = null;
+    M.unsub = A.S.db().collection("mailkeys").doc("stock").onSnapshot(function (s) { M.cfg = s.exists ? s.data() : {}; A.refresh(); },
+      function () { M.cfg = { rulesErr: true }; A.refresh(); });
+  }
+  function smCard() {
+    smWatch();
+    var c = M.cfg, h = '<div class="section-title"><h2>📧 Morning stock email</h2></div>';
+    if (!c) return h + '<div class="card empty">Loading…</div>';
+    if (c.rulesErr) return h + '<div class="card banner bad">The new Firebase rules are not published yet – run EZ-server-update.bat on the PC.</div>';
+    var on = c.on === true;
+    return h + '<div class="card stack">' +
+      '<p class="sub" style="margin:0">Every morning at <b>8:00</b> the server emails a stock summary: <b>expired / expiring goods</b>, <b>❄ frozen goods</b> per warehouse and <b>📉 low stock</b> (items below the minimum on each customer\'s Item list). Read-only – it changes nothing. The subject says <b>ACTION NEEDED</b> or <b>All OK</b>.</p>' +
+      '<div class="as-fmts">' + [[true, "On", "Email every morning at 8:00."], [false, "Off", "No email."]].map(function (f) {
+        return '<button type="button" class="card as-fmt' + (on === f[0] ? " on" : "") + '" data-sm="on" data-v="' + (f[0] ? "1" : "0") + '"><b class="as-tt">' + f[1] + '</b><span class="as-tx">' + f[2] + '</span><span class="as-pick">' + (on === f[0] ? "✓ In use" : "Use this") + "</span></button>";
+      }).join("") + "</div>" +
+      '<div class="field"><label for="sm-from">Gmail address that sends it</label><input id="sm-from" type="email" autocomplete="off" name="sm-from-x" value="' + e(c.from || "") + '" placeholder="name@gmail.com"></div>' +
+      '<div class="field"><label for="sm-pass">Gmail app password (16 letters)' + (c.pass ? " · saved ✓ – leave empty to keep it" : "") + '</label><input id="sm-pass" type="password" autocomplete="new-password" name="sm-pass-x" placeholder="' + (c.pass ? "•••• •••• •••• ••••" : "abcd efgh ijkl mnop") + '"></div>' +
+      '<p class="sub" style="font-size:12.5px;margin:0">Make it once: Google account → Security → 2-Step Verification on → <b>myaccount.google.com/apppasswords</b> → name it "EZ stock" → copy the 16 letters here. Never send it in chat.</p>' +
+      '<div class="field"><label for="sm-to">Send to (one or more emails, comma)</label><input id="sm-to" type="text" autocomplete="off" value="' + e(c.to || "") + '" placeholder="same as the Gmail address"></div>' +
+      '<div class="field"><label for="sm-days">Expiring = within how many days</label><input id="sm-days" type="number" inputmode="numeric" min="1" max="180" value="' + e(c.days || 30) + '"></div>' +
+      '<div class="btn-row"><button type="button" class="btn primary" data-sm="save">Save</button><button type="button" class="btn" data-sm="test">📧 Send a test now</button></div>' +
+      (c.lastAt ? '<div class="banner ' + (c.lastOk ? "good" : "bad") + '" style="font-size:13px">' + (c.lastOk ? "✅ Last sent " : "⚠ Last try ") + e(A.fmtDate(A.dateOf(c.lastAt))) + " " + e(new Date(c.lastAt).toTimeString().slice(0, 5)) + " – " + e(c.lastMsg || "") + "</div>" : "") +
+      "</div>";
+  }
+  function smSave(o, msg) {
+    o.at = Date.now(); o.by = (A.st.user || {}).name || "";
+    return A.S.db().collection("mailkeys").doc("stock").set(o, { merge: true }).then(function () { if (msg) A.toast(msg); })
+      .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); throw x; });
+  }
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest && ev.target.closest("[data-sm]");
+    if (!el || !A || !can()) return;
+    var a = el.getAttribute("data-sm");
+    if (a === "on") return void smSave({ on: el.getAttribute("data-v") === "1" }, el.getAttribute("data-v") === "1" ? "📧 Morning stock email on (8:00)" : "Morning stock email off").catch(function () {});
+    var from = (document.getElementById("sm-from").value || "").trim(), pass = (document.getElementById("sm-pass").value || "").replace(/\s+/g, ""),
+      to = (document.getElementById("sm-to").value || "").trim(), days = Math.min(180, Math.max(1, Math.round(Number(document.getElementById("sm-days").value) || 30)));
+    if (from && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(from)) { A.toast("Type the full Gmail address"); return; }
+    if (pass && pass.length !== 16) { A.toast("The app password is 16 letters – not your normal Gmail password"); return; }
+    if (to && to.split(/[,;\s]+/).filter(Boolean).some(function (x) { return !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); })) { A.toast("Check the 'Send to' emails"); return; }
+    var o = { from: from, to: to, days: days };
+    if (pass) o.pass = pass;
+    var p = smSave(o, a === "save" ? "Saved" : "");
+    if (a !== "test") return void p.catch(function () {});
+    p.then(function () {
+      A.toast("Sending…");
+      return A.S.callFn("stockMail", { op: "test" });
+    }).then(function (r) {
+      if (r && r.ok) A.toast("📧 Sent to " + (r.to || []).join(", ") + " – check the inbox", 6000);
+      else A.toast("⚠ " + ((r && r.msg) || "Not sent"), 7000);
+    }).catch(function (x) { if (x) A.toast(x.noServer ? "The server part is not deployed yet – run EZ-server-update.bat" : x.message || "Not sent"); });
+  });
   // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main owner only; server: functions/quickmove.js)
   var Q = { cfg: null, out: [], log: [], subs: [], uid: "" };
   function qmWatch() {
