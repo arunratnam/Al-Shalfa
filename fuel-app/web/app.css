@@ -3176,3 +3176,8 @@ html[data-theme="dark"] .rn-ppl span { background: rgba(255,90,110,.14); color: 
 .sc-t td:first-child { min-width: 150px; }
 .sc-t .sc-pl { color: var(--ink); }
 .sc-t td.r, .sc-t th.r { white-space: nowrap; }
+/* 8.9.97 Stock count chip on the Stock page */
+.sc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 999px; background: linear-gradient(135deg, #c8102e, #e8475f); color: #fff !important; font-weight: 700; text-decoration: none; box-shadow: 0 4px 12px rgba(200,16,46,.3); white-space: nowrap; }
+.sc-chip i { font-style: normal; background: rgba(255,255,255,.25); border-radius: 999px; padding: 1px 8px; font-size: .85em; }
+.sc-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.sc-chip.alt { background: linear-gradient(135deg, #1f2a44, #3b4a6b); box-shadow: 0 4px 12px rgba(31,42,68,.3); }

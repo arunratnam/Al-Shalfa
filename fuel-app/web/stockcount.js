@@ -57,7 +57,7 @@
   // ------------------------------------------------------------------ home
 
   function viewHome() {
-    var h = '<div class="mvx-hero sc-hero"><div class="sc-hero-ic">📋</div><h1>Stock count</h1><p>Count every customer’s goods – shelf by shelf or customer by customer. The owner approves the differences, then the app’s stock is exactly what you counted.</p></div>';
+    var h = back("#/inv", "Stock") + '<div class="mvx-hero sc-hero"><div class="sc-hero-ic">📋</div><h1>Stock count</h1><p>Count every customer’s goods – shelf by shelf or customer by customer. The owner approves the differences, then the app’s stock is exactly what you counted.</p></div>';
     if (K.err) h += '<div class="banner warn">' + e(K.err) + "</div>";
     if (!K.list) return h + '<div class="card empty"><b>Loading…</b></div>';
     if (canStart()) h += '<div class="btn-row" style="margin:0 0 14px"><button class="btn primary" data-sc="start">＋ Start a stock count</button></div>';
@@ -504,6 +504,9 @@
     }
   });
 
+  // 8.9.97: no own More tile – opened from the Stock page (owner: "too many tiles")
+  window.EZCount = { can: function () { A = window.EZApp; return canCount(); }, open: function () { return (K.list || []).filter(function (c) { return c.status === "counting"; }).length; } };
+
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {
@@ -526,12 +529,6 @@
         K.cur = null;
         return viewHome();
       }
-    },
-    menu: function () {
-      A = window.EZApp;
-      if (!canCount()) return [];
-      var open = (K.list || []).filter(function (c) { return c.status === "counting"; }).length;
-      return [{ href: "#/count", label: "Stock count", icon: A.ICON.list || A.ICON.box, note: open ? "● " + open + " count open – count shelf by shelf or by customer" : "Count every customer’s goods · owner approves the differences" }];
     },
     // keep typed counts on screen while other data arrives
     holdRefresh: function (hash) { return /^#\/count\/c\/[^/]+\/(s|u)\//.test(hash) && !!document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName) && !!document.activeElement.closest(".sc-row, .sc-bar, main"); },

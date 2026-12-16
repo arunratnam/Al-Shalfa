@@ -484,7 +484,11 @@
     if (!canInv()) return '<div class="card empty"><b>Stock is not available for your account.</b></div>';
     if (!I.moves) return '<h1>Stock</h1><div class="card empty"><b>Loading the stock…</b></div>';
     if (I.moves.err) return '<h1>Stock</h1><div class="banner bad">' + e(I.moves.err) + "</div>";
-    var h = '<div class="spread"><h1>Stock</h1><span class="sub" style="margin:0">' + "All staff" + "</span></div>" +
+    var h = '<div class="spread"><h1>Stock</h1><span class="sub" style="margin:0">All staff</span></div>' +
+      // 8.9.97: stock, stock count and customer start CBM in one place (owner: "easy access")
+      ((window.EZCount && EZCount.can()) || (A.isMainOwner && A.isMainOwner()) ? '<div class="sc-quick">' +
+        (window.EZCount && EZCount.can() ? '<a class="sc-chip" href="#/count">📋 Stock count' + (EZCount.open() ? " <i>● " + EZCount.open() + " open</i>" : "") + "</a>" : "") +
+        (A.isMainOwner && A.isMainOwner() ? '<a class="sc-chip alt" href="#/cap">🏁 Customer start CBM</a>' : "") + "</div>" : "") +
       '<p class="sub">Remaining stock from every Goods IN / OUT note – all customers, one customer or one warehouse. Choose below, then PDF / Excel.</p>' + tabs() + filters();
     if (I.tab === "report") return h + viewReport();
     if (I.tab === "loc") return h + viewLocations();
@@ -830,7 +834,7 @@
     },
     menu: function () {
       A = window.EZApp;
-      return canInv() ? [{ href: "#/inv", label: "Stock", icon: A.ICON.box || A.ICON.list, note: "Remaining stock by customer and warehouse · expiry (FEFO) · PDF / Excel" }] : [];
+      return canInv() ? [{ href: "#/inv", label: "Stock", icon: A.ICON.box || A.ICON.list, note: "Remaining stock by customer and warehouse · expiry (FEFO) · stock count · PDF / Excel" + (window.EZCount && EZCount.can() && EZCount.open() ? " · ● count open" : "") }] : [];
     },
     // 8.7.32: expiry alert on Home / dashboard for warehouse people and the office (expired or ≤ 30 days)
     bannersHigh: true, // 8.9.30: right after the announcement / expiry sliders, before the task board
