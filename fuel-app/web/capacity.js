@@ -59,7 +59,11 @@
           var since = 0, inC = 0, outC = 0;
           r.ev.forEach(function (v) { if ((v.date || "") > (r.s.date || "")) { if (v.type === "in" || v.type === "mvin") inC += num(v.cbm); else outC += num(v.cbm); } });
           since = inC - outC;
-          r.inC = inC; r.outC = outC; r.now = num(r.s.cbm) + since; r.sqm = num(r.s.sqm); r.typed = true;
+          // 8.9.98: shipments typed by hand after the start (not on a Goods IN / OUT note), by date
+          var addIn = 0, addOut = 0;
+          (r.s.adds || []).forEach(function (x) { if (num(x.cbm) < 0) addOut -= num(x.cbm); else addIn += num(x.cbm); });
+          r.addIn = addIn; r.addOut = addOut; r.addN = (r.s.adds || []).length;
+          r.inC = inC; r.outC = outC; r.now = num(r.s.cbm) + addIn - addOut + since; r.sqm = num(r.s.sqm); r.typed = true;
         } else { r.now = r.app; r.sqm = 0; r.typed = false; }
         if (Math.abs(r.now) < 0.0005) r.now = 0;
         return r;
@@ -179,7 +183,7 @@
     if (open) {
       c += list.length ? '<div class="cap-list">' + list.map(function (r) {
         return '<button class="cap-row" data-cap="cust" data-v="' + e(r.key) + '"><span><b>' + e(r.name || "Customer") + "</b><small>" +
-          (r.typed ? "Start " + f3(r.s.cbm) + " CBM on " + e(A.fmtDate(r.s.date)) + (r.inC || r.outC ? " · +" + f3(r.inC) + " IN · −" + f3(r.outC) + " OUT since" : " · no notes since") : "From the app's goods notes (no start CBM)") +
+          (r.typed ? "Start " + f3(r.s.cbm) + " CBM on " + e(A.fmtDate(r.s.date)) + (r.addN ? " · " + r.addN + " added by date (+" + f3(r.addIn) + (r.addOut ? " −" + f3(r.addOut) : "") + ")" : "") + (r.inC || r.outC ? " · +" + f3(r.inC) + " IN · −" + f3(r.outC) + " OUT since" : " · no notes since") : "From the app's goods notes (no start CBM)") +
           "</small></span><span class=\"cap-n\"><b>" + f3(r.now) + "</b> CBM" + (r.sqm ? "<small>" + f0(r.sqm) + " SQM</small>" : "") + "</span></button>";
       }).join("") + "</div>" : '<div class="sub">No customer goods here yet.</div>';
       c += '<button class="btn small" data-cap="add" data-v="' + e(w.id) + '">+ Add customer start CBM</button>';
@@ -306,6 +310,53 @@
     });
   }
 
+  // 8.9.98 (owner: "customers bring goods many times – add CBM again, date wise"): extra shipments by date on a customer's start
+  function addsBox(st) {
+    var list = (st.adds || []).slice().sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); });
+    var tot = num(st.cbm);
+    return '<div class="cap-adds"><b>📦 More shipments (by date)</b>' +
+      '<table class="cap-at"><tr><td>' + e(A.fmtDate(st.date)) + "</td><td>Start</td><td class=\"r\">" + f3(st.cbm) + "</td><td class=\"r\">" + f3(tot) + "</td><td></td></tr>" +
+      list.map(function (x) {
+        tot += num(x.cbm);
+        return "<tr><td>" + e(A.fmtDate(x.date)) + "</td><td>" + (num(x.cbm) < 0 ? "− Taken out" : "＋ Brought in") + (x.note ? "<small>" + e(x.note) + "</small>" : "") + '</td><td class="r ' + (num(x.cbm) < 0 ? "neg" : "pos") + '">' + (num(x.cbm) < 0 ? "−" + f3(-num(x.cbm)) : "+" + f3(x.cbm)) +
+          '</td><td class="r">' + f3(tot) + '</td><td><button class="link" data-capx="' + e(x.id) + '" aria-label="Remove">×</button></td></tr>';
+      }).join("") + "</table>" +
+      '<div class="cap-addf"><div class="chips"><button type="button" class="chip on" data-capk="in">＋ Brought in</button><button type="button" class="chip" data-capk="out">− Taken out</button></div>' +
+      '<div class="grid2">' + A.field("cap-ad", "Date", "date", A.today(), "") + A.field("cap-ac", "CBM", "number", "", 'inputmode="decimal" step="0.001" min="0"') + "</div>" +
+      A.field("cap-an", "Note (optional)", "text", "", 'placeholder="e.g. 2nd shipment, container no."') +
+      '<button class="btn small primary" id="cap-addgo" type="button">＋ Add this shipment</button>' +
+      '<p class="sub" style="margin:0;font-size:12px">Only for shipments NOT made as a Goods IN / OUT note in the app – a note is already counted by itself.</p></div></div>';
+  }
+  function wireAdds(st, cid, w, nm, done, fail) {
+    if (!st) return;
+    var key = cid + "|" + w, kind = "in";
+    Array.prototype.forEach.call(document.querySelectorAll(".scrim [data-capk]"), function (b) {
+      b.onclick = function () { kind = b.getAttribute("data-capk"); Array.prototype.forEach.call(document.querySelectorAll(".scrim [data-capk]"), function (x) { x.classList.toggle("on", x === b); }); };
+    });
+    function put(adds, msg) {
+      var o = { start: {} }; o.start[key] = { adds: adds };
+      return save(o).then(function () { A.toast(msg); var c = document.querySelector(".scrim [data-close]"); if (c) c.click(); setTimeout(function () { custSheet(key, w); }, 250); }).catch(fail);
+    }
+    var go = document.getElementById("cap-addgo");
+    if (go) go.onclick = function () {
+      var d = document.getElementById("f-cap-ad").value, c = num(document.getElementById("f-cap-ac").value), n = document.getElementById("f-cap-an").value.trim();
+      if (!d) { A.toast("Please choose the date"); return; }
+      if (d < (st.date || "")) { A.toast("The date must be on or after the start date (" + A.fmtDate(st.date) + ")"); return; }
+      if (d > A.today()) { A.toast("The date can't be in the future"); return; }
+      if (!(c > 0)) { A.toast("Please type the CBM"); return; }
+      go.disabled = true;
+      var adds = (st.adds || []).concat([{ id: "a" + Date.now().toString(36), date: d, cbm: kind === "out" ? -c : c, note: n, at: Date.now(), by: (A.st.user || {}).name || "" }]);
+      put(adds, (kind === "out" ? "− " : "+ ") + f3(c) + " CBM saved for " + A.fmtDate(d));
+    };
+    Array.prototype.forEach.call(document.querySelectorAll(".scrim [data-capx]"), function (b) {
+      b.onclick = function () {
+        if (!confirm("Remove this shipment?")) return;
+        var id = b.getAttribute("data-capx");
+        put((st.adds || []).filter(function (x) { return x.id !== id; }), "Removed");
+      };
+    });
+  }
+
   function custSheet(key, wh) {
     var st = (D().start || {})[key] || null, p = key ? key.split("|") : [], cid = p[0] || "", w = wh || p.slice(1).join("|");
     var whName = (whList().filter(function (x) { return x.id === w; })[0] || { name: w }).name;
@@ -318,6 +369,7 @@
       A.field("cap-sd", "Start date", "date", st ? st.date : A.today(), "") +
       A.field("cap-ss", "SQM they use (optional – Open Yard)", "number", st && st.sqm ? st.sqm : "", 'inputmode="decimal" step="0.01" min="0"') +
       '<p class="sub" style="margin:0;font-size:12.5px">Goods IN / OUT notes dated after the start date are added / taken off automatically.</p>' +
+      (st ? addsBox(st) : "") +
       '<div class="btn-row">' + (st ? '<button class="btn bad" id="cap-del">Remove start</button>' : "") + '<button class="btn" data-close>Cancel</button><button class="btn primary" id="cap-go">Save</button></div></div>');
     var done = function () { var c = document.querySelector(".scrim [data-close]"); if (c) c.click(); A.toast("Saved"); };
     var fail = function (x) { A.toast(x.code === "permission-denied" ? "The new Firebase rules are not published yet" : x.message); };
@@ -330,6 +382,7 @@
       o.start[id + "|" + w] = { cbm: num(document.getElementById("f-cap-sc").value), sqm: num(document.getElementById("f-cap-ss").value), date: date, name: name };
       save(o).then(done).catch(fail);
     };
+    wireAdds(st, cid, w, nm, done, fail);
     var del = document.getElementById("cap-del");
     if (del) del.onclick = function () {
       ref().update(new firebase.firestore.FieldPath("start", key), firebase.firestore.FieldValue.delete()).then(done).catch(fail);

@@ -3181,3 +3181,11 @@ html[data-theme="dark"] .rn-ppl span { background: rgba(255,90,110,.14); color: 
 .sc-chip i { font-style: normal; background: rgba(255,255,255,.25); border-radius: 999px; padding: 1px 8px; font-size: .85em; }
 .sc-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .sc-chip.alt { background: linear-gradient(135deg, #1f2a44, #3b4a6b); box-shadow: 0 4px 12px rgba(31,42,68,.3); }
+/* 8.9.98 capacity: more shipments by date */
+.cap-adds { border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--card2, rgba(200,16,46,.03)); }
+.cap-at { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cap-at td { padding: 6px 4px; border-bottom: 1px dashed var(--line, #e5e7eb); vertical-align: top; }
+.cap-at td small { display: block; color: var(--muted, #6b7280); font-size: 11.5px; }
+.cap-at .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cap-at .pos { color: #15803d; font-weight: 700; } .cap-at .neg { color: #c8102e; font-weight: 700; }
+.cap-addf { display: flex; flex-direction: column; gap: 8px; }
