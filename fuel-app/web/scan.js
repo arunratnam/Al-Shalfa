@@ -502,7 +502,7 @@
     return s;
   }
   function labelsPdf(m, list) {
-    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }); doc.__noStamp = true;
     var CO = A.C.companyName || "", W = 105, H = 148.5;
     doc.setProperties({ title: "Pallet labels " + (m.no || ""), author: CO });
     list.forEach(function (x, i) {
@@ -560,7 +560,7 @@
   // ------------------------------------------------------------------ clock-in posters (PDF)
 
   function postersPdf() {
-    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", APP = A.C.appName || "";
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", APP = A.C.appName || ""; doc.__noStamp = true;
     doc.setProperties({ title: "Clock-in QR posters", author: CO });
     whList().forEach(function (w, i) {
       if (i) doc.addPage();
@@ -718,7 +718,7 @@
     });
   }
   function locPdf(w, codes) {
-    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5;
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5; doc.__noStamp = true;
     doc.setProperties({ title: "Location codes " + (w.name || ""), author: CO });
     codes.forEach(function (c, i) {
       if (i && i % 4 === 0) doc.addPage();
@@ -1010,7 +1010,7 @@
     });
   }
   function itemPdf(cust, its) {
-    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5;
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5; doc.__noStamp = true;
     doc.setProperties({ title: "Item labels " + (cust.name || ""), author: CO });
     its.forEach(function (x, i) {
       if (i && i % 4 === 0) doc.addPage();

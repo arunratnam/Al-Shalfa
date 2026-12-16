@@ -274,7 +274,7 @@
   /** 70 × 40 mm stickers: QR on the left, red band, plate big, name, "Scan to take / return". kind "a4" = 3 × 7 on A4, "one" = a 70 × 40 page each. */
   function stickerPdf(list, kind) {
     var jsPDF = window.jspdf.jsPDF, one = kind === "one", CO = A.C.companyName || "", W = 70, H = 40;
-    var doc = one ? new jsPDF({ unit: "mm", format: [W, H], orientation: "landscape", compress: true }) : new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var doc = one ? new jsPDF({ unit: "mm", format: [W, H], orientation: "landscape", compress: true }) : new jsPDF({ unit: "mm", format: "a4", compress: true }); doc.__noStamp = true;
     var X0 = 0, Y0 = (297 - 7 * H) / 2;
     doc.setProperties({ title: "Vehicle QR stickers", author: CO });
     list.forEach(function (v, i) {

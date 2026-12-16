@@ -1062,7 +1062,7 @@
         };
         if (j.vendorSig && !j.confirmSig) card(M, teamName(j) + " - signature", j.vendorSig, j.vendorSigName, fmt(j.doneAt), false);
         else card(M, "Work checked & signed", j.confirmSig, j.confirmedBy, j.confirmedAt ? fmt(j.confirmedAt) + (j.confirmNote ? " - " + j.confirmNote : "") : "", false);
-        card(M + half + 6, "Verified - EZ Management", null, j.verifiedAt ? (j.verifiedBy || "EZ Management") : "Waiting for verification", j.verifiedAt ? fmt(j.verifiedAt) : "", !!j.verifiedAt);
+        card(M + half + 6, "Verified - EZ Management", null, j.verifiedAt ? (j.verifiedBy || "EZ Management") : "Waiting for verification", j.verifiedAt ? fmt(j.verifiedAt) : "", true);
         y += sh + 6;
         if (j.vendorSig && j.confirmSig) {
           need(sh + 4); card(M, teamName(j) + " - signature", j.vendorSig, j.vendorSigName, fmt(j.doneAt), false); y += sh + 6;

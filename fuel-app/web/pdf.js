@@ -168,8 +168,28 @@
     try {
       var p = doc.getImageProperties(s), k = (size || 24) / Math.max(p.width, p.height), w = p.width * k, h = p.height * k;
       doc.addImage(s, "PNG", cx - w / 2, cy - h / 2, w, h, "ezcostamp");
+      doc.__ezStamped = true;
     } catch (e) {}
   }
+  /** 8.9.109 (owner: "always use our stamp on every document"): any PDF made in the app that has not put the company stamp anywhere gets it
+   *  at the bottom right of its last page when it is saved / shared (jsPDF "initialized" hook wraps doc.output). Labels / stickers set doc.__noStamp. */
+  (function () {
+    var J = window.jspdf && window.jspdf.jsPDF;
+    if (!J || !J.API || !J.API.events || J.__ezStampHook) return;
+    J.__ezStampHook = true;
+    J.API.events.push(["initialized", function () {
+      var doc = this, out = doc.output;
+      doc.output = function () {
+        if (window.EZStamp && !doc.__ezStamped && !doc.__noStamp) {
+          try {
+            var n = doc.getNumberOfPages(), ps = doc.internal.pageSize, pw = ps.getWidth(), ph = ps.getHeight();
+            if (pw > 120 && ph > 120) { doc.setPage(n); coStamp(doc, pw - 32, ph - 34, 26); }
+          } catch (e) {}
+        }
+        return out.apply(doc, arguments);
+      };
+    }]);
+  })();
   function signOff(doc, claim, y) {
     // ---- D ----
     y += 7;
@@ -200,7 +220,7 @@
     var remarks = claim.remarks || "";
     if (claim.status === "paid" && claim.paidRef) remarks = (remarks ? remarks + " · " : "") + "Paid, ref. " + claim.paidRef;
     // 8.9.100: with a company stamp the box shows the stamp (no signature); without one, the approver's signature
-    var stampOn = !!window.EZStamp && ["approved", "paid"].indexOf(claim.status) >= 0;
+    var stampOn = !!window.EZStamp; // 8.9.109: always
     pairRow(doc, y, 14, [["Signature / Stamp", !stampOn && claim.approverSignature ? { image: claim.approverSignature } : "", 34, 62], ["Remarks", "", 34, 52]]);
     if (stampOn) coStamp(doc, M + 34 + 31, y + 7, 22);
     if (remarks) {
@@ -1330,7 +1350,7 @@
     y += 10;
     section(doc, (x.desc ? "C" : "B") + ". APPROVAL", y);
     y += 2;
-    if (["approved", "paid"].indexOf(x.status) >= 0) coStamp(doc, M + W - 16, y + 9, 24);
+    coStamp(doc, M + W - 16, y + 9, 24);
     [[["Verified by", x.verifiedBy || ""], ["Approved by", x.approvedBy || ""]], [["Paid on", x.paidAt ? dt(x.paidAt) : ""], ["Paid amount", x.paidAt ? kd(x.paidAmount || x.amount) + " " + (cfg.currency || "KD") : ""]],
       [["Payment method", x.paidAt ? (x.paidMethod || "") : ""], ["Payment ref.", x.paidRef || ""]], [["Paid out by", x.paidBy || ""], ["Receipts", String((x.photoIds || []).length)]]].forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
@@ -1415,7 +1435,7 @@
     y += 8;
     section(doc, "C. APPROVAL", y);
     y += 2;
-    if (["approved", "paid"].indexOf(c.status) >= 0) coStamp(doc, M + W - 16, y + 9, 24);
+    coStamp(doc, M + W - 16, y + 9, 24);
     [[["Claimed by", c.custName || ""], ["Claimed on", c.createdAt ? dt(c.createdAt) : ""]], [["Verified by", c.verifiedBy || ""], ["Approved by", c.approvedBy || ""]],
       [["Paid on", c.paidAt ? dt(c.paidAt) : ""], ["Paid amount", c.paidAt ? kd(c.paidAmount || c.total) + " " + cur : ""]], [["Payment method", c.paidAt ? c.paidMethod || "" : ""], ["Paid out by", c.paidBy || ""]]].forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
@@ -2054,7 +2074,7 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
-      if (i === 2 && x.status === "approved") coStamp(doc, xx + 30, y + 7, 22);
+      if (i === 2) coStamp(doc, xx + 30, y + 7, 22);
     });
     footer(doc, { claimNo: "Leave · " + (x.ownerName || "") + " · " + d(x.from) });
     return doc;
