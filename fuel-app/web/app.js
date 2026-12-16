@@ -778,7 +778,20 @@
       return '<a class="banner warn" href="#/claim/' + esc(c.id) + '" style="display:block;margin-bottom:12px;text-decoration:none"><b>💵 Fuel claim ' + esc(c.claimNo || "") + " paid " + kd(paidAmt(c)) + " KD</b> – please confirm you received the money · <b>Confirm and sign →</b></a>";
     }).join("");
   }
+  /** 8.9.100: the company stamp = settings/stamp; the main owner's app publishes his Profile stamp when it is missing there
+   *  (a stamp saved before the rules were published never reached settings/stamp, so no PDF showed it). Run on every render. */
+  function stampSync() {
+    if (LOCAL || !st.user || !st.stampLoaded) return;
+    var mine = isMainOwner() && st.user.stamp ? st.user.stamp : "";
+    window.EZStamp = st.stampPub || mine || "";
+    if (mine && st.stampPub !== mine && !st.stampPushing) {
+      st.stampPushing = true;
+      S.db().collection("settings").doc("stamp").set({ data: mine, at: Date.now(), by: st.user.name || "", byUid: st.user.uid })
+        .catch(function () {}).then(function () { setTimeout(function () { st.stampPushing = false; }, 60000); });
+    }
+  }
   function banners() {
+    stampSync();
     var h = rcvBanner() + profileBanner();
     var top = "", high = "";
     mods().forEach(function (md) { if (md.banners) { try { var b = md.banners() || ""; if (md.bannersFirst) top += b; else if (md.bannersHigh) high += b; else h += b; } catch (x) {} } });
@@ -1281,18 +1294,19 @@
       '<div class="banner info">Check that every bill photo matches its date, litres and amount before approving.</div>' +
       '<div class="field"><label for="a-amount">Amount approved (KD)</label><input id="a-amount" type="number" step="0.001" min="0" inputmode="decimal" value="' + kd(c.totals.amount) + '"><span class="hint">Lower it if part of the claim isn\'t accepted, and say why in the remarks.</span></div>' +
       '<div class="field"><label for="a-note">Remarks (optional)</label><textarea id="a-note"></textarea></div>' +
-      '<div class="field"><label>Signature / stamp</label>' + (u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '"><span class="hint">Your saved signature goes on the form. Change it in Profile.</span>'
+      '<div class="field"><label>Signature / stamp</label>' + (window.EZStamp ? '<img class="sig-img" alt="Company stamp" src="' + esc(window.EZStamp) + '" style="max-height:80px;object-fit:contain"><span class="hint">The company stamp goes on the form – no signature needed.</span>' : u.signature ? '<img class="sig-img" alt="Your saved signature" src="' + esc(u.signature) + '"><span class="hint">Your saved signature goes on the form. Change it in Profile.</span>'
         : '<div class="sig" id="a-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here</div></div><span class="hint">Saved for the next approvals.</span>') + "</div>" +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="a-go">Approve</button></div></div>';
     sheet(h, function (el, close) {
-      var pad = u.signature ? null : signaturePad(el.querySelector("#a-sig"));
+      var useStamp = !!window.EZStamp, pad = useStamp || u.signature ? null : signaturePad(el.querySelector("#a-sig"));
       el.querySelector("#a-go").onclick = function () {
         var amt = parseFloat(el.querySelector("#a-amount").value);
         if (isNaN(amt) || amt < 0) { toast("Enter the amount approved."); return; }
-        var sig = u.signature || (pad && !pad.isEmpty() ? pad.toDataURL() : "");
-        if (!sig) { toast("Please sign to approve."); return; }
+        var sig = useStamp ? "" : u.signature || (pad && !pad.isEmpty() ? pad.toDataURL() : "");
+        if (!sig && !useStamp) { toast("Please sign to approve."); return; }
         this.disabled = true;
-        (u.signature ? Promise.resolve() : S.updateProfile({ signature: sig })).then(function () {
+        (useStamp || u.signature ? Promise.resolve() : S.updateProfile({ signature: sig })).then(function () {
+          if (useStamp) return S.act(c, "approve", { amountApproved: Math.round(amt * 1000) / 1000, signature: "", note: el.querySelector("#a-note").value.trim() });
           return stampP(sig).then(function (sx) { return S.act(c, "approve", { amountApproved: Math.round(amt * 1000) / 1000, signature: sx, note: el.querySelector("#a-note").value.trim() }); });
         }).then(function () { close(); toast("Claim approved"); }).catch(function (e) { toast(e.message); });
       };
@@ -5775,7 +5789,9 @@
       st.unsub.push(S.watchSettings(function (x) { st.settings = x; refresh(); }));
       if (S.watchFuelPrices) st.unsub.push(S.watchFuelPrices(function (x) { st.fuelPrices = x || {}; refresh(); }));
       // 9.0: company stamp (settings/stamp, set by the main owner) on the signature section of every report PDF
-      st.unsub.push(S.db().collection("settings").doc("stamp").onSnapshot(function (d) { window.EZStamp = d.exists ? (d.data().data || "") : ""; }, function () {}));
+      st.unsub.push(S.db().collection("settings").doc("stamp").onSnapshot(function (d) {
+        st.stampPub = d.exists ? (d.data().data || "") : ""; st.stampLoaded = true; stampSync();
+      }, function () { st.stampLoaded = true; stampSync(); }));
       st.unsub.push(S.watchAttendance("mine", null, function (list) { st.att = list; st.attLoaded = true; syncTracking(); refresh(); }));
       st.unsub.push(S.watchOt("mine", function (list) { st.ot = list; refresh(); }));
     }

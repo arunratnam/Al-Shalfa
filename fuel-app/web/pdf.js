@@ -199,8 +199,10 @@
     y += 8;
     var remarks = claim.remarks || "";
     if (claim.status === "paid" && claim.paidRef) remarks = (remarks ? remarks + " · " : "") + "Paid, ref. " + claim.paidRef;
-    pairRow(doc, y, 14, [["Signature / Stamp", claim.approverSignature ? { image: claim.approverSignature } : "", 34, 62], ["Remarks", "", 34, 52]]);
-    if (["approved", "paid"].indexOf(claim.status) >= 0) coStamp(doc, M + 34 + 62 - 13, y + 7, 22);
+    // 8.9.100: with a company stamp the box shows the stamp (no signature); without one, the approver's signature
+    var stampOn = !!window.EZStamp && ["approved", "paid"].indexOf(claim.status) >= 0;
+    pairRow(doc, y, 14, [["Signature / Stamp", !stampOn && claim.approverSignature ? { image: claim.approverSignature } : "", 34, 62], ["Remarks", "", 34, 52]]);
+    if (stampOn) coStamp(doc, M + 34 + 31, y + 7, 22);
     if (remarks) {
       doc.setFontSize(8.5);
       var rl = doc.splitTextToSize(remarks, 48).slice(0, 3);
