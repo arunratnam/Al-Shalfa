@@ -1,0 +1,429 @@
+/*
+ * 8.9.103 Petty cash (owner / IT: "petty cash under Expenses – each warehouse its own fund; the warehouse supervisor pays and adds the bill
+ * with a photo, the manager verifies, accounts / the owner approve and pay; once paid the supervisor confirms received and signs – same as
+ * our fuel claims"). Owner's answers: a fixed fund per warehouse topped back up to its amount (200 KD) when a claim is paid; going below
+ * zero is allowed with a red warning; the owner / accounts check every bill photo before paying.
+ *
+ * Expenses page → "💵 Petty cash" card → #/pc (funds), #/pc/f/<fundId> (register of one fund), #/pc/c/<claimId> (one claim).
+ *   pcfunds/{warehouseId} {wh, whName, float (KD, default 200), custUid, custName, active, at, by}        – the owners set them up
+ *   pcbills/{id}   {fundId, whName, custUid, date, vno, payee, purpose, account, amount, photoIds [], byUid, byName, at, claimId "", claimNo ""}
+ *   pcphotos/{id}  {data (JPEG), ownerUid, createdAt}                                                   – bill photos (1–4 per bill)
+ *   pcclaims/{id}  PC-YYYY-NNNN {fundId, whName, float, custUid, custName, opening, billIds, lines [bill snapshot], total, count, from, to,
+ *                  status submitted → verified → approved → paid | returned | rejected, verifiedBy/ByUid/At, approvedBy/ByUid/At, paidAt,
+ *                  paidAmount, paidMethod, paidBy, paidByUid, receivedAt, receivedSig, receivedName, remarks, history, createdAt, createdByUid}
+ * Cash on hand = fund amount − bills not yet paid back (open bills + bills in claims that are not paid yet). A paid claim = the refill.
+ * Returned / rejected claims give their bills back to the fund (claimId cleared) so the supervisor fixes or deletes them and claims again.
+ */
+(function () {
+  "use strict";
+  var A = null;
+  var P = { funds: [], bills: [], claims: [], fl: false, bl: false, cl: false, err: "", unsub: [] };
+  var FLOAT = 200, MAXPH = 4;
+  var METHODS = ["Cash", "Link paid", "WAMD transfer", "Bank transfer"];
+  var STAT = { submitted: ["warn", "⏳ Waiting for the manager"], verified: ["warn", "👀 Verified · accounts next"], approved: ["good", "✔ Approved · to pay"],
+    paid: ["good", "💵 Paid"], returned: ["bad", "↩ Returned"], rejected: ["bad", "❌ Rejected"] };
+
+  function e(s) { return A.esc(s); }
+  function num(x) { return Number(x) || 0; }
+  function r3(x) { return Math.round(num(x) * 1000) / 1000; }
+  function kd3(x) { var v = r3(x); return (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
+  function db() { return A.S.db(); }
+  function me() { return A.st.user || {}; }
+  function FV() { return firebase.firestore.FieldValue; }
+  function sd(ds) { return ds ? ds.slice(8, 10) + "/" + ds.slice(5, 7) + "/" + ds.slice(2, 4) : ""; }
+  function hist(text) { return { at: Date.now(), by: me().name || "", byUid: me().uid || "", text: text }; }
+  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the new Firebase rules may not be published yet (tell the owner)." : m; }
+  function owner() { return !!(A.canPeople && A.canPeople()); }
+  /** managers, admins and the owners see every fund */
+  function seeAll() { return owner() || A.canApprove(); }
+  function canPay() { return owner() || A.isAdmin(); }
+  function live() { var u = me(); return !!(u.uid && !u.pending && u.active !== false); }
+  function myFunds() { return P.funds.filter(function (f) { return f.custUid === me().uid && f.active !== false; }); }
+  function can() { A = A || window.EZApp; return !!(A && live() && (seeAll() || myFunds().length)); }
+  function fund(id) { return P.funds.filter(function (f) { return f.id === id; })[0] || null; }
+  function claim(id) { return P.claims.filter(function (c) { return c.id === id; })[0] || null; }
+  function isCust(f) { return !!f && f.custUid === me().uid; }
+  function canAdd(f) { return !!f && f.active !== false && (isCust(f) || owner()); }
+  function whName(id) { var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id; }
+
+  /* ---------- money ---------- */
+  function billsOf(fid) { return P.bills.filter(function (b) { return b.fundId === fid; }); }
+  function unpaid(b) { if (!b.claimId) return true; var c = claim(b.claimId); return !c || c.status !== "paid"; }
+  function openBills(fid) { return billsOf(fid).filter(function (b) { return !b.claimId; }).sort(byDate); }
+  function byDate(a, b) { return (a.date || "").localeCompare(b.date || "") || (a.at || 0) - (b.at || 0); }
+  function balance(f) { return r3(num(f.float) - billsOf(f.id).filter(unpaid).reduce(function (s, b) { return s + num(b.amount); }, 0)); }
+  function waiting(fid) { return P.claims.filter(function (c) { return c.fundId === fid && ["submitted", "verified", "approved"].indexOf(c.status) >= 0; }); }
+  function balPill(f) {
+    var b = balance(f), fl = num(f.float), cls = b < 0 ? "bad" : b < fl * 0.2 ? "warn" : "good";
+    return '<span class="status ' + cls + '">' + (b < 0 ? "⚠ " : "") + kd3(b) + " KD</span>";
+  }
+  /** what I have to do on a claim */
+  function myStep(c) {
+    var mine = c.custUid === me().uid;
+    if (mine) return c.status === "paid" && !c.receivedAt ? "receive" : "";
+    if (c.status === "submitted" && seeAll()) return "verify";
+    if (c.status === "verified" && canPay()) return "approve";
+    if (c.status === "approved" && canPay()) return "pay";
+    return "";
+  }
+  function todo() { return P.claims.filter(function (c) { return !!myStep(c); }); }
+
+  /* ---------- data ---------- */
+  function unsubAll() { P.unsub.forEach(function (f) { try { f(); } catch (x) {} }); P.unsub = []; }
+  function listOf(s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); }
+  function start() {
+    unsubAll();
+    P.fl = P.bl = P.cl = false; P.funds = []; P.bills = []; P.claims = []; P.err = ""; P.mode = "";
+    if (!live()) return;
+    P.unsub.push(db().collection("pcfunds").onSnapshot(function (s) { P.funds = listOf(s); P.fl = true; watchData(); A.refresh(); },
+      function (x) { P.fl = true; P.err = errText(x); A.refresh(); }));
+  }
+  /** all bills / claims for managers and above; the supervisor only their own fund's */
+  function watchData() {
+    var mode = seeAll() ? "all" : myFunds().length ? "mine" : "";
+    if (mode === P.mode) return;
+    P.mode = mode;
+    (P.dataUnsub || []).forEach(function (f) { try { f(); } catch (x) {} });
+    P.dataUnsub = []; P.bills = []; P.claims = []; P.bl = P.cl = false;
+    if (!mode) return;
+    var q = function (col) { var r = db().collection(col); return mode === "all" ? r : r.where("custUid", "==", me().uid); };
+    P.dataUnsub.push(q("pcbills").onSnapshot(function (s) { P.bills = listOf(s); P.bl = true; A.refresh(); }, function (x) { P.bl = true; P.err = errText(x); A.refresh(); }));
+    P.dataUnsub.push(q("pcclaims").onSnapshot(function (s) { P.claims = listOf(s); P.cl = true; A.refresh(); }, function (x) { P.cl = true; P.err = errText(x); A.refresh(); }));
+  }
+  function loaded() { return P.fl && (!P.mode || (P.bl && P.cl)); }
+  var PH = {};
+  function photo(id) {
+    if (PH[id] !== undefined) return Promise.resolve(PH[id]);
+    return db().collection("pcphotos").doc(id).get().then(function (d) { PH[id] = d.exists ? d.data().data : ""; return PH[id]; }, function () { return ""; });
+  }
+
+  /* ---------- views ---------- */
+  function back(h, l) { return '<a class="link back-link" href="' + h + '">← ' + l + "</a>"; }
+  function card() {
+    A = window.EZApp;
+    if (!can()) return "";
+    var fs = seeAll() ? P.funds.filter(function (f) { return f.active !== false; }) : myFunds(), t = todo().length, neg = fs.filter(function (f) { return balance(f) < 0; }).length;
+    var tot = fs.reduce(function (s, f) { return s + balance(f); }, 0);
+    return '<a class="card rn-exp' + (neg ? " over" : "") + '" href="#/pc"><span class="rn-exp-i">💵</span><span class="rn-exp-t"><b>Petty cash</b><small>' +
+      (!P.fl ? "Loading…" : fs.length ? fs.length + " fund" + (fs.length === 1 ? "" : "s") + " · cash on hand " + kd3(tot) + " KD" : "Set up a petty cash fund for each warehouse") + "</small>" +
+      (t ? "<em>📝 " + t + " to do</em>" : neg ? "<em>⚠ " + neg + " below zero</em>" : "") + '</span><span class="rn-exp-a">›</span></a>';
+  }
+  function view() {
+    if (!can()) return back("#/exp", "Expenses") + '<div class="card empty"><b>Petty cash</b>Only the warehouse petty cash holders, managers and above.</div>';
+    var h = back("#/exp", "Expenses") + '<div class="spread"><h1>💵 Petty cash</h1>' + (owner() ? '<button class="btn small" data-pc="funds">⚙ Set up funds</button>' : "") + "</div>" +
+      '<p class="sub">Each warehouse has its own cash. The supervisor pays small costs, adds every bill with a photo and claims them; the manager verifies, accounts / the owner approve and pay the fund back up, then the supervisor confirms and signs.</p>';
+    if (P.err) h += '<div class="banner bad">' + e(P.err) + "</div>";
+    if (!loaded()) return h + '<div class="card empty">Loading…</div>';
+    var td = todo();
+    if (td.length) h += '<div class="section-title"><h2>📝 For you to do (' + td.length + ")</h2></div>" + claimList(td);
+    var fs = (seeAll() ? P.funds : myFunds()).slice().sort(function (a, b) { return (a.whName || "").localeCompare(b.whName || ""); });
+    if (!fs.length) return h + '<div class="card empty"><b>No petty cash funds yet</b>' + (owner() ? "Tap ⚙ Set up funds: choose each warehouse, its amount and who holds the cash." : "The owner sets them up.") + "</div>";
+    h += '<div class="section-title"><h2>Funds</h2></div><div class="pc-funds">' + fs.map(function (f) {
+      var b = balance(f), fl = num(f.float), pct = fl > 0 ? Math.max(0, Math.min(100, b / fl * 100)) : 0, ob = openBills(f.id), w = waiting(f.id);
+      return '<a class="card pc-fund' + (b < 0 ? " neg" : "") + (f.active === false ? " off" : "") + '" href="#/pc/f/' + e(f.id) + '"><div class="spread"><b>🏭 ' + e(f.whName || whName(f.wh)) + "</b>" + balPill(f) + "</div>" +
+        '<div class="pc-bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="sub">Cash on hand ' + kd3(b) + " of " + kd3(fl) + " KD · 👤 " + e(f.custName || "no holder yet") + "</div>" +
+        '<div class="sub">' + (ob.length ? "🧾 " + ob.length + " bill" + (ob.length === 1 ? "" : "s") + " not claimed yet" : "No open bills") + (w.length ? " · ⏳ " + w.length + " claim" + (w.length === 1 ? "" : "s") + " waiting" : "") + (f.active === false ? " · switched off" : "") + "</div></a>";
+    }).join("") + "</div>";
+    var recent = P.claims.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); }).slice(0, 15);
+    if (recent.length) h += '<div class="section-title"><h2>Claims</h2></div>' + claimList(recent);
+    return h;
+  }
+  function claimList(list) {
+    return '<div class="list">' + list.map(function (c) {
+      var s = STAT[c.status] || ["muted", c.status], step = myStep(c);
+      return '<a class="item" href="#/pc/c/' + e(c.id) + '"><div class="main"><b>' + e(c.no || "Claim") + " · " + e(c.whName || "") + "</b><span>" + e(c.custName || "") + " · " + c.count + " bills · " + sd(c.from) + (c.to && c.to !== c.from ? " – " + sd(c.to) : "") +
+        (step ? ' · <b class="pc-todo">' + ({ verify: "Verify", approve: "Approve", pay: "Pay", receive: "Confirm and sign" }[step]) + " →</b>" : "") + '</span></div><div class="side"><b>' + kd3(c.total) + ' KD</b><span class="status ' + s[0] + '">' +
+        (c.status === "paid" ? (c.receivedAt ? "💵 Paid ✓ received" : "💵 Paid, to confirm") : s[1]) + "</span></div></a>";
+    }).join("") + "</div>";
+  }
+  function viewFund(id) {
+    var f = fund(id);
+    if (!loaded()) return back("#/pc", "Petty cash") + '<div class="card empty">Loading…</div>';
+    if (!f || !(seeAll() || isCust(f))) return back("#/pc", "Petty cash") + '<div class="card empty"><b>Fund not found</b></div>';
+    var ob = openBills(f.id), b = balance(f), fl = num(f.float), spent = r3(ob.reduce(function (s, x) { return s + num(x.amount); }, 0));
+    var h = back("#/pc", "Petty cash") + '<div class="pc-hero' + (b < 0 ? " neg" : "") + '"><div class="pc-h1">PETTY CASH · ' + e((f.whName || whName(f.wh)).toUpperCase()) + "</div>" +
+      '<div class="pc-h2">' + kd3(b) + ' <small>KD on hand</small></div><div class="pc-h3">Fund ' + kd3(fl) + " KD · 👤 " + e(f.custName || "no holder") + "</div>" +
+      (b < 0 ? '<div class="pc-neg">⚠ Below zero – ' + e(f.custName || "the holder") + " paid " + kd3(-b) + " KD from their own pocket. Claim the bills so the fund is paid back.</div>" : "") + "</div>";
+    if (canAdd(f)) h += '<div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0"><button class="btn primary" data-pc="add" data-f="' + e(f.id) + '">＋ Add bill</button>' +
+      (ob.length && (isCust(f) || owner()) ? '<button class="btn" data-pc="claim" data-f="' + e(f.id) + '">📤 Claim ' + ob.length + " bill" + (ob.length === 1 ? "" : "s") + " · " + kd3(spent) + " KD</button>" : "") + "</div>";
+    h += '<div class="section-title"><h2>🧾 Bills not claimed yet</h2></div>';
+    if (!ob.length) h += '<div class="card empty">No open bills. ' + (canAdd(f) ? "Tap ＋ Add bill after paying from the petty cash." : "") + "</div>";
+    else {
+      var run = num(f.float) - billsOf(f.id).filter(function (x) { return x.claimId && unpaid(x); }).reduce(function (s, x) { return s + num(x.amount); }, 0);
+      h += '<div class="card flush table-wrap"><table class="pc-reg"><thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Payee</th><th>Purpose</th><th class="r">Cash out</th><th class="r">Balance</th><th>Bill</th><th></th></tr></thead><tbody>' +
+        ob.map(function (x, i) {
+          run -= num(x.amount);
+          return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + (x.account ? '<div class="sub">' + e(x.account) + "</div>" : "") +
+            '</td><td class="r pc-out">' + kd3(x.amount) + '</td><td class="r' + (run < 0 ? " pc-negc" : "") + '">' + kd3(run) + '</td><td><button class="link" data-pc="ph" data-b="' + e(x.id) + '">📷 ' + (x.photoIds || []).length + "</button></td><td>" +
+            ((x.byUid === me().uid || isCust(f) || owner()) ? '<button class="link" data-pc="edit" data-b="' + e(x.id) + '">Edit</button>' : "") + "</td></tr>";
+        }).join("") + '<tr class="pc-tot"><td></td><td colspan="4"><b>Total</b></td><td class="r"><b>' + kd3(spent) + '</b></td><td class="r"><b>' + kd3(run) + "</b></td><td></td><td></td></tr></tbody></table></div>";
+    }
+    var cl = P.claims.filter(function (c) { return c.fundId === f.id; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    if (cl.length) h += '<div class="section-title"><h2>Claims</h2></div>' + claimList(cl);
+    return h;
+  }
+  function steps(c) {
+    var st = ["submitted", "verified", "approved", "paid"], at = st.indexOf(c.status), bad = c.status === "returned" || c.status === "rejected";
+    var L = [["📤", "Claimed", c.custName, c.createdAt], ["👀", "Verified", c.verifiedBy, c.verifiedAt], ["✔", "Approved", c.approvedBy, c.approvedAt], ["💵", "Paid", c.paidBy, c.paidAt], ["✍", "Received", c.receivedName, c.receivedAt]];
+    return '<div class="pc-steps">' + L.map(function (s, i) {
+      var done = i === 4 ? !!c.receivedAt : !bad && at >= i;
+      return '<div class="pc-st' + (done ? " on" : "") + '"><span>' + s[0] + "</span><b>" + s[1] + "</b><small>" + (done ? e(s[2] || "") + (s[3] ? " · " + e(A.fmtDate(A.dateOf(s[3]))) : "") : "–") + "</small></div>";
+    }).join("") + "</div>";
+  }
+  function viewClaim(id) {
+    var c = claim(id);
+    if (!loaded()) return back("#/pc", "Petty cash") + '<div class="card empty">Loading…</div>';
+    if (!c) return back("#/pc", "Petty cash") + '<div class="card empty"><b>Claim not found</b></div>';
+    var s = STAT[c.status] || ["muted", c.status], step = myStep(c), run = num(c.opening);
+    var h = back("#/pc/f/" + e(c.fundId), "Petty cash · " + (c.whName || "")) + '<div class="spread"><h1>' + e(c.no || "Claim") + '</h1><span class="status ' + s[0] + '">' + (c.status === "paid" ? (c.receivedAt ? "💵 Paid ✓ received" : "💵 Paid, to confirm") : s[1]) + "</span></div>" +
+      '<p class="sub">' + e(c.whName || "") + " · 👤 " + e(c.custName || "") + " · " + c.count + " bills · " + sd(c.from) + (c.to && c.to !== c.from ? " – " + sd(c.to) : "") + " · <b>" + kd3(c.total) + " KD</b></p>" + steps(c);
+    if (c.remarks) h += '<div class="banner ' + (c.status === "returned" || c.status === "rejected" ? "bad" : "") + '">💬 ' + e(c.remarks) + "</div>";
+    if (c.status === "paid") h += '<div class="banner good">💵 Paid ' + kd3(c.paidAmount || c.total) + " KD · " + e(c.paidMethod || "") + " · " + e(A.fmtDate(A.dateOf(c.paidAt))) + (c.paidBy ? " · by " + e(c.paidBy) : "") +
+      (c.receivedAt ? "<br>✍ " + e(c.receivedName || c.custName) + " confirmed receiving it on " + e(A.fmtDate(A.dateOf(c.receivedAt))) : "<br>Waiting for " + e(c.custName || "the holder") + " to confirm and sign.") + "</div>";
+    var btn = { verify: '<button class="btn primary" data-pc="act" data-a="verify">👀 Verify – bills checked</button>', approve: '<button class="btn primary" data-pc="act" data-a="approve">✔ Approve</button>',
+      pay: '<button class="btn primary" data-pc="act" data-a="pay">💵 Mark as paid (refill the fund)</button>', receive: '<button class="btn primary" data-pc="rcv">✍ I received it – confirm and sign</button>' }[step];
+    if (btn) h += '<div class="row pc-acts" data-c="' + e(c.id) + '" style="gap:8px;flex-wrap:wrap;margin:10px 0">' + btn + (step !== "receive" ? '<button class="btn" data-pc="act" data-a="return">↩ Return to fix</button><button class="btn bad" data-pc="act" data-a="reject">❌ Reject</button>' : "") + "</div>";
+    h += '<div class="card flush table-wrap"><table class="pc-reg"><thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Payee</th><th>Purpose</th><th>Account</th><th class="r">Cash out</th><th class="r">Balance</th><th>Bill</th></tr></thead><tbody>' +
+      '<tr class="pc-open"><td></td><td colspan="6">Opening balance</td><td class="r"><b>' + kd3(run) + "</b></td><td></td></tr>" +
+      (c.lines || []).map(function (x, i) {
+        run -= num(x.amount);
+        return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + "</td><td>" + e(x.account || "") + '</td><td class="r pc-out">' + kd3(x.amount) +
+          '</td><td class="r' + (run < 0 ? " pc-negc" : "") + '">' + kd3(run) + '</td><td><button class="link" data-pc="ph" data-cl="' + e(c.id) + '" data-i="' + i + '">📷 ' + (x.photoIds || []).length + "</button></td></tr>";
+      }).join("") + '<tr class="pc-tot"><td></td><td colspan="5"><b>Total</b></td><td class="r"><b>' + kd3(c.total) + '</b></td><td class="r"><b>' + kd3(run) + "</b></td><td></td></tr></tbody></table></div>" +
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0"><button class="btn" data-pc="pdf" data-c="' + e(c.id) + '">⬇ PDF for accounts</button>' + (A.canShare && A.canShare() ? '<button class="btn" data-pc="pdf" data-share="1" data-c="' + e(c.id) + '">↗ Share PDF</button>' : "") + "</div>" +
+      (c.history && c.history.length ? '<div class="section-title"><h2>History</h2></div><div class="card"><ul class="pc-hist">' + c.history.slice().reverse().map(function (x) { return "<li><b>" + e(A.fmtDate(A.dateOf(x.at))) + " " + new Date(x.at).toTimeString().slice(0, 5) + "</b> " + e(x.text) + " · " + e(x.by || "") + "</li>"; }).join("") + "</ul></div>" : "");
+    return h;
+  }
+
+  /* ---------- sheets ---------- */
+  function fundsSheet() {
+    var whs = A.tcfg().warehouses || [], users = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    A.sheet('<h2 style="margin:0 0 6px">⚙ Petty cash funds</h2><p class="sub">One fund per warehouse: the amount the fund is topped back up to, and who holds the cash and adds the bills (usually the warehouse supervisor).</p><form id="pc-ff" class="stack">' +
+      whs.map(function (w) {
+        var f = fund(w.id) || {};
+        return '<div class="card pc-frow" data-w="' + e(w.id) + '"><b>🏭 ' + e(w.name) + '</b><div class="grid2"><div class="field"><label>Fund amount (KD)</label><input type="number" inputmode="decimal" step="any" min="0" name="fl" value="' + e(f.float != null ? f.float : FLOAT) + '"></div>' +
+          '<div class="field"><label>Holds the cash</label><select name="cu" data-nosearch><option value="">– No fund for this warehouse –</option>' + users.map(function (u) { return '<option value="' + e(u.uid) + '"' + (f.custUid === u.uid && f.active !== false ? " selected" : "") + ">" + e(u.name || u.email) + " · " + e(A.roleOf ? A.roleOf(u) : u.role) + "</option>"; }).join("") + "</select></div></div></div>";
+      }).join("") + '<div id="pc-fm" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
+      var f = box.querySelector("#pc-ff");
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var b = db().batch(), n = 0;
+        f.querySelectorAll(".pc-frow").forEach(function (r) {
+          var wid = r.getAttribute("data-w"), cu = r.querySelector("[name=cu]").value, fl = r3(r.querySelector("[name=fl]").value), old = fund(wid), u = (A.st.users || []).filter(function (x) { return x.uid === cu; })[0];
+          if (!cu && !old) return;
+          n++;
+          b.set(db().collection("pcfunds").doc(wid), { wh: wid, whName: whName(wid), float: fl > 0 ? fl : FLOAT, custUid: cu || (old && old.custUid) || "", custName: u ? u.name || u.email : (old && old.custName) || "",
+            active: !!cu, at: Date.now(), by: me().name || "" }, { merge: true });
+        });
+        if (!n) { close(); return; }
+        b.commit().then(function () { A.toast("Petty cash funds saved"); close(); }).catch(function (er) { var m = f.querySelector("#pc-fm"); m.hidden = false; m.textContent = errText(er); });
+      });
+    });
+  }
+  function billSheet(f, x) {
+    x = x || {};
+    var isNew = !x.id, keep = (x.photoIds || []).slice(), add = [];
+    var bal = balance(f) + (isNew ? 0 : num(x.amount));
+    A.sheet('<h2 style="margin:0 0 6px">' + (isNew ? "＋ Petty cash bill" : "Edit bill") + "</h2><p class=\"sub\">🏭 " + e(f.whName) + " · cash on hand " + kd3(bal) + ' KD</p><form id="pc-bf" class="stack" novalidate>' +
+      '<div class="grid2">' + A.field("date", "Date", "date", x.date || A.today(), 'required max="' + A.today() + '"') + A.field("vno", "Voucher / bill no.", "text", x.vno || "", 'autocomplete="off"') + "</div>" +
+      A.field("payee", "Paid to (shop / person)", "text", x.payee || "", 'autocomplete="off"') + A.field("purpose", "What for", "text", x.purpose || "", 'required autocomplete="off" placeholder="Petrol, cleaning brush, office milk…"') +
+      '<div class="grid2">' + A.field("amount", "Amount (KD)", "number", x.amount || "", 'required inputmode="decimal" step="0.001" min="0.001"') + A.field("account", "Account (optional)", "text", x.account || "", 'autocomplete="off"') + "</div>" +
+      '<div id="pc-low" class="banner bad" hidden></div>' +
+      '<div class="field"><label>📷 Bill photo (required, up to ' + MAXPH + ')</label><div class="rn-ph" id="pc-ph"></div><div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-pcph hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-pcph hidden></label></div></div>' +
+      '<div id="pc-bm" class="banner bad" hidden></div><div class="btn-row">' + (!isNew ? '<button type="button" class="btn bad" data-pcdel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save bill</button></div></form>', function (box, close) {
+      var fm = box.querySelector("#pc-bf"), msg = fm.querySelector("#pc-bm"), host = fm.querySelector("#pc-ph"), amt = fm.querySelector("[name=amount]"), low = fm.querySelector("#pc-low");
+      function warn() { var left = r3(bal - num(amt.value)); low.hidden = !(num(amt.value) > 0 && left < 0); low.textContent = "⚠ The petty cash goes below zero (" + kd3(left) + " KD). You can still save it – claim the bills soon so the fund is paid back."; }
+      amt.addEventListener("input", warn); warn();
+      function draw() {
+        host.innerHTML = keep.map(function (id, i) { return '<span class="rn-th"><img data-k="' + i + '" alt=""><button type="button" data-xk="' + i + '">×</button></span>'; }).join("") +
+          add.map(function (d, i) { return '<span class="rn-th"><img src="' + d + '" alt=""><button type="button" data-xa="' + i + '">×</button></span>'; }).join("");
+        keep.forEach(function (id, i) { photo(id).then(function (d) { var im = host.querySelector('img[data-k="' + i + '"]'); if (im && d) im.src = d; }); });
+      }
+      draw();
+      host.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (t.hasAttribute("data-xk")) { keep.splice(Number(t.getAttribute("data-xk")), 1); draw(); }
+        else if (t.hasAttribute("data-xa")) { add.splice(Number(t.getAttribute("data-xa")), 1); draw(); }
+      });
+      fm.querySelectorAll("[data-pcph]").forEach(function (inp) {
+        inp.addEventListener("change", function () {
+          var files = Array.prototype.slice.call(inp.files || []), pr = Promise.resolve();
+          files.forEach(function (fl) { pr = pr.then(function () { if (keep.length + add.length >= MAXPH) return; return A.compressImage(fl, 1400, 320000).then(function (d) { add.push(d); draw(); }); }); });
+          pr.catch(function (er) { A.toast(er.message || "Couldn't read the photo"); });
+          inp.value = "";
+        });
+      });
+      var del = fm.querySelector("[data-pcdel]");
+      if (del) del.addEventListener("click", function () {
+        if (!confirm("Delete this bill?")) return;
+        db().collection("pcbills").doc(x.id).delete().then(function () { (x.photoIds || []).forEach(function (id) { db().collection("pcphotos").doc(id).delete().catch(function () {}); }); A.toast("Bill deleted"); close(); })
+          .catch(function (er) { msg.hidden = false; msg.textContent = errText(er); });
+      });
+      fm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var g = function (k) { return (fm.querySelector('[name="' + k + '"]').value || "").trim(); };
+        var v = { date: g("date"), vno: g("vno"), payee: g("payee"), purpose: g("purpose"), account: g("account"), amount: r3(g("amount")) };
+        msg.hidden = true;
+        if (!v.date || v.date > A.today()) return fail("Choose the bill date (not in the future).");
+        if (!v.purpose) return fail("Type what it was for.");
+        if (!(v.amount > 0)) return fail("Type the amount.");
+        if (!keep.length && !add.length) return fail("Add a photo of the bill – accounts need it.");
+        var sb = fm.querySelector("button[type=submit]"); sb.disabled = true; sb.textContent = "Saving…";
+        var ids = keep.slice(), removed = (x.photoIds || []).filter(function (id) { return keep.indexOf(id) < 0; });
+        Promise.all(add.map(function (d) { var r = db().collection("pcphotos").doc(); ids.push(r.id); return r.set({ data: d, ownerUid: me().uid, createdAt: Date.now() }).then(function () { PH[r.id] = d; }); })).then(function () {
+          var ref = isNew ? db().collection("pcbills").doc() : db().collection("pcbills").doc(x.id);
+          var o = Object.assign(v, { photoIds: ids, updatedAt: Date.now() });
+          if (isNew) Object.assign(o, { fundId: f.id, whName: f.whName || whName(f.wh), custUid: f.custUid, byUid: me().uid, byName: me().name || "", at: Date.now(), claimId: "", claimNo: "" });
+          return ref.set(o, { merge: true });
+        }).then(function () {
+          removed.forEach(function (id) { db().collection("pcphotos").doc(id).delete().catch(function () {}); });
+          A.toast("🧾 Bill saved · " + kd3(v.amount) + " KD"); close();
+        }).catch(function (er) { sb.disabled = false; sb.textContent = "Save bill"; fail(errText(er)); });
+        function fail(t) { msg.hidden = false; msg.textContent = t; return false; }
+      });
+    });
+  }
+  function photosSheet(ids, title) {
+    if (!ids.length) { A.toast("No photo"); return; }
+    A.sheet('<h2 style="margin:0 0 8px">📷 ' + e(title) + '</h2><div class="pc-phs">' + ids.map(function (id, i) { return '<img data-i="' + i + '" alt="Bill photo">'; }).join("") + '</div><div class="btn-row"><button type="button" class="btn" data-close>Close</button></div>', function (box) {
+      ids.forEach(function (id, i) { photo(id).then(function (d) { var im = box.querySelector('img[data-i="' + i + '"]'); if (im && d) { im.src = d; im.addEventListener("click", function () { if (A.photoViewer) A.photoViewer(d, title); }); } }); });
+    });
+  }
+  function claimNow(f) {
+    var ob = openBills(f.id), total = r3(ob.reduce(function (s, b) { return s + num(b.amount); }, 0));
+    if (!ob.length) return;
+    var before = r3(num(f.float) - billsOf(f.id).filter(function (x) { return x.claimId && unpaid(x); }).reduce(function (s, x) { return s + num(x.amount); }, 0));
+    A.sheet('<h2 style="margin:0 0 6px">📤 Claim the petty cash</h2><p class="sub">' + ob.length + " bill" + (ob.length === 1 ? "" : "s") + " · <b>" + kd3(total) + " KD</b> from " + sd(ob[0].date) + " to " + sd(ob[ob.length - 1].date) +
+      ". It goes to the manager to verify, then accounts / the owner approve and pay the fund back up.</p><div class=\"btn-row\"><button type=\"button\" class=\"btn\" data-close>Cancel</button><button type=\"button\" class=\"btn primary\" id=\"pc-go\">📤 Send claim</button></div>", function (box, close) {
+      box.querySelector("#pc-go").addEventListener("click", function () {
+        var bt = this; bt.disabled = true; bt.textContent = "Sending…";
+        var ref = db().collection("pcclaims").doc(), yr = A.today().slice(0, 4);
+        var lines = ob.map(function (b) { return { id: b.id, date: b.date, vno: b.vno || "", payee: b.payee || "", purpose: b.purpose || "", account: b.account || "", amount: r3(b.amount), photoIds: b.photoIds || [] }; });
+        var data = { fundId: f.id, whName: f.whName || whName(f.wh), float: num(f.float), custUid: f.custUid, custName: f.custName || "", opening: before, billIds: ob.map(function (b) { return b.id; }), lines: lines, total: total, count: ob.length,
+          from: ob[0].date, to: ob[ob.length - 1].date, status: "submitted", createdAt: Date.now(), createdByUid: me().uid, createdBy: me().name || "", history: [hist("Claimed " + ob.length + " bills · " + kd3(total) + " KD")] };
+        A.S.nextNo("expcounters", "pc-" + yr, "PC", yr, ref, data).then(function (no) {
+          var b = db().batch();
+          ob.forEach(function (x) { b.update(db().collection("pcbills").doc(x.id), { claimId: ref.id, claimNo: no }); });
+          return b.commit().then(function () {
+            A.ping(["_managers"], { title: "💵 Petty cash claim " + no + " · " + data.whName, body: data.custName + " · " + ob.length + " bills · " + kd3(total) + " KD – please verify", href: "#/pc/c/" + ref.id });
+            A.toast("📤 " + no + " sent to the manager"); close(); location.hash = "#/pc/c/" + ref.id;
+          });
+        }).catch(function (er) { bt.disabled = false; bt.textContent = "📤 Send claim"; A.toast(errText(er), 6000); });
+      });
+    });
+  }
+  function actSheet(c, a) {
+    var T = { verify: ["👀 Verify the bills", "You checked every bill photo against the register.", "Verify"], approve: ["✔ Approve", "Approve paying " + kd3(c.total) + " KD back into the " + c.whName + " petty cash.", "Approve"],
+      pay: ["💵 Mark as paid", "The money given to " + (c.custName || "the holder") + " to refill the fund.", "Mark as paid"], "return": ["↩ Return to fix", "The bills go back to the fund so " + (c.custName || "the holder") + " can fix them and claim again.", "Return"],
+      reject: ["❌ Reject", "The bills go back to the fund (they can be deleted or claimed again).", "Reject"] }[a];
+    A.sheet('<h2 style="margin:0 0 6px">' + T[0] + " · " + e(c.no) + '</h2><p class="sub">' + e(T[1]) + "</p>" +
+      (a === "pay" ? '<div class="field"><label>How was it paid?</label><div class="chips" id="pc-how">' + METHODS.map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" +
+        A.field("pamt", "Amount paid (KD)", "number", c.total, 'inputmode="decimal" step="0.001"') : "") +
+      A.field("rem", a === "return" || a === "reject" ? "Reason (required)" : "Note (optional)", "text", "", 'autocomplete="off"') +
+      '<div id="pc-am" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ' + (a === "reject" ? "bad" : "primary") + '" id="pc-ok">' + T[2] + "</button></div>", function (box, close) {
+      var how = METHODS[0];
+      box.querySelectorAll("#pc-how [data-m]").forEach(function (b) { b.addEventListener("click", function () { box.querySelectorAll("#pc-how .chip").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); how = b.getAttribute("data-m"); }); });
+      box.querySelector("#pc-ok").addEventListener("click", function () {
+        var rem = (box.querySelector("[name=rem]").value || "").trim(), msg = box.querySelector("#pc-am"), nm = me().name || "", now = Date.now(), u = { updatedAt: now };
+        if ((a === "return" || a === "reject") && !rem) { msg.hidden = false; msg.textContent = "Type the reason."; return; }
+        if (a === "verify") Object.assign(u, { status: "verified", verifiedBy: nm, verifiedByUid: me().uid, verifiedAt: now });
+        if (a === "approve") Object.assign(u, { status: "approved", approvedBy: nm, approvedByUid: me().uid, approvedAt: now });
+        if (a === "pay") {
+          var pa = r3(box.querySelector("[name=pamt]").value);
+          if (!(pa > 0)) { msg.hidden = false; msg.textContent = "Type the amount paid."; return; }
+          Object.assign(u, { status: "paid", paidAt: now, paidAmount: pa, paidMethod: how, paidBy: nm, paidByUid: me().uid });
+          if (!c.approvedAt) Object.assign(u, { approvedBy: nm, approvedByUid: me().uid, approvedAt: now });
+        }
+        if (a === "return" || a === "reject") u.status = a === "return" ? "returned" : "rejected";
+        if (rem) u.remarks = rem;
+        u.history = FV().arrayUnion(hist(({ verify: "Verified", approve: "Approved", pay: "Paid " + kd3(u.paidAmount) + " KD · " + how, "return": "Returned", reject: "Rejected" })[a] + (rem ? " – " + rem : "")));
+        var bt = this; bt.disabled = true;
+        var b = db().batch();
+        b.update(db().collection("pcclaims").doc(c.id), u);
+        if (a === "return" || a === "reject") (c.billIds || []).forEach(function (id) { if (P.bills.some(function (x) { return x.id === id; })) b.update(db().collection("pcbills").doc(id), { claimId: "", claimNo: "" }); });
+        b.commit().then(function () {
+          var to = { verify: ["_admin"].concat(A.ownerUids ? A.ownerUids() : []), approve: [c.custUid], pay: [c.custUid], "return": [c.custUid], reject: [c.custUid] }[a].filter(function (v) { return v && v !== me().uid; });
+          var tt = { verify: "👀 Petty cash " + c.no + " verified – approve and pay", approve: "✔ Petty cash " + c.no + " approved", pay: "💵 Petty cash " + c.no + " paid – confirm and sign", "return": "↩ Petty cash " + c.no + " returned", reject: "❌ Petty cash " + c.no + " rejected" }[a];
+          A.ping(to, { title: tt, body: c.whName + " · " + kd3(c.total) + " KD · by " + nm + (rem ? " – " + rem : ""), href: "#/pc/c/" + c.id, prio: a === "pay" ? "high" : "" });
+          A.toast(T[2] + " ✓"); close();
+        }).catch(function (er) { bt.disabled = false; msg.hidden = false; msg.textContent = errText(er); });
+      });
+    });
+  }
+  function rcvSheet(c) {
+    A.sheet('<h2 style="margin:0 0 6px">✍ Confirm you received it</h2><p class="sub">' + e(c.no) + " · " + kd3(c.paidAmount || c.total) + " KD · " + e(c.paidMethod || "") + (c.paidBy ? " · from " + e(c.paidBy) : "") + "</p>" +
+      '<div class="field"><label>Your signature</label><div class="sig" id="pc-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here with your finger</div></div><button type="button" class="link" id="pc-sc">Clear signature</button></div>' +
+      '<label class="check"><input type="checkbox" id="pc-ag"><span>I received ' + kd3(c.paidAmount || c.total) + " KD to refill the " + e(c.whName) + " petty cash.</span></label>" +
+      '<div id="pc-rm" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="pc-rok">Confirm and sign</button></div>', function (box, close) {
+      var pad = A.signaturePad(box.querySelector("#pc-sig"));
+      box.querySelector("#pc-sc").addEventListener("click", function () { pad.clear(); });
+      box.querySelector("#pc-rok").addEventListener("click", function () {
+        var msg = box.querySelector("#pc-rm");
+        if (pad.isEmpty()) { msg.hidden = false; msg.textContent = "Please sign."; return; }
+        if (!box.querySelector("#pc-ag").checked) { msg.hidden = false; msg.textContent = "Tick that you received it."; return; }
+        var bt = this; bt.disabled = true;
+        db().collection("pcclaims").doc(c.id).update({ receivedAt: Date.now(), receivedSig: pad.toDataURL(), receivedName: me().name || "", updatedAt: Date.now(), history: FV().arrayUnion(hist("Received and signed")) }).then(function () {
+          A.ping([c.paidByUid || "_managers"].filter(function (v) { return v !== me().uid; }), { title: "✍ Petty cash " + c.no + " received", body: (me().name || "") + " confirmed receiving " + kd3(c.paidAmount || c.total) + " KD", href: "#/pc/c/" + c.id });
+          A.toast("Thank you – confirmed"); close();
+        }).catch(function (er) { bt.disabled = false; msg.hidden = false; msg.textContent = errText(er); });
+      });
+    });
+  }
+  function pdf(c, share) {
+    A.toast("Making the PDF…");
+    var ids = [], cap = [];
+    (c.lines || []).forEach(function (x, i) { (x.photoIds || []).forEach(function (id, k) { ids.push(id); cap.push("Bill " + (i + 1) + (x.photoIds.length > 1 ? " (" + (k + 1) + ")" : "") + ": " + (x.purpose || "") + " – " + kd3(x.amount) + " KD" + (x.vno ? " · voucher " + x.vno : "")); }); });
+    Promise.all(ids.map(photo)).then(function (ph) {
+      var doc = window.EZPdf.buildPettyCash(c, A.C || {}, ph.map(function (d, i) { return { data: d, cap: cap[i] }; }).filter(function (p) { return p.data; }));
+      var name = (c.no || "petty-cash") + "-" + (c.whName || "").replace(/\s+/g, "-") + ".pdf", blob = doc.output("blob");
+      if (share) A.shareFile(blob, name, c.no + " petty cash"); else A.saveFile(blob, name);
+    }).catch(function (er) { A.toast(er.message || "Couldn't make the PDF"); });
+  }
+
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest && ev.target.closest("[data-pc]");
+    if (!el || !A) return;
+    var a = el.getAttribute("data-pc"), wrap = el.closest("[data-c]"), cid = el.getAttribute("data-c") || (wrap && wrap.getAttribute("data-c"));
+    if (a === "funds" && owner()) fundsSheet();
+    else if (a === "add") { var f = fund(el.getAttribute("data-f")); if (f) billSheet(f); }
+    else if (a === "edit") { var b = P.bills.filter(function (x) { return x.id === el.getAttribute("data-b"); })[0]; if (b && !b.claimId) billSheet(fund(b.fundId) || {}, b); }
+    else if (a === "claim") { var f2 = fund(el.getAttribute("data-f")); if (f2) claimNow(f2); }
+    else if (a === "ph") {
+      if (el.getAttribute("data-b")) { var b2 = P.bills.filter(function (x) { return x.id === el.getAttribute("data-b"); })[0]; if (b2) photosSheet(b2.photoIds || [], b2.purpose || "Bill"); }
+      else { var c0 = claim(el.getAttribute("data-cl")), ln = c0 && (c0.lines || [])[Number(el.getAttribute("data-i"))]; if (ln) photosSheet(ln.photoIds || [], ln.purpose || "Bill"); }
+    } else if (a === "act") { var c1 = claim(cid); if (c1) actSheet(c1, el.getAttribute("data-a")); }
+    else if (a === "rcv") { var c2 = claim(cid); if (c2) rcvSheet(c2); }
+    else if (a === "pdf") { var c3 = claim(cid); if (c3) pdf(c3, el.getAttribute("data-share") === "1"); }
+  });
+
+  /** paid petty cash refills for the Expenses report ("YYYY-MM" or "YYYY") */
+  function paidRows(period) {
+    A = window.EZApp; if (!can()) return [];
+    return P.claims.filter(function (c) { return c.status === "paid" && A.dateOf(c.paidAt).indexOf(period) === 0; }).map(function (c) {
+      return { ref: c.no, date: c.to || A.dateOf(c.paidAt), paidOn: A.dateOf(c.paidAt), kind: "Petty cash", category: "Petty cash · " + (c.whName || ""), who: c.custName || "", plate: "", place: c.whName || "",
+        desc: c.count + " bills " + sd(c.from) + " – " + sd(c.to), method: c.paidMethod || "", approvedBy: c.approvedBy || "", paidBy: c.paidBy || "", receipts: (c.lines || []).reduce(function (s, x) { return s + (x.photoIds || []).length; }, 0),
+        confirmed: c.receivedAt ? "Yes" : "No", status: "paid", amount: num(c.paidAmount || c.total), paid: true };
+    });
+  }
+  window.EZPetty = { can: function () { return can(); }, card: card, paidRows: paidRows, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: { pc: function (parts) { A = window.EZApp; watchData(); if (parts[1] === "f" && parts[2]) return viewFund(parts[2]); if (parts[1] === "c" && parts[2]) return viewClaim(parts[2]); return view(); } },
+    menu: function () { return []; }, // opened from the Expenses page
+    banners: function () {
+      A = window.EZApp; if (!can()) return "";
+      var mine = P.claims.filter(function (c) { return c.custUid === me().uid && c.status === "paid" && !c.receivedAt; })[0];
+      if (mine) return '<a class="card banner warn" href="#/pc/c/' + e(mine.id) + '">💵 Petty cash ' + e(mine.no) + " paid · " + kd3(mine.paidAmount || mine.total) + " KD – <b>Confirm and sign →</b></a>";
+      var t = todo().filter(function (c) { return c.custUid !== me().uid; });
+      return t.length ? '<a class="card banner" href="#/pc">💵 Petty cash: ' + t.length + " claim" + (t.length === 1 ? "" : "s") + " waiting for you →</a>" : "";
+    },
+    notify: function () {
+      A = window.EZApp; if (!can()) return { todo: [] };
+      var t = todo();
+      return { todo: t.length ? [{ n: t.length, text: "petty cash claim" + (t.length > 1 ? "s" : "") + " to " + (t.some(function (c) { return myStep(c) === "receive"; }) && t.length === 1 ? "confirm and sign" : "check / pay"), href: t.length === 1 ? "#/pc/c/" + t[0].id : "#/pc" }] : [] };
+    },
+    subscribe: function (st, add) { A = window.EZApp; start(); add(function () { unsubAll(); (P.dataUnsub || []).forEach(function (f) { try { f(); } catch (x) {} }); P.dataUnsub = []; P.mode = ""; }); },
+    holdRefresh: function () { return false; }
+  });
+})();

@@ -433,6 +433,7 @@
     var h = (isOffice() ? back("#/more", "More") : back("#/more", "More")) + '<div class="spread"><h1>Expenses</h1><a class="btn small primary" href="#/exp/new">+ New expense</a></div>' +
       '<p class="sub">Money you paid yourself for work: tea, sugar and pantry items, meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>';
     if (window.EZRent && window.EZRent.can()) h += window.EZRent.card();
+    if (window.EZPetty && window.EZPetty.can()) h += window.EZPetty.card();
     if (isOffice()) {
       var todo = V.exps.filter(toAct), inMonth = V.exps.filter(function (x) { return A.monthOf(x.date) === V.month; });
       h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To do" + (todo.length ? " (" + todo.length + ")" : "")], ["all", "All"], ["report", "📊 Report"], ["mine", "Mine"]].map(function (t) {
@@ -479,7 +480,8 @@
     });
     var rent = window.EZRent && window.EZRent.paidRows ? window.EZRent.paidRows(period) : [];
     var fac = window.EZMaint && window.EZMaint.paidRows ? window.EZMaint.paidRows(period) : [];
-    var rows = exps.concat(maint, fuel, rent, fac).sort(function (a, b) { return ((a.paidOn || a.date) || "").localeCompare((b.paidOn || b.date) || ""); });
+    var pc = window.EZPetty && window.EZPetty.paidRows ? window.EZPetty.paidRows(period) : [];
+    var rows = exps.concat(maint, fuel, rent, fac, pc).sort(function (a, b) { return ((a.paidOn || a.date) || "").localeCompare((b.paidOn || b.date) || ""); });
     var group = function (key) {
       var g = {};
       rows.forEach(function (r) { var k = r[key] || "—"; g[k] = g[k] || { name: k, n: 0, total: 0 }; g[k].n++; g[k].total += r.amount; });
@@ -487,9 +489,9 @@
     };
     var sum = function (l) { return l.reduce(function (a, r) { return a + r.amount; }, 0); };
     return { rows: rows, byCat: group("category"), byWho: group("who").filter(function (x) { return x.name !== "—"; }), byVeh: group("plate").filter(function (x) { return x.name !== "—"; }),
-      total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), fuelTotal: sum(fuel), rentTotal: sum(rent), facTotal: sum(fac), hasRent: !!(window.EZRent && window.EZRent.can()), hasFac: !!(A.isMainOwner && A.isMainOwner()),
+      total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), fuelTotal: sum(fuel), rentTotal: sum(rent), facTotal: sum(fac), pcTotal: sum(pc), hasRent: !!(window.EZRent && window.EZRent.can()), hasFac: !!(A.isMainOwner && A.isMainOwner()),
       paidTotal: sum(rows.filter(function (r) { return r.paid; })),
-      kinds: [["Staff expenses", exps], ["Vehicle maintenance", maint], ["Fuel claims", fuel], ["Accommodation", rent], ["Facility maintenance", fac]].filter(function (k, i) { return i < 3 || (i === 3 ? !!(window.EZRent && window.EZRent.can()) : !!(A.isMainOwner && A.isMainOwner())); })
+      kinds: [["Staff expenses", exps], ["Vehicle maintenance", maint], ["Fuel claims", fuel], ["Accommodation", rent], ["Facility maintenance", fac], ["Petty cash", pc]].filter(function (k, i) { return i < 3 || (i === 3 ? !!(window.EZRent && window.EZRent.can()) : i === 5 ? !!(window.EZPetty && window.EZPetty.can()) : !!(A.isMainOwner && A.isMainOwner())); })
         .map(function (k) { var l = k[1]; return { name: k[0], n: l.length, paid: sum(l.filter(function (r) { return r.paid; })), unpaid: sum(l.filter(function (r) { return !r.paid; })) }; }),
       audit: { noRcpt: rows.filter(function (r) { return r.paid && !r.receipts; }), notConf: exps.filter(function (r) { return r.paid && r.confirmed === "Not yet"; }), waiting: exps.filter(function (r) { return !r.paid; }) },
       unpaid: sum(exps.filter(function (r) { return !r.paid; })) };

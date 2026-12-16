@@ -1370,6 +1370,90 @@
     return doc;
   }
 
+  /** 8.9.103 petty cash claim in the "PETTY CASH REGISTER" layout. photos: [{data, cap}] */
+  function buildPettyCash(c, cfg, photos) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), cur = cfg.currency || "KD";
+    doc.setProperties({ title: (c.no || "Petty cash") + " " + (c.whName || ""), author: cfg.companyName || "" });
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("PETTY CASH REGISTER", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(13);
+    doc.text(c.no || "", M + W, 24, { align: "right" });
+    var st = { submitted: "WAITING", verified: "VERIFIED", approved: "APPROVED", paid: c.receivedAt ? "PAID - RECEIVED" : "PAID", returned: "RETURNED", rejected: "REJECTED" }[c.status] || "";
+    var good = c.status === "paid" || c.status === "approved", bad = c.status === "rejected" || c.status === "returned";
+    doc.setFontSize(10);
+    doc.setTextColor(good ? 21 : bad ? 185 : 90, good ? 128 : 40, 61);
+    doc.text(st, M + W, 30, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFont("helvetica", "normal");
+    var y = 40;
+    section(doc, "A. DETAILS", y);
+    y += 2;
+    [[["Fund", (c.whName || "") + " petty cash"], ["Custodian", c.custName || ""]], [["Period", d(c.from) + (c.to && c.to !== c.from ? " - " + d(c.to) : "")], ["Fund amount", kd(c.float) + " " + cur]],
+      [["Opening balance", kd(c.opening) + " " + cur], ["Bills", String(c.count || (c.lines || []).length) + " · " + kd(c.total) + " " + cur]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
+      y += 8;
+    });
+    y += 8;
+    section(doc, "B. REGISTER", y);
+    y += 2;
+    var run = Number(c.opening) || 0, neg = false, sgn = function (v) { return (v < 0 ? "-" : "") + kd(Math.abs(v)); };
+    var rows = [["", "", "", "", "Opening balance", "", "", "", sgn(run)]];
+    (c.lines || []).forEach(function (x, i) {
+      run -= Number(x.amount) || 0; if (run < -0.0005) neg = true;
+      rows.push([String(i + 1), d(x.date), x.vno || "", x.payee || "", x.purpose || "", x.account || "", kd(x.amount), "", sgn(run)]);
+    });
+    if (c.status === "paid") { var pa = Number(c.paidAmount || c.total) || 0; run += pa; rows.push(["", c.paidAt ? dt(c.paidAt) : "", "", c.paidBy || "", "Refill paid (" + (c.paidMethod || "") + ")", "", "", kd(pa), sgn(run)]); }
+    rows.push(["", "", "", "", "TOTAL", "", kd(c.total), c.status === "paid" ? kd(c.paidAmount || c.total) : "", sgn(run)]);
+    y = table(doc, y, [["#", 7, "center"], ["DATE", 17, "center"], ["VOUCHER", 20, "left"], ["PAYEE", 30, "left"], ["PURPOSE", 42, "left"], ["ACCOUNT", 20, "left"], ["CASH OUT", 16, "right"], ["CASH IN", 14, "right"], ["BALANCE", 16, "right"]], rows, { boldLast: true });
+    if (neg) { doc.setFontSize(9); doc.setTextColor(185, 40, 40); doc.text("Note: the balance went below zero - the custodian paid the difference and is refilled with this claim.", M, y + 5); doc.setTextColor(INK[0], INK[1], INK[2]); y += 6; }
+    if (y > 200) { doc.addPage(); y = 10; }
+    y += 8;
+    section(doc, "C. APPROVAL", y);
+    y += 2;
+    if (["approved", "paid"].indexOf(c.status) >= 0) coStamp(doc, M + W - 16, y + 9, 24);
+    [[["Claimed by", c.custName || ""], ["Claimed on", c.createdAt ? dt(c.createdAt) : ""]], [["Verified by", c.verifiedBy || ""], ["Approved by", c.approvedBy || ""]],
+      [["Paid on", c.paidAt ? dt(c.paidAt) : ""], ["Paid amount", c.paidAt ? kd(c.paidAmount || c.total) + " " + cur : ""]], [["Payment method", c.paidAt ? c.paidMethod || "" : ""], ["Paid out by", c.paidBy || ""]]].forEach(function (r) {
+      pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
+      y += 8;
+    });
+    if (c.remarks) { doc.setFontSize(9); doc.text("Remarks: " + c.remarks, M, y + 6); y += 4; }
+    if (c.status === "paid") {
+      y += 10;
+      section(doc, "D. PAYMENT RECEIVED", y);
+      y += 2;
+      cell(doc, M, y, W, 30, false);
+      doc.setFontSize(9.5);
+      if (c.receivedAt) {
+        doc.text("I, " + (c.receivedName || c.custName || "") + ", received " + kd(c.paidAmount || c.total) + " " + cur + " (" + (c.paidMethod || "") + ") to refill the " + (c.whName || "") + " petty cash.", M + 3, y + 6);
+        doc.text("Signed on " + dt(c.receivedAt) + " " + new Date(c.receivedAt).toTimeString().slice(0, 5), M + 3, y + 26);
+        if (c.receivedSig) { try { doc.addImage(c.receivedSig, "PNG", M + W - 64, y + 3, 60, 24); } catch (er) {} }
+      } else {
+        doc.setTextColor(185, 40, 40);
+        doc.text("Waiting for " + (c.custName || "the custodian") + " to confirm receiving the payment.", M + 3, y + 6);
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+      }
+    }
+    (photos || []).forEach(function (p, i) {
+      var slot = i % 2;
+      if (slot === 0) { doc.addPage(); section(doc, "BILLS - " + (c.no || ""), 16); }
+      var top = slot === 0 ? 22 : 152;
+      doc.setFontSize(8.5);
+      fit(doc, p.cap || "Bill " + (i + 1), M, top + 3, W, 8.5);
+      try {
+        var props = doc.getImageProperties(p.data);
+        var sc = Math.min(W / props.width, 122 / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.addImage(p.data, "JPEG", M + (W - iw) / 2, top + 5, iw, ih);
+      } catch (er) { doc.text("(photo could not be added)", M, top + 12); }
+    });
+    footer(doc, { claimNo: (c.no || "Petty cash") + "  ·  " + (cfg.companyName || "") });
+    return doc;
+  }
+
   /** One vehicle's service, repair and expense history. info: { odo, last, alerts } */
   function buildVehicleHistory(v, hist, info, cfg) {
     var jsPDF = window.jspdf.jsPDF;
@@ -3027,5 +3111,5 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
