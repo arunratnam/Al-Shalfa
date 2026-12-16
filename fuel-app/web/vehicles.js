@@ -577,11 +577,20 @@
       '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" +
       '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
       vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
-      A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" +
+      A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id) +
       '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", "") + "</div>" +
       '<div class="field" data-f="desc"><label for="f-desc">What happened / what was bought</label><textarea id="f-desc" name="desc" placeholder="e.g. Front tyre puncture on the 6th Ring Road, repaired at the roadside">' + e(x.desc || "") + "</textarea></div></div>" +
       photoBox(true) + '<div id="v-msg" class="banner bad" hidden></div>' +
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/exp/x/" + e(id) : "#/exp") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save and send again" : "Send for approval") + "</button></div></form>";
+  }
+
+  /** 8.9.104 petty cash holders choose where the money came from; petty cash = a bill of that fund (claimed from petty cash, not a staff expense) */
+  function pcFrom(id) {
+    var fs = !id && window.EZPetty && window.EZPetty.myFunds ? window.EZPetty.myFunds() : [];
+    if (!fs.length) return "";
+    return '<div class="field pc-from"><label for="f-paidFrom">💵 Paid from</label><select id="f-paidFrom" name="paidFrom" data-nosearch>' +
+      fs.map(function (f) { return '<option value="pc:' + e(f.id) + '">Petty cash – ' + e(f.whName || f.id) + "</option>"; }).join("") +
+      '<option value="">My own money (staff expense)</option></select><span class="sub" style="font-size:12.5px;margin:4px 0 0">Petty cash bills go to the petty cash register and are claimed from there – not as your own expense.</span></div>';
   }
 
   /** After payment: the staff member signs that they received the money. */
@@ -708,6 +717,13 @@
     if (bad.length) return fail("Please add " + bad.join(", ") + ".");
     var veh = findV(v.vehicleId), u = user();
     btn.disabled = true;
+    if (!id && v.paidFrom && v.paidFrom.indexOf("pc:") === 0 && window.EZPetty) {
+      var fid = v.paidFrom.slice(3);
+      btn.textContent = "Saving…";
+      return window.EZPetty.addBill(fid, { date: v.date, payee: v.place, purpose: [v.category, v.desc].filter(Boolean).join(" – ") + (veh ? " · " + veh.plate : ""), account: v.category, amount: v.amount }, V.ph.slice())
+        .then(function () { A.toast("🧾 Added to the petty cash"); V.ph = []; location.hash = "#/pc/f/" + fid; })
+        .catch(function (x) { btn.disabled = false; btn.textContent = "Send for approval"; fail(A.S.friendly ? A.S.friendly(x).message : x.message); });
+    }
     uploadAll(btn).then(function (ids) {
       btn.textContent = "Sending…";
       var data = { date: v.date, category: v.category, vehicleId: v.vehicleId || "", plate: veh ? veh.plate : "", odometer: num(v.odometer), amount: Math.round(Number(v.amount) * 1000) / 1000,

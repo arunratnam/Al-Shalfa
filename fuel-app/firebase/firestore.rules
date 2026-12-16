@@ -553,38 +553,46 @@ service cloud.firestore {
       allow write: if isOwner();
     }
     match /pcphotos/{id} {
-      allow read: if isOffice() || isOwner() || (active() && resource.data.ownerUid == request.auth.uid);
+      allow read: if active();
       allow create: if active() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
       allow delete: if isOwner() || (active() && resource.data.ownerUid == request.auth.uid);
     }
+    // 8.9.104: each fund has an approver (pcfunds.approverUid, empty = the owners) – copied onto bills / claims as apprUid
+    function pcAppr() { return resource.data.get('apprUid', '') != '' && resource.data.apprUid == request.auth.uid; }
     match /pcbills/{id} {
-      allow read: if canApprove() || isOwner() || (active() && resource.data.custUid == request.auth.uid);
+      allow read: if canApprove() || isOwner() || (active() && (resource.data.custUid == request.auth.uid || pcAppr()));
       allow create: if active() && request.resource.data.byUid == request.auth.uid
         && (isOwner() || pcFund(request.resource.data.fundId).custUid == request.auth.uid)
         && request.resource.data.custUid == pcFund(request.resource.data.fundId).custUid
+        && request.resource.data.get('apprUid', '') == pcFund(request.resource.data.fundId).get('approverUid', '')
         && request.resource.data.amount is number && request.resource.data.amount > 0
         && request.resource.data.photoIds is list && request.resource.data.photoIds.size() > 0
         && request.resource.data.claimId == '';
       allow update: if active() && request.resource.data.custUid == resource.data.custUid && request.resource.data.fundId == resource.data.fundId
+        && request.resource.data.get('apprUid', '') == resource.data.get('apprUid', '')
         && ((resource.data.claimId == '' && (resource.data.custUid == request.auth.uid || isOwner())
               && request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.photoIds.size() > 0)
-          || (canApprove() && changes().hasOnly(['claimId', 'claimNo']) && request.resource.data.claimId == ''));
+          || ((canApprove() || isOwner() || pcAppr()) && changes().hasOnly(['claimId', 'claimNo']) && request.resource.data.claimId == ''));
       allow delete: if active() && resource.data.claimId == '' && (resource.data.custUid == request.auth.uid || isOwner());
     }
     match /pcclaims/{id} {
-      allow read: if canApprove() || isOwner() || (active() && resource.data.custUid == request.auth.uid);
+      allow read: if canApprove() || isOwner() || (active() && (resource.data.custUid == request.auth.uid || pcAppr()));
       allow create: if active() && request.resource.data.custUid == request.auth.uid && request.resource.data.createdByUid == request.auth.uid
-        && pcFund(request.resource.data.fundId).custUid == request.auth.uid && request.resource.data.status == 'submitted';
+        && pcFund(request.resource.data.fundId).custUid == request.auth.uid && request.resource.data.status == 'submitted'
+        && request.resource.data.get('apprUid', '') == pcFund(request.resource.data.fundId).get('approverUid', '');
       allow update: if active() && request.resource.data.custUid == resource.data.custUid && request.resource.data.total == resource.data.total
         && request.resource.data.lines == resource.data.lines && request.resource.data.get('no', '') == resource.data.get('no', '')
+        && request.resource.data.get('apprUid', '') == resource.data.get('apprUid', '')
         && (
-          (canApprove() && resource.data.custUid != request.auth.uid
-            && ((resource.data.status == 'submitted' && request.resource.data.status == 'verified')
+          // the fund's approver (or an owner) checks and approves, or sends it back
+          ((isOwner() || pcAppr()) && resource.data.custUid != request.auth.uid
+            && ((resource.data.status in ['submitted', 'verified'] && request.resource.data.status == 'approved')
               || (resource.data.status in ['submitted', 'verified', 'approved'] && request.resource.data.status in ['returned', 'rejected'])))
+          // accounts (admins) / the owner pay, or send it back
           || ((isAdmin() || isOwner()) && resource.data.custUid != request.auth.uid
-            && ((resource.data.status == 'verified' && request.resource.data.status == 'approved')
-              || (resource.data.status in ['verified', 'approved'] && request.resource.data.status == 'paid')))
+            && ((resource.data.status == 'approved' && request.resource.data.status == 'paid')
+              || (resource.data.status in ['submitted', 'verified', 'approved'] && request.resource.data.status in ['returned', 'rejected'])))
           || (resource.data.custUid == request.auth.uid && resource.data.status == 'paid' && resource.data.get('receivedAt', 0) == 0
             && changes().hasOnly(['receivedAt', 'receivedSig', 'receivedName', 'updatedAt', 'history']) && request.resource.data.receivedSig is string)
         );
