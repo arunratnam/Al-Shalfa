@@ -3222,3 +3222,5 @@ table.pc-reg tr.pc-open td { color: var(--muted); }
 .pc-phs img { width: 100%; border-radius: 10px; cursor: zoom-in; background: var(--surface-2); min-height: 80px; }
 .pc-hist { margin: 0; padding-left: 18px; font-size: 13px; }
 .pc-hist li { margin: 3px 0; }
+
+/* 8.9.111: full refresh of the app files on every phone */

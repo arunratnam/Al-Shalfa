@@ -200,3 +200,5 @@
     holdRefresh: function () { return false; }
   });
 })();
+
+/* 8.9.111: full refresh of the app files on every phone */

@@ -257,3 +257,5 @@
     holdRefresh: function () { var a = document.activeElement; return !!(a && a.hasAttribute && a.hasAttribute("data-wa-text")); }
   });
 })();
+
+/* 8.9.111: full refresh of the app files on every phone */

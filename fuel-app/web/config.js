@@ -64,3 +64,5 @@ window.EZ_CONFIG = {
   departments: ["Operations", "Logistics", "Warehouse", "Delivery", "Sales", "Administration"],
   maxReceipts: 30
 };
+
+/* 8.9.111: full refresh of the app files on every phone */

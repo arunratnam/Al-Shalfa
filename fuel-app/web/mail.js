@@ -590,3 +590,5 @@
   });
   window.EZMail = { compose: function (o) { M.draft = Object.assign({ to: "", cc: "", subject: "", body: "" }, o || {}); M.files = (o && o.files) || []; location.hash = "#/mail/new"; } };
 })();
+
+/* 8.9.111: full refresh of the app files on every phone */

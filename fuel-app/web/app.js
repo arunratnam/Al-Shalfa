@@ -5865,7 +5865,20 @@
     if (!window.EZAndroid || !window.EZAndroid.checkUpdate || !C.updateUrl) return;
     // 7.12.1: EZ Management always gets the newest version first (no ticking needed); people ticked "Early app updates" too
     var cfg = st.appUpd, early = (st.user && st.user.upd === true) || canPeople();
-    var go = function () { st.quietUpd = !now; try { window.EZAndroid.checkUpdate(C.updateUrl, !!(now || instant)); } catch (e) {} };
+    // 8.9.111: never two downloads at the same time – two at once mixed the app files (the phone ran old code while
+    // Profile showed the new version). One check per 3 minutes; a later request waits and then runs by itself.
+    var go = function () {
+      var last = 0; try { last = +localStorage.getItem("ezstaff-updlock") || 0; } catch (e) {}
+      var wait = last + 180000 - Date.now();
+      if (wait > 0 && wait <= 180000) {
+        if (now) toast("Already checking for updates – one moment");
+        clearTimeout(st.updRetry);
+        st.updRetry = setTimeout(function () { st.updRetry = null; go(); }, wait + 3000);
+        return;
+      }
+      try { localStorage.setItem("ezstaff-updlock", String(Date.now())); } catch (e) {}
+      st.quietUpd = !now; try { window.EZAndroid.checkUpdate(C.updateUrl, !!(now || instant)); } catch (e) {}
+    };
     // people EZ Management ticked "Early app updates" always get the newest version
     if (early || (cfg && cfg.mode === "latest")) { go(); return; }
     if (!cfg || cfg.mode === "off") { if (now) toast(cfg && cfg.none ? "Updates wait until EZ Management allows a version" : "Updates are paused by EZ Management"); return; }
@@ -5991,3 +6004,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
+/* 8.9.111: full refresh of the app files on every phone */
