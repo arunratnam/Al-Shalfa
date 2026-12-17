@@ -77,7 +77,7 @@ public class WebUpdate {
      * Checks the website and downloads what changed. Returns the new version when files were updated, null when
      * there was nothing to do. Runs on a background thread.
      */
-    static String check(Context c, String base) throws Exception {
+    static synchronized String check(Context c, String base) throws Exception { // 10.4: never two downloads at once (they mixed the app files)
         if (!base.endsWith("/")) base += "/";
         if (!base.startsWith("https://") && !base.startsWith("http://127.0.0.1")) return null; // https only (127.0.0.1 for tests)
         prefs(c).edit().putLong("checked", System.currentTimeMillis()).apply();
