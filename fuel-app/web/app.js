@@ -4747,7 +4747,19 @@
         html = mp ? mp(parts) : viewHome();
     }
     if (mapState.map) closeMap();
+    // 8.9.126 (owner: "I open or select a place and within 2 sec it moves to another place"): a new page opens at the top;
+    // a redraw of the same page (new data, a choice) keeps the place the person was looking at – also when the page was
+    // shorter for a moment (still loading) and the phone had to move up.
+    var rh = location.hash || "#/home", ry = window.scrollY || 0, rsame = st.rtHash === rh;
+    if (rsame && st.wantY != null && Math.abs(ry - st.clampY) < 3) ry = st.wantY;
     $main.innerHTML = html;
+    if (!rsame) { window.scrollTo(0, 0); st.wantY = null; }
+    else {
+      if (Math.abs((window.scrollY || 0) - ry) > 2) window.scrollTo(0, ry);
+      var ny = window.scrollY || 0;
+      if (Math.abs(ny - ry) > 2) { st.wantY = ry; st.clampY = ny; } else st.wantY = null;
+    }
+    st.rtHash = rh;
     mods().forEach(function (md) { if (md.afterRender) { try { md.afterRender(page); } catch (x) {} } });
     markWideTables();
     try { searchSelects($main); } catch (x) {}
