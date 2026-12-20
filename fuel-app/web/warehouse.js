@@ -1584,33 +1584,33 @@
     }).catch(function (x) { if (!x.noServer) A.toast("WhatsApp: " + m.no + " not sent – " + (x.message || "")); });
   }
   function blobB64(blob) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(",")[1] || ""); }; r.onerror = rej; r.readAsDataURL(blob); }); }
-  function stockBlob(cid) {
+  function stockBlob(cid, op) {
     var c = findCust(cid) || {};
     return EZInv.stockCust(cid).then(function (l) {
       var list = l.filter(function (b) { return Math.abs(b.qty) > 1e-9; }), d = EZInv.whRepData(list, cid);
       var o = { title: "CUSTOMER STOCK", filter: "Customer: " + (c.name || ""), today: A.today(), by: (A.st.user || {}).name || "", pkgName: pkgName, whName: function (id) { return (A.tcfg().warehouses || []).filter(function (w) { return w.id === id; }).map(function (w) { return w.name; })[0] || id; },
-        fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText };
+        fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText, vol: op && op.vol, codes: op && op.codes };
       return A.P.buildWhStock(d, A.C, o).output("blob");
     });
   }
-  function custStockFile(cid, kind, share) {
+  function custStockFile(cid, kind, share, op) {
     var c = findCust(cid), k = W.cstk;
     if (!c || !k || !k.list) return;
     var list = k.list.filter(function (b) { return Math.abs(b.qty) > 1e-9; }), d = EZInv.whRepData(list, cid), base = c.name + " – stock " + A.today();
     if (kind === "pdf") {
       try {
         var o = { title: "CUSTOMER STOCK", filter: "Customer: " + c.name, today: A.today(), by: (A.st.user || {}).name || "", pkgName: pkgName, whName: function (id) { return (A.tcfg().warehouses || []).filter(function (w) { return w.id === id; }).map(function (w) { return w.name; })[0] || id; },
-          fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText };
+          fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText, vol: op && op.vol, codes: op && op.codes };
         var blob = A.P.buildWhStock(d, A.C, o).output("blob");
         if (share) A.shareFile(blob, base + ".pdf", base); else A.saveFile(blob, base + ".pdf");
       } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
       return;
     }
-    var rows = [["Warehouse", "Shelf", "Item", "Package", "Pallet IDs", "Qty", "CBM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
-    d.whs.forEach(function (w) { w.custs.forEach(function (cc) { cc.list.forEach(function (b) { var lm = EZInv.lastMove(b); rows.push([w.name, b.loc || "", b.desc, pkgName(b.pkg), (b.pids || []).join(", "), EZInv.fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, b.first, EZInv.ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
+    var rows = [["Warehouse", "Shelf", "Item", "Item code", "Package", "Pallet IDs", "Qty", "CBM", "SQM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
+    d.whs.forEach(function (w) { w.custs.forEach(function (cc) { cc.list.forEach(function (b) { var lm = EZInv.lastMove(b); rows.push([w.name, b.loc || "", b.desc, b.sku || "", pkgName(b.pkg), (b.pids || []).join(", "), EZInv.fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, EZInv.sqmB(b), b.first, EZInv.ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
     var mvs = [["Date", "Time", "No", "From warehouse", "To warehouse", "Item", "From shelf", "To shelf", "Qty", "CBM", "By", "Status"]];
     (EZInv.trsFor ? EZInv.trsFor(cid) : []).forEach(function (t) { (t.lines || []).forEach(function (l) { mvs.push([t.date, t.time || "", t.no || "", t.fromWhName || "", t.toWhName || "", l.desc || "", l.fromLoc || "", l.toLoc || "", EZInv.fq(EZInv.units(l), l.per), l.cbm, t.createdByName || "", t.status || ""]); }); });
-    var xb = window.EZBackup.xlsx([{ name: "Goods now", rows: rows }, { name: "Moves", rows: mvs }]);
+    var xb = window.EZBackup.xlsx([{ name: "Goods now", rows: EZInv.pickCols(rows, op) }, { name: "Moves", rows: EZInv.pickCols(mvs, op) }]);
     if (share) A.shareFile(xb, base + ".xlsx", base); else A.saveFile(xb, base + ".xlsx");
   }
 
@@ -2157,7 +2157,7 @@
     else if (a === "f-month") { W.f.month = el.getAttribute("data-v"); A.route(); }
     else if (a === "csv") csv();
     else if (a === "cr-p") { W.crep.period = el.getAttribute("data-v"); A.route(); }
-    else if (a === "cs-pdf" || a === "cs-xls") custStockFile(el.getAttribute("data-id"), a === "cs-pdf" ? "pdf" : "xls", !!el.getAttribute("data-share"));
+    else if (a === "cs-pdf" || a === "cs-xls") { var csid = el.getAttribute("data-id"), csk = a === "cs-pdf" ? "pdf" : "xls", css = !!el.getAttribute("data-share"); EZInv.repOpts("Customer stock " + (csk === "pdf" ? "PDF" : "Excel"), function (op) { custStockFile(csid, csk, css, op); }); }
     else if (a === "cr-pdf" || a === "cr-share" || a === "cr-xlsx") custReport(el.getAttribute("data-id"), a === "cr-pdf" ? "pdf" : a === "cr-share" ? "share" : "xlsx");
     else if (a === "rep-day-pdf" || a === "rep-day-share") sendReport(dayReportData(), a === "rep-day-share");
     else if (a === "rep-month-pdf" || a === "rep-month-share") sendReport(monthReportData(el.getAttribute("data-m"), el.getAttribute("data-c")), a === "rep-month-share");
@@ -2290,9 +2290,9 @@
     } else if (a === "stock-wa") {
       var cs2 = findCust(el.getAttribute("data-id"));
       if (!cs2 || !window.EZWa) return;
-      EZWa.sendSheet({ to: cs2.waPhone || cs2.phone || "", ref: "Stock " + A.today(), fileName: cs2.name + " – stock " + A.today() + ".pdf",
+      EZInv.repOpts("Stock report on WhatsApp", function (op) { EZWa.sendSheet({ to: cs2.waPhone || cs2.phone || "", ref: "Stock " + A.today(), fileName: cs2.name + " – stock " + A.today() + ".pdf",
         caption: "Dear " + cs2.name + ",\nYour stock report as on " + A.fmtDate(A.today()) + " is attached.\n\nType STOCK any time for your goods now.\nEZ Storage",
-        params: [cs2.name, "your stock report", A.fmtDate(A.today())], make: function () { return stockBlob(cs2.id); } });
+        params: [cs2.name, "your stock report", A.fmtDate(A.today())], make: function () { return stockBlob(cs2.id, op); } }); });
     } else if (a === "pdf-wa") {
       var mw = findMove(el.getAttribute("data-id"));
       if (!mw || !window.EZWa) return;
