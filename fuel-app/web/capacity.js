@@ -382,21 +382,46 @@
   }
 
   // 8.9.98 (owner: "customers bring goods many times – add CBM again, date wise"): extra shipments by date on a customer's start
-  function addsBox(st) {
-    var list = (st.adds || []).slice().sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); });
-    var tot = num(st.cbm);
-    return '<div class="cap-adds"><b>📦 More shipments (by date)</b>' +
+  // 8.9.123 (owner: "OUT can make auto deduction from the daily OUT record, IN also like that"): the notes were already counted –
+  // now they are shown in the same table, by date, marked "auto", and a hand-typed shipment that matches a note is flagged (counted twice)
+  function autoRows(st, r) {
+    var g = {}, sd = st.date || "";
+    ((r && r.ev) || []).forEach(function (v) {
+      if ((v.date || "") <= sd) return;
+      var k = (v.id || "") + "|" + (v.adj ? "adj" : v.tr ? "mv" : v.type);
+      if (!g[k]) g[k] = { date: v.date || "", no: v.no || "", kind: v.adj ? "adj" : v.tr ? "mv" : v.type, cbm: 0 };
+      g[k].cbm += (v.type === "in" || v.type === "mvin") ? num(v.cbm) : -num(v.cbm);
+    });
+    return Object.keys(g).map(function (k) { return g[k]; }).filter(function (x) { return Math.abs(x.cbm) >= 0.0005; });
+  }
+  function addsBox(st, r) {
+    var auto = autoRows(st, r);
+    var list = (st.adds || []).map(function (x) {
+      var dup = auto.filter(function (a) { return a.date === x.date && Math.abs(Math.abs(a.cbm) - Math.abs(num(x.cbm))) < 0.0015 && (a.cbm < 0) === (num(x.cbm) < 0); })[0];
+      return { date: x.date || "", hand: x, cbm: num(x.cbm), dup: dup };
+    }).concat(auto.map(function (a) { return { date: a.date, auto: a, cbm: a.cbm }; }))
+      .sort(function (a, b) { return (a.date || "").localeCompare(b.date || "") || (a.auto ? 0 : 1) - (b.auto ? 0 : 1); });
+    var tot = num(st.cbm), nDup = list.filter(function (x) { return x.dup; }).length;
+    var LBL = { "in": "📥 Goods IN", out: "📤 Goods OUT", mv: "⇄ Moved", adj: "📋 Stock count" };
+    function amt(c) { return '<td class="r ' + (c < 0 ? "neg" : "pos") + '">' + (c < 0 ? "−" + f3(-c) : "+" + f3(c)) + "</td>"; }
+    return '<div class="cap-adds"><b>📦 Shipments since the start (by date)</b>' +
+      '<p class="sub" style="margin:2px 0 6px;font-size:12px">🤖 Goods IN / OUT notes are added / taken off <b>automatically</b> – nothing to type for them.</p>' +
+      (nDup ? '<div class="banner bad" style="margin:0 0 6px;font-size:12.5px">⚠ ' + nDup + ' typed shipment' + (nDup > 1 ? "s match" : " matches") + ' a goods note on the same date – it is counted twice. Remove the typed one (×).</div>' : "") +
       '<table class="cap-at"><tr><td>' + e(A.fmtDate(st.date)) + "</td><td>Start</td><td class=\"r\">" + f3(st.cbm) + "</td><td class=\"r\">" + f3(tot) + "</td><td></td></tr>" +
       list.map(function (x) {
-        tot += num(x.cbm);
-        return "<tr><td>" + e(A.fmtDate(x.date)) + "</td><td>" + (num(x.cbm) < 0 ? "− Taken out" : "＋ Brought in") + (x.note ? "<small>" + e(x.note) + "</small>" : "") + '</td><td class="r ' + (num(x.cbm) < 0 ? "neg" : "pos") + '">' + (num(x.cbm) < 0 ? "−" + f3(-num(x.cbm)) : "+" + f3(x.cbm)) +
-          '</td><td class="r">' + f3(tot) + '</td><td><button class="link" data-capx="' + e(x.id) + '" aria-label="Remove">×</button></td></tr>';
-      }).join("") + "</table>" +
+        tot += x.cbm;
+        if (x.auto) return "<tr><td>" + e(A.fmtDate(x.date)) + "</td><td>" + LBL[x.auto.kind] + " <small>🤖 auto" + (x.auto.no ? " · " + e(x.auto.no) : "") + "</small></td>" + amt(x.cbm) + '<td class="r">' + f3(tot) + "</td><td></td></tr>";
+        var h = x.hand;
+        return "<tr" + (x.dup ? ' style="background:rgba(220,38,38,.10)"' : "") + "><td>" + e(A.fmtDate(x.date)) + "</td><td>" + (x.cbm < 0 ? "− Taken out" : "＋ Brought in") + " <small>✍ typed" + (h.note ? " · " + e(h.note) : "") + "</small>" +
+          (x.dup ? '<small style="color:#dc2626;font-weight:700">⚠ also on ' + e(x.dup.no || "a goods note") + " – counted twice</small>" : "") + "</td>" + amt(x.cbm) +
+          '<td class="r">' + f3(tot) + '</td><td><button class="link" data-capx="' + e(h.id) + '" aria-label="Remove">×</button></td></tr>';
+      }).join("") + '<tr><td></td><td><b>Now</b></td><td></td><td class="r"><b>' + f3(tot) + "</b></td><td></td></tr></table>" +
+      '<details class="cap-addd"><summary>＋ Add a shipment that has NO goods note (rare)</summary>' +
       '<div class="cap-addf"><div class="chips"><button type="button" class="chip on" data-capk="in">＋ Brought in</button><button type="button" class="chip" data-capk="out">− Taken out</button></div>' +
       '<div class="grid2">' + A.field("cap-ad", "Date", "date", A.today(), "") + A.field("cap-ac", "CBM", "number", "", 'inputmode="decimal" step="0.001" min="0"') + "</div>" +
       A.field("cap-an", "Note (optional)", "text", "", 'placeholder="e.g. 2nd shipment, container no."') +
       '<button class="btn small primary" id="cap-addgo" type="button">＋ Add this shipment</button>' +
-      '<p class="sub" style="margin:0;font-size:12px">Only for shipments NOT made as a Goods IN / OUT note in the app – a note is already counted by itself.</p></div></div>';
+      '<p class="sub" style="margin:0;font-size:12px">Only for shipments NOT made as a Goods IN / OUT note in the app – a note is already counted by itself.</p></div></details></div>';
   }
   function wireAdds(st, cid, w, nm, done, fail) {
     if (!st) return;
@@ -439,8 +464,8 @@
       A.field("cap-sc", "Their total CBM on the start date", "number", st ? st.cbm : "", 'inputmode="decimal" step="0.001" min="0"') +
       A.field("cap-sd", "Start date", "date", st ? st.date : A.today(), "") +
       A.field("cap-ss", "SQM they use (optional – Open Yard)", "number", st && st.sqm ? st.sqm : "", 'inputmode="decimal" step="0.01" min="0"') +
-      '<p class="sub" style="margin:0;font-size:12.5px">Goods IN / OUT notes dated after the start date are added / taken off automatically.</p>' +
-      (st ? addsBox(st) : "") +
+      (st ? "" : '<p class="sub" style="margin:0;font-size:12.5px">Goods IN / OUT notes dated after the start date are added / taken off automatically.</p>') +
+      (st ? addsBox(st, ((compute()[w] || []).filter(function (x) { return x.key === key; })[0])) : "") +
       '<div class="btn-row">' + (st ? '<button class="btn bad" id="cap-del">Remove start</button>' : "") + '<button class="btn" data-close>Cancel</button><button class="btn primary" id="cap-go">Save</button></div></div>');
     var done = function () { var c = document.querySelector(".scrim [data-close]"); if (c) c.click(); A.toast("Saved"); };
     var fail = function (x) { A.toast(x.code === "permission-denied" ? "The new Firebase rules are not published yet" : x.message); };
