@@ -118,6 +118,7 @@
   }
 
   document.addEventListener("click", function (ev) {
+    if (ev.target.closest && ev.target.closest('a[href^="#/scan/loc/"]') && /^#\/locs\b/.test(location.hash)) L.ret = { y: window.scrollY, h: location.hash };
     var t = ev.target.closest && ev.target.closest("[data-lc]");
     if (!t || !A || !/^#\/locs\b/.test(location.hash)) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -172,6 +173,9 @@
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { locs: function (parts) { A = window.EZApp; return view(parts); } },
+    afterRender: function () {
+      if (L.ret && L.ret.h === location.hash) { var y = L.ret.y; L.ret = null; setTimeout(function () { window.scrollTo(0, y); }, 30); }
+    },
     menu: function () {
       A = window.EZApp;
       return []; // 8.9.115: inside the "Warehouse capacity" tile (capacity.js), tab "📍 Shelf codes"

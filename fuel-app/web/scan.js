@@ -13,6 +13,11 @@
 
   function e(s) { return A.esc(s); }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a[data-hback]");
+    if (!a) return;
+    ev.preventDefault(); history.back();
+  });
   function back(href, label) { return '<a class="link back-link" href="' + href + '">← ' + label + "</a>"; }
   function whList() { return A.tcfg().warehouses || []; }
   function whOf(id) { return whList().filter(function (w) { return w.id === id; })[0] || null; }
@@ -628,7 +633,9 @@
     if (!A.hasWh()) return '<div class="card empty"><b>Location</b>Only warehouse staff can see what is stored here.</div>';
     var wh = p[2] === "_" ? "" : p[2], loc = String(p[3] || "").toUpperCase();
     SC.loc = { wh: wh, loc: loc };
-    return back("#/scan", "EZ Scan") + '<div class="loc-head"><small>📍 Location</small><b>' + e(loc) + "</b><span>" + e(wh ? (whOf(wh) || {}).name || wh : "All warehouses") + "</span></div>" +
+    // 8.9.117: opened from inside the app (Warehouse capacity, Shelf codes, map, a note …) → "← Back" returns there; opened straight from a QR / link → EZ Scan
+    var inApp = history.length > 1;
+    return (inApp ? '<a class="link back-link" href="#/scan" data-hback>← Back</a>' : back("#/scan", "EZ Scan")) + '<div class="loc-head"><small>📍 Location</small><b>' + e(loc) + "</b><span>" + e(wh ? (whOf(wh) || {}).name || wh : "All warehouses") + "</span></div>" +
       '<div id="loc-card"><div class="card empty"><b>Looking at what is stored here…</b></div></div>';
   }
   function fillLocation() {

@@ -569,6 +569,8 @@
   }
 
   document.addEventListener("click", function (ev) {
+    // 8.9.117: remember where the page was when a shelf is opened, so "← Back" comes back to the same place
+    if (ev.target.closest && ev.target.closest('a[href^="#/scan/loc/"]') && /^#\/cap\b/.test(location.hash)) K.ret = { y: window.scrollY, h: location.hash };
     var el = ev.target.closest && ev.target.closest("[data-cap]");
     if (!el || !A || !can()) return;
     var a = el.getAttribute("data-cap"), v = el.getAttribute("data-v");
@@ -591,8 +593,9 @@
       return locsOk() ? [{ href: "#/locs", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "Shelf codes of every warehouse · CBM · scan labels to add" }] : [];
     },
     afterRender: function () {
-      if (!/^#\/cap\b/.test(location.hash)) { K.played = false; return; }
+      if (!/^#\/cap\b/.test(location.hash)) { if (!K.ret) K.played = false; return; }
       countUp();
+      if (K.ret && K.ret.h === location.hash) { var y = K.ret.y; K.ret = null; setTimeout(function () { window.scrollTo(0, y); }, 30); }
       if (!K.played && document.querySelector(".cd-play .cd")) setTimeout(function () { K.played = true; }, 0);
     },
     holdRefresh: function () { return false; }
