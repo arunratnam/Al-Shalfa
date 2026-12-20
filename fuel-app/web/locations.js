@@ -173,7 +173,76 @@
     if (x && x.sec) return x.area ? "Loading areas" : x.sec + (x.lvl ? " · Level " + x.lvl : "");
     return window.EZMap && EZMap.parts ? EZMap.parts(c).zone : c.split("-")[0];
   }
-  window.EZLocs = { canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: codesDec, enc: enc, loaded: function () { return L.loaded; } };
+  /**
+   * 8.9.128 (owner: "after Goods IN, besides scanning, let them choose a free shelf from the warehouse capacity view – open the
+   * warehouse, see all its shelves, tap one and put the goods there"). Sheet with every shelf of the warehouse grouped like the
+   * capacity page (section · level → rack → shelf; loading areas), coloured free / used / over / unavailable with the CBM free,
+   * suggested free shelves that fit the goods, search. opts {need (CBM), title, sub, onPick(code)}.
+   */
+  function pick(wh, opts) {
+    A = A || window.EZApp; opts = opts || {};
+    var need = Number(opts.need) || 0, P = { q: "", free: false };
+    var grid = function () {
+      var st = L.stock[wh], ready = st && st !== "loading", all = codesDec(wh), list = codesOf(wh);
+      if (ready) Object.keys(st).forEach(function (c) { if (list.indexOf(c) < 0) list.push(c); });
+      list.sort(sortC);
+      if (!list.length) return '<div class="card empty">No shelves on the ' + e(whName(wh)) + " list yet. Scan the shelf label instead.</div>";
+      if (!ready) return '<div class="sub">Reading what is on each shelf…</div>';
+      var info = function (c) {
+        var m = all[c] || null, cap = capOf(wh, c), used = st[c] ? st[c].cbm : 0, free = cap - used;
+        return { c: c, m: m, cap: cap, used: used, free: free, cls: m && m.un ? "un" : used > cap + 1e-6 ? "ov" : used > 1e-6 ? "us" : "fr", who: st[c] ? Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(", ") : "" };
+      };
+      var q = P.q.trim().toUpperCase(), rows = list.map(info).filter(function (x) {
+        if (P.free && (x.cls === "un" || x.cls === "ov" || x.free < Math.max(need, 0.001))) return false;
+        return !q || x.c.indexOf(q) >= 0 || x.who.toUpperCase().indexOf(q) >= 0;
+      });
+      var cell = function (x) {
+        var fit = need > 0 && x.cls !== "un" && x.free + 1e-6 >= need;
+        return '<button type="button" class="cd-cs ' + x.cls + (fit ? " fit" : "") + '" data-pk="' + e(x.c) + '" title="' + e(x.c + (x.who ? " · " + x.who : "")) + '"><b>' + e((x.m && x.m.shelf) || x.c.split("-").pop()) + "</b>" +
+          "<small" + (x.used > 0 ? ' class="u"' : "") + ">" + (x.cls === "un" ? "closed" : (x.free > 0 ? n3(x.free).replace(/0+$/, "").replace(/\.$/, "") : "0") + " free") + "</small></button>";
+      };
+      var best = need > 0 && !q ? rows.filter(function (x) { return x.cls === "fr" && !(x.m && x.m.area) && x.free + 1e-6 >= need; }).sort(function (a, b) { return a.cap - b.cap || sortC(a.c, b.c); }).slice(0, 6) : [];
+      var h = best.length ? '<div class="pk-best"><div class="eyebrow">⭐ Empty shelves that fit ' + n3(need) + ' CBM</div><div class="pk-bl">' + best.map(function (x) {
+        return '<button type="button" class="pk-b" data-pk="' + e(x.c) + '"><b>' + e(x.c) + "</b><small>" + n3(x.cap) + " CBM free</small></button>";
+      }).join("") + "</div></div>" : "";
+      var zones = {}, zo = [];
+      rows.forEach(function (x) { var z = zoneOf(wh, x.c); if (!zones[z]) { zones[z] = []; zo.push(z); } zones[z].push(x); });
+      zo.sort(function (a, b) { return (a === "Loading areas") - (b === "Loading areas") || sortC(a, b); });
+      if (!zo.length) return h + '<div class="sub">No shelf matches.</div>';
+      h += zo.map(function (z, i) {
+        var xs = zones[z], fr = xs.filter(function (x) { return x.cls === "fr"; }).length, freeC = xs.reduce(function (t, x) { return t + (x.cls === "un" ? 0 : Math.max(x.free, 0)); }, 0);
+        var racks = {}, ro = [];
+        xs.forEach(function (x) { var r = (x.m && x.m.rack) || (window.EZMap && EZMap.parts ? EZMap.parts(x.c).bay : "") || "–"; if (!racks[r]) { racks[r] = []; ro.push(r); } racks[r].push(x); });
+        return '<details class="pk-z"' + (q || P.free || zo.length === 1 || (P.open && P.open[z]) ? " open" : "") + ' data-pz="' + e(z) + '"><summary><b>' + e(z) + "</b><small>" + xs.length + " shelves · " + fr + " empty · " + n3(freeC) + " CBM free</small></summary>" +
+          '<div class="cd-rt">' + ro.map(function (r) { return '<div class="cd-rr"><b class="cd-rl">' + e(r) + '</b><div class="cd-rs">' + racks[r].map(cell).join("") + "</div></div>"; }).join("") + "</div></details>";
+      }).join("");
+      return h + '<div class="cd-leg"><span class="fr">Empty</span><span class="us">Has goods</span><span class="ov">Over its CBM</span><span class="un">Closed</span></div>';
+    };
+    A.sheet('<div class="eyebrow">🗺️ Choose a shelf</div><h2 style="margin:0 0 4px">' + e(opts.title || whName(wh)) + "</h2>" +
+      (opts.sub ? '<p class="sub" style="margin:0 0 6px">' + e(opts.sub) + "</p>" : "") +
+      (need > 0 ? '<div class="pk-need">These goods: <b>' + n3(need) + " CBM</b> · green outline = it fits</div>" : "") +
+      '<div class="pk-bar"><input type="search" id="pk-q" placeholder="Search shelf or customer" autocomplete="off"><label class="pk-f"><input type="checkbox" id="pk-free"> Free only</label></div>' +
+      '<div id="pk-grid" class="pk-grid">' + grid() + "</div>", function (box, close) {
+      var draw = function () { box.querySelector("#pk-grid").innerHTML = grid(); };
+      P.open = {};
+      box.querySelector("#pk-q").addEventListener("input", function () { P.q = this.value; draw(); });
+      box.querySelector("#pk-free").addEventListener("change", function () { P.free = this.checked; draw(); });
+      box.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.getAttribute && d.getAttribute("data-pz")) P.open[d.getAttribute("data-pz")] = d.open; }, true);
+      box.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-pk]"); if (!b) return;
+        var c = b.getAttribute("data-pk"), m = meta(wh, c), st = L.stock[wh] || {}, used = st[c] ? st[c].cbm : 0, cap = capOf(wh, c), free = cap - used;
+        if (m && m.un) { A.toast(c + " is closed (unavailable) – choose another shelf"); return; }
+        if (need > 0 && free + 1e-6 < need && !confirm(c + " has only " + n3(Math.max(free, 0)) + " CBM free and these goods are " + n3(need) + " CBM. Put them there anyway? (Over its CBM needs a manager's emergency approval.)")) return;
+        close(); if (opts.onPick) opts.onPick(c);
+      });
+      if (!L.stock[wh] || L.stock[wh] === "loading" || Date.now() - (L.stockAt[wh] || 0) > 60000) {
+        L.stock[wh] = undefined; L.stockAt[wh] = 0;
+        var t = setInterval(function () { if (!document.body.contains(box)) { clearInterval(t); return; } if (L.stock[wh] && L.stock[wh] !== "loading") { clearInterval(t); draw(); } }, 400);
+        loadStock(wh, true);
+      }
+    });
+  }
+  window.EZLocs = { pick: pick, canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: codesDec, enc: enc, loaded: function () { return L.loaded; } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",

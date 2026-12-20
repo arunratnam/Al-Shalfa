@@ -3457,3 +3457,19 @@ table.pc-reg tr.pc-open td { color: var(--muted); }
 .fcv:not(.big) .fcv-bal{display:none}
 .fcv.big .fcv-no{font-size:14.5px;letter-spacing:.05em;white-space:normal}
 .fc-pay{flex-wrap:wrap}
+/* 8.9.128 shelf picker (choose a shelf from the warehouse) */
+.pk-need{font-size:13px;margin:0 0 8px;padding:7px 10px;border-radius:10px;background:rgba(22,163,74,.1)}
+.pk-bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}.pk-bar input[type=search]{flex:1;min-width:0}
+.pk-f{display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap}
+.pk-grid{display:flex;flex-direction:column;gap:8px}
+.pk-z{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:6px 8px}
+.pk-z>summary{cursor:pointer;display:flex;flex-direction:column;list-style:none;padding:2px 0}.pk-z>summary::-webkit-details-marker{display:none}
+.pk-z>summary b:before{content:"▸ ";color:var(--muted,#888)}.pk-z[open]>summary b:before{content:"▾ "}
+.pk-z>summary small{color:var(--muted,#666);font-size:12px}.pk-z[open]>summary{margin-bottom:6px}
+.pk-grid .cd-cs{cursor:pointer;font:inherit;width:100%}.pk-grid .cd-cs.fit{box-shadow:0 0 0 2px #16a34a inset}
+.pk-grid .cd-cs:active{transform:scale(.95)}
+.pk-best{padding:8px;border-radius:12px;background:rgba(22,163,74,.08)}
+.pk-bl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pk-b{font:inherit;cursor:pointer;border:1px solid #16a34a;background:var(--card,#fff);color:inherit;border-radius:10px;padding:6px 10px;text-align:left}
+.pk-b b{display:block;font-family:ui-monospace,Menlo,monospace;font-size:13px}.pk-b small{color:#15803d;font-size:11.5px}
+.wh-pick-btn{border:1.5px solid #16a34a}

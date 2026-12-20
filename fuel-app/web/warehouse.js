@@ -528,8 +528,9 @@
       '<p class="sub" style="margin:0;font-size:12.5px">This shipment is on several shelves – change them on the note (📍 Put on shelves).</p></div>';
     return '<div class="card stack"><div class="eyebrow">📍 Shelf location – whole shipment</div>' +
       '<div class="wh-locrow wh-shelf"><input id="f-shelf" name="shelf" list="wh-locs" autocomplete="off" placeholder="' + (mixed ? "Each line keeps its own location" : "e.g. A-01-02") + '" value="' + e(mixed ? "" : shelfOf(m)) + '" aria-label="Shelf location">' +
-      (window.EZScan ? '<button type="button" class="btn small" data-wa="shelf-scan" aria-label="Scan the location code">' + A.ICON.qr + "</button>" : "") + "</div>" +
-      '<p class="sub" style="margin:0;font-size:12.5px">Put the goods on the shelf, then scan the location code. You can also add it later on the note.</p></div>';
+      (window.EZScan ? '<button type="button" class="btn small" data-wa="shelf-scan" aria-label="Scan the location code">' + A.ICON.qr + "</button>" : "") +
+      (window.EZLocs && EZLocs.pick ? '<button type="button" class="btn small" data-wa="shelf-pick" aria-label="Choose a shelf from the warehouse">🗺️</button>' : "") + "</div>" +
+      '<p class="sub" style="margin:0;font-size:12.5px">Put the goods on the shelf, then scan the location code – or tap 🗺️ to choose a free shelf of the warehouse. You can also add it later on the note.</p></div>';
   }
   /** 8.7.15 (owner): a Pallet ID belongs to one item only. Where is it already? → "line 2" on this form, or "IN-2026-0012" (another saved note); "" = free. */
   function pidOnLine(x, row) {
@@ -1208,7 +1209,8 @@
       }).join("") + "</div>" : "") +
       (none ? '<div class="banner warn" style="margin:0"><b>' + n3(none.cbm) + " of " + n3(tot) + " CBM not on a shelf yet</b>" + shelfItems(none.lines) + "</div>" : "") +
       (can && none ? '<button class="btn primary block" data-wa="put-away" data-id="' + e(m.id) + '"><i class="qi">' + A.ICON.qr + "</i>📍 Put on shelves – scan the shelf</button>" +
-        '<p class="sub" style="margin:0;font-size:12.5px">Scan a shelf, then scan the pallets you put there (or type how many). Repeat for the next shelf.</p>'
+        (window.EZLocs && EZLocs.pick ? '<button class="btn block wh-pick-btn" data-wa="put-pick" data-id="' + e(m.id) + '">🗺️ Choose a shelf from the warehouse</button>' : "") +
+        '<p class="sub" style="margin:0;font-size:12.5px">Scan a shelf – or choose one from the warehouse (free shelves in green) – then scan the pallets you put there (or type how many). Repeat for the next shelf.</p>'
 : on.length && can ? '<p class="sub" style="margin:0;font-size:12.5px">✓ All on shelves. To move them later to another shelf or warehouse, use <a href="#/mv">⇄ Move goods</a> – the stock follows.</p>' : "") + overCapBox(m) + movedLater(m) + "</div>";
   }
   /** 8.9.15: an emergency approval to go over the CBM limit, kept on the note */
@@ -2198,6 +2200,20 @@
         sin.placeholder = "e.g. A-01-02";
         return "📍 " + sin.value;
       } });
+    }
+    else if (a === "shelf-pick") {
+      // 8.9.128: choose the shelf from the warehouse's shelves (like Warehouse capacity) instead of scanning
+      var pin2 = document.getElementById("f-shelf"), wsel2 = document.querySelector('#wh-form [name="warehouse"]'), pw = wsel2 && wsel2.value;
+      if (!pw) A.toast("Choose the warehouse first");
+      else EZLocs.pick(pw, { need: totals(readItems()).cbm, sub: "Goods IN · whole shipment", onPick: function (c) { pin2.value = c; pin2.placeholder = "e.g. A-01-02"; pin2.dispatchEvent(new Event("input", { bubbles: true })); A.toast("📍 " + c); } });
+    }
+    else if (a === "put-pick") {
+      var pm = findMove(el.getAttribute("data-id"));
+      if (pm) {
+        var nn = shelvesOf(pm).filter(function (x) { return !x.loc; })[0];
+        if (!nn) A.toast("Everything is on a shelf. Tap × on a shelf to take its goods off, then put them on the new shelf.", 6000);
+        else EZLocs.pick(pm.warehouse, { need: nn.cbm, sub: (pm.no || "") + " · " + (pm.customerName || "") + " · not on a shelf yet", onPick: function (c) { setTimeout(function () { putSheet(pm, c); }, 200); } });
+      }
     }
     else if (a === "put-away") {
       var nm = findMove(el.getAttribute("data-id"));
