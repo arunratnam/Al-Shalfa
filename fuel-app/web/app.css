@@ -3497,3 +3497,15 @@ button.cd-cs{font:inherit;cursor:pointer;width:100%}button.cd-cc{font:inherit;cu
 .lk-card{padding:10px 12px;border-radius:12px;background:rgba(124,58,237,.09);border-left:4px solid #7c3aed;display:flex;flex-direction:column;gap:2px;margin:6px 0}.lk-card small{color:var(--muted,#666)}
 .lc-cell.lk{border-color:#7c3aed;background:rgba(124,58,237,.07)}.lc-lk{color:#6d28d9!important;font-weight:700}
 .pk-mine{background:rgba(124,58,237,.08)!important;border-color:rgba(124,58,237,.35)!important}.pk-grid .cd-cs.mine{box-shadow:0 0 0 2px #7c3aed inset}
+/* 8.9.130 booked customers totals */
+.bk-tot{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.bk-tot div{background:linear-gradient(135deg,#6d28d9,#a21caf);color:#fff;border-radius:12px;padding:9px 10px;box-shadow:0 4px 14px rgba(109,40,217,.25)}
+.bk-tot small{display:block;font-size:10px;letter-spacing:.06em;opacity:.85}.bk-tot b{font-size:17px}
+.bk-list{display:grid;gap:8px;margin-bottom:10px}
+.bk-r{padding:10px 12px;border-radius:12px;border:1px solid var(--line,#e5e7eb);border-left:4px solid #7c3aed;background:var(--card,#fff)}
+.bk-r>small{display:block;font-size:11.5px;color:var(--muted,#666);margin:2px 0 6px}
+.bk-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.bk-h span{font-size:12px;font-weight:700;color:#6d28d9;white-space:nowrap}
+.bk-n{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:6px}.bk-n span{display:flex;flex-direction:column}.bk-n small{font-size:10.5px;color:var(--muted,#666)}
+.bk-n b{font-size:14px}.bk-n b.ok{color:#15803d}.bk-n b.sq{color:#6d28d9}
+.bk-t{border-left-color:#111;background:rgba(124,58,237,.07)}
+@media (max-width:420px){.bk-tot{grid-template-columns:repeat(2,1fr)}}

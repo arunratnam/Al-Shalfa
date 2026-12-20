@@ -135,7 +135,7 @@
     // 8.9.114: allocated CBM of a loading area = the goods on that code now, unless a number was typed
     var areas = (cap.areas || []).map(function (a) { var auto = a.alloc === "" || a.alloc == null; return { code: a.code || "", type: a.type || "", cap: num(a.cap), alloc: auto ? (lks[String(a.code || "").toUpperCase()] ? Math.max(num(a.cap), num(at[String(a.code || "").toUpperCase()])) : num(at[String(a.code || "").toUpperCase()])) : num(a.alloc), auto: auto, lk: lks[String(a.code || "").toUpperCase()] || null }; });
     var o = { cap: cap, list: list, used: used, usedS: usedS, secs: secs, areas: areas, shelf: shelfC(cap), load: loadC(cap), unC: num(cap.unC), sqm: num(cap.sqm) };
-    o.lks = lks; o.lkG = L8() ? L8().locks(w.id) : [];
+    o.lks = lks; o.at = at; o.lkG = L8() ? L8().locks(w.id) : [];
     o.resC = Object.keys(lks).reduce(function (t, c) { return t + Math.max(capC(w.id, c) - num(at[c]), 0); }, 0);
     o.lkSqm = o.lkG.reduce(function (t, g) { return t + num(g.sqm); }, 0);
     o.total = o.shelf + o.load; o.avail = o.total - used - o.unC - o.resC;
@@ -264,9 +264,44 @@
     return h + lockCard(w, o) + custCard(w, o) + lockBar(w) + "</div>";
   }
   /** 8.9.129: the warehouse's locked / booked shelves – everyone sees them, EZ Management changes them */
+  /** 8.9.130: booked customers – one line per customer: shelves, booked CBM, goods inside, free, SQM (one warehouse or all) */
+  function bookSum(S) {
+    var m = {};
+    S.forEach(function (y) {
+      y.o.lkG.forEach(function (g) {
+        var k = g.cid || ("n:" + (g.custName || "")), r = m[k] || (m[k] = { name: g.custName || "Customer", n: 0, cbm: 0, goods: 0, sqm: 0, whs: [], bk: 0, why: [] });
+        (g.codes || []).forEach(function (c) { r.n++; r.cbm += capC(y.w.id, c); r.goods += num((y.o.at || {})[c]); });
+        r.sqm += num(g.sqm); r.bk++;
+        if (r.whs.indexOf(y.w.name) < 0) r.whs.push(y.w.name);
+        var rt = L8() ? L8().reasonTxt({ reason: g.reason }) : ""; if (rt && r.why.indexOf(rt) < 0) r.why.push(rt);
+      });
+    });
+    return Object.keys(m).map(function (k) { var r = m[k]; r.free = Math.max(r.cbm - r.goods, 0); return r; }).sort(function (a, b) { return b.cbm - a.cbm || a.name.localeCompare(b.name); });
+  }
+  function bookCard(S, all) {
+    var R = bookSum(S);
+    if (!R.length) return "";
+    var T = R.reduce(function (t, r) { t.n += r.n; t.cbm += r.cbm; t.goods += r.goods; t.free += r.free; t.sqm += r.sqm; return t; }, { n: 0, cbm: 0, goods: 0, free: 0, sqm: 0 });
+    K.bk = { R: R, T: T, title: all ? "All warehouses" : S[0].w.name };
+    return '<div class="cd-lah">📌 BOOKED CUSTOMERS · TOTALS</div><div class="bk-tot"><div><small>CUSTOMERS</small><b>' + R.length + "</b></div><div><small>SHELVES</small><b>" + T.n + "</b></div><div><small>BOOKED CBM</small><b>" + f3(T.cbm) +
+      "</b></div><div><small>BOOKED SQM</small><b>" + f0(T.sqm) + '</b></div></div><div class="bk-list">' + R.map(function (r) {
+        return '<div class="bk-r"><div class="bk-h"><b>' + e(r.name) + "</b><span>" + r.n + " " + (r.n === 1 ? "shelf" : "shelves") + "</span></div><small>" + e(r.why.join(" · ")) + (all ? " · " + e(r.whs.join(", ")) : "") + (r.bk > 1 ? " · " + r.bk + " bookings" : "") +
+          '</small><div class="bk-n"><span><small>Booked</small><b>' + f3(r.cbm) + " CBM</b></span><span><small>Goods inside</small><b>" + f3(r.goods) + " CBM</b></span><span><small>Free</small><b class=\"ok\">" + f3(r.free) + " CBM</b></span>" +
+          (r.sqm ? "<span><small>SQM</small><b class=\"sq\">" + f0(r.sqm) + " SQM</b></span>" : "") + "</div>" + bar(r.goods, r.cbm) + "</div>";
+      }).join("") + '<div class="bk-r bk-t"><div class="bk-h"><b>TOTAL</b><span>' + T.n + ' shelves</span></div><div class="bk-n"><span><small>Booked</small><b>' + f3(T.cbm) + " CBM</b></span><span><small>Goods inside</small><b>" + f3(T.goods) +
+      " CBM</b></span><span><small>Free</small><b>" + f3(T.free) + " CBM</b></span><span><small>SQM</small><b>" + f0(T.sqm) + ' SQM</b></span></div></div></div><button class="btn small" data-cap="bkxls">⬇ Excel – booked customers</button>';
+  }
+  function bkXls() {
+    var b = K.bk; if (!b || !window.EZBackup) return;
+    var rows = [["Customer", "Reason", "Warehouses", "Shelves", "Booked CBM", "Goods inside CBM", "Free CBM", "Booked SQM"]].concat(b.R.map(function (r) {
+      return [r.name, r.why.join(", "), r.whs.join(", "), r.n, +r.cbm.toFixed(3), +r.goods.toFixed(3), +r.free.toFixed(3), r.sqm];
+    })).concat([["Total", "", "", b.T.n, +b.T.cbm.toFixed(3), +b.T.goods.toFixed(3), +b.T.free.toFixed(3), b.T.sqm]]);
+    var xb = EZBackup.xlsx([{ name: "Booked customers", sub: b.title, rows: rows }]);
+    A.saveFile(xb, "Booked-customers-" + b.title.replace(/\W+/g, "-") + ".xlsx");
+  }
   function lockCard(w, o) {
     if (!o.lkG.length) return "";
-    return '<div class="cd-lah">🔒 LOCKED / BOOKED SHELVES</div><div class="lk-gl">' + o.lkG.map(function (g) {
+    return bookCard([{ w: w, o: o }], false) + '<div class="cd-lah">🔒 LOCKED / BOOKED SHELVES</div><div class="lk-gl">' + o.lkG.map(function (g) {
       var cs = (g.codes || []).slice().sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); }), cb = cs.reduce(function (t, c) { return t + capC(w.id, c); }, 0);
       return '<button class="lk-g" data-cap="lkinfo" data-v="' + e(cs[0] || "") + '" data-w="' + e(w.id) + '"><span><b>' + e(g.custName || "Customer") + "</b><small>" + e(L8().reasonTxt(g)) + "</small><small class=\"lk-gc\">" +
         e(cs.slice(0, 6).join(" · ") + (cs.length > 6 ? " +" + (cs.length - 6) : "")) + '</small></span><span class="lk-gn"><b>' + cs.length + "</b> " + (cs.length === 1 ? "shelf" : "shelves") + "<small>" + f3(cb) + " CBM</small>" + (num(g.sqm) ? "<small class=\"sq\">" + f0(g.sqm) + " SQM</small>" : "") + "</span></button>";
@@ -340,7 +375,7 @@
         return '<button class="cd-wh" style="--d:' + (i * 90 + 200) + 'ms" data-cap="sel" data-v="' + e(y.w.id) + '">' + ring(o.pct, y.w.id + ":mini") + '<span><b>' + e(y.w.name) + "</b><small>" +
           (o.total > 0 ? f3(o.avail) + " CBM free of " + f3(o.total) : o.sqm ? f0(o.sqm - o.usedS) + " SQM free of " + f0(o.sqm) : "Not set up yet – tap") + "</small><small>" +
           (o.locs ? f0(o.locs) + " shelf locations · " + o.rate.toFixed(1) + "% occupied" : f3(o.used) + " CBM of goods") + "</small></span><i>›</i></button>";
-      }).join("") + "</div></div>";
+      }).join("") + "</div></div>" + bookCard(S, true);
     return '<div class="' + (K.played ? "" : "cd-play") + '">' + h + '<button class="btn block" data-cap="reload">↻ Recalculate now</button></div>';
   }
 
@@ -643,6 +678,7 @@
     if (!el || !A || !can()) return;
     var a = el.getAttribute("data-cap"), v = el.getAttribute("data-v");
     if (!own() && ["wh", "xl", "add", "cust"].indexOf(a) >= 0) { A.toast("View only – only EZ Management changes this"); return; }
+    if (a === "bkxls") { bkXls(); return; }
     if (/^lk/.test(a)) {
       var wv = el.getAttribute("data-w") || K.lk.wh, back = function () { K.lk.sel = {}; K.played = true; A.refresh(); };
       if (a === "lkinfo") { K.played = true; L8() && L8().lockInfo(wv, v, back); return; }
