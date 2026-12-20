@@ -68,6 +68,10 @@
   function topSum(c, upto) { return tops(c).filter(function (t) { return !upto || (t.date || "") <= upto; }).reduce(function (s, t) { return s + num(t.amount); }, 0); }
   function usedSum(c, upto) { return billsOf(c).filter(function (t) { return !upto || (t.date || "") <= upto; }).reduce(function (s, t) { return s + num(t.amount); }, 0); }
   function bal(c) { return r3(topSum(c) - usedSum(c)); }
+  // 8.9.124 (owner: card given with money on it, no recharge recorded → "−5.000 KD, no balance showing"): opening balance
+  var OPEN = "Opening balance";
+  function noBal(c) { return !tops(c).length; }
+  function firstBillDate(c) { return billsOf(c).map(function (b) { return b.date || ""; }).filter(Boolean).sort()[0] || ""; }
   function isLow(c) { return tops(c).length > 0 && bal(c) <= F.low; }
   function nameOf(c) {
     if (c.kind === "driver") return "👤 " + (c.holderName || "Driver") + " · own car";
@@ -147,7 +151,7 @@
   /* ---------- views ---------- */
   function balPill(c) {
     var b = bal(c);
-    if (!tops(c).length) return '<span class="status muted">No recharge yet</span>';
+    if (!tops(c).length) return '<span class="status warn">⚠ Balance not set</span>';
     return '<span class="status ' + (b < 0 ? "bad" : isLow(c) ? "bad" : b <= F.low * 2 ? "warn" : "good") + '">' + (isLow(c) ? "⚠ " : "") + kd3(b) + " KD</span>";
   }
   function meter(c) {
@@ -172,7 +176,7 @@
     var no = String(c.no || "").replace(/\s+/g, " "), b = bal(c);
     return '<div class="fcv' + (big ? " big" : "") + (isLow(c) ? " low" : "") + (c.active === false ? " off" : "") + playOnce("v" + c.id + (big ? "b" : "")) + '"><div class="fcv-in">' +
       '<span class="fcv-shine"></span>' +
-      '<span class="fcv-bal">' + (tops(c).length ? "KD " + kd3(b) : "No recharge") + "</span>" +
+      '<span class="fcv-bal">' + (tops(c).length ? "KD " + kd3(b) : "Balance not set") + "</span>" +
       '<span class="fcv-band"><span class="fcv-no">' + e(big ? no : "•••• " + tail(no).split("-").pop()) + '</span><span class="fcv-who">' + e(c.kind === "driver" ? "👤 " + (c.holderName || "") + " · own car" : "🚚 " + (c.plate || "")) + "</span></span>" +
       "</div></div>";
   }
@@ -188,7 +192,7 @@
   function cardRow(c) {
     return '<a class="item fc-row' + (isLow(c) ? " low" : "") + '" href="#/fc/c/' + e(c.id) + '">' + cardVis(c, false) + '<div class="main"><b>' + e(nameOf(c)) + "</b><span>Card " + e(c.no || "") +
       (num(c.load) ? " · recharge " + kd3(c.load) + " KD" : "") + "</span>" + meter(c) + '</div><div class="side">' + balPill(c) +
-      (off() ? '<button type="button" class="btn small" data-fc="top" data-id="' + e(c.id) + '">+ Recharge</button>' : "") + "</div></a>";
+      (off() ? '<button type="button" class="btn small" data-fc="top" data-id="' + e(c.id) + '">' + (noBal(c) ? "🏁 Opening balance" : "+ Recharge") + '</button>' : "") + "</div></a>";
   }
   function view() {
     if (!live()) return back("#/claims", "Fuel") + '<div class="card empty"><b>Fuel cards</b>Needs the online app.</div>';
@@ -228,10 +232,11 @@
     if (!loaded()) return h + '<div class="card empty">Loading…</div>';
     if (!c) return h + '<div class="card empty"><b>Card not found</b></div>';
     var b = bal(c), low = isLow(c);
-    h += '<div class="fc-hero' + (low ? " low" : "") + '">' + cardVis(c, true) +
-      '<div class="fc-bal">' + gauge(c, "b") + '<small>Balance · ' + e(nameOf(c)) + '</small><b class="fc-count" data-to="' + b + '">' + kd3(b) + ' <i>KD</i></b><span>' + (tops(c).length ? (low ? "⚠ Low – please recharge" : "Recharged " + tops(c).length + " time" + (tops(c).length === 1 ? "" : "s")) : "No recharge recorded yet") + "</span>" + meter(c) + "</div></div>";
+    h += '<div class="fc-hero' + (low ? " low" : noBal(c) ? " nobal" : "") + '">' + cardVis(c, true) +
+      '<div class="fc-bal">' + gauge(c, "b") + '<small>Balance · ' + e(nameOf(c)) + '</small><b class="fc-count" data-to="' + b + '">' + kd3(b) + ' <i>KD</i></b><span>' + (tops(c).length ? (low ? "⚠ Low – please recharge" : "Recharged " + tops(c).length + " time" + (tops(c).length === 1 ? "" : "s")) : "⚠ Balance not set – the money on the card was not recorded" + (usedSum(c) ? " (used " + kd3(usedSum(c)) + " KD so far)" : "")) + "</span>" + meter(c) + "</div></div>";
     if (c.active === false) h += '<div class="banner warn">This card is not in use any more.</div>';
-    if (off()) h += '<div class="btn-row" style="margin:10px 0"><button class="btn primary" data-fc="top" data-id="' + e(c.id) + '">+ Recharge</button><button class="btn" data-fc="edit" data-id="' + e(c.id) + '">✏️ Edit card</button></div>';
+    if (noBal(c)) h += '<div class="banner warn">💳 This card was given with money on it, but the office has not recorded it yet. ' + (off() ? 'Tap <b>🏁 Opening balance</b> and type the KD that was on the card when it was given (e.g. 15).' : "Ask the office to record the money on your card – then the balance shows here.") + "</div>";
+    if (off()) h += '<div class="btn-row" style="margin:10px 0"><button class="btn primary" data-fc="top" data-id="' + e(c.id) + '">' + (noBal(c) ? "🏁 Opening balance" : "+ Recharge") + '</button><button class="btn" data-fc="edit" data-id="' + e(c.id) + '">✏️ Edit card</button></div>';
     var ms = monthsOf(c);
     if (ms.length) h += '<div class="section-title"><h2>By month</h2></div><div class="card flush table-wrap"><table><thead><tr><th>Month</th><th class="r">Opening</th><th class="r">Recharged</th><th class="r">Used</th><th class="r">Closing</th></tr></thead><tbody>' +
       ms.map(function (m) { return "<tr><td>" + e(A.monthLabel(m.ym)) + '</td><td class="r">' + kd3(m.open) + '</td><td class="r">+' + kd3(m.top) + '</td><td class="r">−' + kd3(m.used) + '</td><td class="r"><b>' + kd3(m.close) + "</b></td></tr>"; }).join("") + "</tbody></table></div>";
@@ -241,7 +246,7 @@
     h += '<div class="section-title"><h2>History</h2></div>';
     h += hist.length ? '<div class="card flush list">' + hist.slice(0, 200).map(function (x) {
       var t = x.t;
-      if (x.top) return '<div class="item fc-h top"><div class="main"><b>＋ Recharge</b><span>' + e(A.fmtDate(t.date)) + (t.method ? " · " + e(t.method) : "") + (t.ref ? " · " + e(t.ref) : "") + " · by " + e(t.by || "") + (t.note ? " · " + e(t.note) : "") + "</span>" +
+      if (x.top) return '<div class="item fc-h top"><div class="main"><b>' + (t.method === OPEN ? "🏁 Opening balance" : "＋ Recharge") + '</b><span>' + e(A.fmtDate(t.date)) + (t.method ? " · " + e(t.method) : "") + (t.ref ? " · " + e(t.ref) : "") + " · by " + e(t.by || "") + (t.note ? " · " + e(t.note) : "") + "</span>" +
         ((t.photoIds || []).length && off() ? '<button type="button" class="link" data-fc="ph" data-id="' + e(t.id) + '">📷 Receipt (' + t.photoIds.length + ")</button>" : "") + '</div><div class="side"><span class="amt fc-plus">+' + kd3(t.amount) + " KD</span>" +
         (A.isAdmin() ? '<button type="button" class="link" data-fc="deltop" data-id="' + e(t.id) + '">Delete</button>' : "") + "</div></div>";
       return '<div class="item fc-h"><div class="main"><b>⛽ ' + e(t.station || "Fuel") + "</b><span>" + e(A.fmtDate(t.date)) + " · " + e(t.driverName || "") + (t.plate ? " · " + e(t.plate) : "") + (num(t.odometer) ? " · " + num(t.odometer).toLocaleString() + " km" : "") + "</span></div>" +
@@ -262,6 +267,7 @@
       '<div class="field" id="fc-veh"><label for="f-veh">Vehicle</label><select id="f-veh"><option value="">Choose…</option>' + vehs.map(function (v) { return '<option value="' + e(v.id) + '"' + (v.id === c.vehicleId ? " selected" : "") + ">" + e(v.plate + (v.model || v.type ? " · " + (v.model || v.type) : "")) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field" id="fc-drv"><label for="f-drv">Driver</label><select id="f-drv"><option value="">Choose…</option>' + people.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === c.holderUid ? " selected" : "") + ">" + e(u.name || u.email || "") + "</option>"; }).join("") + "</select></div>" +
       A.field("load", "Recharge amount (KD) – e.g. 15, later 35 or 40", "number", c.load || "", 'inputmode="decimal" step="0.001" min="0"') +
+      (isNew ? A.field("open", "🏁 Money on the card now (KD) – opening balance", "number", "", 'inputmode="decimal" step="0.001" min="0" placeholder="e.g. 15"') : "") +
       A.field("note", "Note (optional)", "text", c.note || "", 'autocomplete="off"') +
       (isNew ? "" : '<label class="check"><input type="checkbox" id="f-act"' + (c.active !== false ? " checked" : "") + "><span>Card in use</span></label>") +
       '<div id="fc-m" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save card</button></div></form>';
@@ -289,20 +295,27 @@
         if (isNew) Object.assign(o, { at: Date.now(), by: me().name || "", byUid: me().uid, lowSent: "" });
         var sb = f.querySelector("button[type=submit]"); sb.disabled = true;
         (isNew ? db().collection("fuelcards").add(o) : db().collection("fuelcards").doc(c.id).set(o, { merge: true }))
+          .then(function (ref) {
+            var ob = isNew ? r3(f.querySelector("[name=open]").value) : 0;
+            if (!(ob > 0)) return;
+            return db().collection("fueltx").add({ kind: "top", cardId: ref.id, cardNo: o.no, last4: o.last4, plate: o.plate, holderName: o.holderName, forName: o.kind === "driver" ? o.holderName : o.plate,
+              date: A.today(), amount: ob, method: OPEN, ref: "", note: "Money on the card when added", photoIds: [], by: me().name || "", byUid: me().uid, at: Date.now() });
+          })
           .then(function () { A.toast("💳 Card saved"); close(); }).catch(function (er) { sb.disabled = false; fail(errText(er)); });
       });
     });
   }
   function topSheet(c) {
-    var b = bal(c), add = [];
-    var h = "<h2>＋ Recharge fuel card</h2><p class=\"sub\" style=\"margin:0 0 8px\">" + e(nameOf(c)) + " · card " + e(c.no || "") + "<br>Balance now <b>" + kd3(b) + " KD</b></p>" +
-      '<form class="stack" id="fc-t"><div class="grid2">' + A.field("date", "Date", "date", A.today(), 'max="' + A.today() + '" required') + A.field("amount", "Amount (KD)", "number", num(c.load) ? kd3(c.load) : "", 'required inputmode="decimal" step="0.001" min="0.001"') + "</div>" +
-      '<div class="field"><label>Paid by</label><div class="chips">' + METHODS.map(function (x, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(x) + '">' + e(x) + "</button>"; }).join("") + "</div></div>" +
+    var b = bal(c), add = [], first = noBal(c), fb = firstBillDate(c), d0 = first && fb && fb < A.today() ? fb : A.today();
+    var meths = first ? [OPEN].concat(METHODS) : METHODS;
+    var h = (first ? "<h2>🏁 Opening balance</h2><p class=\"sub\" style=\"margin:0 0 6px\">Type the money that was <b>on the card when it was given</b> (before any fuel bill). The app takes the bills off it by itself.</p>" : "<h2>＋ Recharge fuel card</h2>") + "<p class=\"sub\" style=\"margin:0 0 8px\">" + e(nameOf(c)) + " · card " + e(c.no || "") + "<br>Balance now <b>" + kd3(b) + " KD</b></p>" +
+      '<form class="stack" id="fc-t"><div class="grid2">' + A.field("date", first ? "Date given" : "Date", "date", d0, 'max="' + A.today() + '" required') + A.field("amount", first ? "Money on the card (KD)" : "Amount (KD)", "number", num(c.load) ? kd3(c.load) : "", 'required inputmode="decimal" step="0.001" min="0.001"') + "</div>" +
+      '<div class="field"><label>Paid by</label><div class="chips">' + meths.map(function (x, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(x) + '">' + e(x === OPEN ? "🏁 " + x : x) + "</button>"; }).join("") + "</div></div>" +
       A.field("ref", "Receipt / reference no. (optional)", "text", "", 'autocomplete="off"') + A.field("note", "Note (optional)", "text", "", 'autocomplete="off"') +
       '<div class="field"><label>📷 Recharge receipt (for the audit)</label><div class="rn-ph" id="fc-ph"></div><div class="row" style="gap:8px"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-ph hidden></label><label class="btn small">Choose<input type="file" accept="image/*" data-ph hidden></label></div></div>' +
-      '<div id="fc-after" class="calc"></div><div id="fc-m" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save recharge</button></div></form>';
+      '<div id="fc-after" class="calc"></div><div id="fc-m" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">' + (first ? "Save opening balance" : "Save recharge") + '</button></div></form>';
     A.sheet(h, function (box, close) {
-      var f = box.querySelector("#fc-t"), m = f.querySelector("#fc-m"), meth = METHODS[0], host = f.querySelector("#fc-ph"), amt = f.querySelector("[name=amount]");
+      var f = box.querySelector("#fc-t"), m = f.querySelector("#fc-m"), meth = meths[0], host = f.querySelector("#fc-ph"), amt = f.querySelector("[name=amount]");
       function after() { f.querySelector("#fc-after").innerHTML = num(amt.value) > 0 ? "New balance: <b>" + kd3(b + num(amt.value)) + " KD</b>" : ""; }
       amt.addEventListener("input", after); after();
       f.querySelectorAll("[data-m]").forEach(function (x) { x.addEventListener("click", function () { meth = x.getAttribute("data-m"); f.querySelectorAll("[data-m]").forEach(function (y) { y.classList.toggle("on", y === x); }); }); });
@@ -319,13 +332,14 @@
         var date = f.querySelector("[name=date]").value, amount = r3(amt.value), fail = function (t) { m.hidden = false; m.textContent = t; };
         m.hidden = true;
         if (!date || date > A.today()) return fail("Choose the date (not in the future).");
+        if (meth === OPEN && fb && date > fb) return fail("The opening balance must be on or before the first card bill (" + A.fmtDate(fb) + ").");
         if (!(amount > 0)) return fail("Type the amount.");
         var sb = f.querySelector("button[type=submit]"); sb.disabled = true; sb.textContent = "Saving…";
         var ids = [];
         Promise.all(add.map(function (d) { var r = db().collection("vphotos").doc(); ids.push(r.id); return r.set({ data: d, ownerUid: me().uid, createdAt: Date.now() }); })).then(function () {
           return db().collection("fueltx").add({ kind: "top", cardId: c.id, cardNo: c.no || "", last4: c.last4 || last4(c.no), plate: c.plate || "", holderName: c.holderName || "", forName: shortName(c),
             date: date, amount: amount, method: meth, ref: f.querySelector("[name=ref]").value.trim(), note: f.querySelector("[name=note]").value.trim(), photoIds: ids, by: me().name || "", byUid: me().uid, at: Date.now() });
-        }).then(function () { A.toast("💳 Recharged " + kd3(amount) + " KD"); close(); }).catch(function (er) { sb.disabled = false; sb.textContent = "Save recharge"; fail(errText(er)); });
+        }).then(function () { A.toast(meth === OPEN ? "🏁 Opening balance " + kd3(amount) + " KD saved" : "💳 Recharged " + kd3(amount) + " KD"); close(); setTimeout(function () { checkLow(cardById(c.id)); }, 1500); }).catch(function (er) { sb.disabled = false; sb.textContent = "Save recharge"; fail(errText(er)); });
       });
     });
   }
@@ -413,7 +427,7 @@
       return list.map(function (o) {
         var c = cardById(o.id);
         return '<a class="card fc-home' + (o.low ? " low" : "") + '" href="#/fc/c/' + e(o.id) + '">' + (c ? cardVis(c, false) : "") + '<span class="grow"><b>Fuel card …' + e(o.last4) + " · " + e(o.name) + "</b><small>" +
-          (o.hasTop ? (o.low ? "⚠ Low – the office has been told" : "Use it for fuel, then add the bill") : "Waiting for the first recharge") + '</small></span><span class="fc-hb">' + (c ? gauge(c, "h") : "") + kd3(o.bal) + " KD</span></a>";
+          (o.hasTop ? (o.low ? "⚠ Low – the office has been told" : "Use it for fuel, then add the bill") : "⚠ Balance not set – ask the office to record the money on the card") + '</small></span><span class="fc-hb">' + (c ? gauge(c, "h") : "") + (o.hasTop ? kd3(o.bal) + " KD" : "<small>Used " + kd3(-o.bal) + " KD</small>") + "</span></a>";
       }).join("");
     },
     subscribe: function (st, add) { A = window.EZApp; start(); add(function () { unsubAll(); }); },

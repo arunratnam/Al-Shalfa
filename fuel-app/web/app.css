@@ -3393,6 +3393,7 @@ table.pc-reg tr.pc-open td { color: var(--muted); }
 .fc-ic{font-size:22px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(46,125,50,.12);flex:none;margin-right:10px}
 .fc-hero{display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:16px;border-radius:18px;background:linear-gradient(135deg,#1b5e20,#43a047);color:#fff;margin:6px 0 4px}
 .fc-hero.low{background:linear-gradient(135deg,#8e0000,#e53935)}
+.fc-hero.nobal{background:linear-gradient(135deg,#9a5b00,#f2a516)}
 
 
 
