@@ -6,6 +6,9 @@
  */
 (function () {
   "use strict";
+  // 8.9.134: Home slider / list never show a full document number (Civil ID…) – only the last 3; full number on the document page
+  function maskNo(n) { n = String(n || "").trim(); return n.length > 3 ? "•••" + n.slice(-3) : n; }
+
 
   var A;
 
@@ -81,7 +84,7 @@
       '<span class="status ' + (x.bad ? "bad" : "warn") + '">' + e(x.big + " " + x.unit) + "</span></a>" + (x.svcAdd ? '<div class="exp-btns"><a class="btn small primary" href="' + e(x.svcAdd) + '">🔧 Record the service</a></div>' : "") + "</div>";
     var cls = x.done ? "good" : x.days < 0 ? "bad" : x.days <= 7 ? "bad" : "warn";
     return '<div class="exp-row ' + cls + '">' + (x.href ? '<a class="exp-main" href="' + e(x.href) + '">' : '<span class="exp-main">') + '<span class="exp-ic">' + x.icon + "</span><span class=\"exp-tx\"><b>" + e(x.type) + " · " + e(x.who) + "</b><small>" +
-      e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small>" +
+      e([x.number ? "No. " + maskNo(x.number) : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small>" +
       (x.done ? '<small class="exp-done">✓ Marked done by ' + e(x.done.by || "") + " · " + e(A.fmtDate(A.dateOf(x.done.at))) + (x.done.note ? " – " + e(x.done.note) : "") + "</small>" : "") +
       '</span><span class="status ' + cls + '">' + e(dtext(x.days)) + "</span>" + (x.href ? "</a>" : "</span>") +
       (x.canRenew || x.canDone ? '<div class="exp-btns">' + (x.canRenew ? '<button class="btn small primary" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : "") +
@@ -104,7 +107,7 @@
       return '<div class="exs-slide ' + cls + (i === 0 ? " on" : "") + '"><span class="exs-shine"></span><div class="exs-top"><span class="exs-tag">' + (x.days < 0 ? '<i class="exs-dot"></i>' : "⏰ ") +
         (x.days < 0 ? "Expired" : "Expiry") + " · " + (i + 1) + " / " + n + "</span>" + (exp && x.days >= 0 ? '<span class="exs-st">' + exp + " expired</span>" : "") + "</div>" +
         (x.href ? '<a class="exs-main" href="' + e(x.href) + '">' : '<span class="exs-main">') + '<span class="exs-ic">' + x.icon + '</span><span class="exs-tx"><b>' + e(x.type) + "</b><b class=\"exs-who\">" + e(x.who) + "</b><small>" +
-        e([x.number ? "No. " + x.number : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small></span>" +
+        e([x.number ? "No. " + maskNo(x.number) : "", "until " + A.fmtDate(x.expiry)].filter(Boolean).join(" · ")) + "</small></span>" +
         '<span class="exs-days"><b>' + (x.days === 0 ? "!" : big) + "</b><small>" + unit + "</small></span>" + (x.href ? "</a>" : "</span>") +
         '<div class="exs-foot"><a class="exs-all" href="#/expiry">See all →</a><span>' + (x.canDone ? '<button type="button" class="exs-btn" data-ex="done" data-k="' + e(x.k) + '">✓ Done</button>' : "") +
         (x.canRenew ? '<button type="button" class="exs-btn main" data-ex="renew" data-k="' + e(x.k) + '">✅ Renewed</button>' : x.href ? '<a class="exs-btn" href="' + e(x.href) + '">Open →</a>' : '<span class="exs-note">The office follows up</span>') + "</span></div>" + (n > 1 ? '<span class="exs-prog"></span>' : "") + "</div>";

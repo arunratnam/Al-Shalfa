@@ -44,12 +44,15 @@
   function lineCbm(x) {
     var u = UNIT[K.unit] || 1, l = num(x.l) * u, w = num(x.w) * u, h = num(x.h) * u;
     if (!(l && w && h)) return null;
-    var one = l * w * h / 1e6, q = num(x.q) || 1;
+    // 8.9.134: quantity must be a whole number 1, 2, 3… – blank, 0, −1 or 1.5 never count
+    var qs = String(x.q == null ? "" : x.q).trim();
+    if (!/^\d+$/.test(qs) || Number(qs) < 1) return { bad: true };
+    var one = l * w * h / 1e6, q = Number(qs);
     return { one: one, q: q, cbm: one * q };
   }
   function total() {
-    var t = { cbm: 0, q: 0, n: 0 };
-    K.lines.forEach(function (x) { var r = lineCbm(x); if (r) { t.cbm += r.cbm; t.q += r.q; t.n++; } });
+    var t = { cbm: 0, q: 0, n: 0, bad: [] };
+    K.lines.forEach(function (x, i) { var r = lineCbm(x); if (r && r.bad) t.bad.push(i + 1); else if (r) { t.cbm += r.cbm; t.q += r.q; t.n++; } });
     return t;
   }
 
@@ -71,7 +74,7 @@
         return '<button type="button" class="' + (u === o[0] ? "on" : "") + '" data-cq="unit" data-v="' + o[0] + '">' + o[1] + "</button>";
       }).join("") + "</div></div>" +
       K.lines.map(function (x, i) {
-        var inp = function (k, ph) { return '<input type="number" min="0" step="any" inputmode="decimal" enterkeyhint="next" data-cql="' + i + '" data-k="' + k + '" placeholder="' + ph + '" value="' + e(x[k] || "") + '">'; };
+        var inp = function (k, ph) { return '<input type="number" ' + (k === "q" ? 'min="1" step="1" inputmode="numeric"' : 'min="0" step="any" inputmode="decimal"') + ' enterkeyhint="next" data-cql="' + i + '" data-k="' + k + '" placeholder="' + ph + '" value="' + e(x[k] || "") + '">'; };
         return '<div class="cq-line">' + (K.lines.length > 1 ? '<div class="cq-line-h"><span>Size ' + (i + 1) + '</span><button type="button" data-cq="del" data-v="' + i + '" aria-label="Remove">✕</button></div>' : "") +
           '<div class="cq-dims"><label><small>Length</small>' + inp("l", "L") + '</label><i>×</i><label><small>Width</small>' + inp("w", "W") + '</label><i>×</i><label><small>Height</small>' + inp("h", "H") + "</label></div>" +
           '<div class="cq-qrow"><small>Quantity</small><div class="cq-step"><button type="button" data-cq="qm" data-v="' + i + '">−</button>' + inp("q", "1") + '<button type="button" data-cq="qp" data-v="' + i + '">+</button></div>' +
@@ -90,9 +93,10 @@
   function outCbm() {
     K.lines.forEach(function (x, i) {
       var el = document.querySelector('[data-each="' + i + '"]'), r = lineCbm(x);
-      if (el) el.textContent = r ? f(r.cbm, 3) + " CBM" : "";
+      if (el) { el.textContent = r ? (r.bad ? "⚠ Quantity must be a whole number (1, 2, 3…)" : f(r.cbm, 3) + " CBM") : ""; el.classList.toggle("bad", !!(r && r.bad)); }
     });
     var t = total();
+    if (t.bad.length) return '<div class="cq-result empty bad"><small>Total CBM</small><b>—</b><em>Fix the quantity on size ' + t.bad.join(", ") + " – whole numbers only (1, 2, 3…)</em></div>";
     if (!t.n) return '<div class="cq-result empty"><small>Total CBM</small><b>0.000</b><em>Type length, width and height</em></div>';
     return '<div class="cq-result">' + BOXART + '<small>Total CBM</small><b>' + f(t.cbm, 3) + '</b><em>' + i0(t.q) + " piece" + (t.q === 1 ? "" : "s") + " · " + f(t.cbm * 35.3147, 1) + " CFT</em></div>" +
       fitsView(t) + "";
@@ -177,7 +181,7 @@
     var k = b.getAttribute("data-cq"), v = b.getAttribute("data-v");
     if (k === "qm" || k === "qp") {
       var l = K.lines[Number(v)]; if (!l) return;
-      l.q = String(Math.max(1, (num(l.q) || 1) + (k === "qp" ? 1 : -1)));
+      l.q = String(Math.max(1, (Math.floor(num(l.q)) || 1) + (k === "qp" ? 1 : -1)));
       var inp = document.querySelector('[data-cql="' + v + '"][data-k="q"]'); if (inp) inp.value = l.q;
       calc(); return;
     }

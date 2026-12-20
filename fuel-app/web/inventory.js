@@ -105,7 +105,7 @@
     var q = A.S.db().collection("whtransfers");
     if (cid) q = q.where("customerId", "==", cid);
     // rules not published yet / offline → the notes alone (never break the stock)
-    var t = q.get().then(function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); }, function () { return Array.isArray(I.trs) ? I.trs : []; });
+    var t = q.get().then(function (s) { staleOff("trs"); return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); }, function () { staleOn("trs"); return Array.isArray(I.trs) ? I.trs : []; });
     return Promise.all([t, fetchAdj(cid)]).then(function (r) { return r[0].concat(r[1]); });
   }
   // 8.9.96 (owner: "stock count for every customer, exact stock from 1 Jan"): an approved stock count writes stockadj/{id}
@@ -114,8 +114,14 @@
   function fetchAdj(cid) {
     var q = A.S.db().collection("stockadj");
     if (cid) q = q.where("customerId", "==", cid);
-    return q.get().then(function (s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; x.kind = "adj"; return x; }); }, function () { return Array.isArray(I.adj) ? I.adj : []; });
+    return q.get().then(function (s) { staleOff("adj"); return s.docs.map(function (d) { var x = d.data(); x.id = d.id; x.kind = "adj"; return x; }); }, function () { staleOn("adj"); return Array.isArray(I.adj) ? I.adj : []; });
   }
+  // 8.9.134 (review: no silent fallback): when goods moves / stock counts can't be read, the stock shown may be out of date – say so loudly
+  function staleOn(k) {
+    I.stale = I.stale || {}; I.stale[k] = Date.now();
+    if (!I.staleToast || Date.now() - I.staleToast > 60000) { I.staleToast = Date.now(); try { A.toast("⚠ Stock NOT up to date – goods moves / stock counts could not be read. Check the internet and open the page again before releasing goods.", 9000); } catch (e) {} }
+  }
+  function staleOff(k) { if (I.stale) delete I.stale[k]; }
   function allTrs() { return (Array.isArray(I.trs) ? I.trs : []).concat(Array.isArray(I.adj) ? I.adj : []); }
   function build(moves, exclude, trs) {
     var B = {};
@@ -489,6 +495,7 @@
     if (!I.moves) return '<h1>Stock</h1><div class="card empty"><b>Loading the stock…</b></div>';
     if (I.moves.err) return '<h1>Stock</h1><div class="banner bad">' + e(I.moves.err) + "</div>";
     var h = '<div class="spread"><h1>Stock</h1><span class="sub" style="margin:0">All staff</span></div>' +
+      (I.stale && Object.keys(I.stale).length ? '<div class="banner bad"><b>⚠ Stock NOT up to date.</b> Goods moves / stock counts could not be read (internet or server rules). The numbers below may be wrong – don\'t release goods by them. Check the internet and open the page again.</div>' : "") +
       // 8.9.97: stock, stock count and customer start CBM in one place (owner: "easy access")
       ((window.EZCount && EZCount.can()) || (A.isMainOwner && A.isMainOwner()) ? '<div class="sc-quick">' +
         (window.EZCount && EZCount.can() ? '<a class="sc-chip" href="#/count">📋 Stock count' + (EZCount.open() ? " <i>● " + EZCount.open() + " open</i>" : "") + "</a>" : "") +
@@ -918,12 +925,12 @@
       if (!canInv()) return;
       add(A.S.db().collection("stockadj").onSnapshot(function (s) {
         I.adj = s.docs.map(function (d) { var x = d.data(); x.id = d.id; x.kind = "adj"; return x; });
-        A.refresh();
-      }, function () { I.adj = []; }));
+        staleOff("adjL"); A.refresh();
+      }, function () { I.adj = []; staleOn("adjL"); A.refresh(); }));
       add(A.S.db().collection("whtransfers").onSnapshot(function (s) {
         I.trs = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
-        A.refresh();
-      }, function () { I.trs = []; }));
+        staleOff("trsL"); A.refresh();
+      }, function () { I.trs = []; staleOn("trsL"); A.refresh(); }));
       add(A.S.db().collection("whmoves").onSnapshot(function (s) {
         I.moves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
         A.refresh();

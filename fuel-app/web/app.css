@@ -3510,3 +3510,6 @@ button.cd-cs{font:inherit;cursor:pointer;width:100%}button.cd-cc{font:inherit;cu
 .bk-t{border-left-color:#111;background:rgba(124,58,237,.07)}
 @media (max-width:420px){.bk-tot{grid-template-columns:repeat(2,1fr)}}
 .cap-pdf{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
+/* 8.9.134 calculator: wrong quantity */
+.cq-each.bad { color: #d0021b; font-size: 12.5px; white-space: normal; font-weight: 800; text-align: right; line-height: 1.25; }
+.cq-result.bad em { color: #ffd6dc; font-weight: 700; }
