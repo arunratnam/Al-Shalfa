@@ -13,7 +13,7 @@
 (function () {
   "use strict";
   var A = null;
-  var K = { secOpen: {}, doc: null, err: "", stock: null, loading: false, at: 0, open: {}, unsub: null, uid: "", sel: "all", shown: {}, played: false };
+  var K = { lk: { on: false, wh: "", sel: {} }, secOpen: {}, doc: null, err: "", stock: null, loading: false, at: 0, open: {}, unsub: null, uid: "", sel: "all", shown: {}, played: false };
 
   function e(s) { return A.esc(s); }
   function num(x) { return Number(x) || 0; }
@@ -104,6 +104,13 @@
     (K.stock || []).forEach(function (b) { if ((b.wh || "") === wh && b.loc && num(b.qty) > 0) { var c = String(b.loc).toUpperCase(); s[c] = (s[c] || 0) + Math.max(num(b.cbm), 0); } });
     return s;
   }
+  // 8.9.129 locked / booked shelves (locations.js keeps them)
+  function L8() { return window.EZLocs && EZLocs.lockOf ? EZLocs : null; }
+  function lockOf(wh, c) { var x = L8(); return x ? x.lockOf(wh, c) : null; }
+  function lockOk() { var x = L8(); return !!(x && x.lockOk()); }
+  function capC(wh, c, fb) { return window.EZLocs && EZLocs.capOf ? EZLocs.capOf(wh, c) : num(fb); }
+  function lkOn(wh) { return K.lk.on && K.lk.wh === wh; }
+  function lkCodes(wh) { var o = {}, x = L8(); if (x) x.locks(wh).forEach(function (g) { (g.codes || []).forEach(function (c) { o[c] = g; }); }); return o; }
   function metaOf(wh, c) { return window.EZLocs && EZLocs.meta ? EZLocs.meta(wh, c) : null; }
   /** occupied locations of a section: typed, else location codes in the goods notes that carry the section name (SH-GR-…) */
   function secOcc(sc, codes, wh) {
@@ -115,23 +122,29 @@
     return codes.filter(function (c) { return c.split(/[^A-Z0-9]+/).indexOf(n) >= 0; }).length;
   }
   function stats(w, rows) {
-    var cap = (D().wh || {})[w.id] || {}, list = rows[w.id] || [], used = 0, usedS = 0, at = cbmAt(w.id), codes = Object.keys(at);
+    var cap = (D().wh || {})[w.id] || {}, list = rows[w.id] || [], used = 0, usedS = 0, at = cbmAt(w.id), lks = lkCodes(w.id), codes = Object.keys(at);
+    // 8.9.129: a locked shelf counts as used (occupied, its whole CBM) even while empty
+    Object.keys(lks).forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); });
+    var useC = function (c) { return lks[c] ? Math.max(num(at[c]), capC(w.id, c)) : num(at[c]); };
     list.forEach(function (r) { used += r.now; usedS += r.sqm; });
     var secs = (cap.secs || []).map(function (s) {
       var o = { name: s.name || "", levels: s.levels || "", locs: num(s.locs), un: num(s.un), occ: secOcc(s, codes, w.id), auto: s.occ === "" || s.occ == null, cbm: num(s.cbm), key: s.key || "" };
-      if (s.key) o.occC = codes.reduce(function (t, c) { var m = metaOf(w.id, c); return t + (m && !m.area && (m.sec + "|" + (m.lvl || "")) === s.key ? at[c] : 0); }, 0);
+      if (s.key) o.occC = codes.reduce(function (t, c) { var m = metaOf(w.id, c); return t + (m && !m.area && (m.sec + "|" + (m.lvl || "")) === s.key ? useC(c) : 0); }, 0);
       o.av = Math.max(0, o.locs - o.occ - o.un); return o;
     });
     // 8.9.114: allocated CBM of a loading area = the goods on that code now, unless a number was typed
-    var areas = (cap.areas || []).map(function (a) { var auto = a.alloc === "" || a.alloc == null; return { code: a.code || "", type: a.type || "", cap: num(a.cap), alloc: auto ? num(at[String(a.code || "").toUpperCase()]) : num(a.alloc), auto: auto }; });
+    var areas = (cap.areas || []).map(function (a) { var auto = a.alloc === "" || a.alloc == null; return { code: a.code || "", type: a.type || "", cap: num(a.cap), alloc: auto ? (lks[String(a.code || "").toUpperCase()] ? Math.max(num(a.cap), num(at[String(a.code || "").toUpperCase()])) : num(at[String(a.code || "").toUpperCase()])) : num(a.alloc), auto: auto, lk: lks[String(a.code || "").toUpperCase()] || null }; });
     var o = { cap: cap, list: list, used: used, usedS: usedS, secs: secs, areas: areas, shelf: shelfC(cap), load: loadC(cap), unC: num(cap.unC), sqm: num(cap.sqm) };
-    o.total = o.shelf + o.load; o.avail = o.total - used - o.unC;
+    o.lks = lks; o.lkG = L8() ? L8().locks(w.id) : [];
+    o.resC = Object.keys(lks).reduce(function (t, c) { return t + Math.max(capC(w.id, c) - num(at[c]), 0); }, 0);
+    o.lkSqm = o.lkG.reduce(function (t, g) { return t + num(g.sqm); }, 0);
+    o.total = o.shelf + o.load; o.avail = o.total - used - o.unC - o.resC;
     o.locs = secs.reduce(function (t, s) { return t + s.locs; }, 0);
     o.occL = secs.reduce(function (t, s) { return t + s.occ; }, 0);
     o.avL = secs.reduce(function (t, s) { return t + s.av; }, 0);
     o.unL = secs.reduce(function (t, s) { return t + s.un; }, 0);
     o.rate = o.locs ? o.occL / o.locs * 100 : 0;
-    o.pct = o.total > 0 ? Math.max(0, (used + o.unC) / o.total * 100) : 0;
+    o.pct = o.total > 0 ? Math.max(0, (used + o.unC + o.resC) / o.total * 100) : 0;
     o.setup = o.total > 0 || secs.length || areas.length;
     return o;
   }
@@ -165,10 +178,14 @@
     return '<div class="cd-codes">' + (pre ? '<div class="sub" style="font-size:11.5px;margin:0">Codes start with <b>' + e(pre) + "</b> + rack + shelf (e.g. " + e(list[0]) + ")</div>" : "") +
       '<div class="cd-rt">' + order.map(function (r) {
       return '<div class="cd-rr"><b class="cd-rl">' + e(r) + '</b><div class="cd-rs">' + racks[r].map(function (c) {
-        var cap = num(all[c].cbm), u = num(at[c]), cls = all[c].un ? "un" : u > cap + 1e-6 ? "ov" : u > 0 ? "us" : "fr";
-        return '<a class="cd-cs ' + cls + '" title="' + e(c) + '" href="#/scan/loc/' + encodeURIComponent(wh) + "/" + encodeURIComponent(c) + '"><b>' + e(all[c].shelf || c.split("-").pop()) + "</b>" + (u > 0 ? '<small class="u">' + (Math.round(u * 100) / 100).toFixed(2) + "</small>" : "") + "<small>" + (u > 0 ? "of " : "") + (Math.round(cap * 100) / 100).toFixed(2) + "</small></a>";
+        var cap = capC(wh, c, all[c].cbm), u = num(at[c]), lk = lockOf(wh, c), cls = all[c].un ? "un" : u > cap + 1e-6 ? "ov" : lk ? "lk" : u > 0 ? "us" : "fr";
+        var inner = "<b>" + (lk ? "🔒" : "") + e(all[c].shelf || c.split("-").pop()) + "</b>" + (lk ? '<small class="k">' + e(L8().short(lk.custName)) + "</small>" : u > 0 ? '<small class="u">' + (Math.round(u * 100) / 100).toFixed(2) + "</small>" : "") + "<small>" + (u > 0 && !lk ? "of " : "") + (Math.round(cap * 100) / 100).toFixed(2) + "</small>";
+        // 8.9.129: lock mode – tap = select (free) / open the booking (locked); a locked shelf shows who it is booked for
+        if (lkOn(wh)) return '<button type="button" class="cd-cs ' + cls + (K.lk.sel[c] ? " sel" : "") + '" title="' + e(c) + '" data-cap="' + (lk ? "lkinfo" : "lkcell") + '" data-v="' + e(c) + '" data-w="' + e(wh) + '">' + inner + "</button>";
+        if (lk) return '<button type="button" class="cd-cs ' + cls + '" title="' + e(c + " · 🔒 " + (lk.custName || "")) + '" data-cap="lkinfo" data-v="' + e(c) + '" data-w="' + e(wh) + '">' + inner + "</button>";
+        return '<a class="cd-cs ' + cls + '" title="' + e(c) + '" href="#/scan/loc/' + encodeURIComponent(wh) + "/" + encodeURIComponent(c) + '">' + inner + "</a>";
       }).join("") + "</div></div>";
-    }).join("") + "</div>" + (leg ? '<div class="cd-leg"><span class="fr">Free</span><span class="us">Used</span><span class="ov">Over its CBM</span><span class="un">Unavailable</span></div>' : "") + "</div>";
+    }).join("") + "</div>" + (leg ? '<div class="cd-leg"><span class="fr">Free</span><span class="us">Used</span><span class="ov">Over its CBM</span><span class="lk">🔒 Locked</span><span class="un">Unavailable</span></div>' : "") + "</div>";
   }
   /** 8.9.114 (owner: "well organised – GR one section, M1 one section, M2 one section"): shelf codes grouped by section, levels inside */
   function codeBlock(w, o, at) {
@@ -188,21 +205,25 @@
           var list = Object.keys(all).filter(function (c) { var m = all[c]; return m && !m.area && (m.sec + "|" + (m.lvl || "")) === s.key; }).sort(sortC);
           return '<div class="cd-lv"><div class="cd-lvh"><b>' + e(g) + "-" + e(String(s.levels).replace(/^Level\s*/i, "")) + " · " + e(s.levels) + "</b><small>" + f0(s.locs) + " shelves · " + f3(s.cbm) + " CBM · " + f0(s.occ) + " used</small></div>" +
             (list.length ? rackGrid(w.id, list, all, at, false) : '<div class="sub">No codes – upload the Excel again.</div>') + "</div>";
-        }).join("") + '<div class="cd-leg"><span class="fr">Free</span><span class="us">Used</span><span class="ov">Over its CBM</span><span class="un">Unavailable</span></div></div>' : "") + "</div>";
+        }).join("") + '<div class="cd-leg"><span class="fr">Free</span><span class="us">Used</span><span class="ov">Over its CBM</span><span class="lk">🔒 Locked</span><span class="un">Unavailable</span></div></div>' : "") + "</div>";
     }).join("");
     var la = o.areas, id2 = w.id + "|g|LA", op2 = !!K.secOpen[id2];
     if (la.length) h += '<div class="cd-g' + (op2 ? " open" : "") + '"><button class="cd-gh" data-cap="sec" data-v="' + e(id2) + '"><span class="cd-gn la">LA</span><span class="cd-gi"><b>Loading areas</b><small>' + la.length + " areas · " +
       f3(la.reduce(function (t, a) { return t + a.cap; }, 0)) + " CBM</small><small>" + f3(la.reduce(function (t, a) { return t + a.alloc; }, 0)) + ' CBM of goods</small></span><i class="cd-ga">' + (op2 ? "▾" : "▸") + "</i></button>" +
       (op2 ? '<div class="cd-gc"><div class="cd-rk"><div>' + la.map(function (a) {
-        var cls = a.alloc > a.cap + 1e-6 ? "ov" : a.alloc > 0 ? "us" : "fr";
-        return '<a class="cd-cc ' + cls + '" href="#/scan/loc/' + encodeURIComponent(w.id) + "/" + encodeURIComponent(a.code) + '"><b>' + e(a.code) + "</b><small>" + e(a.type) + "</small><small>" + (a.alloc > 0 ? f3(a.alloc) + " / " : "") + f3(a.cap) + " CBM</small></a>";
+        var cls = a.lk ? "lk" : a.alloc > a.cap + 1e-6 ? "ov" : a.alloc > 0 ? "us" : "fr", cc = String(a.code || "").toUpperCase();
+        var inner = "<b>" + (a.lk ? "🔒" : "") + e(a.code) + "</b><small>" + (a.lk ? e(a.lk.custName || "Locked") : e(a.type)) + "</small><small>" + (a.alloc > 0 && !a.lk ? f3(a.alloc) + " / " : "") + f3(a.cap) + " CBM</small>";
+        if (lkOn(w.id) || a.lk) return '<button type="button" class="cd-cc ' + cls + (K.lk.sel[cc] ? " sel" : "") + '" data-cap="' + (a.lk ? "lkinfo" : "lkcell") + '" data-v="' + e(cc) + '" data-w="' + e(w.id) + '">' + inner + "</button>";
+        return '<a class="cd-cc ' + cls + '" href="#/scan/loc/' + encodeURIComponent(w.id) + "/" + encodeURIComponent(a.code) + '">' + inner + "</a>";
       }).join("") + "</div></div></div>" : "") + "</div>";
     return h + "</div>";
   }
   function dash(w, o) {
     var k = w.id + ":", at = cbmAt(w.id), h = '<div class="cd">';
     h += '<div class="cd-hero"><div class="cd-sweep"></div><div class="cd-ht"><div><h2>' + e(String(w.name).toUpperCase()) + " WAREHOUSE</h2><small>LOCATION CAPACITY & OCCUPANCY DASHBOARD</small>" +
-      '' + (own() ? '<div class="cd-hb"><button class="btn small" data-cap="wh" data-v="' + e(w.id) + '">⚙ Set up</button><button class="btn small" data-cap="xl" data-v="' + e(w.id) + '">📥 Upload location Excel</button></div>' : "") + '</div>' + RACK + ring(o.pct, k + "pct") + "</div></div>";
+      '' + (own() || lockOk() ? '<div class="cd-hb">' + (own() ? '<button class="btn small" data-cap="wh" data-v="' + e(w.id) + '">⚙ Set up</button><button class="btn small" data-cap="xl" data-v="' + e(w.id) + '">📥 Upload location Excel</button>' : "") +
+        (lockOk() ? '<button class="btn small cd-lkb' + (lkOn(w.id) ? " on" : "") + '" data-cap="lkmode" data-v="' + e(w.id) + '">' + (lkOn(w.id) ? "✓ Done locking" : "🔒 Lock / book shelves") + "</button>" : "") + "</div>" : "") + '</div>' + RACK + ring(o.pct, k + "pct") + "</div></div>";
+    if (lkOn(w.id)) h += '<div class="lk-help">🔒 <b>Lock mode</b> – open a section below and tap the shelves to select them (several at once for an SQM booking), then <b>Lock / book</b> at the bottom. Tap a 🔒 shelf to change or unlock it.</div>';
     if (o.cap.xl) h += '<div class="cd-src">📥 From <b>' + e(o.cap.xl.file || "Excel") + "</b> · " + f0(o.cap.xl.n) + " locations · " + e(A.fmtDate(A.dateOf ? A.dateOf(o.cap.xl.at) : "")) + " · occupied counted by itself from Goods IN / OUT</div>";
     if (!o.setup) return h + '<div class="card empty">' + (own() ? "Tap <b>⚙ Set up</b> and type the shelf CBM, sections and loading areas of " + e(w.name) + "." : e(w.name) + " is not set up yet – EZ Management adds it.") + "</div>" + custCard(w, o) + "</div>";
     h += '<div class="cd-k3">' + [["SHELF LOCATIONS", o.locs, "sh"], ["LOADING AREAS", o.areas.length, "la"], ["TOTAL REGISTERED", o.locs + o.areas.length, "tr"]].map(function (x, i) {
@@ -224,6 +245,7 @@
       ["AVAILABLE CBM", o.avail, "a", o.avail < 0 ? "neg" : "av"], ["OCCUPIED CBM", o.used, "o", "oc"], ["UNAVAILABLE CBM", o.unC, "u", "un"]].map(function (x, i) {
       return '<div class="cd-c ' + x[3] + '" style="--d:' + (i * 80 + 200) + 'ms"><small>' + x[0] + "</small>" + cn(k + x[2], x[1], 3) + "</div>";
     }).join("") + "</div>";
+    if (o.lkG.length) h += '<div class="cd-lkl">🔒 <b>' + Object.keys(o.lks).length + "</b> shelves locked for " + o.lkG.map(function (g) { return g.cust; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).length + " customer(s) · <b>" + f3(o.resC) + "</b> CBM reserved (counted as used)" + (o.lkSqm ? " · <b>" + f0(o.lkSqm) + "</b> SQM booked" : "") + "</div>";
     if (o.sqm) h += '<div class="cd-sqm">Open area <b>' + f0(o.sqm - o.usedS) + "</b> SQM left of " + f0(o.sqm) + " · " + f0(o.usedS) + " SQM used" + bar(o.usedS, o.sqm) + "</div>";
     h += '<div class="cd-occ"><div class="cd-or"><small>SHELF OCCUPANCY RATE</small><div class="cd-rate">' + cn(k + "rate", o.rate, 1).replace("cd-num", "cd-num cd-p1") + "<i>%</i></div>" +
       '<div class="cd-pb"><i style="width:' + Math.min(100, o.rate).toFixed(1) + '%"></i></div><span>' + f0(o.occL) + " of " + f0(o.locs) + " shelf locations occupied</span></div>" +
@@ -239,7 +261,24 @@
             '<div class="cd-mini"><i style="width:' + (a.cap > 0 ? Math.min(100, a.alloc / a.cap * 100) : 0).toFixed(1) + '%"></i></div></td><td><span class="cd-st ' + st[1] + '"><i></i>' + st[0] + "</span></td></tr>";
         }).join("") + '<tr class="cd-tot"><td colspan="2">TOTAL LOADING CAPACITY</td><td>' + f3(tc) + "</td><td>" + f3(ta) + "</td><td>" + f3(tc - ta) + '</td><td><span class="cd-st ' + (tc - ta <= 0 && tc > 0 ? "bad" : ta > 0 ? "warn" : "ok") + '"><i></i>' + (tc - ta <= 0 && tc > 0 ? "Full" : ta > 0 ? "Partly used" : "Available") + "</span></td></tr></tbody></table></div>";
     }
-    return h + custCard(w, o) + "</div>";
+    return h + lockCard(w, o) + custCard(w, o) + lockBar(w) + "</div>";
+  }
+  /** 8.9.129: the warehouse's locked / booked shelves – everyone sees them, EZ Management changes them */
+  function lockCard(w, o) {
+    if (!o.lkG.length) return "";
+    return '<div class="cd-lah">🔒 LOCKED / BOOKED SHELVES</div><div class="lk-gl">' + o.lkG.map(function (g) {
+      var cs = (g.codes || []).slice().sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); }), cb = cs.reduce(function (t, c) { return t + capC(w.id, c); }, 0);
+      return '<button class="lk-g" data-cap="lkinfo" data-v="' + e(cs[0] || "") + '" data-w="' + e(w.id) + '"><span><b>' + e(g.custName || "Customer") + "</b><small>" + e(L8().reasonTxt(g)) + "</small><small class=\"lk-gc\">" +
+        e(cs.slice(0, 6).join(" · ") + (cs.length > 6 ? " +" + (cs.length - 6) : "")) + '</small></span><span class="lk-gn"><b>' + cs.length + "</b> " + (cs.length === 1 ? "shelf" : "shelves") + "<small>" + f3(cb) + " CBM</small>" + (num(g.sqm) ? "<small class=\"sq\">" + f0(g.sqm) + " SQM</small>" : "") + "</span></button>";
+    }).join("") + "</div>";
+  }
+  function lockBar(w) {
+    if (!lkOn(w.id)) return "";
+    var sel = Object.keys(K.lk.sel), cb = sel.reduce(function (t, c) { return t + capC(w.id, c); }, 0);
+    return '<div class="lk-bar"><span><b>' + sel.length + "</b> selected" + (sel.length ? " · " + f3(cb) + " CBM" : " – tap shelves") + "</span>" +
+      '<button class="btn small" data-cap="lkclr"' + (sel.length ? "" : " disabled") + ">Clear</button>" +
+      '<button class="btn small" data-cap="lkcbm"' + (sel.length ? "" : " disabled") + ">📐 CBM</button>" +
+      '<button class="btn small primary" data-cap="lkgo"' + (sel.length ? "" : " disabled") + ">🔒 Lock / book</button></div>";
   }
   function custCard(w, o) {
     var list = o.list, open = K.open[w.id] !== false;
@@ -604,7 +643,19 @@
     if (!el || !A || !can()) return;
     var a = el.getAttribute("data-cap"), v = el.getAttribute("data-v");
     if (!own() && ["wh", "xl", "add", "cust"].indexOf(a) >= 0) { A.toast("View only – only EZ Management changes this"); return; }
-    if (a === "sel") { K.sel = v; K.played = false; A.refresh(); window.scrollTo(0, 0); }
+    if (/^lk/.test(a)) {
+      var wv = el.getAttribute("data-w") || K.lk.wh, back = function () { K.lk.sel = {}; K.played = true; A.refresh(); };
+      if (a === "lkinfo") { K.played = true; L8() && L8().lockInfo(wv, v, back); return; }
+      if (!lockOk()) { A.toast("Only EZ Management locks shelves"); return; }
+      K.played = true;
+      if (a === "lkmode") { K.lk = K.lk.on && K.lk.wh === v ? { on: false, wh: "", sel: {} } : { on: true, wh: v, sel: {} }; A.refresh(); }
+      else if (a === "lkcell") { if (K.lk.sel[v]) delete K.lk.sel[v]; else K.lk.sel[v] = 1; A.refresh(); }
+      else if (a === "lkclr") { K.lk.sel = {}; A.refresh(); }
+      else if (a === "lkgo") L8().lockSheet(K.lk.wh, Object.keys(K.lk.sel), "", back);
+      else if (a === "lkcbm") L8().cbmSheet(K.lk.wh, Object.keys(K.lk.sel), back);
+      return;
+    }
+    if (a === "sel") { K.lk = { on: false, wh: "", sel: {} }; K.sel = v; K.played = false; A.refresh(); window.scrollTo(0, 0); }
     else if (a === "wh") whSheet(v);
     else if (a === "xl") xlUpload(v);
     else if (a === "sec") { K.secOpen[v] = !K.secOpen[v]; K.played = true; A.refresh(); }

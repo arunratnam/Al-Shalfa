@@ -276,6 +276,9 @@
     M.saving = true; redrawBar();
     // check the stock once more, fresh from the server, right before moving (someone may have taken goods out meanwhile)
     Promise.all(allNew.map(function (x) { return pidUsed(x).then(function (w) { if (w) throw new Error("Pallet ID " + x + " is already used on " + w + ". Give another new Pallet ID."); }); })).then(function () {
+      // 8.9.129: a shelf locked for another customer refuses these goods
+      return toLoc && window.EZLocs && EZLocs.lockGuard ? EZLocs.lockGuard(toWh, [toLoc], f.cust) : null;
+    }).then(function () {
       return EZInv.stockFor(f.cust, f.wh);
     }).then(function (fresh) {
       lines.forEach(function (l) {

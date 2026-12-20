@@ -296,6 +296,11 @@ service cloud.firestore {
       // 8.9.127: removing codes / the list – the main EZ Management account only
       allow delete: if isMainOwner();
     }
+    // 8.9.129 locked / booked shelves per warehouse: everyone reads (only that customer's goods go there), EZ Management (main + second owners) writes
+    match /whlocks/{wh} {
+      allow read: if active();
+      allow write: if isOwner();
+    }
     // 8.9.96 stock count: warehouse staff + office count (blind), office starts, only the owners approve; approved differences = stockadj
     match /stockcounts/{id} {
       allow read: if whStaff() || isOwner();

@@ -1059,7 +1059,7 @@
         btn.textContent = "Uploading photo " + (i + 1) + " of " + jobs.length + "…";
         return A.S.saveWhPhoto(j.d).then(function (pid) { W.photoCache[pid] = j.d; j.to.push(pid); });
       });
-    }, guardMoves(id, data, f.getAttribute("data-type")).then(function () {
+    }, lockNote(data, f.getAttribute("data-type"), id ? findMove(id) : null).then(function () { return guardMoves(id, data, f.getAttribute("data-type")); }).then(function () {
       return capNote(id, data, f.getAttribute("data-type")).then(function (oc) { if (oc) data.overCap = oc; });
     }));
     var p = up.then(function () {
@@ -1247,6 +1247,19 @@
     (items || []).forEach(function (it) { if (it.loc) l.push(it.loc); (it.put || []).forEach(function (p) { if (p.loc) l.push(p.loc); }); });
     EZLocs.add(wh, l, "auto");
   }
+  /** 8.9.129: shelves locked for another customer refuse these goods (EZ Management may put them anyway) */
+  function lockNote(data, type, old) {
+    if (type !== "in" || !window.EZLocs || !EZLocs.lockGuard) return Promise.resolve();
+    var d = Object.assign({}, old || {}, data), locs = function (x) {
+      var l = []; if (!x) return l;
+      if (x.loc) l.push(String(x.loc).toUpperCase());
+      (x.items || []).forEach(function (it) { if (it.loc) l.push(String(it.loc).toUpperCase()); (it.put || []).forEach(function (p) { if (p.loc) l.push(String(p.loc).toUpperCase()); }); });
+      return l;
+    };
+    // only shelves this change adds (goods already there before a lock stay where they are)
+    var had = old && old.warehouse === d.warehouse && old.customerId === d.customerId ? locs(old) : [];
+    return EZLocs.lockGuard(d.warehouse, locs(d).filter(function (c) { return had.indexOf(c) < 0; }), d.customerId);
+  }
   /** 8.9.15: Goods IN / shelf changes – a shelf over the CBM limit needs an emergency approval (resolves the overCap record or null) */
   function capNote(id, data, type) {
     if (type !== "in" || !window.EZInv || !EZInv.capGuard) return Promise.resolve(null);
@@ -1277,7 +1290,7 @@
     var tmp = Object.assign({}, m, { items: items, loc: "" }), sh = shelvesOf(tmp), one = sh.length === 1 && sh[0].loc ? sh[0].loc : "";
     if (one) items = items.map(function (it) { var x = Object.assign({}, it, { loc: one }); delete x.put; return x; });
     var upd = { loc: one, items: items };
-    return guardMoves(m.id, upd).then(function () { return capNote(m.id, upd, m.type); }).then(function (oc) {
+    return lockNote(upd, m.type, m).then(function () { return guardMoves(m.id, upd); }).then(function () { return capNote(m.id, upd, m.type); }).then(function (oc) {
       if (oc) upd.overCap = oc;
       return A.S.updateMove(m.id, upd);
     }).then(function () { m.loc = one; m.items = items; if (upd.overCap) m.overCap = upd.overCap; regLocs(m.warehouse, items); A.route(); });
@@ -2205,14 +2218,14 @@
       // 8.9.128: choose the shelf from the warehouse's shelves (like Warehouse capacity) instead of scanning
       var pin2 = document.getElementById("f-shelf"), wsel2 = document.querySelector('#wh-form [name="warehouse"]'), pw = wsel2 && wsel2.value;
       if (!pw) A.toast("Choose the warehouse first");
-      else EZLocs.pick(pw, { need: totals(readItems()).cbm, sub: "Goods IN · whole shipment", onPick: function (c) { pin2.value = c; pin2.placeholder = "e.g. A-01-02"; pin2.dispatchEvent(new Event("input", { bubbles: true })); A.toast("📍 " + c); } });
+      else EZLocs.pick(pw, { need: totals(readItems()).cbm, cust: (document.querySelector('#wh-form [name="customerId"]') || {}).value || "", sub: "Goods IN · whole shipment", onPick: function (c) { pin2.value = c; pin2.placeholder = "e.g. A-01-02"; pin2.dispatchEvent(new Event("input", { bubbles: true })); A.toast("📍 " + c); } });
     }
     else if (a === "put-pick") {
       var pm = findMove(el.getAttribute("data-id"));
       if (pm) {
         var nn = shelvesOf(pm).filter(function (x) { return !x.loc; })[0];
         if (!nn) A.toast("Everything is on a shelf. Tap × on a shelf to take its goods off, then put them on the new shelf.", 6000);
-        else EZLocs.pick(pm.warehouse, { need: nn.cbm, sub: (pm.no || "") + " · " + (pm.customerName || "") + " · not on a shelf yet", onPick: function (c) { setTimeout(function () { putSheet(pm, c); }, 200); } });
+        else EZLocs.pick(pm.warehouse, { need: nn.cbm, cust: pm.customerId || "", sub: (pm.no || "") + " · " + (pm.customerName || "") + " · not on a shelf yet", onPick: function (c) { setTimeout(function () { putSheet(pm, c); }, 200); } });
       }
     }
     else if (a === "put-away") {

@@ -86,11 +86,13 @@
     shown.forEach(function (c) { var z = zoneOf(wh, c); (zones[z] = zones[z] || []).push(c); });
     h += Object.keys(zones).sort(sortC).map(function (z) {
       return '<div class="card lc-zone"><div class="lc-zh"><b>' + (/·|Loading/.test(z) ? "" : "Zone ") + e(z) + "</b><small>" + zones[z].length + (zones[z].length === 1 ? " location" : " locations") + "</small></div><div class=\"lc-grid\">" + zones[z].map(function (c) {
-        var mx = capOf(wh, c), x = ready ? st[c] : null, cb = x ? x.cbm : 0, pct = Math.min(100, cb / mx * 100), cls = !x || !x.items ? "free" : cb > mx + 1e-6 ? "over" : pct >= 80 ? "warn" : "ok";
+        var mx = capOf(wh, c), x = ready ? st[c] : null, cb = x ? x.cbm : 0, pct = Math.min(100, cb / mx * 100), cls = !x || !x.items ? "free" : cb > mx + 1e-6 ? "over" : pct >= 80 ? "warn" : "ok", lk = lockOf(wh, c);
+        if (lk) cls += " lk";
         var who = x ? Object.keys(x.custs).map(function (k) { return x.custs[k]; }) : [];
         return '<a class="lc-cell ' + cls + '" href="#/scan/loc/' + encodeURIComponent(wh) + "/" + encodeURIComponent(c) + '"><b>' + e(c) + "</b>" +
           '<span class="lc-bar"><i style="width:' + (ready ? pct.toFixed(0) : 0) + '%"></i></span><small>' + (!ready ? "…" : x && x.items ? n3(cb) + " / " + n3(mx) + " CBM" : (EZLocs.meta(wh, c) && EZLocs.meta(wh, c).cbm ? "Empty · " + n3(mx) + " CBM" : "Empty")) + "</small>" +
           (who.length ? '<em>' + e(who.slice(0, 2).join(", ") + (who.length > 2 ? " +" + (who.length - 2) : "")) + "</em>" : "") +
+          (lk ? '<em class="lc-lk">🔒 ' + e(lk.custName || "Locked") + (Number(lk.sqm) > 0 ? " · " + e(String(lk.sqm)) + " SQM" : "") + "</em>" : "") +
           (canDel() && !(x && x.items) ? '<button class="lc-x" data-lc="del" data-v="' + e(c) + '" aria-label="Remove ' + e(c) + '">×</button>' : "") + "</a>";
       }).join("") + "</div></div>";
     }).join("");
@@ -167,7 +169,149 @@
   }
   function codesDec(wh) { var src = ((L.docs[wh] || {}).codes) || {}, o = {}; Object.keys(src).forEach(function (k) { o[k] = dec(src[k]); }); return o; }
   /** the most CBM this shelf may hold: its own CBM from the location Excel, else the App settings limit (8) */
-  function capOf(wh, code) { var x = meta(wh, code); return x && Number(x.cbm) > 0 ? Number(x.cbm) : max(); }
+  function capOf(wh, code) {
+    var ov = (lkDoc(wh).caps || {})[norm(code)];
+    if (Number(ov) > 0) return Number(ov); // 8.9.129: CBM changed by EZ Management
+    var x = meta(wh, code); return x && Number(x.cbm) > 0 ? Number(x.cbm) : max();
+  }
+  /** the Excel / list CBM of a shelf without EZ Management's change */
+  function baseCap(wh, code) { var x = meta(wh, code); return x && Number(x.cbm) > 0 ? Number(x.cbm) : max(); }
+
+  // ------------------------------------------------------------------ 8.9.129 locked / booked shelves
+  // owner: "tap and lock shelves – given to a 2PL service or booked for a customer; adjust the CBM; select several shelves and hold them as SQM".
+  // whlocks/{warehouseId} {groups: {gid: {cust, custName, reason "2pl" | "booked" | "other", note, sqm, codes: [CODE], at, by, byUid}}, caps: {CODE: cbm}, at}
+  // read by every active person, written by EZ Management (main + second owners). A locked shelf takes only its customer's goods and counts as used.
+  var LK = { docs: {}, loaded: false, maps: {} };
+  var REASONS = { "2pl": "🤝 2PL service", booked: "📌 Booked by the customer", other: "✏️ Other" };
+  function lkDoc(wh) { return LK.docs[wh] || {}; }
+  function lockOk() { A = A || window.EZApp; return !!(A && A.canPeople && A.canPeople()); }
+  function lkMap(wh) {
+    var d = lkDoc(wh);
+    if (LK.maps[wh] && LK.maps[wh].d === d) return LK.maps[wh].m;
+    var m = {}, g = d.groups || {};
+    Object.keys(g).forEach(function (id) { (g[id].codes || []).forEach(function (c) { m[c] = Object.assign({ id: id }, g[id]); }); });
+    LK.maps[wh] = { d: d, m: m };
+    return m;
+  }
+  function lockOf(wh, code) { return lkMap(wh)[norm(code)] || null; }
+  function groupsOf(wh) {
+    var g = lkDoc(wh).groups || {};
+    return Object.keys(g).map(function (id) { return Object.assign({ id: id }, g[id]); }).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || "") || (b.at || 0) - (a.at || 0); });
+  }
+  function lkRef(wh) { return A.S.db().collection("whlocks").doc(wh); }
+  function reasonTxt(g) { return (REASONS[g.reason] || REASONS.other) + (g.note ? " · " + g.note : ""); }
+  function custs() { return ((window.EZWh && EZWh.customers && EZWh.customers()) || []).filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }); }
+  function shortName(n) { n = String(n || ""); return n.length > 9 ? n.slice(0, 8) + "…" : n; }
+  /** save a booking: the shelves leave any other booking of the warehouse (one shelf = one booking) */
+  function saveGroup(wh, gid, data) {
+    var u = A.st.user || {}, put = {}, del = firebase.firestore.FieldValue.delete();
+    data = Object.assign({}, data, { at: Date.now(), by: u.name || u.email || "", byUid: u.uid || "" });
+    put[gid] = data;
+    groupsOf(wh).forEach(function (g) {
+      if (g.id === gid) return;
+      var left = (g.codes || []).filter(function (c) { return data.codes.indexOf(c) < 0; });
+      if (left.length === (g.codes || []).length) return;
+      if (!left.length) put[g.id] = del; else put[g.id] = { codes: left };
+    });
+    return lkRef(wh).set({ groups: put, at: Date.now() }, { merge: true });
+  }
+  function dropGroup(wh, gid) { var put = {}; put[gid] = firebase.firestore.FieldValue.delete(); return lkRef(wh).set({ groups: put, at: Date.now() }, { merge: true }); }
+  function setCaps(wh, codes, cbm) {
+    var put = {}; codes.forEach(function (c) { put[c] = cbm > 0 ? cbm : firebase.firestore.FieldValue.delete(); });
+    return lkRef(wh).set({ caps: put, at: Date.now() }, { merge: true });
+  }
+  function fail(x) { A.toast(/permission/i.test(x && x.message || "") ? "Not allowed – only EZ Management locks shelves (or the new Firebase rules are not published yet)" : (x && x.message) || "Not saved", 7000); }
+  /** lock / book sheet for new shelves (codes) or an existing booking (gid) */
+  function lockSheet(wh, codes, gid, done) {
+    A = A || window.EZApp;
+    var g = gid ? (lkDoc(wh).groups || {})[gid] || {} : {}, cs = custs(), reason = g.reason || "booked";
+    codes = (codes || g.codes || []).slice().sort(sortC);
+    var tot = codes.reduce(function (t, c) { return t + capOf(wh, c); }, 0), st = L.stock[wh] && L.stock[wh] !== "loading" ? L.stock[wh] : {};
+    var others = codes.filter(function (c) { return st[c] && st[c].items; }).map(function (c) { return c + " (" + Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(", ") + ")"; });
+    A.sheet('<div class="eyebrow">🔒 ' + (gid ? "Booking" : "Lock / book shelves") + " · " + e(whName(wh)) + "</div><h2 style=\"margin:0 0 4px\">" + codes.length + (codes.length === 1 ? " shelf" : " shelves") + " · " + n3(tot) + " CBM</h2>" +
+      '<div class="lk-codes">' + codes.map(function (c) { return "<span>" + e(c) + "</span>"; }).join("") + "</div>" +
+      (others.length ? '<div class="banner warn" style="margin:8px 0">Goods are on: ' + e(others.slice(0, 6).join(" · ")) + (others.length > 6 ? " +" + (others.length - 6) : "") + "</div>" : "") +
+      '<label class="field"><span>For which customer?</span><select id="lk-cust"><option value="">Choose…</option>' + cs.map(function (c) { return '<option value="' + e(c.id) + '"' + (c.id === g.cust ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") + "</select></label>" +
+      '<div class="field"><span>Why locked?</span><div class="lk-rs">' + Object.keys(REASONS).map(function (k) { return '<button type="button" class="chip' + (k === reason ? " on" : "") + '" data-lr="' + k + '">' + REASONS[k] + "</button>"; }).join("") + "</div></div>" +
+      '<label class="lk-sq"><input type="checkbox" id="lk-sqon"' + (Number(g.sqm) > 0 ? " checked" : "") + "> Customer holds these shelves as SQM</label>" +
+      '<label class="field" id="lk-sqf"' + (Number(g.sqm) > 0 ? "" : " hidden") + '><span>SQM booked</span><input id="lk-sqm" type="number" inputmode="decimal" min="0" step="0.01" value="' + (Number(g.sqm) > 0 ? Number(g.sqm) : "") + '" placeholder="e.g. 40"></label>' +
+      '<label class="field"><span>Note (optional – required for Other)</span><input id="lk-note" value="' + e(g.note || "") + '" placeholder="e.g. 2PL contract until March"></label>' +
+      '<p class="sub" style="margin:4px 0 8px">Only this customer\'s goods can go on these shelves. They count as used in Warehouse capacity.</p>' +
+      '<div class="btn-row">' + (gid ? '<button class="btn danger" id="lk-un">🔓 Unlock all</button>' : '<button class="btn" data-close>Cancel</button>') + '<button class="btn primary" id="lk-go">🔒 ' + (gid ? "Save" : "Lock") + "</button></div>", function (box, close) {
+      box.addEventListener("click", function (ev) { var b = ev.target.closest("[data-lr]"); if (!b) return; reason = b.getAttribute("data-lr"); box.querySelectorAll("[data-lr]").forEach(function (x) { x.classList.toggle("on", x === b); }); });
+      box.querySelector("#lk-sqon").onchange = function () { box.querySelector("#lk-sqf").hidden = !this.checked; if (this.checked) box.querySelector("#lk-sqm").focus(); };
+      box.querySelector("#lk-go").onclick = function () {
+        var cid = box.querySelector("#lk-cust").value, c = cs.filter(function (x) { return x.id === cid; })[0], sqOn = box.querySelector("#lk-sqon").checked, sqm = Number(box.querySelector("#lk-sqm").value) || 0, note = box.querySelector("#lk-note").value.trim();
+        if (!c) { A.toast("Choose the customer"); return; }
+        if (sqOn && !(sqm > 0)) { A.toast("Type the SQM"); box.querySelector("#lk-sqm").focus(); return; }
+        if (reason === "other" && !note) { A.toast("Type a note for Other"); box.querySelector("#lk-note").focus(); return; }
+        var id = gid || ("g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+        this.disabled = true;
+        saveGroup(wh, id, { cust: c.id, custName: c.name || "", reason: reason, note: note, sqm: sqOn ? sqm : 0, codes: codes }).then(function () {
+          close(); A.toast("🔒 " + codes.length + (codes.length === 1 ? " shelf" : " shelves") + " locked for " + c.name + (sqOn ? " · " + sqm + " SQM" : ""), 5000); if (done) done(); A.refresh();
+        }, function (x) { fail(x); box.querySelector("#lk-go").disabled = false; });
+      };
+      var un = box.querySelector("#lk-un");
+      if (un) un.onclick = function () {
+        if (!confirm("Unlock all " + codes.length + " shelves of " + (g.custName || "this customer") + "?")) return;
+        dropGroup(wh, gid).then(function () { close(); A.toast("🔓 Unlocked"); if (done) done(); A.refresh(); }, fail);
+      };
+    });
+  }
+  /** what a locked shelf is for (everyone); EZ Management may edit, unlock, take one shelf out, change its CBM */
+  function lockInfo(wh, code, done) {
+    A = A || window.EZApp;
+    var g = lockOf(wh, code); if (!g) return;
+    var tot = (g.codes || []).reduce(function (t, c) { return t + capOf(wh, c); }, 0), ok = lockOk();
+    A.sheet('<div class="eyebrow">🔒 Locked shelf · ' + e(whName(wh)) + '</div><h2 style="margin:0 0 4px">' + e(code) + "</h2>" +
+      '<div class="lk-card"><b>' + e(g.custName || "Customer") + "</b><small>" + e(reasonTxt(g)) + "</small><small>" + (g.codes || []).length + " shelves · " + n3(tot) + " CBM" + (Number(g.sqm) > 0 ? " · <b>" + e(String(g.sqm)) + " SQM</b>" : "") + "</small><small>By " + e(g.by || "") + " · " + e(A.fmtDate(A.dateOf ? A.dateOf(g.at) : "")) + "</small></div>" +
+      '<div class="lk-codes">' + (g.codes || []).map(function (c) { return "<span" + (c === code ? ' class="on"' : "") + ">" + e(c) + "</span>"; }).join("") + "</div>" +
+      '<p class="sub">This shelf takes only ' + e(g.custName || "this customer") + "'s goods. CBM " + n3(capOf(wh, code)) + ".</p>" +
+      (ok ? '<div class="stack"><button class="btn" id="lk-ed">✏️ Change the booking</button><button class="btn" id="lk-cb">📐 Change CBM of ' + e(code) + "</button>" +
+        ((g.codes || []).length > 1 ? '<button class="btn" id="lk-one">🔓 Unlock only ' + e(code) + "</button>" : "") +
+        '<button class="btn danger" id="lk-all">🔓 Unlock ' + ((g.codes || []).length > 1 ? "all " + g.codes.length + " shelves" : "it") + "</button></div>" : '<div class="btn-row"><button class="btn" data-close>Close</button></div>') +
+      '<a class="link" href="#/scan/loc/' + encodeURIComponent(wh) + "/" + encodeURIComponent(code) + '">📦 See what is on ' + e(code) + " →</a>", function (box, close) {
+      if (!ok) return;
+      var later = function (f) { close(); setTimeout(f, 200); };
+      box.querySelector("#lk-ed").onclick = function () { later(function () { lockSheet(wh, null, g.id, done); }); };
+      box.querySelector("#lk-cb").onclick = function () { later(function () { cbmSheet(wh, [code], done); }); };
+      var one = box.querySelector("#lk-one");
+      if (one) one.onclick = function () { saveGroup(wh, g.id, { cust: g.cust || "", custName: g.custName || "", reason: g.reason || "booked", note: g.note || "", sqm: Number(g.sqm) || 0, codes: g.codes.filter(function (c) { return c !== code; }) }).then(function () { close(); A.toast("🔓 " + code + " unlocked"); if (done) done(); A.refresh(); }, fail); };
+      box.querySelector("#lk-all").onclick = function () {
+        if (!confirm("Unlock " + (g.codes || []).length + " shelves of " + (g.custName || "this customer") + "?")) return;
+        dropGroup(wh, g.id).then(function () { close(); A.toast("🔓 Unlocked"); if (done) done(); A.refresh(); }, fail);
+      };
+    });
+  }
+  /** change the CBM of shelves (EZ Management); "Back to the list CBM" removes the change */
+  function cbmSheet(wh, codes, done) {
+    A = A || window.EZApp;
+    var one = codes.length === 1, cur = one ? capOf(wh, codes[0]) : "", base = one ? baseCap(wh, codes[0]) : 0, ch = codes.some(function (c) { return Number((lkDoc(wh).caps || {})[c]) > 0; });
+    A.sheet('<div class="eyebrow">📐 Shelf CBM · ' + e(whName(wh)) + '</div><h2 style="margin:0 0 4px">' + (one ? e(codes[0]) : codes.length + " shelves") + "</h2>" +
+      (one ? '<p class="sub" style="margin:0 0 6px">From the list: ' + n3(base) + " CBM" + (Math.abs(cur - base) > 1e-6 ? " · now " + n3(cur) + " CBM (changed)" : "") + "</p>" : '<div class="lk-codes">' + codes.map(function (c) { return "<span>" + e(c) + " · " + n3(capOf(wh, c)) + "</span>"; }).join("") + "</div>") +
+      '<label class="field"><span>New CBM ' + (one ? "" : "for each shelf") + '</span><input id="cb-v" type="number" inputmode="decimal" min="0.001" step="0.001" value="' + (one ? n3(cur) : "") + '"></label>' +
+      '<div class="btn-row">' + (ch ? '<button class="btn" id="cb-back">↩ Back to the list CBM</button>' : '<button class="btn" data-close>Cancel</button>') + '<button class="btn primary" id="cb-go">Save</button></div>', function (box, close) {
+      box.querySelector("#cb-go").onclick = function () {
+        var v = Math.round((Number(box.querySelector("#cb-v").value) || 0) * 1000) / 1000;
+        if (!(v > 0)) { A.toast("Type the CBM"); return; }
+        setCaps(wh, codes, v).then(function () { close(); A.toast("📐 " + (one ? codes[0] : codes.length + " shelves") + " = " + n3(v) + " CBM"); if (done) done(); A.refresh(); }, fail);
+      };
+      var bk = box.querySelector("#cb-back");
+      if (bk) bk.onclick = function () { setCaps(wh, codes, 0).then(function () { close(); A.toast("↩ Back to the list CBM"); if (done) done(); A.refresh(); }, fail); };
+    });
+  }
+  /**
+   * Before goods go on shelves: a shelf locked for another customer refuses them. EZ Management may put them anyway (asked first).
+   * Resolves when fine, rejects with an Error otherwise.
+   */
+  function lockGuard(wh, codes, cid) {
+    A = A || window.EZApp;
+    var seen = {}, bad = [];
+    (codes || []).forEach(function (c) { c = norm(c); if (!c || seen[c]) return; seen[c] = 1; var g = lockOf(wh, c); if (g && g.cust !== cid) bad.push(c + " is locked for " + (g.custName || "another customer") + " (" + (REASONS[g.reason] || "booked").replace(/^\S+\s/, "") + ")"); });
+    if (!bad.length) return Promise.resolve();
+    if (lockOk() && confirm("🔒 " + bad.join("; ") + ".\n\nPut these goods there anyway?")) return Promise.resolve();
+    return Promise.reject(new Error("🔒 " + bad.join("; ") + ". Choose another shelf, or ask EZ Management to unlock it."));
+  }
   function zoneOf(wh, c) {
     var x = meta(wh, c);
     if (x && x.sec) return x.area ? "Loading areas" : x.sec + (x.lvl ? " · Level " + x.lvl : "");
@@ -181,7 +325,7 @@
    */
   function pick(wh, opts) {
     A = A || window.EZApp; opts = opts || {};
-    var need = Number(opts.need) || 0, P = { q: "", free: false };
+    var need = Number(opts.need) || 0, P = { q: "", free: false }, cust = opts.cust || "";
     var grid = function () {
       var st = L.stock[wh], ready = st && st !== "loading", all = codesDec(wh), list = codesOf(wh);
       if (ready) Object.keys(st).forEach(function (c) { if (list.indexOf(c) < 0) list.push(c); });
@@ -189,20 +333,26 @@
       if (!list.length) return '<div class="card empty">No shelves on the ' + e(whName(wh)) + " list yet. Scan the shelf label instead.</div>";
       if (!ready) return '<div class="sub">Reading what is on each shelf…</div>';
       var info = function (c) {
-        var m = all[c] || null, cap = capOf(wh, c), used = st[c] ? st[c].cbm : 0, free = cap - used;
-        return { c: c, m: m, cap: cap, used: used, free: free, cls: m && m.un ? "un" : used > cap + 1e-6 ? "ov" : used > 1e-6 ? "us" : "fr", who: st[c] ? Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(", ") : "" };
+        var m = all[c] || null, cap = capOf(wh, c), used = st[c] ? st[c].cbm : 0, free = cap - used, lk = lockOf(wh, c), mine = !!(lk && cust && lk.cust === cust);
+        // 8.9.129: a shelf locked for another customer is taken (no free CBM); locked for this customer = reserved for these goods
+        if (lk && !mine) free = 0;
+        return { c: c, m: m, cap: cap, used: used, free: free, lk: lk, mine: mine, cls: m && m.un ? "un" : lk && !mine ? "lk" : used > cap + 1e-6 ? "ov" : used > 1e-6 ? "us" : "fr", who: (st[c] ? Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(", ") : "") + (lk ? " 🔒 " + (lk.custName || "") : "") };
       };
       var q = P.q.trim().toUpperCase(), rows = list.map(info).filter(function (x) {
-        if (P.free && (x.cls === "un" || x.cls === "ov" || x.free < Math.max(need, 0.001))) return false;
+        if (P.free && (x.cls === "un" || x.cls === "lk" || x.cls === "ov" || x.free < Math.max(need, 0.001))) return false;
         return !q || x.c.indexOf(q) >= 0 || x.who.toUpperCase().indexOf(q) >= 0;
       });
       var cell = function (x) {
-        var fit = need > 0 && x.cls !== "un" && x.free + 1e-6 >= need;
-        return '<button type="button" class="cd-cs ' + x.cls + (fit ? " fit" : "") + '" data-pk="' + e(x.c) + '" title="' + e(x.c + (x.who ? " · " + x.who : "")) + '"><b>' + e((x.m && x.m.shelf) || x.c.split("-").pop()) + "</b>" +
-          "<small" + (x.used > 0 ? ' class="u"' : "") + ">" + (x.cls === "un" ? "closed" : (x.free > 0 ? n3(x.free).replace(/0+$/, "").replace(/\.$/, "") : "0") + " free") + "</small></button>";
+        var fit = need > 0 && x.cls !== "un" && x.cls !== "lk" && x.free + 1e-6 >= need;
+        return '<button type="button" class="cd-cs ' + x.cls + (fit ? " fit" : "") + (x.mine ? " mine" : "") + '" data-pk="' + e(x.c) + '" title="' + e(x.c + (x.who ? " · " + x.who : "")) + '"><b>' + (x.lk ? "🔒" : "") + e((x.m && x.m.shelf) || x.c.split("-").pop()) + "</b>" +
+          "<small" + (x.used > 0 ? ' class="u"' : "") + ">" + (x.cls === "un" ? "closed" : x.cls === "lk" ? e(shortName(x.lk.custName)) : (x.free > 0 ? n3(x.free).replace(/0+$/, "").replace(/\.$/, "") : "0") + " free") + "</small></button>";
       };
-      var best = need > 0 && !q ? rows.filter(function (x) { return x.cls === "fr" && !(x.m && x.m.area) && x.free + 1e-6 >= need; }).sort(function (a, b) { return a.cap - b.cap || sortC(a.c, b.c); }).slice(0, 6) : [];
-      var h = best.length ? '<div class="pk-best"><div class="eyebrow">⭐ Empty shelves that fit ' + n3(need) + ' CBM</div><div class="pk-bl">' + best.map(function (x) {
+      var best = need > 0 && !q ? rows.filter(function (x) { return x.cls === "fr" && !x.lk && !(x.m && x.m.area) && x.free + 1e-6 >= need; }).sort(function (a, b) { return a.cap - b.cap || sortC(a.c, b.c); }).slice(0, 6) : [];
+      var mineL = !q ? rows.filter(function (x) { return x.mine && x.cls !== "un"; }).sort(function (a, b) { return b.free - a.free || sortC(a.c, b.c); }).slice(0, 8) : [];
+      var h = mineL.length ? '<div class="pk-best pk-mine"><div class="eyebrow">🔒 Booked for ' + e(mineL[0].lk.custName || "this customer") + '</div><div class="pk-bl">' + mineL.map(function (x) {
+        return '<button type="button" class="pk-b" data-pk="' + e(x.c) + '"><b>' + e(x.c) + "</b><small>" + n3(Math.max(x.free, 0)) + " CBM free</small></button>";
+      }).join("") + "</div></div>" : "";
+      h += best.length ? '<div class="pk-best"><div class="eyebrow">⭐ Empty shelves that fit ' + n3(need) + ' CBM</div><div class="pk-bl">' + best.map(function (x) {
         return '<button type="button" class="pk-b" data-pk="' + e(x.c) + '"><b>' + e(x.c) + "</b><small>" + n3(x.cap) + " CBM free</small></button>";
       }).join("") + "</div></div>" : "";
       var zones = {}, zo = [];
@@ -216,7 +366,7 @@
         return '<details class="pk-z"' + (q || P.free || zo.length === 1 || (P.open && P.open[z]) ? " open" : "") + ' data-pz="' + e(z) + '"><summary><b>' + e(z) + "</b><small>" + xs.length + " shelves · " + fr + " empty · " + n3(freeC) + " CBM free</small></summary>" +
           '<div class="cd-rt">' + ro.map(function (r) { return '<div class="cd-rr"><b class="cd-rl">' + e(r) + '</b><div class="cd-rs">' + racks[r].map(cell).join("") + "</div></div>"; }).join("") + "</div></details>";
       }).join("");
-      return h + '<div class="cd-leg"><span class="fr">Empty</span><span class="us">Has goods</span><span class="ov">Over its CBM</span><span class="un">Closed</span></div>';
+      return h + '<div class="cd-leg"><span class="fr">Empty</span><span class="us">Has goods</span><span class="ov">Over its CBM</span><span class="lk">🔒 Locked</span><span class="un">Closed</span></div>';
     };
     A.sheet('<div class="eyebrow">🗺️ Choose a shelf</div><h2 style="margin:0 0 4px">' + e(opts.title || whName(wh)) + "</h2>" +
       (opts.sub ? '<p class="sub" style="margin:0 0 6px">' + e(opts.sub) + "</p>" : "") +
@@ -232,6 +382,8 @@
         var b = ev.target.closest("[data-pk]"); if (!b) return;
         var c = b.getAttribute("data-pk"), m = meta(wh, c), st = L.stock[wh] || {}, used = st[c] ? st[c].cbm : 0, cap = capOf(wh, c), free = cap - used;
         if (m && m.un) { A.toast(c + " is closed (unavailable) – choose another shelf"); return; }
+        var lk = lockOf(wh, c);
+        if (lk && lk.cust !== cust && !(lockOk() && confirm("🔒 " + c + " is locked for " + (lk.custName || "another customer") + ". Put these goods there anyway?"))) { if (!lockOk()) A.toast("🔒 " + c + " is locked for " + (lk.custName || "another customer") + " – choose another shelf", 5000); return; }
         if (need > 0 && free + 1e-6 < need && !confirm(c + " has only " + n3(Math.max(free, 0)) + " CBM free and these goods are " + n3(need) + " CBM. Put them there anyway? (Over its CBM needs a manager's emergency approval.)")) return;
         close(); if (opts.onPick) opts.onPick(c);
       });
@@ -242,7 +394,7 @@
       }
     });
   }
-  window.EZLocs = { pick: pick, canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: codesDec, enc: enc, loaded: function () { return L.loaded; } };
+  window.EZLocs = { pick: pick, canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: codesDec, enc: enc, lockOf: lockOf, locks: groupsOf, lockOk: lockOk, lockSheet: lockSheet, lockInfo: lockInfo, cbmSheet: cbmSheet, lockGuard: lockGuard, reasonTxt: reasonTxt, baseCap: baseCap, short: shortName, loaded: function () { return L.loaded; } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
@@ -262,6 +414,12 @@
         L.docs = {}; s.docs.forEach(function (d) { L.docs[d.id] = d.data(); });
         L.loaded = true; L.err = ""; A.refresh();
       }, function (x) { L.loaded = true; L.err = /permission/i.test(x && x.message || "") ? "The new Firebase rules are not published yet – EZ Management must publish them to keep the shelf list." : x.message; A.refresh(); }));
+      // 8.9.129 locked / booked shelves (no error banner when the rules are not published yet – then nothing is locked)
+      LK.docs = {}; LK.maps = {};
+      add2(A.S.db().collection("whlocks").onSnapshot(function (s) {
+        LK.docs = {}; LK.maps = {}; s.docs.forEach(function (d) { LK.docs[d.id] = d.data(); });
+        LK.loaded = true; A.refresh();
+      }, function () { LK.loaded = true; }));
     }
   });
 })();
