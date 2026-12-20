@@ -246,7 +246,7 @@
     var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
     var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
-      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a><button class="btn bad" data-wa="dmg-return">⚠ Damage return</button>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + (window.EZLocs ? '<a class="btn" href="#/locs">📍 Shelf locations</a>' : "") + "</div>" +
+      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a><button class="btn bad" data-wa="dmg-return">⚠ Damage return</button>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + (window.EZLocs ? '<a class="btn" href="#/locs">📍 Shelf codes</a>' : "") + "</div>" +
       draftCard(allDrafts(), true) +
       dayBoard() +
       '<div class="section-title"><h2>All notes</h2></div>' +

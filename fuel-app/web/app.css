@@ -3324,3 +3324,10 @@ table.pc-reg tr.pc-open td { color: var(--muted); }
 .cd-cs.fr{border-bottom-color:#16a34a}.cd-cs.us{border-bottom-color:#f59e0b;background:rgba(245,158,11,.12)}
 .cd-cs.ov{border-bottom-color:#dc2626;background:rgba(220,38,38,.14)}.cd-cs.un{border-bottom-color:#9ca3af;opacity:.6}
 .cd-cs small.u{color:#b45309;font-weight:700}
+
+/* 8.9.115 Warehouse capacity: one tile, tabs Summary / Shelf codes */
+.cap-tabs { display: flex; gap: 8px; margin: 10px 0 14px; flex-wrap: wrap; }
+.cap-tab { flex: 1 1 140px; text-align: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: inherit; text-decoration: none; font-weight: 700; font-size: 14.5px; }
+.cap-tab i { font-style: normal; font-weight: 500; font-size: 12px; opacity: .7; margin-left: 4px; }
+.cap-tab.on { background: linear-gradient(135deg, #e0283f, #a50d24); border-color: #a50d24; color: #fff; box-shadow: 0 4px 14px rgba(200,16,46,.3); }
+.cap-tab.on i { opacity: .9; }

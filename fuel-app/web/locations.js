@@ -59,7 +59,7 @@
     }, function () { L.stock[wh] = {}; A.refresh(); });
   }
   function view(parts) {
-    if (!can()) return '<div class="card empty"><b>Shelf locations</b>Only warehouse people see the shelf list.</div>';
+    if (!can() && !(A.isMainOwner && A.isMainOwner())) return (window.EZCapTabs ? EZCapTabs("locs") : "") + '<div class="card empty"><b>Shelf codes</b>Only warehouse people see the shelf list.</div>';
     var whs = whList();
     if (parts[1]) L.wh = decodeURIComponent(parts[1]);
     if (!L.wh || !whs.some(function (w) { return w.id === L.wh; })) L.wh = (whs[0] || {}).id || "";
@@ -68,7 +68,7 @@
     var st = L.stock[wh], ready = st && st !== "loading", codes = codesOf(wh), mx = max();
     var q = L.q.trim().toUpperCase(), shown = codes.filter(function (c) { return !q || c.indexOf(q) >= 0 || (ready && st[c] && Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(" ").toUpperCase().indexOf(q) >= 0); });
     var used = ready ? codes.filter(function (c) { return st[c] && st[c].items; }).length : 0, over = ready ? codes.filter(function (c) { return st[c] && st[c].cbm > capOf(wh, c) + 1e-6; }).length : 0;
-    var h = '<div class="lc-hero"><div><small>📍 Shelf locations</small><b>' + e(whName(wh)) + "</b><span>Every scanned shelf joins this list by itself. Add more by scanning the printed labels.</span></div>" +
+    var h = (window.EZCapTabs ? EZCapTabs("locs") : "") + '<div class="lc-hero"><div><small>📍 Shelf codes</small><b>' + e(whName(wh)) + "</b><span>Every scanned shelf joins this list by itself. Add more by scanning the printed labels.</span></div>" +
       '<div class="lc-big"><b>' + codes.length + "</b><small>locations</small></div></div>";
     h += '<div class="lc-chips">' + whs.map(function (w) { return '<a class="lc-chip' + (w.id === wh ? " on" : "") + '" href="#/locs/' + encodeURIComponent(w.id) + '">' + e(w.name) + " <i>" + codesOf(w.id).length + "</i></a>"; }).join("") + "</div>";
     h += '<div class="lc-acts"><button class="btn primary" data-lc="scan"><i class="qi">' + A.ICON.qr + '</i> Scan labels to add</button><button class="btn" data-lc="type">⌨️ Type codes / range</button>' +
@@ -152,14 +152,14 @@
     if (x && x.sec) return x.area ? "Loading areas" : x.sec + (x.lvl ? " · Level " + x.lvl : "");
     return window.EZMap && EZMap.parts ? EZMap.parts(c).zone : c.split("-")[0];
   }
-  window.EZLocs = { add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: function (wh) { return ((L.docs[wh] || {}).codes) || {}; }, loaded: function () { return L.loaded; } };
+  window.EZLocs = { canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: function (wh) { return ((L.docs[wh] || {}).codes) || {}; }, loaded: function () { return L.loaded; } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { locs: function (parts) { A = window.EZApp; return view(parts); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/locs", label: "Shelf locations", icon: A.ICON.box || A.ICON.list, note: "Every warehouse's shelves · scan labels to add" }] : [];
+      return []; // 8.9.115: inside the "Warehouse capacity" tile (capacity.js), tab "📍 Shelf codes"
     },
     subscribe: function (st, add2) {
       A = window.EZApp;

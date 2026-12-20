@@ -261,6 +261,16 @@
     },
       function (x) { K.doc = {}; K.unsub = function () {}; K.err = x.code === "permission-denied" ? "The new Firebase rules are not published yet – publish the rules file, then reopen." : x.message; A.refresh(); });
   }
+  // one tile, two tabs (8.9.115): Summary (main owner only) + Shelf codes (#/locs, warehouse people)
+  function locsOk() { return !!(window.EZLocs && EZLocs.canSee && EZLocs.canSee()); }
+  function tabs(on) {
+    A = A || window.EZApp;
+    var own = can(), h = '<a class="link back-link" href="#/more">← More</a><div class="cap-top"><h1>📐 Warehouse capacity</h1></div><div class="cap-tabs">';
+    if (own) h += '<a class="cap-tab' + (on === "cap" ? " on" : "") + '" href="#/cap">📊 Summary <i>🔒 only you</i></a>';
+    if (locsOk() || own) h += '<a class="cap-tab' + (on === "locs" ? " on" : "") + '" href="#/locs">📍 Shelf codes</a>';
+    return h + "</div>";
+  }
+  window.EZCapTabs = tabs;
   function view() {
     if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only EZ Management can open this page</b></div>';
     watch();
@@ -268,7 +278,7 @@
     loadStock(false);
     var whs = whList(), rows = compute(), sel = K.sel;
     if (sel !== "all" && !whs.some(function (w) { return w.id === sel; })) sel = K.sel = "all";
-    var h = '<a class="link back-link" href="#/more">← More</a><div class="cap-top"><h1>📐 Warehouse capacity</h1><span class="chip">🔒 Only you</span></div>';
+    var h = tabs("cap");
     if (K.err) h += '<div class="banner bad">' + e(K.err) + "</div>";
     if (!K.stock) h += '<div class="banner">Reading the goods notes…</div>';
     h += '<div class="cd-chips">' + [{ id: "all", name: "All warehouses" }].concat(whs).map(function (w) {
@@ -577,7 +587,8 @@
     pages: { cap: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/cap", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "🔒 Only you · total CBM / SQM, customers, space left" }] : [];
+      if (can()) return [{ href: "#/cap", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "🔒 Summary only you · shelf codes · total CBM, customers, space left" }];
+      return locsOk() ? [{ href: "#/locs", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "Shelf codes of every warehouse · CBM · scan labels to add" }] : [];
     },
     afterRender: function () {
       if (!/^#\/cap\b/.test(location.hash)) { K.played = false; return; }
