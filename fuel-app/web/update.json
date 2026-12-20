@@ -1,5 +1,5 @@
 {
- "version": "10.4-395efa13",
+ "version": "10.4-c2af9e51",
  "files": {
   "app.css": "26194c01d01789e46f4eb860351b72d88b7c40541cf3656a7a03e8197b9d879c",
   "app.js": "e01439907eab30da90a385ac04d714f177db824c10a0ea8eeaaf825e7471efc8",
@@ -14,7 +14,7 @@
   "docs.js": "469748b69871d0d08ed7c0f5b32b6fc3047f32e46f2785204c1570a0d31bac6b",
   "expiry.js": "3cb517e85be04d6d21bee77d5be5b88f55b7b4211d878a34d0ce32a840424452",
   "ezinvoice.js": "1d2db2afe9b899ce26e8472bf4156e1df94b1caa33abc0bec7931ce17fa7b4d6",
-  "fuelcard.js": "af6aa6a355ca1c55f6429698e1b0da8a6d5f4fdbdc5464cd92c0aadb3683ba8c",
+  "fuelcard.js": "e7b45d99311ebb66990ab15375011b2896281a066d428fd7fd9bf9010acb9b05",
   "generator.js": "5a0b1a1504e344a72d3afd3368f49309b8205ef8532e2cc93003e5a2b9accf3a",
   "i18n.js": "6dfb93c283835bebab3e045f90e0288b3e70b7d57a3c427d5e02ff4177162bbf",
   "img/apple-touch-icon.png": "93a38183a6331143f6590796f1a6b7b4f1d909e2f6fdb84cbb2b381c1f2d9810",

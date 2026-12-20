@@ -30,7 +30,7 @@
   function kd3(x) { return r3(x).toFixed(3); }
   function listOf(s) { return s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); }
   function last4(no) { var d = String(no || "").replace(/\D/g, ""); return d.slice(-4); }
-  /** the end of the card number as printed ("4597-874"), to tell cards apart */
+  /** the end of the card number as printed ("1234-567"), to tell cards apart */
   function tail(no) { var g = String(no || "").trim().split(/[-\s]+/).filter(Boolean); return g.length >= 2 ? g.slice(-2).join("-") : last4(no); }
   function back(h, l) { return '<a class="link back-link" href="' + h + '">← ' + l + "</a>"; }
   function errText(er) {
