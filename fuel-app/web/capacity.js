@@ -13,7 +13,7 @@
 (function () {
   "use strict";
   var A = null;
-  var K = { doc: null, err: "", stock: null, loading: false, at: 0, open: {}, unsub: null, uid: "", sel: "all", shown: {}, played: false };
+  var K = { secOpen: {}, doc: null, err: "", stock: null, loading: false, at: 0, open: {}, unsub: null, uid: "", sel: "all", shown: {}, played: false };
 
   function e(s) { return A.esc(s); }
   function num(x) { return Number(x) || 0; }
@@ -144,8 +144,60 @@
       return '<rect class="bx" style="--i:' + i + '" x="' + b[0] + '" y="' + b[1] + '" width="' + (i % 3 ? 16 : 18) + '" height="' + (28 - (b[1] % 24) - 2) + '" rx="1.5"/>';
     }).join("") + "</svg>";
 
+  /** 8.9.114: every shelf code of a section (from the location Excel) – CBM, used CBM, tap = the location page */
+  function secCodes(wh, key, at) {
+    var all = window.EZLocs ? EZLocs.codes(wh) : {}, list = Object.keys(all).filter(function (c) { var m = all[c]; return m && !m.area && (m.sec + "|" + (m.lvl || "")) === key; })
+      .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+    if (!list.length) return '<div class="sub">No shelf codes yet – upload the location Excel again.</div>';
+    return rackGrid(wh, list, all, at, true);
+  }
+  function rackGrid(wh, list, all, at, leg) {
+    var racks = {}, order = [];
+    list.forEach(function (c) { var r = all[c].rack || "–"; if (!racks[r]) { racks[r] = []; order.push(r); } racks[r].push(c); });
+    // the Excel's order: A–Z first, then A1, B2 … R18 (by their number)
+    var rk = function (r) { var m = /^([A-Z]+)(\d*)$/.exec(r) || [r, r, ""]; return [m[2] ? 1 : 0, m[2] ? Number(m[2]) : 0, m[1]]; };
+    order.sort(function (x, y) { var a = rk(x), b = rk(y); return a[0] - b[0] || a[1] - b[1] || String(a[2]).localeCompare(String(b[2])); });
+    var pre = list[0] ? list[0].replace(/[A-Z]+\d*-\d+$/, "") : "";
+    // one short row per rack: rack letter + its shelves (shelf no. + CBM); tap = the location page with the full code
+    return '<div class="cd-codes">' + (pre ? '<div class="sub" style="font-size:11.5px;margin:0">Codes start with <b>' + e(pre) + "</b> + rack + shelf (e.g. " + e(list[0]) + ")</div>" : "") +
+      '<div class="cd-rt">' + order.map(function (r) {
+      return '<div class="cd-rr"><b class="cd-rl">' + e(r) + '</b><div class="cd-rs">' + racks[r].map(function (c) {
+        var cap = num(all[c].cbm), u = num(at[c]), cls = all[c].un ? "un" : u > cap + 1e-6 ? "ov" : u > 0 ? "us" : "fr";
+        return '<a class="cd-cs ' + cls + '" title="' + e(c) + '" href="#/scan/loc/' + encodeURIComponent(wh) + "/" + encodeURIComponent(c) + '"><b>' + e(all[c].shelf || c.split("-").pop()) + "</b>" + (u > 0 ? '<small class="u">' + (Math.round(u * 100) / 100).toFixed(2) + "</small>" : "") + "<small>" + (u > 0 ? "of " : "") + (Math.round(cap * 100) / 100).toFixed(2) + "</small></a>";
+      }).join("") + "</div></div>";
+    }).join("") + "</div>" + (leg ? '<div class="cd-leg"><span class="fr">Free</span><span class="us">Used</span><span class="ov">Over its CBM</span><span class="un">Unavailable</span></div>' : "") + "</div>";
+  }
+  /** 8.9.114 (owner: "well organised – GR one section, M1 one section, M2 one section"): shelf codes grouped by section, levels inside */
+  function codeBlock(w, o, at) {
+    if (!o.secs.some(function (s) { return s.key; })) return "";
+    var all = window.EZLocs ? EZLocs.codes(w.id) : {}, groups = {}, order = [];
+    o.secs.forEach(function (s) { if (!s.key) return; if (!groups[s.name]) { groups[s.name] = []; order.push(s.name); } groups[s.name].push(s); });
+    var sortC = function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); };
+    var h = '<div class="cd-lah">📍 SHELF CODES BY SECTION</div><div class="cd-gs">';
+    h += order.map(function (g) {
+      var ls = groups[g], locs = 0, cbm = 0, occ = 0, used = 0, id = w.id + "|g|" + g, op = !!K.secOpen[id];
+      ls.forEach(function (s) { locs += s.locs; cbm += s.cbm; occ += s.occ; used += num(s.occC); });
+      var p = cbm > 0 ? Math.min(100, used / cbm * 100) : 0;
+      return '<div class="cd-g' + (op ? " open" : "") + '"><button class="cd-gh" data-cap="sec" data-v="' + e(id) + '"><span class="cd-gn">' + e(g) + '</span><span class="cd-gi"><b>Section ' + e(g) + "</b><small>" +
+        ls.length + (ls.length === 1 ? " level · " : " levels · ") + f0(locs) + " shelves · " + f3(cbm) + " CBM</small><small>" + f0(occ) + " used · " + f0(locs - occ) + " free · " + f3(used) + " CBM of goods</small>" +
+        '<span class="cd-gb"><i style="width:' + p.toFixed(1) + '%"></i></span></span><i class="cd-ga">' + (op ? "▾" : "▸") + "</i></button>" +
+        (op ? '<div class="cd-gc">' + ls.map(function (s) {
+          var list = Object.keys(all).filter(function (c) { var m = all[c]; return m && !m.area && (m.sec + "|" + (m.lvl || "")) === s.key; }).sort(sortC);
+          return '<div class="cd-lv"><div class="cd-lvh"><b>' + e(g) + "-" + e(String(s.levels).replace(/^Level\s*/i, "")) + " · " + e(s.levels) + "</b><small>" + f0(s.locs) + " shelves · " + f3(s.cbm) + " CBM · " + f0(s.occ) + " used</small></div>" +
+            (list.length ? rackGrid(w.id, list, all, at, false) : '<div class="sub">No codes – upload the Excel again.</div>') + "</div>";
+        }).join("") + '<div class="cd-leg"><span class="fr">Free</span><span class="us">Used</span><span class="ov">Over its CBM</span><span class="un">Unavailable</span></div></div>' : "") + "</div>";
+    }).join("");
+    var la = o.areas, id2 = w.id + "|g|LA", op2 = !!K.secOpen[id2];
+    if (la.length) h += '<div class="cd-g' + (op2 ? " open" : "") + '"><button class="cd-gh" data-cap="sec" data-v="' + e(id2) + '"><span class="cd-gn la">LA</span><span class="cd-gi"><b>Loading areas</b><small>' + la.length + " areas · " +
+      f3(la.reduce(function (t, a) { return t + a.cap; }, 0)) + " CBM</small><small>" + f3(la.reduce(function (t, a) { return t + a.alloc; }, 0)) + ' CBM of goods</small></span><i class="cd-ga">' + (op2 ? "▾" : "▸") + "</i></button>" +
+      (op2 ? '<div class="cd-gc"><div class="cd-rk"><div>' + la.map(function (a) {
+        var cls = a.alloc > a.cap + 1e-6 ? "ov" : a.alloc > 0 ? "us" : "fr";
+        return '<a class="cd-cc ' + cls + '" href="#/scan/loc/' + encodeURIComponent(w.id) + "/" + encodeURIComponent(a.code) + '"><b>' + e(a.code) + "</b><small>" + e(a.type) + "</small><small>" + (a.alloc > 0 ? f3(a.alloc) + " / " : "") + f3(a.cap) + " CBM</small></a>";
+      }).join("") + "</div></div></div>" : "") + "</div>";
+    return h + "</div>";
+  }
   function dash(w, o) {
-    var k = w.id + ":", h = '<div class="cd">';
+    var k = w.id + ":", at = cbmAt(w.id), h = '<div class="cd">';
     h += '<div class="cd-hero"><div class="cd-sweep"></div><div class="cd-ht"><div><h2>' + e(String(w.name).toUpperCase()) + " WAREHOUSE</h2><small>LOCATION CAPACITY & OCCUPANCY DASHBOARD</small>" +
       '<div class="cd-hb"><button class="btn small" data-cap="wh" data-v="' + e(w.id) + '">⚙ Set up</button><button class="btn small" data-cap="xl" data-v="' + e(w.id) + '">📥 Upload location Excel</button></div></div>' + RACK + ring(o.pct, k + "pct") + "</div></div>";
     if (o.cap.xl) h += '<div class="cd-src">📥 From <b>' + e(o.cap.xl.file || "Excel") + "</b> · " + f0(o.cap.xl.n) + " locations · " + e(A.fmtDate(A.dateOf ? A.dateOf(o.cap.xl.at) : "")) + " · occupied counted by itself from Goods IN / OUT</div>";
@@ -157,7 +209,7 @@
       h += '<div class="table-wrap cd-tw"><table class="cd-t"><thead><tr><th>Section</th><th>Levels</th><th>Locations</th><th>Available</th><th>Occupied</th><th>Unavailable</th></tr></thead><tbody>' +
         o.secs.map(function (s, i) {
           var t = s.locs || 1;
-          return '<tr style="--d:' + (i * 70 + 150) + 'ms"><td><b>' + e(s.name) + "</b>" + (s.cbm ? "<small>" + f3(s.cbm) + " CBM" + (s.occC ? " · " + f3(s.occC) + " used" : "") + "</small>" : "") + "</td><td>" + e(s.levels) + "</td><td>" + f0(s.locs) + '</td><td class="g">' + f0(s.av) + '</td><td class="r">' + f0(s.occ) +
+          return '<tr style="--d:' + (i * 70 + 150) + 'ms"><td><b>' + e(s.name) + (s.levels ? "-" + e(String(s.levels).replace(/^Level\s*/i, "")) : "") + "</b>" + (s.cbm ? "<small>" + f3(s.cbm) + " CBM" + (s.occC ? " · " + f3(s.occC) + " used" : "") + "</small>" : "") + "</td><td>" + e(s.levels) + "</td><td>" + f0(s.locs) + '</td><td class="g">' + f0(s.av) + '</td><td class="r">' + f0(s.occ) +
             (s.auto && s.occ ? ' <i title="counted from the goods notes">📦</i>' : "") + "</td><td>" + f0(s.un) + "</td></tr>" +
             '<tr class="cd-sb"><td colspan="6"><div class="cd-stack"><i class="g" style="width:' + (s.av / t * 100).toFixed(1) + '%"></i><i class="r" style="width:' + (s.occ / t * 100).toFixed(1) + '%"></i><i class="u" style="width:' + (s.un / t * 100).toFixed(1) + '%"></i></div></td></tr>';
         }).join("") +
@@ -173,6 +225,7 @@
     h += '<div class="cd-occ"><div class="cd-or"><small>SHELF OCCUPANCY RATE</small><div class="cd-rate">' + cn(k + "rate", o.rate, 1).replace("cd-num", "cd-num cd-p1") + "<i>%</i></div>" +
       '<div class="cd-pb"><i style="width:' + Math.min(100, o.rate).toFixed(1) + '%"></i></div><span>' + f0(o.occL) + " of " + f0(o.locs) + " shelf locations occupied</span></div>" +
       '<div class="cd-note"><small>NOTE</small><div>' + (o.cap.note ? e(o.cap.note) : '<span class="sub">–</span>') + "</div></div></div>";
+    h += codeBlock(w, o, at);
     if (o.areas.length) {
       var tc = 0, ta = 0;
       h += '<div class="cd-lah">LOADING AREA CAPACITY & CUSTOMER ALLOCATION (BY LOCATION)</div><div class="table-wrap cd-tw"><table class="cd-t cd-lt"><thead><tr><th>Location code</th><th>Type</th><th>Capacity CBM</th><th>Allocated CBM</th><th>Remaining CBM</th><th>Status</th></tr></thead><tbody>' +
@@ -512,6 +565,7 @@
     if (a === "sel") { K.sel = v; K.played = false; A.refresh(); window.scrollTo(0, 0); }
     else if (a === "wh") whSheet(v);
     else if (a === "xl") xlUpload(v);
+    else if (a === "sec") { K.secOpen[v] = !K.secOpen[v]; K.played = true; A.refresh(); }
     else if (a === "add") custSheet("", v);
     else if (a === "cust") custSheet(v);
     else if (a === "tog") { K.open[v] = K.open[v] === false; A.refresh(); }
