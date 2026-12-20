@@ -3286,3 +3286,10 @@ table.pc-reg tr.pc-open td { color: var(--muted); }
 .ei-od { display: block; border-left: 5px solid #c62828; text-decoration: none; color: inherit; }
 .ei-od span { display: block; font-size: 13px; opacity: .8; margin-top: 2px; }
 @media (max-width: 600px) { .ei-pg { grid-template-columns: 1fr; } }
+/* 8.9.114 location Excel */
+.cd-src{margin:10px 0;padding:9px 12px;border-radius:12px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);font-size:12.5px;color:var(--muted,#555)}
+.cd-t td small{display:block;font-size:11px;color:var(--muted,#666);font-weight:500}
+.cd-xl{max-height:46vh;overflow:auto;border-radius:12px;border:1px solid var(--line,#e5e7eb);margin-bottom:10px}
+.cd-xl .cd-t{width:100%;font-size:13px}.cd-xl .cd-t td,.cd-xl .cd-t th{padding:6px 8px;text-align:left}
+.cd-xlw{margin:6px 0 12px;padding-left:18px;font-size:13px;line-height:1.45}.cd-xlw li{margin:3px 0}
+.cd-hb{display:flex;gap:6px;flex-wrap:wrap}

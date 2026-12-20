@@ -1202,7 +1202,7 @@
       (on.length ? '<span class="sub" style="margin:0;font-size:12.5px">' + on.length + (on.length === 1 ? " shelf" : " shelves") + "</span>" : "") + "</div>" +
       (on.length ? '<div class="wh-shelves">' + on.map(function (x) {
         return '<div class="wh-shelf-row"><div class="wh-shelf-head"><a class="wh-shelf-code" href="#/scan/loc/' + encodeURIComponent(m.warehouse || "_") + "/" + encodeURIComponent(x.loc) + '">📍 ' + e(x.loc) + "</a>" +
-          '<span class="wh-shelf-cbm' + (x.cbm > (W.shelfMax || 8) + 1e-6 ? " over" : "") + '">' + n3(x.cbm) + " CBM</span>" +
+          '<span class="wh-shelf-cbm' + (x.cbm > (window.EZLocs && EZLocs.capOf ? EZLocs.capOf(m.warehouse, x.loc) : (W.shelfMax || 8)) + 1e-6 ? " over" : "") + '">' + n3(x.cbm) + " CBM</span>" +
           (can ? '<button type="button" class="wh-x" data-wa="shelf-del" data-id="' + e(m.id) + '" data-loc="' + e(x.loc) + '" aria-label="Take off this shelf">×</button>' : "") + "</div>" +
           shelfItems(x.lines) + (x.pids.length ? '<div class="wh-shelf-pids">🏷️ ' + e(x.pids.join(", ")) + "</div>" : "") + "</div>";
       }).join("") + "</div>" : "") +

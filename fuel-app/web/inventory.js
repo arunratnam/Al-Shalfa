@@ -310,8 +310,10 @@
     return Promise.all([A.S.db().collection("whmoves").get(), fetchTrs()]).then(function (r) {
       var moves = r[0].docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }), trs = r[1];
       var b0 = shelfSums(build(moves, null, trs)), b1 = shelfSums(build(o.moves ? o.moves(moves) : moves, null, o.trs ? o.trs(trs) : trs));
-      return Object.keys(b1).filter(function (k) { return b1[k] > max + 1e-6 && b1[k] > (b0[k] || 0) + 1e-6; }).map(function (k) {
-        var p = k.split("|"); return { wh: p[0], loc: p.slice(1).join("|"), before: b0[k] || 0, after: b1[k] };
+      // 8.9.114: a shelf from the owner's location Excel has its own CBM (3.73, 7.96 …); other shelves the App settings limit
+      var lim = function (k) { var p = k.split("|"); return window.EZLocs && EZLocs.capOf ? EZLocs.capOf(p[0], p.slice(1).join("|")) : max; };
+      return Object.keys(b1).filter(function (k) { return b1[k] > lim(k) + 1e-6 && b1[k] > (b0[k] || 0) + 1e-6; }).map(function (k) {
+        var p = k.split("|"); return { wh: p[0], loc: p.slice(1).join("|"), before: b0[k] || 0, after: b1[k], max: lim(k) };
       });
     });
   }
@@ -328,31 +330,33 @@
     var max = shelfMax(), n3 = function (x) { return (Math.round(x * 1000) / 1000).toFixed(3); };
     return capCheck(o).catch(function () { return []; }).then(function (sh) {
       if (!sh.length) return null;
-      var lines = sh.map(function (x) { return "Shelf " + x.loc + " (" + whNm(x.wh) + "): " + n3(x.after) + " CBM" + (x.before > 1e-6 ? " (now " + n3(x.before) + ")" : ""); })
-;
+      var lines = sh.map(function (x) { return "Shelf " + x.loc + " (" + whNm(x.wh) + "): " + n3(x.after) + " CBM of " + n3(x.max) + (x.before > 1e-6 ? " (now " + n3(x.before) + ")" : ""); });
+      var same = sh.every(function (x) { return Math.abs(x.max - sh[0].max) < 1e-6; });
+      max = same ? sh[0].max : max;
+      var head = same ? "Over " + n3(max).replace(/\.?0+$/, "") + " CBM" : "Shelf too full";
       var ok = canOver();
       return new Promise(function (res, rej) {
         var done = false;
-        A.sheet('<div class="cap-al"><div class="cap-ic">⚠</div><h2>Over ' + max + ' CBM</h2><p class="sub">Each shelf may hold <b>' + max + " CBM at most</b>.</p>" +
+        A.sheet('<div class="cap-al"><div class="cap-ic">⚠</div><h2>' + head + '</h2><p class="sub">' + (same ? "This shelf may hold <b>" + n3(max) + " CBM at most</b>." : "Each shelf may hold only its own CBM.") + "</p>" +
           '<ul class="cap-list">' + lines.map(function (l) { return "<li>" + A.esc(l) + "</li>"; }).join("") + "</ul>" +
           (ok ? '<label class="field"><span>Emergency – why must it go over? (required)</span><input id="cap-why" placeholder="e.g. no free shelf today, moved tomorrow"></label>' +
             '<div class="btn-row"><button class="btn" data-close>Change it</button><button class="btn primary cap-okb" id="cap-ok">⚠ Approve – emergency</button></div>'
             : '<p class="cap-no">Put the goods on another shelf. Only a manager, admin or EZ Management can approve going over in an emergency.</p>' +
             '<div class="btn-row"><button class="btn" data-close>Change it</button><button class="btn primary" id="cap-ask">📣 Ask a manager</button></div>') + "</div>", function (box, close) {
           var scrim = box.parentNode;
-          scrim.addEventListener("click", function (e) { if (!done && (e.target === scrim || e.target.closest("[data-close]"))) { done = true; var x = new Error("Over " + max + " CBM – not saved."); x.quiet = true; rej(x); } });
+          scrim.addEventListener("click", function (e) { if (!done && (e.target === scrim || e.target.closest("[data-close]"))) { done = true; var x = new Error(head + " – not saved."); x.quiet = true; rej(x); } });
           var go = box.querySelector("#cap-ok"), ask = box.querySelector("#cap-ask");
           if (go) go.onclick = function () {
             var why = box.querySelector("#cap-why").value.trim();
             if (!why) { box.querySelector("#cap-why").focus(); A.toast("Type why it must go over"); return; }
             done = true; close();
             var u = A.st.user || {}, rec = { by: u.name || u.email || "", byUid: u.uid || "", at: Date.now(), reason: why, max: max, items: lines };
-            if (A.ping) A.ping(["_managers"], { title: "⚠ Over " + max + " CBM approved" + (o.what ? " · " + o.what : ""), body: lines.join(" · ") + " – " + why + " (" + rec.by + ")", href: o.href || "#/wh", prio: "high" });
+            if (A.ping) A.ping(["_managers"], { title: "⚠ " + head + " approved" + (o.what ? " · " + o.what : ""), body: lines.join(" · ") + " – " + why + " (" + rec.by + ")", href: o.href || "#/wh", prio: "high" });
             res(rec);
           };
           if (ask) ask.onclick = function () {
             var u = A.st.user || {};
-            if (A.ping) A.ping(["_managers"], { title: "⚠ " + (u.name || "Staff") + " needs approval: over " + max + " CBM", body: lines.join(" · ") + (o.what ? " · " + o.what : ""), href: o.href || "#/wh", prio: "high" });
+            if (A.ping) A.ping(["_managers"], { title: "⚠ " + (u.name || "Staff") + " needs approval: " + head.toLowerCase(), body: lines.join(" · ") + (o.what ? " · " + o.what : ""), href: o.href || "#/wh", prio: "high" });
             A.toast("📣 The managers are told. Change the shelf, or a manager saves it.", 6000);
           };
         });

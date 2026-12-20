@@ -25,6 +25,9 @@
 
   /** "A-01-02" → zone A, bay 01, level 02 ; "B03" → B, 03 ; "COLD-1" → COLD, 1 ; "FLOOR" → FLOOR */
   function parts(code) {
+    // 8.9.114: a shelf from the owner's location Excel: zone = section + level, bay = rack, level = shelf
+    var mt = window.EZLocs && EZLocs.meta ? EZLocs.meta("", code) : null;
+    if (mt && mt.sec) return mt.area ? { zone: "LOADING", bay: String(code), level: "" } : { zone: mt.sec + (mt.lvl ? "-L" + mt.lvl : ""), bay: String(mt.rack || ""), level: String(mt.shelf || "") };
     var t = String(code).split(/[-\s_.\/]+/).filter(Boolean);
     if (t.length === 1) { var m = /^([A-Z]+)(\d+)$/i.exec(t[0]); if (m) t = [m[1], m[2]]; }
     return { zone: t[0] || code, bay: t[1] || "", level: t.slice(2).join("-") };

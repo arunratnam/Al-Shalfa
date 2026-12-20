@@ -67,7 +67,7 @@
     loadStock(wh);
     var st = L.stock[wh], ready = st && st !== "loading", codes = codesOf(wh), mx = max();
     var q = L.q.trim().toUpperCase(), shown = codes.filter(function (c) { return !q || c.indexOf(q) >= 0 || (ready && st[c] && Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(" ").toUpperCase().indexOf(q) >= 0); });
-    var used = ready ? codes.filter(function (c) { return st[c] && st[c].items; }).length : 0, over = ready ? codes.filter(function (c) { return st[c] && st[c].cbm > mx + 1e-6; }).length : 0;
+    var used = ready ? codes.filter(function (c) { return st[c] && st[c].items; }).length : 0, over = ready ? codes.filter(function (c) { return st[c] && st[c].cbm > capOf(wh, c) + 1e-6; }).length : 0;
     var h = '<div class="lc-hero"><div><small>📍 Shelf locations</small><b>' + e(whName(wh)) + "</b><span>Every scanned shelf joins this list by itself. Add more by scanning the printed labels.</span></div>" +
       '<div class="lc-big"><b>' + codes.length + "</b><small>locations</small></div></div>";
     h += '<div class="lc-chips">' + whs.map(function (w) { return '<a class="lc-chip' + (w.id === wh ? " on" : "") + '" href="#/locs/' + encodeURIComponent(w.id) + '">' + e(w.name) + " <i>" + codesOf(w.id).length + "</i></a>"; }).join("") + "</div>";
@@ -75,17 +75,17 @@
       (codes.length && window.EZScan && EZScan.locLabels ? '<button class="btn" data-lc="print">🏷️ Print codes</button>' : "") + "</div>";
     if (!L.loaded) return h + '<div class="card empty"><b>Loading…</b></div>';
     if (L.err) h += '<div class="banner warn">' + e(L.err) + "</div>";
-    h += '<div class="kpis" style="margin:12px 0">' + A.kpi("Locations", codes.length) + A.kpi("In use", ready ? used : "…") + A.kpi("Empty", ready ? codes.length - used : "…") + A.kpi("Over " + mx + " CBM", ready ? over : "…", "", over ? "Needs a move" : "", !!over) + "</div>";
+    h += '<div class="kpis" style="margin:12px 0">' + A.kpi("Locations", codes.length) + A.kpi("In use", ready ? used : "…") + A.kpi("Empty", ready ? codes.length - used : "…") + A.kpi("Over the limit", ready ? over : "…", "", over ? "Needs a move" : "", !!over) + "</div>";
     if (!codes.length) return h + '<div class="card empty"><b>No locations yet at ' + e(whName(wh)) + "</b>Scan the printed location labels one after another, or type them. Shelves used on Goods IN or Move goods are added by themselves.</div>";
     if (codes.length > 8) h += '<input class="lc-q" id="lc-q" placeholder="🔍 Search location or customer…" value="' + e(L.q) + '">';
     var zones = {};
-    shown.forEach(function (c) { var z = window.EZMap && EZMap.parts ? EZMap.parts(c).zone : c.split("-")[0]; (zones[z] = zones[z] || []).push(c); });
+    shown.forEach(function (c) { var z = zoneOf(wh, c); (zones[z] = zones[z] || []).push(c); });
     h += Object.keys(zones).sort(sortC).map(function (z) {
-      return '<div class="card lc-zone"><div class="lc-zh"><b>Zone ' + e(z) + "</b><small>" + zones[z].length + (zones[z].length === 1 ? " location" : " locations") + "</small></div><div class=\"lc-grid\">" + zones[z].map(function (c) {
-        var x = ready ? st[c] : null, cb = x ? x.cbm : 0, pct = Math.min(100, cb / mx * 100), cls = !x || !x.items ? "free" : cb > mx + 1e-6 ? "over" : pct >= 80 ? "warn" : "ok";
+      return '<div class="card lc-zone"><div class="lc-zh"><b>' + (/·|Loading/.test(z) ? "" : "Zone ") + e(z) + "</b><small>" + zones[z].length + (zones[z].length === 1 ? " location" : " locations") + "</small></div><div class=\"lc-grid\">" + zones[z].map(function (c) {
+        var mx = capOf(wh, c), x = ready ? st[c] : null, cb = x ? x.cbm : 0, pct = Math.min(100, cb / mx * 100), cls = !x || !x.items ? "free" : cb > mx + 1e-6 ? "over" : pct >= 80 ? "warn" : "ok";
         var who = x ? Object.keys(x.custs).map(function (k) { return x.custs[k]; }) : [];
         return '<a class="lc-cell ' + cls + '" href="#/scan/loc/' + encodeURIComponent(wh) + "/" + encodeURIComponent(c) + '"><b>' + e(c) + "</b>" +
-          '<span class="lc-bar"><i style="width:' + (ready ? pct.toFixed(0) : 0) + '%"></i></span><small>' + (!ready ? "…" : x && x.items ? n3(cb) + " / " + mx + " CBM" : "Empty") + "</small>" +
+          '<span class="lc-bar"><i style="width:' + (ready ? pct.toFixed(0) : 0) + '%"></i></span><small>' + (!ready ? "…" : x && x.items ? n3(cb) + " / " + n3(mx) + " CBM" : (EZLocs.meta(wh, c) && EZLocs.meta(wh, c).cbm ? "Empty · " + n3(mx) + " CBM" : "Empty")) + "</small>" +
           (who.length ? '<em>' + e(who.slice(0, 2).join(", ") + (who.length > 2 ? " +" + (who.length - 2) : "")) + "</em>" : "") +
           (canDel() && !(x && x.items) ? '<button class="lc-x" data-lc="del" data-v="' + e(c) + '" aria-label="Remove ' + e(c) + '">×</button>' : "") + "</a>";
       }).join("") + "</div></div>";
@@ -138,7 +138,21 @@
     document.querySelectorAll(".lc-cell").forEach(function (x) { x.hidden = !!q && x.textContent.toUpperCase().indexOf(q) < 0; });
   });
 
-  window.EZLocs = { add: add, list: codesOf, all: allCodes, loaded: function () { return L.loaded; } };
+  /** 8.9.114: details of a registered code ({cbm, sec, lvl, rack, shelf, size, area} when it came from the owner's location Excel) */
+  function meta(wh, code) {
+    code = norm(code);
+    if (wh) return (((L.docs[wh] || {}).codes) || {})[code] || null;
+    for (var w in L.docs) { var x = ((L.docs[w] || {}).codes || {})[code]; if (x) return x; }
+    return null;
+  }
+  /** the most CBM this shelf may hold: its own CBM from the location Excel, else the App settings limit (8) */
+  function capOf(wh, code) { var x = meta(wh, code); return x && Number(x.cbm) > 0 ? Number(x.cbm) : max(); }
+  function zoneOf(wh, c) {
+    var x = meta(wh, c);
+    if (x && x.sec) return x.area ? "Loading areas" : x.sec + (x.lvl ? " · Level " + x.lvl : "");
+    return window.EZMap && EZMap.parts ? EZMap.parts(c).zone : c.split("-")[0];
+  }
+  window.EZLocs = { add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: function (wh) { return ((L.docs[wh] || {}).codes) || {}; }, loaded: function () { return L.loaded; } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
