@@ -19,7 +19,10 @@
   function num(x) { return Number(x) || 0; }
   function f3(x) { return (Math.round(num(x) * 1000) / 1000).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
   function f0(x) { return Math.round(num(x)).toLocaleString("en-US"); }
-  function can() { A = A || window.EZApp; return !!A.st.user && !!A.isMainOwner && A.isMainOwner(); }
+  // 8.9.127 (owner: "give them the same view as mine – all shelves and sections – but they can't add or delete anything"):
+  // own() = the main EZ Management account changes it; can() = sees it (also warehouse people / Move goods people), view only
+  function own() { A = A || window.EZApp; return !!A.st.user && !!A.isMainOwner && A.isMainOwner(); }
+  function can() { return own() || locsOk(); }
   function whList() { return A.tcfg().warehouses || []; }
   function custList() { return (window.EZWh && window.EZWh.customers && window.EZWh.customers()) || []; }
   function ref() { return A.S.db().collection("whcap").doc("main"); }
@@ -199,9 +202,9 @@
   function dash(w, o) {
     var k = w.id + ":", at = cbmAt(w.id), h = '<div class="cd">';
     h += '<div class="cd-hero"><div class="cd-sweep"></div><div class="cd-ht"><div><h2>' + e(String(w.name).toUpperCase()) + " WAREHOUSE</h2><small>LOCATION CAPACITY & OCCUPANCY DASHBOARD</small>" +
-      '<div class="cd-hb"><button class="btn small" data-cap="wh" data-v="' + e(w.id) + '">⚙ Set up</button><button class="btn small" data-cap="xl" data-v="' + e(w.id) + '">📥 Upload location Excel</button></div></div>' + RACK + ring(o.pct, k + "pct") + "</div></div>";
+      '' + (own() ? '<div class="cd-hb"><button class="btn small" data-cap="wh" data-v="' + e(w.id) + '">⚙ Set up</button><button class="btn small" data-cap="xl" data-v="' + e(w.id) + '">📥 Upload location Excel</button></div>' : "") + '</div>' + RACK + ring(o.pct, k + "pct") + "</div></div>";
     if (o.cap.xl) h += '<div class="cd-src">📥 From <b>' + e(o.cap.xl.file || "Excel") + "</b> · " + f0(o.cap.xl.n) + " locations · " + e(A.fmtDate(A.dateOf ? A.dateOf(o.cap.xl.at) : "")) + " · occupied counted by itself from Goods IN / OUT</div>";
-    if (!o.setup) return h + '<div class="card empty">Tap <b>⚙ Set up</b> and type the shelf CBM, sections and loading areas of ' + e(w.name) + ".</div>" + custCard(w, o) + "</div>";
+    if (!o.setup) return h + '<div class="card empty">' + (own() ? "Tap <b>⚙ Set up</b> and type the shelf CBM, sections and loading areas of " + e(w.name) + "." : e(w.name) + " is not set up yet – EZ Management adds it.") + "</div>" + custCard(w, o) + "</div>";
     h += '<div class="cd-k3">' + [["SHELF LOCATIONS", o.locs, "sh"], ["LOADING AREAS", o.areas.length, "la"], ["TOTAL REGISTERED", o.locs + o.areas.length, "tr"]].map(function (x, i) {
       return '<div class="cd-k" style="--d:' + i * 90 + 'ms"><small>' + x[0] + "</small>" + cn(k + x[2], x[1], 0) + "</div>";
     }).join("") + "</div>";
@@ -243,11 +246,11 @@
     var c = '<div class="card stack"><button class="link" data-cap="tog" data-v="' + e(w.id) + '">' + (open ? "▾" : "▸") + " Customers here (" + list.length + ") · occupied " + f3(o.used) + " CBM</button>";
     if (open) {
       c += list.length ? '<div class="cap-list">' + list.map(function (r) {
-        return '<button class="cap-row" data-cap="cust" data-v="' + e(r.key) + '"><span><b>' + e(r.name || "Customer") + "</b><small>" +
+        return (own() ? '<button class="cap-row" data-cap="cust" data-v="' + e(r.key) + '">' : '<div class="cap-row">') + '<span><b>' + e(r.name || "Customer") + "</b><small>" +
           (r.typed ? "Start " + f3(r.s.cbm) + " CBM on " + e(A.fmtDate(r.s.date)) + (r.addN ? " · " + r.addN + " added by date (+" + f3(r.addIn) + (r.addOut ? " −" + f3(r.addOut) : "") + ")" : "") + (r.inC || r.outC ? " · +" + f3(r.inC) + " IN · −" + f3(r.outC) + " OUT since" : " · no notes since") : "From the app's goods notes (no start CBM)") +
-          "</small></span><span class=\"cap-n\"><b>" + f3(r.now) + "</b> CBM" + (r.sqm ? "<small>" + f0(r.sqm) + " SQM</small>" : "") + "</span></button>";
+          "</small></span><span class=\"cap-n\"><b>" + f3(r.now) + "</b> CBM" + (r.sqm ? "<small>" + f0(r.sqm) + " SQM</small>" : "") + "</span>" + (own() ? "</button>" : "</div>");
       }).join("") + "</div>" : '<div class="sub">No customer goods here yet.</div>';
-      c += '<button class="btn small" data-cap="add" data-v="' + e(w.id) + '">+ Add customer start CBM</button>';
+      if (own()) c += '<button class="btn small" data-cap="add" data-v="' + e(w.id) + '">+ Add customer start CBM</button>';
     }
     return c + "</div>";
   }
@@ -265,14 +268,14 @@
   function locsOk() { return !!(window.EZLocs && EZLocs.canSee && EZLocs.canSee()); }
   function tabs(on) {
     A = A || window.EZApp;
-    var own = can(), h = '<a class="link back-link" href="#/more">← More</a><div class="cap-top"><h1>📐 Warehouse capacity</h1></div><div class="cap-tabs">';
-    if (own) h += '<a class="cap-tab' + (on === "cap" ? " on" : "") + '" href="#/cap">📊 Summary <i>🔒 only you</i></a>';
-    if (locsOk() || own) h += '<a class="cap-tab' + (on === "locs" ? " on" : "") + '" href="#/locs">📍 Shelf codes</a>';
+    var mine = own(), h = '<a class="link back-link" href="#/more">← More</a><div class="cap-top"><h1>📐 Warehouse capacity</h1></div><div class="cap-tabs">';
+    if (mine || locsOk()) h += '<a class="cap-tab' + (on === "cap" ? " on" : "") + '" href="#/cap">📊 Summary <i>' + (mine ? "🔒 only you change it" : "👁 view only") + "</i></a>";
+    if (locsOk() || mine) h += '<a class="cap-tab' + (on === "locs" ? " on" : "") + '" href="#/locs">📍 Shelf codes</a>';
     return h + "</div>";
   }
   window.EZCapTabs = tabs;
   function view() {
-    if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only EZ Management can open this page</b></div>';
+    if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only warehouse people and EZ Management can open this page</b></div>';
     watch();
     if (K.doc === null && !K.err) return '<a class="link back-link" href="#/more">← More</a><div class="card empty">Loading…</div>';
     loadStock(false);
@@ -280,6 +283,7 @@
     if (sel !== "all" && !whs.some(function (w) { return w.id === sel; })) sel = K.sel = "all";
     var h = tabs("cap");
     if (K.err) h += '<div class="banner bad">' + e(K.err) + "</div>";
+    if (!own()) h += '<div class="banner">👁 View only – only EZ Management changes the capacity, shelves and customer start CBM.</div>';
     if (!K.stock) h += '<div class="banner">Reading the goods notes…</div>';
     h += '<div class="cd-chips">' + [{ id: "all", name: "All warehouses" }].concat(whs).map(function (w) {
       return '<button class="cd-chip' + (w.id === sel ? " on" : "") + '" data-cap="sel" data-v="' + e(w.id) + '">' + (w.id === "all" ? "🏢 " : "🏭 ") + e(w.name) + "</button>";
@@ -599,6 +603,7 @@
     var el = ev.target.closest && ev.target.closest("[data-cap]");
     if (!el || !A || !can()) return;
     var a = el.getAttribute("data-cap"), v = el.getAttribute("data-v");
+    if (!own() && ["wh", "xl", "add", "cust"].indexOf(a) >= 0) { A.toast("View only – only EZ Management changes this"); return; }
     if (a === "sel") { K.sel = v; K.played = false; A.refresh(); window.scrollTo(0, 0); }
     else if (a === "wh") whSheet(v);
     else if (a === "xl") xlUpload(v);
@@ -614,8 +619,8 @@
     pages: { cap: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      if (can()) return [{ href: "#/cap", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "🔒 Summary only you · shelf codes · total CBM, customers, space left" }];
-      return locsOk() ? [{ href: "#/locs", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "Shelf codes of every warehouse · CBM · scan labels to add" }] : [];
+      if (own()) return [{ href: "#/cap", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "🔒 only you change it · shelf codes · total CBM, customers, space left" }];
+      return locsOk() ? [{ href: "#/cap", label: "Warehouse capacity", icon: A.ICON.box || A.ICON.list, note: "👁 View only · sections, shelves, CBM, space left" }] : [];
     },
     afterRender: function () {
       if (!/^#\/cap\b/.test(location.hash)) { if (!K.ret) K.played = false; return; }

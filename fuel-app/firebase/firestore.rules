@@ -287,13 +287,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     // 8.9.16 shelf locations per warehouse (auto from scans / goods notes / moves, plus scanned or typed). Adding: warehouse people;
-    // removing a code: admins / owners only
+    // removing a code: the main EZ Management account only (8.9.127)
     match /whlocs/{wh} {
       allow read: if active();
       allow create: if (whStaff() || isOwner() || (active() && me().get('mvgo', false) == true)) && request.resource.data.codes is map;
       allow update: if (whStaff() || isOwner() || (active() && me().get('mvgo', false) == true)) && request.resource.data.codes is map
-        && (request.resource.data.codes.keys().hasAll(resource.data.codes.keys()) || isAdmin() || isOwner());
-      allow delete: if isAdmin() || isOwner();
+        && (request.resource.data.codes.keys().hasAll(resource.data.codes.keys()) || isMainOwner());
+      // 8.9.127: removing codes / the list – the main EZ Management account only
+      allow delete: if isMainOwner();
     }
     // 8.9.96 stock count: warehouse staff + office count (blind), office starts, only the owners approve; approved differences = stockadj
     match /stockcounts/{id} {
@@ -630,6 +631,9 @@ service cloud.firestore {
     }
     match /whcap/{id} {
       allow read, write: if isMainOwner();
+      // 8.9.127 (owner): the capacity summary (whcap/main only – never invoices / settings) is view only for warehouse people
+      // and people ticked for Move goods; only the main EZ Management account writes
+      allow get: if id == 'main' && (whStaff() || isOwner() || (active() && me().get('mvgo', false) == true));
     }
     // ---- 7.10 customer movement ledger: the owner's private record of every customer's IN / OUT by job order ----
     match /ledger/{id} {

@@ -14,7 +14,10 @@
   function norm(c) { return window.EZInv && EZInv.locOf ? EZInv.locOf(c) : String(c || "").trim().toUpperCase(); }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function can() { return !!(A && A.hasWh && A.hasWh()) || !!(A && A.canMove && A.canMove()); }
-  function canDel() { return !!(A && ((A.canPeople && A.canPeople()) || (A.isAdmin && A.isAdmin()))); }
+  // 8.9.127 (owner): only the main EZ Management account adds (scan / type) or removes shelf codes by hand; everyone else views.
+  // Codes still join the list by themselves from Goods IN, put on shelves, Move goods and the stock.
+  function own() { return !!(A && A.isMainOwner && A.isMainOwner()); }
+  function canDel() { return own(); }
   function max() { return window.EZInv && EZInv.shelfMax ? EZInv.shelfMax() : 8; }
   function sortC(a, b) { return a.localeCompare(b, undefined, { numeric: true }); }
   function codesOf(wh) { return Object.keys(((L.docs[wh] || {}).codes) || {}).sort(sortC); }
@@ -71,7 +74,8 @@
     var h = (window.EZCapTabs ? EZCapTabs("locs") : "") + '<div class="lc-hero"><div><small>📍 Shelf codes</small><b>' + e(whName(wh)) + "</b><span>Every scanned shelf joins this list by itself. Add more by scanning the printed labels.</span></div>" +
       '<div class="lc-big"><b>' + codes.length + "</b><small>locations</small></div></div>";
     h += '<div class="lc-chips">' + whs.map(function (w) { return '<a class="lc-chip' + (w.id === wh ? " on" : "") + '" href="#/locs/' + encodeURIComponent(w.id) + '">' + e(w.name) + " <i>" + codesOf(w.id).length + "</i></a>"; }).join("") + "</div>";
-    h += '<div class="lc-acts"><button class="btn primary" data-lc="scan"><i class="qi">' + A.ICON.qr + '</i> Scan labels to add</button><button class="btn" data-lc="type">⌨️ Type codes / range</button>' +
+    if (!own()) h += '<div class="banner">👁 View only – only EZ Management adds or removes shelf codes. New shelves join the list by themselves when goods are put on them.</div>';
+    h += '<div class="lc-acts">' + (own() ? '<button class="btn primary" data-lc="scan"><i class="qi">' + A.ICON.qr + '</i> Scan labels to add</button><button class="btn" data-lc="type">⌨️ Type codes / range</button>' : "") +
       (codes.length && window.EZScan && EZScan.locLabels ? '<button class="btn" data-lc="print">🏷️ Print codes</button>' : "") + "</div>";
     if (!L.loaded) return h + '<div class="card empty"><b>Loading…</b></div>';
     if (L.err) h += '<div class="banner warn">' + e(L.err) + "</div>";
@@ -123,13 +127,14 @@
     if (!t || !A || !/^#\/locs\b/.test(location.hash)) return;
     ev.preventDefault(); ev.stopPropagation();
     var a = t.getAttribute("data-lc");
+    if (!own() && (a === "scan" || a === "type" || a === "del")) { A.toast("View only – only EZ Management adds or removes shelf codes"); return; }
     if (a === "scan") scanAdd();
     else if (a === "type") addSheet();
     else if (a === "print") EZScan.locLabels(L.wh, codesOf(L.wh).join("\n"));
     else if (a === "del") {
       var c = t.getAttribute("data-v");
       if (!confirm("Remove " + c + " from the " + whName(L.wh) + " list? (It comes back by itself if goods are put there.)")) return;
-      remove(L.wh, c).then(function () { delete L.docs[L.wh].codes[c]; A.toast("Removed " + c); A.refresh(); }, function (x) { A.toast(/permission/i.test(x.message) ? "Only admins / EZ Management remove locations (or the new Firebase rules are not published yet)" : x.message, 6000); });
+      remove(L.wh, c).then(function () { delete L.docs[L.wh].codes[c]; A.toast("Removed " + c); A.refresh(); }, function (x) { A.toast(/permission/i.test(x.message) ? "Only EZ Management removes locations (or the new Firebase rules are not published yet)" : x.message, 6000); });
     }
   });
   document.addEventListener("input", function (ev) {
