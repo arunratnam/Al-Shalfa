@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-16, online 8.9.111 (update.json 10.4-66426d25, APK 10.4) / APK 10.3 versionCode 115)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-20, online 8.9.131 (update.json 10.5-caeb58f7) / APK 10.5 versionCode 117)
 
 Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -59,6 +59,20 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 - After changing calculations run `fuel-app/tests/accuracy.js`.
 
 ## 6. Waiting on the owner (2026-12-08)
+
+### Where we stopped (2026-12-20, newest) – START HERE
+- Last release **8.9.131** (commit 881a83a, online 10.5-caeb58f7, sw.js cache **ezfuel-v145** → next v146, next note 8.9.132, next APK 10.6 / versionCode 118).
+- Last three features: 8.9.129 tap-and-lock / book shelves (`whlocks`), 8.9.130 booked customers totals card + Excel, 8.9.131 Warehouse capacity
+  PDF report (% per warehouse / section, customers holding CBM / shelves / SQM, booked shelves). All tested on the emulator, all live.
+- **Waiting on IT / owner:** publish the latest `firestore.rules` (8.9.129 `whlocks`, plus 8.9.127 whcap / whlocs and 8.9.122 fuel cards if not done)
+  via EZ-server-update.bat / server zip. Older open items: confirm the accountant "💵 Pays and settles" tick, check the invoice maker (8.9.113),
+  optional per-customer auto / manual start-CBM switch (not answered), missing Shuaiba shelf sizes and Ardiya / Open Yard location Excel files.
+- The person writing is EZ's IT support, signed in as the **main owner** ("EZ Management"). Rules from them: ask first if anything is unclear;
+  "200 percent perfect" – customers' goods worth millions, so test on the emulator before every release and never change stock / notes / customer
+  data without asking; EZ is a **storage and space service provider** (not stock-keeping), building towards a DHL-level WMS with accurate digital reports.
+- Push only to `claude/always-on-display-task-ha76x0` (`git push origin HEAD:claude/always-on-display-task-ha76x0`); never force-push.
+- Emulator test kit used lately (scratchpad, may be gone): seed users own@ / sup@ / drv@ez.test (password secret123), customers ADEL ALDUAIJ / BETA LOGISTICS;
+  clocked-in test users get the `#loc-lock` overlay – remove it in Playwright with `document.getElementById('loc-lock')?.remove()`.
 
 ### Where we stopped (2026-12-16, latest) – START HERE
 - **WhatsApp LIVE (2026-12-16):** company number **+965 6030 8464** on the Cloud API (moved out of the WhatsApp Business app – it can no longer be
