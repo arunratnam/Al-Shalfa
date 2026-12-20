@@ -71,7 +71,7 @@
     var st = L.stock[wh], ready = st && st !== "loading", codes = codesOf(wh), mx = max();
     var q = L.q.trim().toUpperCase(), shown = codes.filter(function (c) { return !q || c.indexOf(q) >= 0 || (ready && st[c] && Object.keys(st[c].custs).map(function (k) { return st[c].custs[k]; }).join(" ").toUpperCase().indexOf(q) >= 0); });
     var used = ready ? codes.filter(function (c) { return st[c] && st[c].items; }).length : 0, over = ready ? codes.filter(function (c) { return st[c] && st[c].cbm > capOf(wh, c) + 1e-6; }).length : 0;
-    var h = (window.EZCapTabs ? EZCapTabs("locs") : "") + '<div class="lc-hero"><div><small>📍 Shelf codes</small><b>' + e(whName(wh)) + "</b><span>Every scanned shelf joins this list by itself. Add more by scanning the printed labels.</span></div>" +
+    var h = (window.EZCapTabs ? EZCapTabs("locs") : "") + '<div class="lc-hero"><div><small>📍 Shelf codes</small><b>' + e(whName(wh)) + "</b><span>Every scanned shelf joins this list by itself." + (own() ? " Add more by scanning the printed labels." : "") + "</span></div>" +
       '<div class="lc-big"><b>' + codes.length + "</b><small>locations</small></div></div>";
     h += '<div class="lc-chips">' + whs.map(function (w) { return '<a class="lc-chip' + (w.id === wh ? " on" : "") + '" href="#/locs/' + encodeURIComponent(w.id) + '">' + e(w.name) + " <i>" + codesOf(w.id).length + "</i></a>"; }).join("") + "</div>";
     if (!own()) h += '<div class="banner">👁 View only – only EZ Management adds or removes shelf codes. New shelves join the list by themselves when goods are put on them.</div>';
