@@ -106,7 +106,24 @@
     return db().collection("fueltx").doc("b_" + b.id).delete().catch(function () {});
   }
   var timer = null;
-  function later() { clearTimeout(timer); timer = setTimeout(function () { reconcile(); remindLow(); }, 5000); }
+  function later() { clearTimeout(timer); timer = setTimeout(function () { reconcile(); autoOpen(); remindLow(); }, 5000); }
+  /** 8.9.125 (owner: "opening balance is not added by the driver – management adds it; I already gave each card 15 KD"): the management app
+   *  records the card's "Recharge amount" as its opening balance once, for every card with no recharge yet (doc o_<cardId>, so never twice) */
+  var opened = {};
+  function autoOpen() {
+    if (!live() || !loaded() || !(A.canPeople() || A.isAdmin())) return;
+    F.cards.forEach(function (c) {
+      if (opened[c.id] || tops(c).length || !(num(c.load) > 0)) return;
+      opened[c.id] = true;
+      var fb = firstBillDate(c), cd = num(c.at) > 1e9 ? A.dateOf(num(c.at)) : "", d = [fb, cd, A.today()].filter(Boolean).sort()[0];
+      var ref = db().collection("fueltx").doc("o_" + c.id);
+      ref.get().then(function (x) {
+        if (x.exists) return;
+        return ref.set({ kind: "top", cardId: c.id, cardNo: c.no || "", last4: c.last4 || last4(c.no), plate: c.plate || "", holderName: c.holderName || "", forName: shortName(c),
+          date: d, amount: r3(c.load), method: OPEN, ref: "", note: "Money on the card when it was given (recharge amount on the card)", photoIds: [], auto: true, by: me().name || "", byUid: me().uid, at: Date.now() });
+      }).catch(function () { opened[c.id] = false; });
+    });
+  }
   /** office apps: every card bill has its copy, with the same amount / date / card; copies without a bill go */
   function reconcile() {
     if (!live() || !off() || !loaded() || !A.st.allBills || !A.st.allBills.length) return;
@@ -235,7 +252,7 @@
     h += '<div class="fc-hero' + (low ? " low" : noBal(c) ? " nobal" : "") + '">' + cardVis(c, true) +
       '<div class="fc-bal">' + gauge(c, "b") + '<small>Balance · ' + e(nameOf(c)) + '</small><b class="fc-count" data-to="' + b + '">' + kd3(b) + ' <i>KD</i></b><span>' + (tops(c).length ? (low ? "⚠ Low – please recharge" : "Recharged " + tops(c).length + " time" + (tops(c).length === 1 ? "" : "s")) : "⚠ Balance not set – the money on the card was not recorded" + (usedSum(c) ? " (used " + kd3(usedSum(c)) + " KD so far)" : "")) + "</span>" + meter(c) + "</div></div>";
     if (c.active === false) h += '<div class="banner warn">This card is not in use any more.</div>';
-    if (noBal(c)) h += '<div class="banner warn">💳 This card was given with money on it, but the office has not recorded it yet. ' + (off() ? 'Tap <b>🏁 Opening balance</b> and type the KD that was on the card when it was given (e.g. 15).' : "Ask the office to record the money on your card – then the balance shows here.") + "</div>";
+    if (noBal(c)) h += '<div class="banner warn">💳 This card was given with money on it, but the office has not recorded it yet. ' + (off() ? 'Tap <b>🏁 Opening balance</b> and type the KD that was on the card when it was given (e.g. 15).' : "Management records the money on your card – the balance shows here by itself.") + "</div>";
     if (off()) h += '<div class="btn-row" style="margin:10px 0"><button class="btn primary" data-fc="top" data-id="' + e(c.id) + '">' + (noBal(c) ? "🏁 Opening balance" : "+ Recharge") + '</button><button class="btn" data-fc="edit" data-id="' + e(c.id) + '">✏️ Edit card</button></div>';
     var ms = monthsOf(c);
     if (ms.length) h += '<div class="section-title"><h2>By month</h2></div><div class="card flush table-wrap"><table><thead><tr><th>Month</th><th class="r">Opening</th><th class="r">Recharged</th><th class="r">Used</th><th class="r">Closing</th></tr></thead><tbody>' +
@@ -266,8 +283,7 @@
       '<div class="field"><label>Card is for</label><div class="chips"><button type="button" class="chip' + (c.kind !== "driver" ? " on" : "") + '" data-k="veh">🚚 Company vehicle</button><button type="button" class="chip' + (c.kind === "driver" ? " on" : "") + '" data-k="driver">👤 Driver (own car)</button></div></div>' +
       '<div class="field" id="fc-veh"><label for="f-veh">Vehicle</label><select id="f-veh"><option value="">Choose…</option>' + vehs.map(function (v) { return '<option value="' + e(v.id) + '"' + (v.id === c.vehicleId ? " selected" : "") + ">" + e(v.plate + (v.model || v.type ? " · " + (v.model || v.type) : "")) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field" id="fc-drv"><label for="f-drv">Driver</label><select id="f-drv"><option value="">Choose…</option>' + people.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === c.holderUid ? " selected" : "") + ">" + e(u.name || u.email || "") + "</option>"; }).join("") + "</select></div>" +
-      A.field("load", "Recharge amount (KD) – e.g. 15, later 35 or 40", "number", c.load || "", 'inputmode="decimal" step="0.001" min="0"') +
-      (isNew ? A.field("open", "🏁 Money on the card now (KD) – opening balance", "number", "", 'inputmode="decimal" step="0.001" min="0" placeholder="e.g. 15"') : "") +
+      A.field("load", "Money on the card / recharge amount (KD) – e.g. 15, later 35 or 40" + (isNew ? " · recorded as the opening balance" : ""), "number", c.load || "", 'inputmode="decimal" step="0.001" min="0"') +
       A.field("note", "Note (optional)", "text", c.note || "", 'autocomplete="off"') +
       (isNew ? "" : '<label class="check"><input type="checkbox" id="f-act"' + (c.active !== false ? " checked" : "") + "><span>Card in use</span></label>") +
       '<div id="fc-m" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save card</button></div></form>';
@@ -295,12 +311,6 @@
         if (isNew) Object.assign(o, { at: Date.now(), by: me().name || "", byUid: me().uid, lowSent: "" });
         var sb = f.querySelector("button[type=submit]"); sb.disabled = true;
         (isNew ? db().collection("fuelcards").add(o) : db().collection("fuelcards").doc(c.id).set(o, { merge: true }))
-          .then(function (ref) {
-            var ob = isNew ? r3(f.querySelector("[name=open]").value) : 0;
-            if (!(ob > 0)) return;
-            return db().collection("fueltx").add({ kind: "top", cardId: ref.id, cardNo: o.no, last4: o.last4, plate: o.plate, holderName: o.holderName, forName: o.kind === "driver" ? o.holderName : o.plate,
-              date: A.today(), amount: ob, method: OPEN, ref: "", note: "Money on the card when added", photoIds: [], by: me().name || "", byUid: me().uid, at: Date.now() });
-          })
           .then(function () { A.toast("💳 Card saved"); close(); }).catch(function (er) { sb.disabled = false; fail(errText(er)); });
       });
     });
@@ -427,7 +437,7 @@
       return list.map(function (o) {
         var c = cardById(o.id);
         return '<a class="card fc-home' + (o.low ? " low" : "") + '" href="#/fc/c/' + e(o.id) + '">' + (c ? cardVis(c, false) : "") + '<span class="grow"><b>Fuel card …' + e(o.last4) + " · " + e(o.name) + "</b><small>" +
-          (o.hasTop ? (o.low ? "⚠ Low – the office has been told" : "Use it for fuel, then add the bill") : "⚠ Balance not set – ask the office to record the money on the card") + '</small></span><span class="fc-hb">' + (c ? gauge(c, "h") : "") + (o.hasTop ? kd3(o.bal) + " KD" : "<small>Used " + kd3(-o.bal) + " KD</small>") + "</span></a>";
+          (o.hasTop ? (o.low ? "⚠ Low – the office has been told" : "Use it for fuel, then add the bill") : "⏳ Management is recording the money on the card") + '</small></span><span class="fc-hb">' + (c ? gauge(c, "h") : "") + (o.hasTop ? kd3(o.bal) + " KD" : "<small>Used " + kd3(-o.bal) + " KD</small>") + "</span></a>";
       }).join("");
     },
     subscribe: function (st, add) { A = window.EZApp; start(); add(function () { unsubAll(); }); },
