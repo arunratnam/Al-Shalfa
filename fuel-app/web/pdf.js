@@ -501,6 +501,19 @@
     var rh = 7;
     function head() {
       var x = M;
+      if (opts.corp) {
+        doc.setFillColor(CORP_HEAD[0], CORP_HEAD[1], CORP_HEAD[2]);
+        doc.rect(M, y, cols.reduce(function (t, c) { return t + c[1]; }, 0), 8, "F");
+        doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold");
+        cols.forEach(function (c) {
+          var al = c[2] === "left" ? { x: x + 2, o: {} } : c[2] === "right" ? { x: x + c[1] - 2, o: { align: "right" } } : { x: x + c[1] / 2, o: { align: "center" } };
+          fit(doc, String(c[0]).toUpperCase(), al.x, y + 5.2, c[1] - 3, 7.3, al.o);
+          x += c[1];
+        });
+        doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+        y += 8;
+        return;
+      }
       cols.forEach(function (c) {
         cell(doc, x, y, c[1], 8, true);
         doc.setFontSize(8.5);
@@ -519,12 +532,22 @@
       var rh = nl > 1 ? 3.4 + nl * 3.5 : 7;
       if (y + rh > 280) {
         doc.addPage();
-        y = 16;
+        y = opts.onPage ? opts.onPage(doc) : 16;
         head();
       }
       var x = M, bold = opts.boldLast && ri === rows.length - 1;
+      if (opts.corp) {
+        var tw = cols.reduce(function (t, c) { return t + c[1]; }, 0);
+        if (bold) doc.setFillColor(CORP_TOT[0], CORP_TOT[1], CORP_TOT[2]); else if (ri % 2) doc.setFillColor(CORP_ZEB[0], CORP_ZEB[1], CORP_ZEB[2]); else doc.setFillColor(255, 255, 255);
+        doc.rect(M, y, tw, rh, "F");
+        doc.setDrawColor(bold ? RED[0] : 222, bold ? RED[1] : 222, bold ? RED[2] : 222); doc.setLineWidth(bold ? 0.4 : 0.15);
+        doc.line(M, y + rh, M + tw, y + rh);
+        if (bold) doc.setTextColor(RED[0], RED[1], RED[2]);
+      }
       cols.forEach(function (c, k) {
-        if (bold) {
+        if (opts.corp) {
+          // drawn above
+        } else if (bold) {
           doc.setFillColor(FILL[0], FILL[1], FILL[2]);
           doc.rect(x, y, c[1], rh, "FD");
         } else {
@@ -549,10 +572,146 @@
         x += c[1];
       });
       doc.setFont("helvetica", "normal");
+      if (opts.corp) doc.setTextColor(INK[0], INK[1], INK[2]);
       y += rh;
     });
     return y;
   }
+
+  /* ---------- 8.9.133 corporate report parts (stock reports): letterhead, title band, customer card, KPI tiles, sign-off, footer ---------- */
+  var CORP_HEAD = [38, 42, 52], CORP_ZEB = [246, 246, 248], CORP_TOT = [252, 236, 238];
+  function corpCo(cfg) { var p = (cfg && cfg.proposal) || {}; return { name: p.legalName || (cfg && cfg.companyName) || "", office: p.office || [], phone: p.phone || "", email: p.email || (cfg && cfg.contactEmail) || "", web: p.web || "" }; }
+  function cT(t) { return String(t === undefined || t === null ? "" : t).replace(/[−–—]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/·/g, "|").replace(/→/g, "->"); }
+  /** full letterhead + dark title band + meta boxes; returns y */
+  function corpHead(doc, cfg, title, meta) {
+    var co = corpCo(cfg);
+    doc.setFillColor(RED[0], RED[1], RED[2]); doc.rect(0, 0, 210, 3, "F");
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 8, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (e) {} }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(INK[0], INK[1], INK[2]);
+    fit(doc, cT(co.name), M + W, 11, 120, 9.5, { align: "right" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    var ln = co.office.map(cT).join(", "); if (ln) fit(doc, ln, M + W, 15.5, 130, 7.5, { align: "right" });
+    var ct = [co.phone ? "T: " + co.phone : "", co.email, co.web].filter(Boolean).join("   |   "); if (ct) doc.text(cT(ct), M + W, 19.5, { align: "right" });
+    doc.setDrawColor(225, 225, 225); doc.setLineWidth(0.3); doc.line(M, 26, M + W, 26);
+    // title band
+    doc.setFillColor(CORP_HEAD[0], CORP_HEAD[1], CORP_HEAD[2]); doc.rect(M, 30, W, 13, "F");
+    doc.setFillColor(RED[0], RED[1], RED[2]); doc.rect(M, 30, 2.2, 13, "F");
+    doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(14);
+    doc.text(cT(title), M + 6, 38.6);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+    if (meta.ref) doc.text("Ref: " + cT(meta.ref), M + W - 4, 35.6, { align: "right" });
+    doc.text("CONFIDENTIAL", M + W - 4, 40.4, { align: "right" });
+    // meta boxes
+    var cells = meta.cells || [], cw = W / Math.max(1, cells.length), y = 46;
+    cells.forEach(function (c, i) {
+      var x = M + i * cw;
+      doc.setFillColor(CORP_ZEB[0], CORP_ZEB[1], CORP_ZEB[2]); doc.rect(x + (i ? 1 : 0), y, cw - (i ? 1 : 0), 12, "F");
+      doc.setFontSize(6.8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.setFont("helvetica", "normal");
+      doc.text(cT(c[0]).toUpperCase(), x + 3, y + 4.4);
+      doc.setFont("helvetica", "bold"); doc.setTextColor(INK[0], INK[1], INK[2]);
+      fit(doc, cT(c[1]), x + 3, y + 9.6, cw - 6, 9);
+    });
+    doc.setFont("helvetica", "normal"); doc.setTextColor(INK[0], INK[1], INK[2]);
+    return y + 18;
+  }
+  /** small running header on later pages; returns y */
+  function corpRun(doc, cfg, title) {
+    doc.setFillColor(RED[0], RED[1], RED[2]); doc.rect(0, 0, 210, 2, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.text(cT(title), M, 9);
+    doc.setFont("helvetica", "normal"); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text(cT(corpCo(cfg).name), M + W, 9, { align: "right" });
+    doc.setDrawColor(225, 225, 225); doc.setLineWidth(0.3); doc.line(M, 11.5, M + W, 11.5);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    return 16;
+  }
+  /** section heading: red marker + bold title + rule */
+  function corpSec(doc, title, y, right) {
+    doc.setFillColor(RED[0], RED[1], RED[2]); doc.rect(M, y - 3.6, 1.6, 4.6, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(INK[0], INK[1], INK[2]);
+    fit(doc, cT(title).toUpperCase(), M + 4, y, right ? W - 70 : W - 6, 10);
+    if (right) { doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); fit(doc, cT(right), M + W, y, 68, 8, { align: "right" }); }
+    doc.setDrawColor(RED[0], RED[1], RED[2]); doc.setLineWidth(0.3); doc.line(M, y + 2, M + W, y + 2);
+    doc.setFont("helvetica", "normal"); doc.setTextColor(INK[0], INK[1], INK[2]);
+    return y + 6;
+  }
+  /** customer details card: c = customer doc {name, contact, phone, email, crNo, address}, side = [[label, value]] */
+  function corpCust(doc, y, c, side) {
+    c = c || {};
+    var addr = doc.splitTextToSize(cT(c.address || "-"), 66).slice(0, 3);
+    var left = [["Customer", c.name || "-"], ["Contact person", c.contact || "-"], ["Phone", c.phone || "-"], ["Email", c.email || "-"], ["CR / Civil ID", c.crNo || "-"]];
+    var h = 10 + Math.max(left.length * 5.2 + addr.length * 4 + 3, (side || []).length * 5.2) + 3;
+    doc.setDrawColor(215, 215, 220); doc.setLineWidth(0.3); doc.rect(M, y, W, h);
+    doc.setFillColor(CORP_TOT[0], CORP_TOT[1], CORP_TOT[2]); doc.rect(M, y, W, 7, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("CUSTOMER DETAILS", M + 3, y + 4.8); doc.text("STORAGE SUMMARY", M + 104, y + 4.8);
+    doc.setDrawColor(230, 230, 230); doc.line(M + 101, y + 9, M + 101, y + h - 2);
+    var row = function (x, yy, l, v, lw, vw, big) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text(cT(l), x, yy);
+      doc.setFont("helvetica", "bold"); doc.setTextColor(INK[0], INK[1], INK[2]); fit(doc, cT(v), x + lw, yy, vw, big ? 10 : 8.5);
+    };
+    var yy = y + 12.5;
+    left.forEach(function (r, i) { row(M + 3, yy, r[0], r[1], 24, 72, i === 0); yy += 5.2; });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("Address", M + 3, yy);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(INK[0], INK[1], INK[2]);
+    addr.forEach(function (a, i) { doc.text(a, M + 27, yy + i * 4); });
+    yy = y + 12.5;
+    (side || []).forEach(function (r) { row(M + 104, yy, r[0], r[1], 32, 42); yy += 5.2; });
+    doc.setFont("helvetica", "normal"); doc.setTextColor(INK[0], INK[1], INK[2]);
+    return y + h + 6;
+  }
+  /** KPI tiles: t = [[label, value, sub]] */
+  function corpKpi(doc, y, t) {
+    var gap = 2.5, w = (W - gap * (t.length - 1)) / t.length;
+    t.forEach(function (k, i) {
+      var x = M + i * (w + gap);
+      doc.setFillColor(i === 0 ? RED[0] : CORP_ZEB[0], i === 0 ? RED[1] : CORP_ZEB[1], i === 0 ? RED[2] : CORP_ZEB[2]);
+      doc.roundedRect(x, y, w, 17, 1.5, 1.5, "F");
+      if (i) { doc.setFillColor(RED[0], RED[1], RED[2]); doc.rect(x, y + 3, 0.9, 11, "F"); }
+      doc.setFont("helvetica", "normal"); doc.setFontSize(6.8);
+      if (i === 0) doc.setTextColor(255, 255, 255); else doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      fit(doc, cT(k[0]).toUpperCase(), x + 3, y + 5, w - 5, 6.8);
+      doc.setFont("helvetica", "bold"); if (i !== 0) doc.setTextColor(INK[0], INK[1], INK[2]);
+      fit(doc, cT(k[1]), x + 3, y + 12, w - 5, 13);
+      if (k[2]) { doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); fit(doc, cT(k[2]), x + 3, y + 15.4, w - 5, 6.5); }
+    });
+    doc.setFont("helvetica", "normal"); doc.setTextColor(INK[0], INK[1], INK[2]);
+    return y + 23;
+  }
+  /** sign-off: Prepared by / Checked by / Authorised signatory (company stamp) + note */
+  function corpSign(doc, y, o, note, cfg, runTitle) {
+    if (y > 228) { doc.addPage(); y = corpRun(doc, cfg, runTitle); }
+    y = corpSec(doc, "Certification", y + 4);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    var nl = doc.splitTextToSize(cT(note), W); doc.text(nl, M, y + 2); y += nl.length * 3.6 + 4;
+    var bw = (W - 6) / 3, labs = [["Prepared by", o.by || ""], ["Checked by", ""], ["Authorised signatory", "Company stamp & signature"]];
+    labs.forEach(function (l, i) {
+      var x = M + i * (bw + 3);
+      doc.setDrawColor(215, 215, 220); doc.setLineWidth(0.3); doc.rect(x, y, bw, 30);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(RED[0], RED[1], RED[2]); doc.text(l[0].toUpperCase(), x + 3, y + 5);
+      if (i === 2) coStamp(doc, x + bw / 2, y + 15, 20);
+      doc.setDrawColor(170, 170, 170); doc.line(x + 3, y + 23, x + bw - 3, y + 23);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(INK[0], INK[1], INK[2]);
+      fit(doc, cT(l[1] || "Name / signature"), x + 3, y + 27, bw - 6, 7.5);
+      if (i === 0) { doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("Date: " + d(o.today || ""), x + bw - 3, y + 5, { align: "right" }); }
+    });
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    return y + 34;
+  }
+  function corpFoot(doc, cfg, label) {
+    var n = doc.getNumberOfPages(), co = corpCo(cfg), gen = dt(Date.now()) + " " + new Date().toTimeString().slice(0, 5);
+    for (var i = 1; i <= n; i++) {
+      doc.setPage(i);
+      doc.setDrawColor(RED[0], RED[1], RED[2]); doc.setLineWidth(0.4); doc.line(M, 284, M + W, 284);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      doc.text(cT(co.name), M, 288);
+      doc.text(cT(label) + "  |  Generated " + gen, M, 291.5);
+      doc.text("Page " + i + " of " + n, M + W, 288, { align: "right" });
+      doc.text("System generated report", M + W, 291.5, { align: "right" });
+    }
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+  }
+  function corpRef(pfx, o) { return pfx + "-" + String(o.today || "").replace(/-/g, "") + "-" + new Date().toTimeString().slice(0, 5).replace(":", ""); }
 
   /**
    * rep: { month, label, bills: [{date, station, odometer, distance, litres, amount, kmpl, claimNo}], totals, claims }
@@ -2931,38 +3090,50 @@
   }
   function pidTxt(b) { return (b.pids || []).join("\n") || "-"; }
 
-  /** 7.13 stock on hand: d = { custs: [{name, list: [bucket]}], byLoc, list }; o = { by, filter, today, pkgName, whName, vol, codes } */
+  /** customer card side facts for a list of buckets */
+  function custSide(list, o, S) {
+    var whs = {}, locs = {}, q = 0, cb = 0, first = "";
+    list.forEach(function (b) { whs[b.wh] = 1; if (b.loc) locs[b.wh + "|" + b.loc] = 1; q += b.qty; cb += b.cbm; if (b.first && (!first || b.first < first)) first = b.first; });
+    return [["Warehouse(s)", Object.keys(whs).map(o.whName).join(", ") || "-"], ["Locations used", String(Object.keys(locs).length)], ["Line items", String(list.length)], ["Total quantity", invQ(q)]]
+      .concat(S.cbm ? [["Total CBM", num(cb, 3)]] : []).concat(S.sqm ? [["Total SQM", num(sqmSum(list), 2)]] : []).concat([["Goods in store since", first ? d(first) : "-"]]);
+  }
+
+  /** 7.13 stock on hand: d = { custs: [{cust, name, list: [bucket]}], byLoc, list }; o = { by, filter, today, pkgName, whName, vol, codes, custInfo(id) }
+   *  8.9.133 (owner: "professional, corporate level, customer details"): letterhead, title band, customer details card, KPI tiles, styled tables, sign-off. */
   function buildStock(dd, cfg, o) {
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-    var S = stkSet(o);
-    doc.setProperties({ title: "Stock on hand " + (o.today || ""), author: cfg.companyName || "" });
-    var y = invHead(doc, dd.byLoc ? "STOCK BY LOCATION" : "STOCK ON HAND", "As of " + d(o.today || ""), o.filter || "");
+    var S = stkSet(o), ttl = dd.byLoc ? "STOCK BY LOCATION" : "STOCK STATEMENT";
+    var one = dd.custs.length === 1 ? dd.custs[0] : null, cinfo = function (c) { return (o.custInfo && c && c.cust ? o.custInfo(c.cust) : null) || { name: c ? c.name : "" }; };
+    doc.setProperties({ title: (one ? one.name + " - " : "") + "Stock " + (o.today || ""), author: cfg.companyName || "" });
+    var run = (one ? one.name + " - " : "") + (dd.byLoc ? "Stock by location" : "Stock statement") + " as of " + d(o.today || "");
+    var onPage = function (dc) { return corpRun(dc, cfg, run); };
     var all = dd.list || [], tq = 0, tc = 0, ts = sqmSum(all), whSet = {};
     all.forEach(function (b) { tq += b.qty; tc += b.cbm; whSet[b.wh] = 1; });
     var oneWh = Object.keys(whSet).length <= 1;
-    var vh = function () { return (S.cbm ? [["CBM", 24, "right"]] : []).concat(S.sqm ? [["SQM", 24, "right"]] : []); };
+    var y = corpHead(doc, cfg, ttl, { ref: corpRef("STK", o), cells: [["Statement date", d(o.today || "")], ["Customer", one ? one.name : dd.custs.length + " customers"], ["Warehouse", oneWh && all[0] ? o.whName(all[0].wh) : Object.keys(whSet).length + " warehouses"], ["Prepared by", o.by || "-"]] });
+    if (one) y = corpCust(doc, y, cinfo(one), custSide(one.list, o, S));
+    var vh = function () { return (S.cbm ? [["CBM", 22, "right"]] : []).concat(S.sqm ? [["SQM", 22, "right"]] : []); };
     var vv = function (cbm, sqm) { return (S.cbm ? [num(cbm, 3)] : []).concat(S.sqm ? [typeof sqm === "string" ? sqm : num(sqm, 2)] : []); };
-    section(doc, "SUMMARY", y);
-    var sh = [["Customers"], ["Items (item × location)"], ["Pieces"]].concat(S.cbm ? [["CBM"]] : []).concat(S.sqm ? [["SQM"]] : []);
-    sh.forEach(function (c) { c[1] = Math.floor(W / sh.length * 10) / 10; });
-    y = table(doc, y + 2, sh, [[String(dd.custs.length), String(all.length), invQ(tq)].concat(vv(tc, ts))]) + 6;
-    // 8.5: overall by customer and by warehouse
+    var locN = {}; all.forEach(function (b) { if (b.loc) locN[b.wh + "|" + b.loc] = 1; });
+    y = corpKpi(doc, y, [one ? ["Total quantity", invQ(tq), "pieces / packages"] : ["Customers", String(dd.custs.length)], ["Line items", String(all.length), "item x location"], ["Locations", String(Object.keys(locN).length), "shelves in use"]]
+      .concat(S.cbm ? [["Volume", num(tc, 3), "CBM"]] : []).concat(S.sqm ? [["Floor area", num(ts, 2), "SQM"]] : []).concat(one ? [] : [["Total quantity", invQ(tq)]]));
+    var room = function (h) { if (y > 280 - h) { doc.addPage(); y = onPage(doc); } };
+    var tOpt = function (x) { var r = { corp: true, onPage: onPage }; for (var k in x) r[k] = x[k]; return r; };
     if (dd.sums && !dd.byLoc) {
       var sq = function (pred) { return sqmSum(all.filter(pred)); };
       if (dd.sums.custs.length > 1) {
-        if (y > 245) { doc.addPage(); y = 16; }
-        section(doc, "BY CUSTOMER", y);
-        y = table(doc, y + 2, layCols([["Customer", 60, "left"], ["Items", 18, "right"], ["Qty", 24, "right"]].concat(vh()).concat([["Warehouses", 40, "left"]]), 0, 40),
+        room(30); y = corpSec(doc, "Summary by customer", y + 2);
+        y = table(doc, y, layCols([["Customer", 60, "left"], ["Items", 18, "right"], ["Qty", 24, "right"]].concat(vh()).concat([["Warehouses", 40, "left"]]), 0, 40),
           dd.sums.custs.map(function (x) { return [x.name || "", String(x.items), invQ(x.qty)].concat(vv(x.cbm, sq(function (b) { return (b.custName || "") === (x.name || ""); }))).concat([Object.keys(x.whs).map(o.whName).join(", ")]); })
-            .concat([["Total", String(all.length), invQ(tq)].concat(vv(tc, ts)).concat([""])]), { boldLast: true }) + 6;
+            .concat([["Total", String(all.length), invQ(tq)].concat(vv(tc, ts)).concat([""])]), tOpt({ boldLast: true })) + 7;
       }
-      if (y > 245) { doc.addPage(); y = 16; }
-      section(doc, "BY WAREHOUSE", y);
-      y = table(doc, y + 2, layCols([["Warehouse", 60, "left"], ["Customers", 26, "right"], ["Items", 24, "right"], ["Qty", 30, "right"]].concat(vh()), 0, 40),
-        dd.sums.whs.map(function (x) { return [x.name || "", String(Object.keys(x.custs).length), String(x.items), invQ(x.qty)].concat(vv(x.cbm, sq(function (b) { return o.whName(b.wh) === x.name; }))); })
-          .concat(dd.sums.whs.length > 1 ? [["Total", String(dd.custs.length), String(all.length), invQ(tq)].concat(vv(tc, ts))] : []), { boldLast: dd.sums.whs.length > 1 }) + 6;
-      if (y > 250) { doc.addPage(); y = 16; }
+      if (dd.sums.whs.length > 1 || !one) {
+        room(30); y = corpSec(doc, "Summary by warehouse", y + 2);
+        y = table(doc, y, layCols([["Warehouse", 60, "left"], ["Customers", 26, "right"], ["Items", 24, "right"], ["Qty", 30, "right"]].concat(vh()), 0, 40),
+          dd.sums.whs.map(function (x) { return [x.name || "", String(Object.keys(x.custs).length), String(x.items), invQ(x.qty)].concat(vv(x.cbm, sq(function (b) { return o.whName(b.wh) === x.name; }))); })
+            .concat(dd.sums.whs.length > 1 ? [["Total", String(dd.custs.length), String(all.length), invQ(tq)].concat(vv(tc, ts))] : []), tOpt({ boldLast: dd.sums.whs.length > 1 })) + 7;
+      }
     }
     // 8.9.121 (owner): Item code comes before the item / description, Pallet ID after it
     var skuH = function () { return S.sku ? [["Item code", 24]] : []; }, skuV = function (b) { return S.sku ? [b.sku || "-"] : []; };
@@ -2970,26 +3141,30 @@
     var codeV = function (b) { return S.pid ? [pidTxt(b)] : []; };
     var vol = function (b) { return (S.cbm ? [num(b.cbm, 3)] : []).concat(S.sqm ? [sqmTxt(b)] : []); };
     if (dd.byLoc) {
-      if (y > 250) { doc.addPage(); y = 16; }
-      section(doc, "STOCK BY LOCATION", y);
-      var lc = layCols([["Location", 24], ["Warehouse", 24], ["Customer", 28, "left"]].concat(skuH()).concat([["Item", 40, "left"]]).concat(codeH()).concat([["Qty", 18, "right"]]).concat(vh()), S.sku ? 4 : 3, 34);
-      y = table(doc, y + 2, lc,
-        all.map(function (b) { return [b.loc || "—", o.whName(b.wh), b.custName || ""].concat(skuV(b)).concat([(b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")"]).concat(codeV(b)).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
-          .concat([["", "", ""].concat(skuV({}).map(function () { return ""; })).concat(["Total"]).concat(codeV({}).map(function () { return ""; })).concat([invQ(tq)]).concat(vv(tc, ts))]), { boldLast: true, wrap: S.pid }) + 2;
+      room(30); y = corpSec(doc, "Stock by location", y + 2, all.length + " lines");
+      var lc = layCols([["No.", 9, "right"], ["Location", 24], ["Warehouse", 24], ["Customer", 28, "left"]].concat(skuH()).concat([["Item", 40, "left"]]).concat(codeH()).concat([["Qty", 18, "right"]]).concat(vh()), S.sku ? 5 : 4, 34);
+      y = table(doc, y, lc,
+        all.map(function (b, i) { return [String(i + 1), b.loc || "-", o.whName(b.wh), b.custName || ""].concat(skuV(b)).concat([(b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")"]).concat(codeV(b)).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
+          .concat([["", "", "", ""].concat(skuV({}).map(function () { return ""; })).concat(["TOTAL"]).concat(codeV({}).map(function () { return ""; })).concat([invQ(tq)]).concat(vv(tc, ts))]), tOpt({ boldLast: true, wrap: S.pid })) + 2;
     } else {
-      dd.custs.forEach(function (c) {
-        if (y > 250) { doc.addPage(); y = 16; }
-        section(doc, c.name || "", y);
+      dd.custs.forEach(function (c, ci) {
         var q = 0, cb = 0;
         c.list.forEach(function (b) { q += b.qty; cb += b.cbm; });
-        var cols = layCols(skuH().concat([["Item", 60, "left"]]).concat(codeH()).concat([["Package", 26, "left"], ["Location", 24]]).concat(oneWh ? [] : [["Warehouse", 24]]).concat([["Qty", 18, "right"]]).concat(vh()), S.sku ? 1 : 0, 40);
-        y = table(doc, y + 2, cols,
-          c.list.map(function (b) { return skuV(b).concat([b.desc || ""]).concat(codeV(b)).concat([o.pkgName(b.pkg) + (b.per > 1 ? " of " + b.per : ""), b.loc || "—"]).concat(oneWh ? [] : [o.whName(b.wh)]).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
-            .concat([skuV({}).map(function () { return ""; }).concat(["Total " + (c.name || "")]).concat(codeV({}).map(function () { return ""; })).concat(["", ""]).concat(oneWh ? [] : [""]).concat([invQ(q)]).concat(vv(cb, sqmSum(c.list)))]), { boldLast: true, wrap: S.pid }) + 6;
+        if (one) { room(30); y = corpSec(doc, "Goods in store", y + 2, c.list.length + " lines | " + invQ(q) + " qty" + (S.cbm ? " | " + num(cb, 3) + " CBM" : "")); }
+        else {
+          room(44);
+          y = corpSec(doc, (ci + 1) + ". " + (c.name || ""), y + 3, c.list.length + " lines | " + invQ(q) + " qty" + (S.cbm ? " | " + num(cb, 3) + " CBM" : ""));
+          var ci2 = cinfo(c), cl = [ci2.contact ? "Contact: " + ci2.contact : "", ci2.phone ? "Tel: " + ci2.phone : "", ci2.email || ""].filter(Boolean).join("   |   ");
+          if (cl) { doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); fit(doc, cT(cl), M + 4, y + 0.5, W - 4, 7.5); doc.setTextColor(INK[0], INK[1], INK[2]); y += 4; }
+        }
+        var cols = layCols([["No.", 9, "right"]].concat(skuH()).concat([["Item description", 60, "left"]]).concat(codeH()).concat([["Package", 26, "left"], ["Location", 24]]).concat(oneWh ? [] : [["Warehouse", 24]]).concat([["Qty", 18, "right"]]).concat(vh()), S.sku ? 2 : 1, 40);
+        y = table(doc, y, cols,
+          c.list.map(function (b, i) { return [String(i + 1)].concat(skuV(b)).concat([(b.desc || "") + (b.exp ? "  (exp " + d(b.exp) + ")" : "")]).concat(codeV(b)).concat([o.pkgName(b.pkg) + (b.per > 1 ? " of " + b.per : ""), b.loc || "-"]).concat(oneWh ? [] : [o.whName(b.wh)]).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
+            .concat([[""].concat(skuV({}).map(function () { return ""; })).concat(["TOTAL" + (one ? "" : " " + (c.name || ""))]).concat(codeV({}).map(function () { return ""; })).concat(["", ""]).concat(oneWh ? [] : [""]).concat([invQ(q)]).concat(vv(cb, sqmSum(c.list)))]), tOpt({ boldLast: true, wrap: S.pid })) + 7;
       });
     }
-    invEnd(doc, y, o, "Stock is worked out from all Goods IN and OUT notes recorded in the app." + (S.sqm ? " SQM = length x width of each package x qty (lines without sizes show -)." : ""));
-    footer(doc, { claimNo: (dd.byLoc ? "Stock by location" : "Stock on hand") + " · " + d(o.today || "") + "  ·  " + (cfg.companyName || "") });
+    corpSign(doc, y, o, "We certify that the goods listed above are held in our custody as recorded in our warehouse management system (all Goods IN, Goods OUT and moves) as of " + d(o.today || "") + ". Quantities are subject to physical verification; please report any difference within 7 days of this statement." + (S.sqm ? " SQM = length x width of each package x qty (lines without sizes show -)." : ""), cfg, run);
+    corpFoot(doc, cfg, run);
     return doc;
   }
 
@@ -3000,37 +3175,47 @@
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
     var S = stkSet(o);
     doc.setProperties({ title: (o.title || "Warehouse report") + " " + (o.today || ""), author: cfg.companyName || "" });
-    var y = invHead(doc, o.title || "WAREHOUSE REPORT", "Remaining stock as of " + d(o.today || ""), o.filter || "");
-    var room = function (h) { if (y > 280 - h) { doc.addPage(); y = 16; } };
+    var cu = o.customer || null, run = (cu ? cu.name + " - stock statement" : cT(o.title || "Warehouse report")) + " as of " + d(o.today || "");
+    var onPage = function (dc) { return corpRun(dc, cfg, run); };
+    var tOpt = function (x) { var r = { corp: true, onPage: onPage }; for (var k in (x || {})) r[k] = x[k]; return r; };
+    var y = corpHead(doc, cfg, cu ? "CUSTOMER STOCK STATEMENT" : (o.title || "WAREHOUSE REPORT").replace(/[–—]/g, "-"), { ref: corpRef(cu ? "CST" : "WHR", o),
+      cells: [["Statement date", d(o.today || "")], ["Customer", cu ? cu.name : Object.keys(dd.tot.custs).length + " customers"], ["Warehouse", dd.whs.length === 1 ? dd.whs[0].name : dd.whs.length + " warehouses"], ["Prepared by", o.by || "-"]] });
+    var room = function (h) { if (y > 280 - h) { doc.addPage(); y = onPage(doc); } };
     var wList = function (w) { var l = []; w.custs.forEach(function (c) { l = l.concat(c.list); }); return l; };
     var vh = function (wd) { return (S.cbm ? [["CBM", wd || 24, "right"]] : []).concat(S.sqm ? [["SQM", wd || 24, "right"]] : []); };
     var vv = function (cbm, list) { return (S.cbm ? [num(cbm, 3)] : []).concat(S.sqm ? [num(sqmSum(list), 2)] : []); };
     var allL = []; dd.whs.forEach(function (w) { allL = allL.concat(wList(w)); });
-    section(doc, "A. SUMMARY BY WAREHOUSE", y);
-    y = table(doc, y + 2, layCols([["Warehouse", 44, "left"], ["Customers", 22, "right"], ["Shelves", 20, "right"], ["Items", 18, "right"], ["Qty", 24, "right"]].concat(vh()).concat([["Oldest (days)", 24, "right"]]), 0, 36),
+    if (cu) y = corpCust(doc, y, cu, custSide(allL, o, S));
+    var shN = 0; dd.whs.forEach(function (w) { shN += w.shelves || 0; });
+    y = corpKpi(doc, y, [cu ? ["Total quantity", invQ(dd.tot.qty), "pieces / packages"] : ["Customers", String(Object.keys(dd.tot.custs).length)], ["Line items", String(dd.tot.items), "item x location"], ["Shelves in use", String(shN)]]
+      .concat(S.cbm ? [["Volume", num(dd.tot.cbm, 3), "CBM"]] : []).concat(S.sqm ? [["Floor area", num(sqmSum(allL), 2), "SQM"]] : []).concat(cu ? [] : [["Total quantity", invQ(dd.tot.qty)]]));
+    y = corpSec(doc, "A. Summary by warehouse", y + 2);
+    y = table(doc, y, layCols([["Warehouse", 44, "left"], ["Customers", 22, "right"], ["Shelves", 20, "right"], ["Items", 18, "right"], ["Qty", 24, "right"]].concat(vh()).concat([["Oldest (days)", 24, "right"]]), 0, 36),
       dd.whs.map(function (w) { return [w.name, String(w.custs.length), String(w.shelves), String(w.items), invQ(w.qty)].concat(vv(w.cbm, wList(w))).concat([String(o.ageDays(w.oldest))]); })
-        .concat(dd.whs.length > 1 ? [["Total", String(Object.keys(dd.tot.custs).length), "", String(dd.tot.items), invQ(dd.tot.qty)].concat(vv(dd.tot.cbm, allL)).concat([""])] : []), { boldLast: dd.whs.length > 1 }) + 6;
+        .concat(dd.whs.length > 1 ? [["Total", String(Object.keys(dd.tot.custs).length), "", String(dd.tot.items), invQ(dd.tot.qty)].concat(vv(dd.tot.cbm, allL)).concat([""])] : []), tOpt({ boldLast: dd.whs.length > 1 })) + 7;
     var letter = "B";
     if (dd.whs.length > 1 && S.cbm) {
       room(30);
-      section(doc, "B. CUSTOMERS IN EACH WAREHOUSE (CBM)", y);
+      y = corpSec(doc, "B. Customers in each warehouse (CBM)", y + 2);
       var cw = Math.floor((182 - 52) / (dd.whs.length + 1) * 10) / 10;
-      y = table(doc, y + 2, [["Customer", 182 - cw * (dd.whs.length + 1), "left"]].concat(dd.whs.map(function (w) { return [w.name, cw, "right"]; })).concat([["Total", cw, "right"]]),
+      y = table(doc, y, [["Customer", 182 - cw * (dd.whs.length + 1), "left"]].concat(dd.whs.map(function (w) { return [w.name, cw, "right"]; })).concat([["Total", cw, "right"]]),
         dd.matrix.map(function (r) { return [r.name].concat(dd.whs.map(function (w) { return r.by[w.id] ? num(r.by[w.id], 3) : "-"; })).concat([num(r.cbm, 3)]); })
-          .concat([["Total"].concat(dd.whs.map(function (w) { return num(w.cbm, 3); })).concat([num(dd.tot.cbm, 3)])]), { boldLast: true }) + 6;
+          .concat([["Total"].concat(dd.whs.map(function (w) { return num(w.cbm, 3); })).concat([num(dd.tot.cbm, 3)])]), tOpt({ boldLast: true })) + 7;
       letter = "C";
     }
     var volTxt = function (cbm, list) { return (S.cbm ? "  ·  " + num(cbm, 3) + " CBM" : "") + (S.sqm ? "  ·  " + num(sqmSum(list), 2) + " SQM" : ""); };
     dd.whs.forEach(function (w, wi) {
-      doc.addPage(); y = 16;
-      section(doc, String.fromCharCode(letter.charCodeAt(0) + wi) + ". " + w.name.toUpperCase() + "  ·  " + invQ(w.qty) + " pcs" + volTxt(w.cbm, wList(w)) + "  ·  " + w.custs.length + " customers  ·  " + w.shelves + " shelves", y);
-      y += 10;
+      if (cu && dd.whs.length === 1) room(50); else { doc.addPage(); y = onPage(doc); }
+      y = corpSec(doc, String.fromCharCode(letter.charCodeAt(0) + wi) + ". " + w.name, y + 3, invQ(w.qty) + " qty" + volTxt(w.cbm, wList(w)).replace(/  ·  /g, " | ") + " | " + (cu ? "" : w.custs.length + " customers | ") + w.shelves + " shelves") + 1;
       w.custs.forEach(function (c) {
         room(24);
-        doc.setFont("helvetica", "bold"); doc.setFontSize(10);
-        doc.text(String(c.name || ""), M, y + 4);
-        doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
-        doc.text(c.shelves + " shelves · " + invQ(c.qty) + " pcs" + volTxt(c.cbm, c.list).replace(/  ·  /g, " · ") + " · since " + d(c.first), M + W, y + 4, { align: "right" });
+        if (!cu) {
+          doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+          doc.text(cT(c.name || ""), M, y + 4);
+          doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+          doc.text(cT(c.shelves + " shelves | " + invQ(c.qty) + " qty" + volTxt(c.cbm, c.list).replace(/  ·  /g, " | ") + " | since " + d(c.first)), M + W, y + 4, { align: "right" });
+          doc.setTextColor(INK[0], INK[1], INK[2]);
+        } else y -= 5;
         var cols = layCols([["Shelf", 22]].concat(S.sku ? [["Item code", 22]] : []).concat([["Item", 50, "left"]]).concat(S.pid ? [["Pallet ID", 28]] : []).concat([["Qty", 16, "right"]]).concat(vh(18))
           .concat([["Received", 19], ["Days", 11, "right"]]).concat(S.sku || S.pid ? [] : [["Last move", 30, "left"]]), S.sku ? 2 : 1, 36);
         y = table(doc, y + 6, cols,
@@ -3040,16 +3225,16 @@
               .concat(S.pid ? [pidTxt(b)] : []).concat([o.fq(b.qty, b.per)])
               .concat(S.cbm ? [num(b.cbm, 3)] : []).concat(S.sqm ? [sqmTxt(b)] : []).concat([d(b.first), String(o.ageDays(b.first))])
               .concat(S.sku || S.pid ? [] : [lm ? d(lm.date) + " from " + (lm.from || "") : "-"]);
-          }).concat([[""].concat(S.sku ? [""] : []).concat(["Total " + (c.name || "")]).concat(S.pid ? [""] : []).concat([invQ(c.qty)]).concat(vv(c.cbm, c.list)).concat(["", ""]).concat(S.sku || S.pid ? [] : [""])]), { boldLast: true, wrap: S.pid }) + 5;
+          }).concat([[""].concat(S.sku ? [""] : []).concat(["Total " + (c.name || "")]).concat(S.pid ? [""] : []).concat([invQ(c.qty)]).concat(vv(c.cbm, c.list)).concat(["", ""]).concat(S.sku || S.pid ? [] : [""])]), tOpt({ boldLast: true, wrap: S.pid })) + 6;
       });
       if (w.moves.length) {
         room(24);
-        doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("Moves in the last 30 days", M, y + 4); doc.setFont("helvetica", "normal");
-        y = table(doc, y + 6, [["Date", 20], ["No", 26], ["Moved", 136, "left"]], w.moves.map(function (t) { return [d(t.date), t.no || "", String(o.mvText(t)).replace(/→/g, "->")]; })) + 5;
+        doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.text("Moves in the last 30 days", M, y + 4); doc.setFont("helvetica", "normal");
+        y = table(doc, y + 6, [["Date", 20], ["No", 26], ["Moved", 136, "left"]], w.moves.map(function (t) { return [d(t.date), t.no || "", cT(o.mvText(t))]; }), tOpt()) + 6;
       }
     });
-    invEnd(doc, y, o, "Stock is worked out from every Goods IN / OUT note and every move (Move goods) recorded in the app." + (S.sqm ? " SQM = length x width x qty." : ""));
-    footer(doc, { claimNo: (o.title || "Warehouse report") + " · " + d(o.today || "") + "  ·  " + (cfg.companyName || "") });
+    corpSign(doc, y, o, (cu ? "We certify that the goods listed above are held in our custody for the customer named above" : "This report shows the goods held in our custody") + ", as recorded in our warehouse management system (every Goods IN / OUT note and every move) as of " + d(o.today || "") + ". Quantities are subject to physical verification; please report any difference within 7 days." + (S.sqm ? " SQM = length x width x qty." : ""), cfg, run);
+    corpFoot(doc, cfg, run);
     return doc;
   }
 

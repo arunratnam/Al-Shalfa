@@ -1604,7 +1604,7 @@
     return EZInv.stockCust(cid).then(function (l) {
       var list = l.filter(function (b) { return Math.abs(b.qty) > 1e-9; }), d = EZInv.whRepData(list, cid);
       var o = { title: "CUSTOMER STOCK", filter: "Customer: " + (c.name || ""), today: A.today(), by: (A.st.user || {}).name || "", pkgName: pkgName, whName: function (id) { return (A.tcfg().warehouses || []).filter(function (w) { return w.id === id; }).map(function (w) { return w.name; })[0] || id; },
-        fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText, vol: op && op.vol, codes: op && op.codes };
+        fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText, vol: op && op.vol, codes: op && op.codes, customer: c.name ? c : null };
       return A.P.buildWhStock(d, A.C, o).output("blob");
     });
   }
@@ -1615,7 +1615,7 @@
     if (kind === "pdf") {
       try {
         var o = { title: "CUSTOMER STOCK", filter: "Customer: " + c.name, today: A.today(), by: (A.st.user || {}).name || "", pkgName: pkgName, whName: function (id) { return (A.tcfg().warehouses || []).filter(function (w) { return w.id === id; }).map(function (w) { return w.name; })[0] || id; },
-          fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText, vol: op && op.vol, codes: op && op.codes };
+          fq: EZInv.fq, lastMove: EZInv.lastMove, ageDays: EZInv.ageDays, mvText: EZInv.mvText, vol: op && op.vol, codes: op && op.codes, customer: c };
         var blob = A.P.buildWhStock(d, A.C, o).output("blob");
         if (share) A.shareFile(blob, base + ".pdf", base); else A.saveFile(blob, base + ".pdf");
       } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }

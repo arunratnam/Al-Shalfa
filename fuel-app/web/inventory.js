@@ -755,15 +755,19 @@
     });
     return rows.map(function (r) { return r.filter(function (x, i) { return keep[i]; }); });
   }
+  /** 8.9.133: the warehouse customer record (name, contact, phone, email, crNo, address) for the report's customer details */
+  function custDoc(id) { var c = (window.EZWh && window.EZWh.customers ? window.EZWh.customers() : []).filter(function (x) { return x.id === id; })[0]; return c || null; }
   function pdf(kind, share, op) {
     try {
-      var o = { by: user().name || "", filter: filterLabel(), today: A.today(), pkgName: pkgName, whName: whName, fq: fq, vol: op && op.vol, codes: op && op.codes }, doc;
+      var o = { by: user().name || "", filter: filterLabel(), today: A.today(), pkgName: pkgName, whName: whName, fq: fq, vol: op && op.vol, codes: op && op.codes, custInfo: custDoc }, doc;
+      var rws = stockRows(), cids = {}; rws.forEach(function (b) { cids[b.cust] = 1; });
+      if (Object.keys(cids).length === 1) o.customer = custDoc(Object.keys(cids)[0]) || { name: rws[0].custName };
       if (kind === "report") doc = A.P.buildStockReport(reportData(), A.C, o);
       else if (kind === "wh") { o.title = I.wh === "all" ? "WAREHOUSE REPORT – ALL" : "WAREHOUSE REPORT"; o.mvText = mvText; o.lastMove = lastMove; o.ageDays = ageDays; doc = A.P.buildWhStock(whRepData(stockRows()), A.C, o); }
       else {
         var list = stockRows();
         if (kind === "loc") list = list.slice().sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || (a.loc || "~").localeCompare(b.loc || "~", undefined, { numeric: true }); });
-        doc = A.P.buildStock({ custs: byCust(list).map(function (c) { return { name: c.name, list: kind === "loc" ? c.list : sortB(c.list) }; }), byLoc: kind === "loc", list: list, sums: sums(list) }, A.C, o);
+        doc = A.P.buildStock({ custs: byCust(list).map(function (c) { return { cust: c.cust, name: c.name, list: kind === "loc" ? c.list : sortB(c.list) }; }), byLoc: kind === "loc", list: list, sums: sums(list) }, A.C, o);
       }
       var blob = doc.output("blob"), fn = fileBase(kind) + ".pdf";
       if (share) A.shareFile(blob, fn, fileBase(kind)); else A.saveFile(blob, fn);
