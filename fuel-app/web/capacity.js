@@ -555,7 +555,7 @@
         var b = this; b.disabled = true; b.textContent = "Saving…";
         var u = A.st.user || {}, now = Date.now(), put = {};
         res.list.forEach(function (x) {
-          put[x.code] = { at: now, by: u.name || u.email || "", byUid: u.uid || "", src: "excel", cbm: x.cbm, sec: x.sec, lvl: x.lvl, rack: x.rack, shelf: x.shelf, size: x.size, area: x.area, type: x.type, un: x.un, rem: x.rem };
+          put[x.code] = { at: now, src: "excel", x: EZLocs.enc(x) }; // one text field per code (Firestore index limit)
         });
         A.S.db().collection("whlocs").doc(w.id).set({ codes: put, at: now }, { merge: true }).then(function () {
           return ref().update(new firebase.firestore.FieldPath("wh", w.id), pl, "at", now, "by", u.name || "").catch(function (x) {

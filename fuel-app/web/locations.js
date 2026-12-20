@@ -139,12 +139,27 @@
   });
 
   /** 8.9.114: details of a registered code ({cbm, sec, lvl, rack, shelf, size, area} when it came from the owner's location Excel) */
+  // 8.9.116: Excel details are kept in ONE text field "x" per code (cbm|sec|lvl|rack|shelf|size|area|type|un|rem) –
+  // Firestore allows only 40,000 index entries per document, and 1,534 codes × 14 separate fields went over it
+  function dec(x) {
+    if (!x || typeof x.x !== "string") return x || null;
+    if (x.__d) return x.__d;
+    var p = x.x.split("|");
+    var d = { at: x.at, src: x.src, cbm: Number(p[0]) || 0, sec: p[1] || "", lvl: p[2] || "", rack: p[3] || "", shelf: p[4] || "", size: p[5] || "", area: p[6] === "1", type: p[7] || "", un: p[8] === "1", rem: p.slice(9).join("|") };
+    try { Object.defineProperty(x, "__d", { value: d }); } catch (er) {}
+    return d;
+  }
+  function enc(o) {
+    var c = function (v) { return String(v == null ? "" : v).replace(/\|/g, "/"); };
+    return [o.cbm || 0, c(o.sec), c(o.lvl), c(o.rack), c(o.shelf), c(o.size), o.area ? "1" : "", c(o.type), o.un ? "1" : "", c(o.rem)].join("|");
+  }
   function meta(wh, code) {
     code = norm(code);
-    if (wh) return (((L.docs[wh] || {}).codes) || {})[code] || null;
-    for (var w in L.docs) { var x = ((L.docs[w] || {}).codes || {})[code]; if (x) return x; }
+    if (wh) return dec((((L.docs[wh] || {}).codes) || {})[code]);
+    for (var w in L.docs) { var x = ((L.docs[w] || {}).codes || {})[code]; if (x) return dec(x); }
     return null;
   }
+  function codesDec(wh) { var src = ((L.docs[wh] || {}).codes) || {}, o = {}; Object.keys(src).forEach(function (k) { o[k] = dec(src[k]); }); return o; }
   /** the most CBM this shelf may hold: its own CBM from the location Excel, else the App settings limit (8) */
   function capOf(wh, code) { var x = meta(wh, code); return x && Number(x.cbm) > 0 ? Number(x.cbm) : max(); }
   function zoneOf(wh, c) {
@@ -152,7 +167,7 @@
     if (x && x.sec) return x.area ? "Loading areas" : x.sec + (x.lvl ? " · Level " + x.lvl : "");
     return window.EZMap && EZMap.parts ? EZMap.parts(c).zone : c.split("-")[0];
   }
-  window.EZLocs = { canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: function (wh) { return ((L.docs[wh] || {}).codes) || {}; }, loaded: function () { return L.loaded; } };
+  window.EZLocs = { canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: codesDec, enc: enc, loaded: function () { return L.loaded; } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
