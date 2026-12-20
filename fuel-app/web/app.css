@@ -3257,3 +3257,32 @@ table.pc-reg tr.pc-open td { color: var(--muted); }
 .bl-ln.bl-tot { border-top: 2px solid #c8102e; border-bottom: 0; }
 .bl-est { margin-top: 4px; background: rgba(255,255,255,.15); border-radius: 8px; padding: 4px 8px; }
 .bl-days summary { cursor: pointer; font-weight: 600; padding: 10px 2px; }
+
+/* 8.9.113 EZ-INV invoices (ezinvoice.js) */
+.bl-mk { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ei-tabs { margin: 10px 0; }
+.bl-kpis .ei-bad b { color: var(--bad, #c62828); }
+.ei-warn { border-left: 4px solid #e8a000; }
+.ei-form h3 { margin: 0 0 8px; font-size: 15px; }
+.ei-ln { border: 1px solid var(--line, #ddd); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+.ei-lh { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+.ei-lh b { margin-right: auto; }
+.ei-ln textarea { width: 100%; font-family: inherit; text-transform: uppercase; }
+.ei-lq { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.ei-lq .field { margin: 0; }
+.ei-lq input[readonly] { background: rgba(0, 51, 102, .07); font-weight: 700; }
+.ei-auto { font-size: 12px; display: block; margin-top: 4px; }
+.ei-tot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 12px; background: #003366; color: #fff; }
+.ei-tot b { font-size: 20px; margin-left: auto; }
+.ei-tot em { flex-basis: 100%; font-size: 12px; opacity: .85; }
+.ei-prev { font-size: 13px; overflow-x: auto; }
+.ei-pg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ei-pg span { color: var(--muted, #666); }
+.ei-pg table, .ei-pt { width: 100%; border-collapse: collapse; }
+.ei-pg td, .ei-pt td, .ei-pt th { border: 1px solid var(--line, #ccc); padding: 4px 6px; vertical-align: top; }
+.ei-pt th { background: #003366; color: #fff; text-align: left; }
+.ei-pt .num { text-align: right; white-space: nowrap; }
+.ei-gt td { font-weight: 700; }
+.ei-od { display: block; border-left: 5px solid #c62828; text-decoration: none; color: inherit; }
+.ei-od span { display: block; font-size: 13px; opacity: .8; margin-top: 2px; }
+@media (max-width: 600px) { .ei-pg { grid-template-columns: 1fr; } }

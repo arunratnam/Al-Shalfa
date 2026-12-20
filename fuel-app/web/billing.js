@@ -37,6 +37,8 @@
   function num(x) { return Number(x) || 0; }
   function r2(x) { return Math.round(num(x) * 100) / 100; }
   function r3(x) { return Math.round(num(x) * 1000) / 1000; }
+  /** 8.9.113 owner: "round CBM UP" (company side) – 73.641 → 73.65; a whole 2-decimal number stays */
+  function up2(x) { return Math.ceil(Math.round(num(x) * 1000) / 10 - 1e-6) / 100; }
   function k3(x) { return r3(x).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
   function pad(n) { return ("0" + n).slice(-2); }
   function addDays(ds, n) { var d = new Date(ds + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -70,7 +72,7 @@
     card = norm(card);
     var p = periodOf(card, ym), m = card.method, rate = num(card.rate), sd = card.startDate || "", useStart = !!sd && hasV(card.startCbm);
     ev = (ev || []).filter(function (x) { return x && x.d; }).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
-    var rc = function (x) { return card.r2 ? r2(x) : r3(x); };
+    var rc = function (x) { return card.r2 ? up2(x) : r3(x); };
     /** CBM in store at the end of day D */
     function hold(D) {
       var s = 0;
@@ -93,6 +95,7 @@
       days.forEach(function (x) { x.amount = x.close * rate; storage += x.amount; });
       storage = r3(storage);
       lines.push({ desc: "STORAGE CHARGES " + dmy(p.from) + " TO " + dmy(p.to) + " · CLOSING VOLUME " + k3(cbm.close) + " CBM", qty: r3(sum), unit: "CBM-days", rate: rate, amount: storage,
+        iv: "STORAGE CHARGES\n" + dmy(p.from) + " TO " + dmy(p.to) + "\nCLOSING VOLUME - " + k3(cbm.close) + "CBM", iq: "", ir: "",
         note: days.length + " days · each day's closing CBM × " + k3(rate) + " KD" });
     } else if (m === "week") {
       var w = 0, dayRate = r3(rate / 7);
@@ -103,6 +106,7 @@
         var c1 = rc(hold(d)), am = n >= 7 ? r3(c1 * rate) : r3(c1 * dayRate * n);
         storage += am;
         lines.push({ desc: "STORAGE CHARGES - WEEK " + w + " (" + dmy(d) + " – " + dmy(e2) + ") - " + c1 + " CBM", qty: c1, unit: "CBM", rate: n >= 7 ? rate : r3(dayRate * n), amount: am,
+          iv: "STORAGE CHARGES - WEEK " + w + "\n" + dmy(d) + " TO " + dmy(e2) + (n >= 7 ? "" : " (" + n + " DAYS)") + " - " + c1 + " CBM", iq: c1, ir: n >= 7 ? rate : r3(dayRate * n),
           note: n >= 7 ? c1 + " CBM on " + dmy(d) + " × " + k3(rate) + " KD" : "Short week, " + n + " days: " + c1 + " CBM × " + k3(dayRate) + " KD a day × " + n });
       }
       storage = r3(storage);
@@ -132,6 +136,7 @@
           if (c2 <= 0) break;
           var am2 = r3(c2 * rate); storage += am2;
           lines.push({ desc: "STORAGE CHARGES " + dmy(cs) + " TO " + dmy(addDays(cs, 6)) + " · " + (s.no || "shipment") + " (in " + dmy(s.d) + ") - " + c2 + " CBM", qty: c2, unit: "CBM", rate: rate, amount: am2,
+            iv: "STORAGE CHARGES - " + dmy(cs) + " TO " + dmy(addDays(cs, 6)) + "\n" + (s.no || "SHIPMENT") + " (IN " + dmy(s.d) + ") - " + c2 + " CBM", iq: c2, ir: rate,
             note: "Week from the shipment's day: " + c2 + " CBM × " + k3(rate) + " KD" });
         }
       });
@@ -141,18 +146,21 @@
       var basis = card.basis || "end", q = rc(basis === "max" ? cbm.max : basis === "avg" ? cbm.avg : cbm.close);
       storage = r3(q * rate);
       lines.push({ desc: "STORAGE CHARGES " + dmy(p.from) + " TO " + dmy(p.to) + " - " + q + " CBM", qty: q, unit: "CBM", rate: rate, amount: storage,
+        iv: "STORAGE CHARGES\n" + dmy(p.from) + " TO " + dmy(p.to) + "\nVOLUME - " + q + " CBM", iq: q, ir: rate,
         note: q + " CBM (" + (BASIS.filter(function (b) { return b[0] === basis; })[0] || BASIS[0])[1].toLowerCase() + ") × " + k3(rate) + " KD" });
     } else if (m === "sqm" || m === "shelf") {
       var qq = num(card.qty), un = m === "sqm" ? "SQM" : "shelves";
       storage = r3(qq * rate);
-      lines.push({ desc: "STORAGE CHARGES " + dmy(p.from) + " TO " + dmy(p.to) + " - " + qq + " " + un, qty: qq, unit: un, rate: rate, amount: storage, note: qq + " " + un + " × " + k3(rate) + " KD a month" });
+      lines.push({ desc: "STORAGE CHARGES " + dmy(p.from) + " TO " + dmy(p.to) + " - " + qq + " " + un, qty: qq, unit: un, rate: rate, amount: storage,
+        iv: "STORAGE CHARGES\n" + dmy(p.from) + " TO " + dmy(p.to) + " - " + qq + " " + un.toUpperCase(), iq: qq, ir: rate, note: qq + " " + un + " × " + k3(rate) + " KD a month" });
     }
     var min = 0;
-    if (m && num(card.min) > storage + 1e-9) { min = r3(num(card.min) - storage); lines.push({ desc: "MINIMUM MONTHLY CHARGE (" + k3(card.min) + " KD)", qty: 1, unit: "", rate: min, amount: min, note: "Storage " + k3(storage) + " KD is under the minimum " + k3(card.min) + " KD", min: true }); }
+    if (m && num(card.min) > storage + 1e-9) { min = r3(num(card.min) - storage); lines.push({ desc: "MINIMUM MONTHLY CHARGE (" + k3(card.min) + " KD)", qty: 1, unit: "", rate: min, amount: min, iv: "MINIMUM MONTHLY CHARGE (" + k3(card.min) + " KD)", iq: "", ir: "", note: "Storage " + k3(storage) + " KD is under the minimum " + k3(card.min) + " KD", min: true }); }
     var extras = 0;
     ((card.ex || {})[ym] || []).forEach(function (x, i) {
       var a = r3(num(x.q) * num(x.r)); extras += a;
-      lines.push({ desc: String(x.n || "Extra").toUpperCase() + (num(x.q) !== 1 ? " × " + num(x.q) : ""), qty: num(x.q), unit: "", rate: num(x.r), amount: a, note: "Extra charge", extra: i });
+      lines.push({ desc: String(x.n || "Extra").toUpperCase() + (num(x.q) !== 1 ? " × " + num(x.q) : ""), qty: num(x.q), unit: "", rate: num(x.r), amount: a,
+        iv: String(x.n || "Extra").toUpperCase(), iq: num(x.q) !== 1 ? num(x.q) : "", ir: num(x.q) !== 1 ? num(x.r) : "", note: "Extra charge", extra: i });
     });
     var total = r3(storage + min + extras), inv = (card.inv || {})[ym];
     return { ym: ym, period: p, method: m, rate: rate, lines: lines, storage: storage, min: min, extras: r3(extras), total: total, cbm: cbm, days: days,
@@ -216,7 +224,7 @@
     if (!B.ym) B.ym = ymNow();
     watch();
     var h = '<div class="page-head"><h1>💰 Billing check</h1><p class="sub">Price card of each customer → what the app works out for the month from the goods notes. Only you see this. It only reads – nothing is changed.</p></div>' +
-      '<div class="bl-safe">🔒 Test stage: compare the app\'s amount with the invoice you made. Type your invoice amount on a customer to see the difference.</div>' + monBar();
+      '<div class="bl-safe">🔒 Open a customer → check the amount → “🧾 Make invoice” (EZ-INV, our format, every box editable).</div><div class="row bl-acts"><a class="btn small primary" href="#/binv">🧾 Invoices &amp; payments</a></div>' + monBar();
     if (B.err) return h + '<div class="card"><b>Could not read the price cards.</b><p class="sub">' + e(B.err) + "</p></div>";
     if (!B.loaded) return h + '<div class="card"><p class="sub">Loading…</p></div>';
     var cs = custList().filter(function (c) { return c.active !== false || hasCard(c.id); }).slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
@@ -262,6 +270,9 @@
         return '<div class="bl-ln' + (l.min ? " bl-min" : "") + '"><div class="bl-lm"><b>' + (i + 1) + ". " + e(l.desc) + "</b><span>" + e(l.note || "") +
           (l.extra !== undefined ? ' · <button class="link bad-link" data-bl="exdel" data-v="' + e(cid) + '" data-i="' + l.extra + '">remove</button>' : "") + '</span></div><b class="bl-lk">' + k3(l.amount) + "</b></div>";
       }).join("") + '<div class="bl-ln bl-tot"><div class="bl-lm"><b>Total</b></div><b class="bl-lk">' + k3(r.total) + " KD</b></div></div>";
+    var made = window.EZInvoice ? window.EZInvoice.forPeriod(cid, B.ym) : [];
+    h += '<div class="card bl-mk">' + (made.length ? made.map(function (v) { return '<a class="link" href="#/binv/i/' + e(v.id) + '">✓ ' + e(v.no) + " · " + k3(v.total) + " KD</a>"; }).join("<br>") + "<br>" : "") +
+      '<a class="btn primary" href="#/binv/new/' + e(cid) + "/" + e(B.ym) + '">🧾 ' + (made.length ? "Make another invoice" : "Make invoice") + " for " + e(monName(B.ym)) + "</a></div>";
     h += '<div class="row bl-acts"><button class="btn small" data-bl="extra" data-v="' + e(cid) + '">+ Extra charge</button><button class="btn small" data-bl="xls" data-v="' + e(cid) + '">⬇ Excel (day by day)</button><button class="btn small" data-bl="reload" data-v="' + e(cid) + '">↻ Read again</button></div>';
     h += '<div class="section-title"><h2>CBM in the period</h2></div><div class="bl-kpis"><div><b>' + k3(r.cbm.open) + "</b><span>opening</span></div><div><b>+" + k3(r.cbm.inC) + "</b><span>goods in</span></div><div><b>−" + k3(r.cbm.outC) +
       "</b><span>goods out</span></div><div><b>" + k3(r.cbm.close) + "</b><span>closing</span></div><div><b>" + k3(r.cbm.max) + "</b><span>highest day</span></div><div><b>" + k3(r.cbm.avg) + "</b><span>daily average</span></div></div>";
@@ -363,7 +374,8 @@
     }
   });
 
-  window.EZBill = { calc: calc, norm: norm, periodOf: periodOf };
+  window.EZBill = { calc: calc, norm: norm, periodOf: periodOf, up2: up2, card: card, hasCard: hasCard, result: result, watch: watch, loaded: function () { return B.loaded; },
+    reload: function (cid) { delete B.stock[cid]; loadEv(cid, true); } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {
@@ -371,6 +383,7 @@
         A = window.EZApp;
         if (!can()) return '<div class="card"><p class="sub">Only EZ Management (main account) can open this page.</p></div>';
         var p = parts || [];
+        if (window.EZInvoice) window.EZInvoice.clear();
         return p[1] === "c" && p[2] ? viewOne(decodeURIComponent(p[2]), p[3]) : viewAll();
       }
     },
