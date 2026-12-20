@@ -299,6 +299,55 @@
     var xb = EZBackup.xlsx([{ name: "Booked customers", sub: b.title, rows: rows }]);
     A.saveFile(xb, "Booked-customers-" + b.title.replace(/\W+/g, "-") + ".xlsx");
   }
+  /** 8.9.131: PDF report – warehouse details with %, customers holding CBM / shelves / SQM, booked customers */
+  function shelvesOf(wh, cid) {
+    var s = {};
+    (K.stock || []).forEach(function (b) { if ((b.wh || "") === wh && b.cust === cid && b.loc && num(b.qty) > 0) s[String(b.loc).toUpperCase()] = 1; });
+    return Object.keys(s).length;
+  }
+  function pc(a, b) { return b > 0 ? (a / b * 100).toFixed(1) + "%" : "-"; }
+  function pdfData(S, all) {
+    var T = { c: 0, u: 0, r: 0, un: 0, s: 0, su: 0, L: 0, LO: 0 };
+    S.forEach(function (y) { var o = y.o; T.c += o.total; T.u += o.used; T.r += o.resC; T.un += o.unC; T.s += o.sqm; T.su += o.usedS; T.L += o.locs; T.LO += o.occL; });
+    var av = T.c - T.u - T.r - T.un, secs = [];
+    var kpis = [["Total CBM", f3(T.c)], ["Goods (occupied)", f3(T.u) + " CBM · " + pc(T.u, T.c)], ["Booked, still free", f3(T.r) + " CBM · " + pc(T.r, T.c)], ["Available", f3(av) + " CBM · " + pc(av, T.c)],
+      ["Unavailable", f3(T.un) + " CBM · " + pc(T.un, T.c)], ["Full", pc(T.u + T.r + T.un, T.c)]];
+    if (T.L) kpis.push(["Shelf locations", f0(T.L)], ["Shelves occupied", f0(T.LO) + " · " + pc(T.LO, T.L)]);
+    if (T.s) kpis.push(["Open area SQM", f0(T.s)], ["SQM used", f0(T.su) + " · " + pc(T.su, T.s)]);
+    if (all) secs.push({ title: "BY WAREHOUSE", cols: [["Warehouse", 40, "left"], ["Total CBM", 24, "right"], ["Goods CBM", 24, "right"], ["Booked free", 22, "right"], ["Available", 24, "right"], ["% full", 16, "right"], ["Shelves used", 30, "right"]],
+      rows: S.map(function (y) { var o = y.o; return [y.w.name, f3(o.total), f3(o.used), f3(o.resC), f3(o.avail), o.total ? o.pct.toFixed(1) + "%" : "-", o.locs ? f0(o.occL) + " / " + f0(o.locs) : "-"]; })
+        .concat([["Total", f3(T.c), f3(T.u), f3(T.r), f3(av), pc(T.u + T.r + T.un, T.c), T.L ? f0(T.LO) + " / " + f0(T.L) : "-"]]), boldLast: true });
+    else {
+      var o1 = S[0].o;
+      if (o1.secs.length) secs.push({ title: "SECTIONS (SHELVES)", cols: [["Section", 34, "left"], ["Levels", 22, "left"], ["Shelves", 20, "right"], ["Occupied", 20, "right"], ["Available", 20, "right"], ["% used", 18, "right"], ["CBM", 26, "right"], ["Goods CBM", 22, "right"]],
+        rows: o1.secs.map(function (s) { return [s.name, String(s.levels || ""), f0(s.locs), f0(s.occ), f0(s.av), pc(s.occ, s.locs), s.cbm ? f3(s.cbm) : "-", s.occC != null ? f3(s.occC) : "-"]; }) });
+      if (o1.areas.length) secs.push({ title: "LOADING AREAS", cols: [["Code", 40, "left"], ["Type", 50, "left"], ["Capacity CBM", 30, "right"], ["Allocated", 28, "right"], ["% used", 20, "right"]],
+        rows: o1.areas.map(function (a) { return [a.code + (a.lk ? " (booked)" : ""), a.type, f3(a.cap), f3(a.alloc), pc(a.alloc, a.cap)]; }) });
+    }
+    var cu = [], cT = { c: 0, sh: 0, s: 0 };
+    S.forEach(function (y) { y.o.list.forEach(function (r) { if (num(r.now) <= 0 && !num(r.sqm)) return; var sh = shelvesOf(y.w.id, r.cid); cT.c += num(r.now); cT.sh += sh; cT.s += num(r.sqm);
+      cu.push([r.name || "Customer"].concat(all ? [y.w.name] : []).concat([f3(r.now), pc(num(r.now), T.c), String(sh), r.sqm ? f0(r.sqm) : "-"])); }); });
+    cu.sort(function (a, b) { return num(String(b[all ? 2 : 1]).replace(/,/g, "")) - num(String(a[all ? 2 : 1]).replace(/,/g, "")); });
+    secs.push({ title: "CUSTOMERS HOLDING (GOODS NOW)", cols: [["Customer", all ? 52 : 74, "left"]].concat(all ? [["Warehouse", 28, "left"]] : []).concat([["CBM", 26, "right"], ["% of total", 22, "right"], ["Shelves", 18, "right"], ["SQM", 18, "right"]]),
+      rows: cu.length ? cu.concat([["Total"].concat(all ? [""] : []).concat([f3(cT.c), pc(cT.c, T.c), String(cT.sh), cT.s ? f0(cT.s) : "-"])]) : [], boldLast: true, empty: "No customer goods yet." });
+    var R = bookSum(S);
+    if (R.length) {
+      var bT = R.reduce(function (t, r) { t.n += r.n; t.c += r.cbm; t.g += r.goods; t.f += r.free; t.s += r.sqm; return t; }, { n: 0, c: 0, g: 0, f: 0, s: 0 });
+      secs.push({ title: "BOOKED / LOCKED SHELVES BY CUSTOMER", cols: [["Customer", 46, "left"], ["Reason", 26, "left"], ["Shelves", 16, "right"], ["Booked CBM", 22, "right"], ["% of total", 18, "right"], ["Goods inside", 22, "right"], ["Free", 18, "right"], ["SQM", 14, "right"]],
+        rows: R.map(function (r) { return [r.name + (all ? " (" + r.whs.join(", ") + ")" : ""), r.why.map(function (x) { return /2PL/.test(x) ? "2PL service" : /Booked/.test(x) ? "Booked" : "Other"; }).filter(function (x, i, l) { return l.indexOf(x) === i; }).join(", "), String(r.n), f3(r.cbm), pc(r.cbm, T.c), f3(r.goods), f3(r.free), r.sqm ? f0(r.sqm) : "-"]; })
+          .concat([["Total", "", String(bT.n), f3(bT.c), pc(bT.c, T.c), f3(bT.g), f3(bT.f), bT.s ? f0(bT.s) : "-"]]), boldLast: true,
+        note: "Booked shelves count as used: their free CBM is kept for that customer and is not in Available." });
+    }
+    var u = A.st.user || {};
+    return { title: "WAREHOUSE CAPACITY REPORT", period: (all ? "All warehouses" : S[0].w.name) + " · " + A.fmtDate(A.today ? A.today() : new Date().toISOString().slice(0, 10)),
+      sub: "Customers holding CBM, shelves and SQM · booked shelves", kpis: kpis, sections: secs, by: u.name || "", foot: "Warehouse capacity" };
+  }
+  function capPdf(share) {
+    var S = K.lastS; if (!S || !window.EZPdf) return;
+    var all = K.sel === "all", d = pdfData(all ? S : S.filter(function (y) { return y.w.id === K.sel; }), all);
+    var blob = EZPdf.buildGenMonthly(d).output("blob"), name = "Warehouse capacity " + (all ? "all" : d.period.split(" · ")[0]) + ".pdf";
+    if (share) A.shareFile(blob, name, "Warehouse capacity"); else A.saveFile(blob, name);
+  }
   function lockCard(w, o) {
     if (!o.lkG.length) return "";
     return bookCard([{ w: w, o: o }], false) + '<div class="cd-lah">🔒 LOCKED / BOOKED SHELVES</div><div class="lk-gl">' + o.lkG.map(function (g) {
@@ -363,7 +412,10 @@
       return '<button class="cd-chip' + (w.id === sel ? " on" : "") + '" data-cap="sel" data-v="' + e(w.id) + '">' + (w.id === "all" ? "🏢 " : "🏭 ") + e(w.name) + "</button>";
     }).join("") + "</div>";
     var S = whs.map(function (w) { return { w: w, o: stats(w, rows) }; });
-    if (sel !== "all") { var x = S.filter(function (y) { return y.w.id === sel; })[0]; return '<div class="' + (K.played ? "" : "cd-play") + '">' + h + dash(x.w, x.o) + '<button class="btn block" data-cap="reload">↻ Recalculate now</button></div>'; }
+    K.lastS = S;
+    var pdfB = '<div class="cap-pdf"><button class="btn small" data-cap="pdf">📄 PDF report</button><button class="btn small" data-cap="pdfs">↗ Share PDF</button></div>';
+    if (sel !== "all") { var x = S.filter(function (y) { return y.w.id === sel; })[0]; return '<div class="' + (K.played ? "" : "cd-play") + '">' + h + pdfB + dash(x.w, x.o) + '<button class="btn block" data-cap="reload">↻ Recalculate now</button></div>'; }
+    h += pdfB;
     var T = { c: 0, cu: 0, s: 0, su: 0 };
     S.forEach(function (y) { T.c += y.o.total; T.cu += y.o.used + y.o.unC; T.s += y.o.sqm; T.su += y.o.usedS; });
     h += '<div class="cd"><div class="cd-hero"><div class="cd-sweep"></div><div class="cd-ht"><div><h2>ALL WAREHOUSES</h2><small>CAPACITY & OCCUPANCY</small></div>' + RACK + ring(T.c > 0 ? T.cu / T.c * 100 : 0, "all:pct") + "</div></div>" +
@@ -679,6 +731,7 @@
     var a = el.getAttribute("data-cap"), v = el.getAttribute("data-v");
     if (!own() && ["wh", "xl", "add", "cust"].indexOf(a) >= 0) { A.toast("View only – only EZ Management changes this"); return; }
     if (a === "bkxls") { bkXls(); return; }
+    if (a === "pdf" || a === "pdfs") { capPdf(a === "pdfs"); return; }
     if (/^lk/.test(a)) {
       var wv = el.getAttribute("data-w") || K.lk.wh, back = function () { K.lk.sel = {}; K.played = true; A.refresh(); };
       if (a === "lkinfo") { K.played = true; L8() && L8().lockInfo(wv, v, back); return; }

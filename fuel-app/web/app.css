@@ -3509,3 +3509,4 @@ button.cd-cs{font:inherit;cursor:pointer;width:100%}button.cd-cc{font:inherit;cu
 .bk-n b{font-size:14px}.bk-n b.ok{color:#15803d}.bk-n b.sq{color:#6d28d9}
 .bk-t{border-left-color:#111;background:rgba(124,58,237,.07)}
 @media (max-width:420px){.bk-tot{grid-template-columns:repeat(2,1fr)}}
+.cap-pdf{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
