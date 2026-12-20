@@ -1606,8 +1606,8 @@
       } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
       return;
     }
-    var rows = [["Warehouse", "Shelf", "Item", "Item code", "Package", "Pallet IDs", "Qty", "CBM", "SQM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
-    d.whs.forEach(function (w) { w.custs.forEach(function (cc) { cc.list.forEach(function (b) { var lm = EZInv.lastMove(b); rows.push([w.name, b.loc || "", b.desc, b.sku || "", pkgName(b.pkg), (b.pids || []).join(", "), EZInv.fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, EZInv.sqmB(b), b.first, EZInv.ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
+    var rows = [["Warehouse", "Shelf", "Item code", "Item", "Package", "Pallet IDs", "Qty", "CBM", "SQM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
+    d.whs.forEach(function (w) { w.custs.forEach(function (cc) { cc.list.forEach(function (b) { var lm = EZInv.lastMove(b); rows.push([w.name, b.loc || "", b.sku || "", b.desc, pkgName(b.pkg), (b.pids || []).join(", "), EZInv.fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, EZInv.sqmB(b), b.first, EZInv.ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
     var mvs = [["Date", "Time", "No", "From warehouse", "To warehouse", "Item", "From shelf", "To shelf", "Qty", "CBM", "By", "Status"]];
     (EZInv.trsFor ? EZInv.trsFor(cid) : []).forEach(function (t) { (t.lines || []).forEach(function (l) { mvs.push([t.date, t.time || "", t.no || "", t.fromWhName || "", t.toWhName || "", l.desc || "", l.fromLoc || "", l.toLoc || "", EZInv.fq(EZInv.units(l), l.per), l.cbm, t.createdByName || "", t.status || ""]); }); });
     var xb = window.EZBackup.xlsx([{ name: "Goods now", rows: EZInv.pickCols(rows, op) }, { name: "Moves", rows: EZInv.pickCols(mvs, op) }]);

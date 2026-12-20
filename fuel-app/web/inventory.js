@@ -764,8 +764,8 @@
     if (!window.EZBackup) return;
     var sheets = [];
     var rowsNow = stockRows(), sm = sums(rowsNow);
-    var stock = [["Customer", "Warehouse", "Item", "Item code", "Package", "Location", "Pallet IDs", "Qty", "CBM", "SQM", "MFG date", "Expiry date", "Days left", "First IN", "Last move"]].concat(sortB(rowsNow).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
-      return [b.custName, whName(b.wh), b.desc, b.sku || "", pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, (b.pids || []).join(", "), fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, sqmB(b), b.mfg || "", b.exp || "", b.exp ? daysTo(b.exp) : "", b.first, b.last];
+    var stock = [["Customer", "Warehouse", "Item code", "Item", "Package", "Location", "Pallet IDs", "Qty", "CBM", "SQM", "MFG date", "Expiry date", "Days left", "First IN", "Last move"]].concat(sortB(rowsNow).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
+      return [b.custName, whName(b.wh), b.sku || "", b.desc, pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, (b.pids || []).join(", "), fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, sqmB(b), b.mfg || "", b.exp || "", b.exp ? daysTo(b.exp) : "", b.first, b.last];
     }));
     var byC = [["Customer", "Items", "Qty", "CBM", "Warehouses"]].concat(sm.custs.map(function (x) { return [x.name, x.items, r3(x.qty), r3(x.cbm), Object.keys(x.whs).map(whName).join(", ")]; }));
     var byW = [["Warehouse", "Customers", "Items", "Qty", "CBM"]].concat(sm.whs.map(function (x) { return [x.name, Object.keys(x.custs).length, x.items, r3(x.qty), r3(x.cbm)]; }));
@@ -774,8 +774,8 @@
       var sumW = [["Warehouse", "Customers", "Shelves used", "Items", "Qty", "CBM", "Oldest goods (date)", "Oldest (days)", "Moves (30 days)"]].concat(wd.whs.map(function (w) { return [w.name, w.custs.length, w.shelves, w.items, r3(w.qty), r3(w.cbm), w.oldest, ageDays(w.oldest), w.moves.length]; }))
         .concat([["Total", Object.keys(wd.tot.custs).length, "", wd.tot.items, r3(wd.tot.qty), r3(wd.tot.cbm), "", "", ""]]);
       var mx = [["Customer"].concat(wd.whs.map(function (w) { return w.name + " CBM"; })).concat(["Total CBM", "Total qty"])].concat(wd.matrix.map(function (r) { return [r.name].concat(wd.whs.map(function (w) { return r3(r.by[w.id] || 0); })).concat([r3(r.cbm), r3(r.qty)]); }));
-      var det = [["Warehouse", "Customer", "Shelf", "Item", "Item code", "Package", "Pallet IDs", "Qty", "CBM", "SQM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
-      wd.whs.forEach(function (w) { w.custs.forEach(function (c) { c.list.forEach(function (b) { var lm = lastMove(b); det.push([w.name, c.name, b.loc || "", b.desc, b.sku || "", pkgName(b.pkg), (b.pids || []).join(", "), fq(b.qty, b.per), r3(b.cbm), sqmB(b), b.first, ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
+      var det = [["Warehouse", "Customer", "Shelf", "Item code", "Item", "Package", "Pallet IDs", "Qty", "CBM", "SQM", "Received", "Days in store", "Expiry", "Last move", "Moved from"]];
+      wd.whs.forEach(function (w) { w.custs.forEach(function (c) { c.list.forEach(function (b) { var lm = lastMove(b); det.push([w.name, c.name, b.loc || "", b.sku || "", b.desc, pkgName(b.pkg), (b.pids || []).join(", "), fq(b.qty, b.per), r3(b.cbm), sqmB(b), b.first, ageDays(b.first), b.exp || "", lm ? lm.date : "", lm ? lm.from || "" : ""]); }); }); });
       var mvs = [["Date", "Time", "No", "Customer", "From warehouse", "To warehouse", "Item", "From shelf", "To shelf", "Qty", "CBM", "By"]], seen = {};
       wd.whs.forEach(function (w) { w.moves.forEach(function (t) { if (seen[t.id]) return; seen[t.id] = 1; (t.lines || []).forEach(function (l) { mvs.push([t.date, t.time || "", t.no || "", t.customerName || "", t.fromWhName || whName(t.fromWh), t.toWhName || whName(t.toWh), l.desc || "", l.fromLoc || "", l.toLoc || "", fq(units(l), l.per), r3(l.cbm), t.createdByName || ""]); }); }); });
       sheets = [{ name: "Summary", rows: pickCols(sumW, op) }].concat(volCols(op).cbm ? [{ name: "Customers x warehouse", rows: mx }] : []).concat([{ name: "Details", rows: pickCols(det, op) }, { name: "Moves 30 days", rows: pickCols(mvs, op) }]);

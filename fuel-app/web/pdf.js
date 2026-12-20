@@ -2964,26 +2964,28 @@
           .concat(dd.sums.whs.length > 1 ? [["Total", String(dd.custs.length), String(all.length), invQ(tq)].concat(vv(tc, ts))] : []), { boldLast: dd.sums.whs.length > 1 }) + 6;
       if (y > 250) { doc.addPage(); y = 16; }
     }
-    var codeH = function () { return (S.sku ? [["Item code", 24]] : []).concat(S.pid ? [["Pallet ID", 30]] : []); };
-    var codeV = function (b) { return (S.sku ? [b.sku || "-"] : []).concat(S.pid ? [pidTxt(b)] : []); };
+    // 8.9.121 (owner): Item code comes before the item / description, Pallet ID after it
+    var skuH = function () { return S.sku ? [["Item code", 24]] : []; }, skuV = function (b) { return S.sku ? [b.sku || "-"] : []; };
+    var codeH = function () { return S.pid ? [["Pallet ID", 30]] : []; };
+    var codeV = function (b) { return S.pid ? [pidTxt(b)] : []; };
     var vol = function (b) { return (S.cbm ? [num(b.cbm, 3)] : []).concat(S.sqm ? [sqmTxt(b)] : []); };
     if (dd.byLoc) {
       if (y > 250) { doc.addPage(); y = 16; }
       section(doc, "STOCK BY LOCATION", y);
-      var lc = layCols([["Location", 24], ["Warehouse", 24], ["Customer", 28, "left"], ["Item", 40, "left"]].concat(codeH()).concat([["Qty", 18, "right"]]).concat(vh()), 3, 34);
+      var lc = layCols([["Location", 24], ["Warehouse", 24], ["Customer", 28, "left"]].concat(skuH()).concat([["Item", 40, "left"]]).concat(codeH()).concat([["Qty", 18, "right"]]).concat(vh()), S.sku ? 4 : 3, 34);
       y = table(doc, y + 2, lc,
-        all.map(function (b) { return [b.loc || "—", o.whName(b.wh), b.custName || "", (b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")"].concat(codeV(b)).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
-          .concat([["", "", "", "Total"].concat(codeV({}).map(function () { return ""; })).concat([invQ(tq)]).concat(vv(tc, ts))]), { boldLast: true, wrap: S.pid }) + 2;
+        all.map(function (b) { return [b.loc || "—", o.whName(b.wh), b.custName || ""].concat(skuV(b)).concat([(b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")"]).concat(codeV(b)).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
+          .concat([["", "", ""].concat(skuV({}).map(function () { return ""; })).concat(["Total"]).concat(codeV({}).map(function () { return ""; })).concat([invQ(tq)]).concat(vv(tc, ts))]), { boldLast: true, wrap: S.pid }) + 2;
     } else {
       dd.custs.forEach(function (c) {
         if (y > 250) { doc.addPage(); y = 16; }
         section(doc, c.name || "", y);
         var q = 0, cb = 0;
         c.list.forEach(function (b) { q += b.qty; cb += b.cbm; });
-        var cols = layCols([["Item", 60, "left"]].concat(codeH()).concat([["Package", 26, "left"], ["Location", 24]]).concat(oneWh ? [] : [["Warehouse", 24]]).concat([["Qty", 18, "right"]]).concat(vh()), 0, 40);
+        var cols = layCols(skuH().concat([["Item", 60, "left"]]).concat(codeH()).concat([["Package", 26, "left"], ["Location", 24]]).concat(oneWh ? [] : [["Warehouse", 24]]).concat([["Qty", 18, "right"]]).concat(vh()), S.sku ? 1 : 0, 40);
         y = table(doc, y + 2, cols,
-          c.list.map(function (b) { return [b.desc || ""].concat(codeV(b)).concat([o.pkgName(b.pkg) + (b.per > 1 ? " of " + b.per : ""), b.loc || "—"]).concat(oneWh ? [] : [o.whName(b.wh)]).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
-            .concat([["Total " + (c.name || "")].concat(codeV({}).map(function () { return ""; })).concat(["", ""]).concat(oneWh ? [] : [""]).concat([invQ(q)]).concat(vv(cb, sqmSum(c.list)))]), { boldLast: true, wrap: S.pid }) + 6;
+          c.list.map(function (b) { return skuV(b).concat([b.desc || ""]).concat(codeV(b)).concat([o.pkgName(b.pkg) + (b.per > 1 ? " of " + b.per : ""), b.loc || "—"]).concat(oneWh ? [] : [o.whName(b.wh)]).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
+            .concat([skuV({}).map(function () { return ""; }).concat(["Total " + (c.name || "")]).concat(codeV({}).map(function () { return ""; })).concat(["", ""]).concat(oneWh ? [] : [""]).concat([invQ(q)]).concat(vv(cb, sqmSum(c.list)))]), { boldLast: true, wrap: S.pid }) + 6;
       });
     }
     invEnd(doc, y, o, "Stock is worked out from all Goods IN and OUT notes recorded in the app." + (S.sqm ? " SQM = length x width of each package x qty (lines without sizes show -)." : ""));
@@ -3029,16 +3031,16 @@
         doc.text(String(c.name || ""), M, y + 4);
         doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
         doc.text(c.shelves + " shelves · " + invQ(c.qty) + " pcs" + volTxt(c.cbm, c.list).replace(/  ·  /g, " · ") + " · since " + d(c.first), M + W, y + 4, { align: "right" });
-        var cols = layCols([["Shelf", 22], ["Item", 50, "left"]].concat(S.sku ? [["Item code", 22]] : []).concat(S.pid ? [["Pallet ID", 28]] : []).concat([["Qty", 16, "right"]]).concat(vh(18))
-          .concat([["Received", 19], ["Days", 11, "right"]]).concat(S.sku || S.pid ? [] : [["Last move", 30, "left"]]), 1, 36);
+        var cols = layCols([["Shelf", 22]].concat(S.sku ? [["Item code", 22]] : []).concat([["Item", 50, "left"]]).concat(S.pid ? [["Pallet ID", 28]] : []).concat([["Qty", 16, "right"]]).concat(vh(18))
+          .concat([["Received", 19], ["Days", 11, "right"]]).concat(S.sku || S.pid ? [] : [["Last move", 30, "left"]]), S.sku ? 2 : 1, 36);
         y = table(doc, y + 6, cols,
           c.list.map(function (b) {
             var lm = o.lastMove(b), pids = (b.pids || []).length;
-            return [b.loc || "-", (b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")" + (b.exp ? " exp " + d(b.exp) : "") + (!S.pid && pids ? " · " + pids + (pids === 1 ? " pallet" : " pallets") : "")]
-              .concat(S.sku ? [b.sku || "-"] : []).concat(S.pid ? [pidTxt(b)] : []).concat([o.fq(b.qty, b.per)])
+            return [b.loc || "-"].concat(S.sku ? [b.sku || "-"] : []).concat([(b.desc || "") + " (" + (o.pkgName(b.pkg) || "") + ")" + (b.exp ? " exp " + d(b.exp) : "") + (!S.pid && pids ? " · " + pids + (pids === 1 ? " pallet" : " pallets") : "")])
+              .concat(S.pid ? [pidTxt(b)] : []).concat([o.fq(b.qty, b.per)])
               .concat(S.cbm ? [num(b.cbm, 3)] : []).concat(S.sqm ? [sqmTxt(b)] : []).concat([d(b.first), String(o.ageDays(b.first))])
               .concat(S.sku || S.pid ? [] : [lm ? d(lm.date) + " from " + (lm.from || "") : "-"]);
-          }).concat([["", "Total " + (c.name || "")].concat(S.sku ? [""] : []).concat(S.pid ? [""] : []).concat([invQ(c.qty)]).concat(vv(c.cbm, c.list)).concat(["", ""]).concat(S.sku || S.pid ? [] : [""])]), { boldLast: true, wrap: S.pid }) + 5;
+          }).concat([[""].concat(S.sku ? [""] : []).concat(["Total " + (c.name || "")]).concat(S.pid ? [""] : []).concat([invQ(c.qty)]).concat(vv(c.cbm, c.list)).concat(["", ""]).concat(S.sku || S.pid ? [] : [""])]), { boldLast: true, wrap: S.pid }) + 5;
       });
       if (w.moves.length) {
         room(24);
