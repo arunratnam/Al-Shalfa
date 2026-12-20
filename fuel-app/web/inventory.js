@@ -712,18 +712,27 @@
   function skuOk() { return !!(window.EZWh && EZWh.itemsOn && EZWh.itemsOn()); }
   function repOpts(title, cb) {
     A = A || window.EZApp;
-    var o = optGet(), V = [["cbm", "📦 CBM"], ["sqm", "⬛ SQM"], ["both", "CBM + SQM"], ["none", "Qty only"]];
-    A.sheet('<h2>' + A.esc(title) + '</h2><p class="sub">Choose what the report shows.</p>' +
-      '<div class="field"><label>Volume</label><div class="chips" data-so="vol" style="flex-wrap:wrap">' + V.map(function (v) { return '<button type="button" class="chip' + (o.vol === v[0] ? " on" : "") + '" data-v="' + v[0] + '">' + v[1] + "</button>"; }).join("") + "</div></div>" +
+    var o = optGet(), sel = { cbm: o.vol === "cbm" || o.vol === "both", sqm: o.vol === "sqm" || o.vol === "both" };
+    function chip(k, t) { return '<button type="button" class="chip' + (sel[k] ? " on" : "") + '" data-so="v" data-v="' + k + '">' + (sel[k] ? "✓ " : "") + t + "</button>"; }
+    function volChips() { return chip("cbm", "📦 CBM") + chip("sqm", "⬛ SQM"); }
+    A.sheet('<h2>' + A.esc(title) + '</h2><p class="sub">Choose what the report shows – tick as many as you want.</p>' +
+      '<button type="button" class="btn small" data-so="all" style="margin-bottom:10px">☑ Select all</button>' +
+      '<div class="field"><label>Volume (qty is always shown)</label><div class="chips" data-so="vol" style="flex-wrap:wrap">' + volChips() + "</div></div>" +
       '<div class="field"><label>Columns</label>' +
       (skuOk() ? '<label class="check"><input type="checkbox" data-so="sku"' + (o.sku ? " checked" : "") + "> Item code (SKU)</label>" : "") +
       '<label class="check"><input type="checkbox" data-so="pid"' + (o.pid ? " checked" : "") + "> Pallet ID</label></div>" +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" data-so="go">Make report</button></div>',
       function (sh, close) {
         sh.addEventListener("click", function (ev) {
-          var c = ev.target.closest(".chip"); if (c && c.parentNode.getAttribute("data-so") === "vol") { o.vol = c.getAttribute("data-v"); sh.querySelectorAll('[data-so="vol"] .chip').forEach(function (x) { x.classList.toggle("on", x === c); }); return; }
+          var c = ev.target.closest('[data-so="v"]');
+          if (c) { var k = c.getAttribute("data-v"); sel[k] = !sel[k]; sh.querySelector('[data-so="vol"]').innerHTML = volChips(); return; }
+          if (ev.target.closest('[data-so="all"]')) {
+            sel.cbm = sel.sqm = true; sh.querySelector('[data-so="vol"]').innerHTML = volChips();
+            sh.querySelectorAll('input[data-so="sku"], input[data-so="pid"]').forEach(function (x) { x.checked = true; }); return;
+          }
           if (!ev.target.closest('[data-so="go"]')) return;
           var sk = sh.querySelector('[data-so="sku"]'), pd = sh.querySelector('[data-so="pid"]');
+          o.vol = sel.cbm && sel.sqm ? "both" : sel.cbm ? "cbm" : sel.sqm ? "sqm" : "none";
           o.sku = sk ? sk.checked : o.sku; o.pid = pd ? pd.checked : false;
           try { localStorage.setItem(OPT_KEY, JSON.stringify(o)); } catch (e) {}
           close();
