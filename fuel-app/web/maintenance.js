@@ -1521,7 +1521,7 @@
     return (T.pays || []).filter(function (x) { return (x.date || "").indexOf(period) === 0 && Number(x.amount) > 0; }).map(function (x) {
       return { ref: x.jobNo || "", date: x.date, paidOn: x.date, kind: "Facility maintenance", category: "Facility maintenance" + (x.service ? " (service)" : ""), who: x.paidTo || "", plate: "",
         place: x.placeName || "", desc: (x.title || "") + (x.placeName ? " · " + x.placeName : ""), method: (x.method || "") + (x.ref ? " · " + x.ref : ""), approvedBy: "Owner", paidBy: x.by || "",
-        receipts: (x.photos || []).length, confirmed: "", status: "paid", amount: Number(x.amount) || 0, paid: true };
+        receipts: (x.photos || []).length, confirmed: "", status: "paid", amount: Number(x.amount) || 0, paid: true, wh: x.place || "" };
     });
   }
   window.EZMaint = { counts: function () { return counts(); }, paidRows: paidRows };

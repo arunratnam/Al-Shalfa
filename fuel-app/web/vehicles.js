@@ -464,19 +464,19 @@
       var paid = x.status === "paid";
       return { ref: x.no || "", date: x.date, paidOn: paid ? day(x.paidAt) : "", kind: "Staff expense", category: x.category || "Other", who: x.ownerName || "", plate: x.plate || "", place: x.place || "",
         desc: x.desc || "", method: paid ? (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") : "", approvedBy: x.approvedBy || "", verifiedBy: x.verifiedBy || "", paidBy: x.paidBy || "",
-        receipts: (x.photoIds || []).length, confirmed: paid ? (x.receivedAt ? "Yes " + A.fmtDate(day(x.receivedAt)) : "Not yet") : "", no: x.no || "",
+        receipts: (x.photoIds || []).length, confirmed: paid ? (x.receivedAt ? "Yes " + A.fmtDate(day(x.receivedAt)) : "Not yet") : "", no: x.no || "", wh: x.wh || (x.vehicleId ? "veh" : ""),
         status: x.status, amount: Number(paid ? x.paidAmount || x.amount : x.amount) || 0, paid: paid };
     });
     var maint = V.maint.filter(function (m) { return inP(m.date) && Number(m.cost) > 0; }).map(function (m) {
       return { ref: "VM-" + String(m.id || "").slice(0, 6).toUpperCase(), date: m.date, paidOn: m.date, kind: "Vehicle maintenance", category: "Vehicle: " + (m.kind || "Other"), who: m.workshop || "", plate: m.plate || "", place: m.workshop || "",
-        desc: (m.notes || m.kind || "") , method: "", approvedBy: "", paidBy: m.createdBy || "", receipts: (m.photoIds || []).length, confirmed: "", no: "", status: "recorded", amount: Number(m.cost) || 0, paid: true };
+        desc: (m.notes || m.kind || "") , method: "", approvedBy: "", paidBy: m.createdBy || "", receipts: (m.photoIds || []).length, confirmed: "", no: "", status: "recorded", amount: Number(m.cost) || 0, paid: true, wh: "veh" };
     });
     // fuel claims paid in the period (paid date), rent paid (only for people who may see the rent), facility maintenance paid (main EZ Management account)
     var fuel = ((A.st && A.st.all) || []).filter(function (c) { return c.status === "paid" && c.paidAt && inP(day(c.paidAt)); }).map(function (c) {
       var n = (c.totals && c.totals.count) || (c.billIds || []).length || 0;
       return { ref: c.claimNo || "", date: c.submissionDate || day(c.submittedAt) || day(c.paidAt), paidOn: day(c.paidAt), kind: "Fuel", category: "Fuel claims (paid)", who: c.driverName || "", plate: c.vehicle || "", place: "",
         desc: "Fuel claim · " + n + " bills" + (c.totals && c.totals.litres ? " · " + (Math.round(c.totals.litres * 100) / 100) + " L" : ""), method: c.paidRef ? "Ref " + c.paidRef : "", approvedBy: c.approvedBy || "", verifiedBy: c.verifiedBy || "", paidBy: c.paidBy || "",
-        receipts: n, confirmed: "", no: c.claimNo || "", status: "paid", amount: Number(c.paidAmount || c.amountApproved || (c.totals && c.totals.amount)) || 0, paid: true };
+        receipts: n, confirmed: "", no: c.claimNo || "", wh: "veh", status: "paid", amount: Number(c.paidAmount || c.amountApproved || (c.totals && c.totals.amount)) || 0, paid: true };
     });
     var rent = window.EZRent && window.EZRent.paidRows ? window.EZRent.paidRows(period) : [];
     var fac = window.EZMaint && window.EZMaint.paidRows ? window.EZMaint.paidRows(period) : [];
@@ -578,12 +578,19 @@
       '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
       vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
       A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id) +
-      '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", "") + "</div>" +
+      '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", "") + "</div>" + whField(x.wh || "") +
       '<div class="field" data-f="desc"><label for="f-desc">What happened / what was bought</label><textarea id="f-desc" name="desc" placeholder="e.g. Front tyre puncture on the 6th Ring Road, repaired at the roadside">' + e(x.desc || "") + "</textarea></div></div>" +
       photoBox(true) + '<div id="v-msg" class="banner bad" hidden></div>' +
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/exp/x/" + e(id) : "#/exp") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save and send again" : "Send for approval") + "</button></div></form>";
   }
 
+  /** 8.9.118 audit: every expense says which warehouse / cost centre it is for (needed from 1 Jan 2027) */
+  var WH_FROM = "2027-01-01";
+  function whOpts() { return ((A.tcfg && A.tcfg().warehouses) || []).map(function (w) { return [w.id, w.name]; }).concat([["office", "Office / general"], ["accom", "Staff accommodation"], ["veh", "Vehicles"]]); }
+  function whField(v) {
+    return '<div class="field" data-f="wh"><label for="f-wh">🏢 For which warehouse?</label><select id="f-wh" name="wh" data-nosearch><option value="">Choose…</option>' +
+      whOpts().map(function (o) { return '<option value="' + e(o[0]) + '"' + (o[0] === v ? " selected" : "") + ">" + e(o[1]) + "</option>"; }).join("") + "</select></div>";
+  }
   /** 8.9.104 petty cash holders choose where the money came from; petty cash = a bill of that fund (claimed from petty cash, not a staff expense) */
   function pcFrom(id) {
     var fs = !id && window.EZPetty && window.EZPetty.myFunds ? window.EZPetty.myFunds() : [];
@@ -713,6 +720,7 @@
     if (!(Number(v.amount) > 0)) bad.push("the amount");
     if (!v.desc) bad.push("what happened / what was bought");
     if (VEH_CATS.indexOf(v.category) >= 0 && !v.vehicleId) bad.push("the vehicle");
+    if (!v.wh && v.date >= WH_FROM) bad.push("the warehouse it is for");
     if (!V.keep.length && !V.ph.length) bad.push("at least one photo as proof (receipt, or the repair / damage if there is no receipt)");
     if (bad.length) return fail("Please add " + bad.join(", ") + ".");
     var veh = findV(v.vehicleId), u = user();
@@ -727,7 +735,7 @@
     uploadAll(btn).then(function (ids) {
       btn.textContent = "Sending…";
       var data = { date: v.date, category: v.category, vehicleId: v.vehicleId || "", plate: veh ? veh.plate : "", odometer: num(v.odometer), amount: Math.round(Number(v.amount) * 1000) / 1000,
-        place: v.place, desc: v.desc, photoIds: ids, updatedAt: now() };
+        place: v.place, desc: v.desc, wh: v.wh || "", photoIds: ids, updatedAt: now() };
       if (id) {
         var x = findX(id);
         data.status = "submitted";
@@ -892,7 +900,7 @@
   function needAttention() { return V.vehicles.filter(function (v) { return v.active !== false && alerts(v).length; }); }
 
   window.EZVeh = {
-    FUELS: FUELS, fuelName: fuelName,
+    FUELS: FUELS, fuelName: fuelName, reportData: function (p) { A = A || window.EZApp; return reportData(p); }, whOpts: function () { return whOpts(); },
     list: function () { return V.vehicles.filter(function (v) { return v.active !== false; }).sort(function (a, b) { return (a.plate || "").localeCompare(b.plate || ""); }); },
     find: function (id) { return findV(id); },
     mine: function () { return myVehicle(); },

@@ -1,0 +1,706 @@
+/*
+ * 8.9.118 Company expenses & audit (owner: "from Jan we need to build a complete audit – every single expense covered, warehouse wise").
+ * More → "Company expenses & audit" (#/au). Who: the main EZ Management account and the people he lists on the 🔒 Access tab
+ * (auditcfg/main.uids); managers / admins see and check the non-private ones (salaries and staff costs stay private).
+ *   auditcfg/main   {uids [], names {uid: name}, locks {ym: {at, by, byUid, total, paid, n, byWh {name: KD}}}, log [{at, by, text}]}
+ *   coexp/{id}      CE-YYYY-NNNN {cat, catName, sub, wh, whName, date (paid / bill date), ym (the month it is for), staffUid, staffName,
+ *                    payee, invNo, amount, sal {basic, allow, ot, ded}, desc, photoIds [], priv, status submitted → checked (manager, never own)
+ *                    → approved (main EZ Management) → paid (method, ref) | returned | rejected, byUid, byName, at, updatedAt,
+ *                    checked/approved/paid By / ByUid / At, note, history [{at, by, byUid, act, note, ch [[field, old, new]]}]}
+ *                    – private ones (salary, staff costs) skip the manager step (start as checked)
+ *   coexpphotos/{id} {data, ownerUid, createdAt, priv} – bill / salary sheet photos (1–6 required)
+ * Rules: auditOk() = main owner or listed; a closed month (auditcfg/main.locks[ym]) refuses every add / change; history only grows; no delete.
+ * The audit report = everything paid in a month / year, warehouse wise: staff expenses, petty cash, fuel claims, vehicle maintenance,
+ * facility maintenance, accommodation rent, generator diesel + services, agent commission and these company expenses.
+ */
+(function () {
+  "use strict";
+  var A = null;
+  var U = { ok: false, cfg: null, list: [], loaded: false, mode: "", unsub: [], cfgOff: null, retry: null, started: false, mainUid: "",
+    tab: "todo", lm: "", rep: "", wh: "all", ph: [], keep: [], phC: {}, src: {}, err: "" };
+  var CATS = [
+    ["salary", "💼 Salary", true],
+    ["staff", "🪪 Staff costs – visa, residency, medical, ticket, end of service", true],
+    ["elec", "💡 Electricity / water"],
+    ["phone", "📞 Phone / internet"],
+    ["supplier", "🏭 Supplier bill (pallets, materials, repairs …)"],
+    ["hire", "🏗️ Container / forklift / crane hire"],
+    ["food", "🍽️ Food for overtime staff"],
+    ["clean", "🧹 Cleaning / security"],
+    ["gov", "🏛️ Insurance / government fees"],
+    ["other", "✏️ Other"]
+  ];
+  var STAFF_SUB = ["Visa", "Residency", "Medical / insurance", "Air ticket", "End of service", "Other"];
+  var METHODS = ["Bank transfer", "Cash", "Cheque", "WAMD", "Link"];
+  var ST = { submitted: ["⏳ Waiting for manager check", "warn"], checked: ["👀 Checked – waiting for EZ Management", "warn"], approved: ["✔ Approved – to pay", "good"],
+    paid: ["✅ Paid", "good"], returned: ["↩ Returned", "bad"], rejected: ["❌ Rejected", "bad"] };
+  var MAXPH = 6;
+
+  function e(s) { return A.esc(s); }
+  function num(x) { return Number(x) || 0; }
+  function r3(x) { return Math.round(num(x) * 1000) / 1000; }
+  function kd3(x) { var v = r3(x); return (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
+  function db() { return A.S.db(); }
+  function me() { return A.st.user || {}; }
+  function FV() { return firebase.firestore.FieldValue; }
+  function ymNow() { return A.today().slice(0, 7); }
+  function live() { var u = me(); return !!(u.uid && !u.pending && u.active !== false); }
+  function isMain() { return !!(A && A.isMainOwner && A.isMainOwner()); }
+  function mgr() { return !!(A && A.canApprove && A.canApprove()); }
+  function aOk() { return isMain() || U.ok; }
+  function can() {
+    A = A || window.EZApp;
+    if (!A || !live()) return false;
+    if (isMain() && !U.ok) { U.ok = true; watchData(); } // EZ Management's details may arrive after the start
+    return aOk() || mgr();
+  }
+  function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the month may be closed, or the new Firebase rules are not published yet (tell EZ Management)." : m; }
+  function back(h, l) { return '<a class="link back-link" href="' + h + '">← ' + l + "</a>"; }
+  function cat(k) { return CATS.filter(function (c) { return c[0] === k; })[0] || CATS[CATS.length - 1]; }
+  function catShort(k) { return cat(k)[1].replace(/^\S+\s/, "").replace(/ – .*/, "").replace(/ \(.*/, ""); }
+  function isPriv(k) { return !!cat(k)[2]; }
+  function places() {
+    return (window.EZVeh && window.EZVeh.whOpts ? window.EZVeh.whOpts() : ((A.tcfg().warehouses || []).map(function (w) { return [w.id, w.name]; })
+      .concat([["office", "Office / general"], ["accom", "Staff accommodation"], ["veh", "Vehicles"]])));
+  }
+  function normWh(id) { return id === "other" ? "office" : id || ""; }
+  function plName(id) { id = normWh(id); if (!id) return "No warehouse given"; var p = places().filter(function (x) { return x[0] === id; })[0]; return p ? p[1] : id; }
+  function locks() { return (U.cfg && U.cfg.locks) || {}; }
+  function lockOf(ym) { return locks()[ym] || null; }
+  function item(id) { return U.list.filter(function (x) { return x.id === id; })[0] || null; }
+  function stChip(x) { var s = ST[x.status] || [x.status, ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
+  function monName(ym) { return ym && ym.length === 7 ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : ym || ""; }
+  function hist(act, note, ch) { var h = { at: Date.now(), by: me().name || "", byUid: me().uid || "", act: act }; if (note) h.note = note; if (ch && ch.length) h.ch = ch; return h; }
+  function staffList() {
+    return (A.st.users || []).filter(function (u) { return u.uid && !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+  }
+  function userName(uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? u.name || "" : ""; }
+
+  /* ---------- who does what ---------- */
+  function myStep(x) {
+    var mine = x.byUid === me().uid;
+    if (x.status === "returned" && mine) return "fix";
+    if (x.status === "submitted" && !x.priv && mgr() && !isMain() && !mine) return "check";
+    if (x.status === "checked" && isMain()) return "approve";
+    if (x.status === "approved" && aOk()) return "pay";
+    return "";
+  }
+  function todo() { return U.list.filter(function (x) { return !!myStep(x); }); }
+  function canEdit(x) {
+    if (lockOf(x.ym)) return false;
+    if (isMain()) return x.status !== "paid" && x.status !== "rejected";
+    return x.byUid === me().uid && (x.status === "submitted" || x.status === "returned" || (x.priv && x.status === "checked"));
+  }
+
+  /* ---------- data ---------- */
+  function unsubAll() { U.unsub.forEach(function (f) { try { f(); } catch (x) {} }); U.unsub = []; }
+  function watchData() {
+    var mode = aOk() ? "all" : mgr() ? "mgr" : "";
+    if (mode === U.mode) return;
+    unsubAll(); U.mode = mode; U.loaded = false; U.list = []; U.err = "";
+    if (!mode) return;
+    var q = mode === "all" ? db().collection("coexp") : db().collection("coexp").where("priv", "==", false);
+    U.unsub.push(q.onSnapshot(function (s) {
+      U.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      U.loaded = true; A.refresh();
+    }, function (er) { U.loaded = true; U.err = errText(er); A.refresh(); }));
+  }
+  function watchCfg() {
+    if (U.cfgOff) return;
+    U.cfgOff = db().collection("auditcfg").doc("main").onSnapshot(function (s) {
+      U.cfg = s.exists ? s.data() : { uids: [], locks: {} };
+      U.ok = isMain() || (U.cfg.uids || []).indexOf(me().uid) >= 0;
+      watchData(); A.refresh();
+    }, function () {
+      // not on the list (managers): only the non-private ones; look again every 2 minutes in case EZ Management adds this person
+      U.cfgOff = null; U.cfg = null; U.ok = false; watchData();
+      clearTimeout(U.retry); U.retry = setTimeout(watchCfg, 120000);
+    });
+  }
+  function start() {
+    A = window.EZApp;
+    if (U.started || !live()) return;
+    U.started = true;
+    db().collection("settings").doc("appcfg").get().then(function (s) { U.mainUid = (s.exists && s.data().mtOwner) || ""; }).catch(function () {});
+    watchCfg(); watchData();
+  }
+  function stop() {
+    unsubAll(); if (U.cfgOff) { try { U.cfgOff(); } catch (x) {} } U.cfgOff = null; clearTimeout(U.retry);
+    U.started = false; U.ok = false; U.cfg = null; U.mode = ""; U.list = []; U.loaded = false; U.src = {}; U.phC = {};
+  }
+  function photo(id) {
+    if (U.phC[id]) return Promise.resolve(U.phC[id]);
+    return db().collection("coexpphotos").doc(id).get().then(function (s) { var d = s.exists ? s.data().data : ""; U.phC[id] = d; return d; }).catch(function () { return ""; });
+  }
+  function mainTo() { var m = U.mainUid || ((A.ownerUids && A.ownerUids()[0]) || ""); return m && m !== me().uid ? [m] : []; }
+  function pingTo(to, title, body, id, high) { if (A.ping && to.length) A.ping(to, { title: title, body: body, href: id ? "#/au/x/" + id : "#/au", prio: high ? "high" : "" }); }
+
+  /* ---------- views ---------- */
+  function hero() {
+    var t = todo().length, ym = ymNow(), mon = U.list.filter(function (x) { return x.ym === ym && x.status !== "rejected"; });
+    var paid = mon.filter(function (x) { return x.status === "paid"; }), wait = U.list.filter(function (x) { return ["submitted", "checked", "approved"].indexOf(x.status) >= 0; });
+    return '<div class="au-hero"><div class="au-h1"><span>🧾 Company expenses &amp; audit</span><em>' + (aOk() ? "🔒 EZ Management + people allowed" : "Manager check") + "</em></div>" +
+      '<div class="au-k"><div><small>For you</small><b>' + t + "</b></div><div><small>" + e(monName(ym)) + " paid</small><b>" + kd3(A.sum(paid, function (x) { return num(x.amount); })) + "</b></div>" +
+      "<div><small>Waiting</small><b>" + wait.length + "</b></div></div></div>";
+  }
+  function tabsHtml() {
+    var t = [["todo", "📥 To do" + (todo().length ? " (" + todo().length + ")" : "")], ["list", "📋 Expenses"]];
+    if (aOk()) t.push(["rep", "📊 Audit report"]);
+    if (isMain()) t.push(["acc", "🔒 Access"]);
+    if (!t.some(function (x) { return x[0] === U.tab; })) U.tab = "todo";
+    return '<div class="chips au-tabs">' + t.map(function (x) { return '<button class="chip' + (U.tab === x[0] ? " on" : "") + '" data-au="tab" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
+  }
+  function row(x) {
+    var who = x.staffName || x.payee || "";
+    return '<a class="item" href="#/au/x/' + e(x.id) + '"><div class="main"><b>' + e(catShort(x.cat)) + (who ? " · " + e(who) : "") + (x.sub ? " · " + e(x.sub) : "") + "</b><span>" +
+      e([x.no, A.fmtDate(x.date), plName(x.wh), x.ym && x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · ")) + "</span></div>" +
+      '<div class="side"><span class="amt">' + kd3(x.amount) + " KD</span>" + stChip(x) + "</div></a>";
+  }
+  function listHtml(l, empty) {
+    l = l.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || (b.at || 0) - (a.at || 0); });
+    return l.length ? '<div class="card flush list">' + l.map(row).join("") + "</div>" : '<div class="card empty"><b>' + (U.loaded ? empty : "Loading…") + "</b></div>";
+  }
+  function whChips() {
+    return '<div class="chips au-wh"><button class="chip' + (U.wh === "all" ? " on" : "") + '" data-au="wh" data-v="all">All</button>' + places().map(function (p) {
+      return '<button class="chip' + (U.wh === p[0] ? " on" : "") + '" data-au="wh" data-v="' + e(p[0]) + '">' + e(p[1]) + "</button>";
+    }).join("") + "</div>";
+  }
+  function view() {
+    if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Only EZ Management, the people he allows and managers</b></div>';
+    var h = back("#/more", "More") + hero() + tabsHtml() +
+      '<div class="row au-acts"><a class="btn small primary" href="#/au/new">+ New expense</a>' + (aOk() ? '<a class="btn small" href="#/au/sal/' + e(ymNow()) + '">💼 Salaries for a month</a>' : "") + "</div>";
+    if (U.err) h += '<div class="banner bad">' + e(U.err) + "</div>";
+    if (U.tab === "acc" && isMain()) return h + viewAccess();
+    if (U.tab === "rep" && aOk()) return h + viewReport();
+    if (U.tab === "list") {
+      var ms = A.lastMonths(13);
+      if (!U.lm || ms.indexOf(U.lm) < 0) U.lm = ms[0];
+      var l = U.list.filter(function (x) { return x.ym === U.lm && (U.wh === "all" || normWh(x.wh) === U.wh); });
+      var lk = lockOf(U.lm);
+      return h + '<div class="chips au-mon">' + ms.map(function (k) { return '<button class="chip' + (U.lm === k ? " on" : "") + '" data-au="lm" data-v="' + k + '">' + e(A.monthLabel(k)) + (lockOf(k) ? " 🔒" : "") + "</button>"; }).join("") + "</div>" + whChips() +
+        (lk ? '<div class="banner">🔒 ' + e(monName(U.lm)) + " is closed – nothing can be added or changed." + "</div>" : "") +
+        '<div class="kpis">' + A.kpi("Total", kd3(A.sum(l.filter(function (x) { return x.status !== "rejected"; }), function (x) { return num(x.amount); })), "KD", A.plural(l.length, "entry").replace("entrys", "entries")) +
+        A.kpi("Paid", kd3(A.sum(l.filter(function (x) { return x.status === "paid"; }), function (x) { return num(x.amount); })), "KD", "") + "</div>" + listHtml(l, "No company expenses in " + monName(U.lm));
+    }
+    var t = todo(), mine = U.list.filter(function (x) { return x.byUid === me().uid && ["submitted", "checked", "approved"].indexOf(x.status) >= 0 && !myStep(x); });
+    return h + '<div class="section-title"><h2>Waiting for you</h2></div>' + listHtml(t, "Nothing waiting for you ✓") +
+      (mine.length ? '<div class="section-title"><h2>Sent by you – waiting for others</h2></div>' + listHtml(mine, "") : "");
+  }
+
+  function steps(x) {
+    var s = [["Added", x.byName, x.at], [x.priv ? "Manager check (not needed – private)" : "Checked by manager", x.checkedBy, x.checkedAt], ["Approved by EZ Management", x.approvedBy, x.approvedAt], ["Paid", x.paidBy, x.paidAt]];
+    return '<div class="card au-steps">' + s.map(function (r) {
+      return '<div class="au-st' + (r[2] ? " on" : "") + '"><i>' + (r[2] ? "✓" : "○") + "</i><div><b>" + e(r[0]) + "</b><span>" + (r[2] ? e((r[1] || "") + " · " + new Date(r[2]).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })) : "—") + "</span></div></div>";
+    }).join("") + "</div>";
+  }
+  function viewItem(id) {
+    var x = item(id);
+    if (!x) return back("#/au", "Company expenses") + '<div class="card empty"><b>' + (U.loaded ? "Not found (or not yours to see)" : "Loading…") + "</b></div>";
+    var st = myStep(x), lk = lockOf(x.ym);
+    var rows = [["No.", x.no], ["Status", null], ["Type", catShort(x.cat) + (x.sub ? " · " + x.sub : "")], ["Warehouse", plName(x.wh)], ["For month", monName(x.ym)], ["Date", A.fmtDate(x.date)],
+      [x.priv ? "Staff member" : "Paid to / supplier", x.staffName || x.payee || "—"], ["Bill / invoice no.", x.invNo || "—"]];
+    if (x.sal) rows.push(["Salary", "Basic " + kd3(x.sal.basic) + " + allowances " + kd3(x.sal.allow) + " + overtime " + kd3(x.sal.ot) + " − deductions " + kd3(x.sal.ded)]);
+    rows.push(["Amount", kd3(x.amount) + " KD"]);
+    if (x.status === "paid") rows.push(["Paid", (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") + (x.paidOn ? " · " + A.fmtDate(x.paidOn) : "")]);
+    if (x.desc) rows.push(["Details", x.desc]);
+    if (x.note) rows.push(["Last note", x.note]);
+    var h = back("#/au", "Company expenses") + '<div class="spread"><h1>' + e(x.no || "Expense") + "</h1>" + (canEdit(x) ? '<a class="btn small" href="#/au/edit/' + e(x.id) + '">✏️ Edit</a>' : "") + "</div>" +
+      (lk ? '<div class="banner">🔒 ' + e(monName(x.ym)) + " is closed – kept as it is.</div>" : "") +
+      '<div class="card au-det">' + rows.map(function (r) { return '<div class="au-r"><span>' + e(r[0]) + "</span><b>" + (r[1] === null ? stChip(x) : e(r[1])) + "</b></div>"; }).join("") + "</div>" +
+      '<div class="section-title"><h2>📷 Bill / proof (' + (x.photoIds || []).length + ')</h2></div><div class="au-phs" data-au-ph="' + e(x.id) + '">' + (x.photoIds || []).map(function (p, i) { return '<img alt="Bill ' + (i + 1) + '" data-i="' + i + '">'; }).join("") + "</div>" +
+      steps(x);
+    if (!lk) {
+      var b = [];
+      if (st === "check") b.push('<button class="btn good" data-au="act" data-a="check" data-v="' + e(x.id) + '">✔ Checked – send to EZ Management</button>');
+      if (st === "approve") b.push('<button class="btn good" data-au="act" data-a="approve" data-v="' + e(x.id) + '">✅ Approve</button>');
+      if (st === "pay") b.push('<button class="btn good" data-au="act" data-a="pay" data-v="' + e(x.id) + '">💵 Mark paid</button>');
+      if (st === "check" || st === "approve" || (isMain() && ["submitted", "approved"].indexOf(x.status) >= 0)) {
+        b.push('<button class="btn" data-au="act" data-a="return" data-v="' + e(x.id) + '">↩ Return</button><button class="btn bad" data-au="act" data-a="reject" data-v="' + e(x.id) + '">❌ Reject</button>');
+      }
+      if (st === "fix") b.push('<a class="btn primary" href="#/au/edit/' + e(x.id) + '">✏️ Fix and send again</a>');
+      if (b.length) h += '<div class="btn-row au-btns">' + b.join("") + "</div>";
+    }
+    var hh = x.history || [];
+    h += '<details class="card au-log" open><summary>🗂 Record of changes (' + hh.length + ")</summary>" + hh.slice().reverse().map(function (r) {
+      return "<div><b>" + e(new Date(r.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })) + "</b> · " + e(r.by || "") + " – " + e(r.act || "") + (r.note ? ": " + e(r.note) : "") +
+        (r.ch && r.ch.length ? "<ul>" + r.ch.map(function (c) { return "<li>" + e(c[0]) + ": <s>" + e(c[1] === "" ? "—" : c[1]) + "</s> → <b>" + e(c[2] === "" ? "—" : c[2]) + "</b></li>"; }).join("") + "</ul>" : "") + "</div>";
+    }).join("") + "</details>";
+    return h;
+  }
+
+  /* ---------- form ---------- */
+  function sel(name, opts, v, extra) {
+    return '<select id="f-' + name + '" name="' + name + '" data-nosearch ' + (extra || "") + '><option value="">Choose…</option>' + opts.map(function (o) { return '<option value="' + e(o[0]) + '"' + (o[0] === v ? " selected" : "") + ">" + e(o[1]) + "</option>"; }).join("") + "</select>";
+  }
+  function viewForm(id) {
+    var x = id ? item(id) : null;
+    if (id && !x) return back("#/au", "Company expenses") + '<div class="card empty"><b>' + (U.loaded ? "Not found" : "Loading…") + "</b></div>";
+    if (x && !canEdit(x)) return back("#/au/x/" + e(id), x.no) + '<div class="card empty"><b>This expense can no longer be changed.</b></div>';
+    var q = (location.hash.split("?")[1] || "");
+    x = x || { cat: /cat=(\w+)/.test(q) ? RegExp.$1 : "", date: A.today(), ym: ymNow(), wh: "" };
+    U.keep = (x.photoIds || []).slice();
+    var cats = CATS.filter(function (c) { return (aOk() || !c[2]) && (!id || !!c[2] === !!x.priv); }).map(function (c) { return [c[0], c[1]]; });
+    var staff = staffList().map(function (u) { return [u.uid, u.name || u.email || u.uid]; });
+    var sal = x.sal || {};
+    return back(id ? "#/au/x/" + e(id) : "#/au", id ? x.no : "Company expenses") + "<h1>" + (id ? "Edit expense" : "New company expense") + "</h1>" +
+      (x.status === "returned" && x.note ? '<div class="banner warn">Returned: ' + e(x.note) + "</div>" : "") +
+      '<form id="au-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
+      '<div class="field"><label for="f-cat">What is it for?</label>' + sel("cat", cats, x.cat, id && x.priv ? "disabled" : "") + "</div>" +
+      '<div class="field"><label for="f-wh">🏢 For which warehouse?</label>' + sel("wh", places(), normWh(x.wh)) + "</div>" +
+      '<div class="au-priv stack"' + (isPriv(x.cat) ? "" : " hidden") + '><div class="field"><label for="f-staffUid">Staff member</label>' + sel("staffUid", staff, x.staffUid || "") + "</div>" +
+        '<div class="field au-sub"' + (x.cat === "staff" ? "" : " hidden") + '><label for="f-sub">Which cost?</label>' + sel("sub", STAFF_SUB.map(function (s) { return [s, s]; }), x.sub || "") + "</div>" +
+        '<div class="au-sal grid2"' + (x.cat === "salary" ? "" : " hidden") + ">" + A.field("basic", "Basic salary (KD)", "number", sal.basic || "", 'inputmode="decimal" step="0.001" data-au-sal') +
+        A.field("allow", "Allowances (KD)", "number", sal.allow || "", 'inputmode="decimal" step="0.001" data-au-sal') + A.field("ot", "Overtime (KD)", "number", sal.ot || "", 'inputmode="decimal" step="0.001" data-au-sal') +
+        A.field("ded", "Deductions (KD)", "number", sal.ded || "", 'inputmode="decimal" step="0.001" data-au-sal') + "</div></div>" +
+      '<div class="au-pub stack"' + (isPriv(x.cat) ? " hidden" : "") + ">" + A.field("payee", "Paid to (company / shop / person)", "text", x.payee || "", 'placeholder="e.g. Ministry of Electricity, Al Ghanim crane hire"') + "</div>" +
+      '<div class="grid2">' + A.field("invNo", "Bill / invoice no. (optional)", "text", x.invNo || "", "") + A.field("amount", "Amount (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required' + (x.cat === "salary" ? " readonly" : "")) + "</div>" +
+      '<div class="grid2">' + A.field("date", "Bill / payment date", "date", x.date || "", "required") + A.field("ym", "For which month", "month", x.ym || "", "required") + "</div>" +
+      '<div class="field"><label for="f-desc">Details</label><textarea id="f-desc" name="desc" placeholder="e.g. Crane 3 hours to unload 2 containers, Shuaiba">' + e(x.desc || "") + "</textarea></div></div>" +
+      '<div class="card stack"><label><b>📷 Bill / receipt photo (required, up to ' + MAXPH + ')</b></label><div class="au-phs" id="au-ph"></div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-auph hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-auph hidden></label></div></div>' +
+      '<div id="au-msg" class="banner bad" hidden></div>' +
+      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/au/x/" + e(id) : "#/au") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Send for approval") + "</button></div></form>";
+  }
+  function drawPh() {
+    var box = document.getElementById("au-ph");
+    if (!box) return;
+    box.innerHTML = U.keep.map(function (id, i) { return '<span class="au-pht"><img data-k="' + i + '" alt=""><button type="button" data-au="phx" data-v="k' + i + '">×</button></span>'; }).join("") +
+      U.ph.map(function (d, i) { return '<span class="au-pht"><img src="' + d + '" alt=""><button type="button" data-au="phx" data-v="n' + i + '">×</button></span>'; }).join("");
+    U.keep.forEach(function (id, i) { photo(id).then(function (d) { var im = box.querySelector('img[data-k="' + i + '"]'); if (im && d) im.src = d; }); });
+  }
+  function fail(t) { var m = document.getElementById("au-msg"); if (m) { m.hidden = false; m.textContent = t; m.scrollIntoView({ block: "center" }); } }
+  function salCalc(f) {
+    var g = function (n) { return num(f.querySelector("#f-" + n).value); };
+    var net = r3(g("basic") + g("allow") + g("ot") - g("ded"));
+    f.querySelector("#f-amount").value = net > 0 ? net.toFixed(3) : "";
+  }
+  function formChange(f) {
+    var c = f.querySelector("#f-cat").value, p = isPriv(c);
+    f.querySelector(".au-priv").hidden = !p; f.querySelector(".au-pub").hidden = p;
+    f.querySelector(".au-sub").hidden = c !== "staff"; f.querySelector(".au-sal").hidden = c !== "salary";
+    f.querySelector("#f-amount").readOnly = c === "salary";
+    if (c === "salary") salCalc(f);
+  }
+  function uploadPh(priv) {
+    var ids = [];
+    return U.ph.reduce(function (pr, d) {
+      return pr.then(function () { var r = db().collection("coexpphotos").doc(); ids.push(r.id); U.phC[r.id] = d; return r.set({ data: d, ownerUid: me().uid, createdAt: Date.now(), priv: !!priv }); });
+    }, Promise.resolve()).then(function () { return ids; });
+  }
+  function saveForm(f) {
+    var id = f.getAttribute("data-id"), old = id ? item(id) : null, v = {};
+    new FormData(f).forEach(function (val, k) { v[k] = String(val).trim(); });
+    if (old && old.priv) v.cat = old.cat;
+    var priv = isPriv(v.cat), bad = [];
+    if (!v.cat) bad.push("what it is for");
+    if (!v.wh) bad.push("the warehouse");
+    if (priv && !v.staffUid) bad.push("the staff member");
+    if (v.cat === "staff" && !v.sub) bad.push("which staff cost");
+    if (!priv && !v.payee) bad.push("who it was paid to");
+    if (!(num(v.amount) > 0)) bad.push("the amount");
+    if (!v.date) bad.push("the date");
+    if (!/^\d{4}-\d{2}$/.test(v.ym || "")) bad.push("the month it is for");
+    if (!U.keep.length && !U.ph.length) bad.push("at least one bill / receipt photo");
+    if (bad.length) return fail("Please add " + bad.join(", ") + ".");
+    if (lockOf(v.ym)) return fail(monName(v.ym) + " is closed – choose another month or ask EZ Management to reopen it.");
+    var btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Saving…";
+    var wn = plName(v.wh), sname = priv ? (staffList().filter(function (u) { return u.uid === v.staffUid; })[0] || {}).name || userName(v.staffUid) : "";
+    var data = { cat: v.cat, catName: catShort(v.cat), sub: v.cat === "staff" ? v.sub : "", wh: v.wh, whName: wn, date: v.date, ym: v.ym, staffUid: priv ? v.staffUid : "", staffName: sname,
+      payee: priv ? "" : v.payee, invNo: v.invNo || "", amount: r3(v.amount), desc: v.desc || "", priv: priv, updatedAt: Date.now() };
+    if (v.cat === "salary") data.sal = { basic: r3(v.basic), allow: r3(v.allow), ot: r3(v.ot), ded: r3(v.ded) };
+    uploadPh(priv).then(function (ids) {
+      data.photoIds = U.keep.concat(ids);
+      if (old) {
+        var L = [["Type", catShort(old.cat), catShort(data.cat)], ["Warehouse", plName(old.wh), wn], ["Staff member", old.staffName || "", sname], ["Paid to", old.payee || "", data.payee],
+          ["Bill no.", old.invNo || "", data.invNo], ["Amount (KD)", kd3(old.amount), kd3(data.amount)], ["Date", old.date || "", data.date], ["Month", old.ym || "", data.ym], ["Details", old.desc || "", data.desc],
+          ["Photos", String((old.photoIds || []).length), String(data.photoIds.length)], ["Cost", old.sub || "", data.sub]];
+        var ch = L.filter(function (c) { return c[1] !== c[2]; });
+        if (!ch.length) return id;
+        var again = old.status === "returned";
+        if (again) { data.status = priv ? "checked" : "submitted"; data.note = ""; }
+        data.history = (old.history || []).concat([hist(again ? "fixed and sent again" : "changed", "", ch)]);
+        return db().collection("coexp").doc(id).update(data).then(function () { if (again) notifyNew(Object.assign({}, old, data, { id: id })); return id; });
+      }
+      var ref = db().collection("coexp").doc(), y = v.date.slice(0, 4);
+      Object.assign(data, { status: priv ? "checked" : "submitted", byUid: me().uid, byName: me().name || "", at: Date.now(), history: [hist("added", "")] });
+      return A.S.nextNo("expcounters", "ce-" + y, "CE", y, ref, data).then(function () { notifyNew(Object.assign({}, data, { id: ref.id })); return ref.id; });
+    }).then(function (xid) { U.ph = []; U.keep = []; A.toast("Saved"); location.hash = "#/au/x/" + xid; })
+      .catch(function (er) { btn.disabled = false; btn.textContent = id ? "Save" : "Send for approval"; fail(errText(er)); });
+  }
+  function notifyNew(x) {
+    var body = (x.no || "") + " · " + catShort(x.cat) + " · " + plName(x.wh) + " · " + kd3(x.amount) + " KD";
+    if (x.priv) pingTo(mainTo(), "🧾 To approve: " + catShort(x.cat) + (x.staffName ? " – " + x.staffName : ""), body, x.id);
+    else pingTo(["_managers"], "🧾 Company expense to check", body + " · by " + (me().name || ""), x.id);
+  }
+
+  /* ---------- decisions ---------- */
+  function actSheet(a, id) {
+    var x = item(id); if (!x) return;
+    var L = { check: "✔ Checked – send to EZ Management", approve: "✅ Approve", pay: "💵 Mark paid", "return": "↩ Return", reject: "❌ Reject" };
+    var need = a === "return" || a === "reject";
+    A.sheet('<h2 style="margin:0 0 6px">' + e(L[a]) + "</h2><p class=\"sub\">" + e(x.no + " · " + catShort(x.cat) + " · " + (x.staffName || x.payee || "") + " · " + kd3(x.amount) + " KD") + "</p>" +
+      (a === "pay" ? '<div class="field"><label>How was it paid?</label><div class="chips" id="au-how">' + METHODS.map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" +
+        '<div class="grid2">' + A.field("au-pon", "Paid on", "date", A.today(), "") + A.field("au-pref", "Reference / cheque no. (optional)", "text", "", "") + "</div>" : "") +
+      '<div class="field"><label for="au-note">' + (need ? "Reason (required)" : "Note (optional)") + '</label><textarea id="au-note"></textarea></div><div id="au-dm" class="banner bad" hidden></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="au-go">' + e(L[a]) + "</button></div>", function (box, close) {
+      var how = METHODS[0];
+      box.querySelectorAll("#au-how [data-m]").forEach(function (b) { b.addEventListener("click", function () { how = b.getAttribute("data-m"); box.querySelectorAll("#au-how .chip").forEach(function (c) { c.classList.toggle("on", c === b); }); }); });
+      box.querySelector("#au-go").addEventListener("click", function () {
+        var note = box.querySelector("#au-note").value.trim(), m = box.querySelector("#au-dm");
+        if (need && !note) { m.hidden = false; m.textContent = "Please write the reason."; return; }
+        var now = Date.now(), u = me(), d = { updatedAt: now };
+        if (a === "check") Object.assign(d, { status: "checked", checkedBy: u.name || "", checkedByUid: u.uid, checkedAt: now });
+        if (a === "approve") Object.assign(d, { status: "approved", approvedBy: u.name || "", approvedByUid: u.uid, approvedAt: now });
+        if (a === "pay") Object.assign(d, { status: "paid", paidBy: u.name || "", paidByUid: u.uid, paidAt: now, paidMethod: how, paidRef: box.querySelector("#f-au-pref").value.trim(), paidOn: box.querySelector("#f-au-pon").value || A.today() });
+        if (a === "return") d.status = "returned";
+        if (a === "reject") d.status = "rejected";
+        if (note || need) d.note = note;
+        d.history = (x.history || []).concat([hist({ check: "checked", approve: "approved", pay: "marked paid" + (d.paidMethod ? " (" + d.paidMethod + (d.paidRef ? " " + d.paidRef : "") + ")" : ""), "return": "returned", reject: "rejected" }[a], note)]);
+        var btn = this; btn.disabled = true;
+        db().collection("coexp").doc(id).update(d).then(function () {
+          close(); A.toast("Done");
+          var body = x.no + " · " + catShort(x.cat) + " · " + kd3(x.amount) + " KD · " + (u.name || "") + (note ? " – " + note : "");
+          if (a === "check") pingTo(mainTo(), "🧾 To approve: " + catShort(x.cat), body, id);
+          else pingTo([x.byUid].filter(function (v) { return v !== u.uid; }), { approve: "✅ Approved", pay: "💵 Paid", "return": "↩ Returned", reject: "❌ Rejected" }[a] + ": " + x.no, body, id, a === "return");
+        }).catch(function (er) { btn.disabled = false; m.hidden = false; m.textContent = errText(er); });
+      });
+    });
+  }
+
+  /* ---------- salaries for a month (one entry per person) ---------- */
+  function guessWh(uid, ym) {
+    var c = {};
+    (A.st.allAttRaw || A.st.allAtt || []).forEach(function (en) { if (en.ownerUid === uid && A.dateOf(en.inAt || 0).slice(0, 7) === ym && en.warehouse && en.warehouse !== "other") c[en.warehouse] = (c[en.warehouse] || 0) + 1; });
+    var best = ""; Object.keys(c).forEach(function (k) { if (!best || c[k] > c[best]) best = k; });
+    return best;
+  }
+  function viewSal(ym) {
+    if (!aOk()) return back("#/au", "Company expenses") + '<div class="card empty"><b>Only EZ Management and the people he allows</b></div>';
+    if (!/^\d{4}-\d{2}$/.test(ym || "")) ym = ymNow();
+    var done = {}; U.list.filter(function (x) { return x.cat === "salary" && x.ym === ym && x.status !== "rejected"; }).forEach(function (x) { done[x.staffUid] = x; });
+    var lk = lockOf(ym), staff = staffList();
+    U.keep = [];
+    return back("#/au", "Company expenses") + "<h1>💼 Salaries · " + e(monName(ym)) + "</h1>" +
+      '<p class="sub">One line per person – each becomes its own entry (private: only EZ Management and the people he allows). Empty = not added. Open an entry later for basic / allowances / deductions.</p>' +
+      '<div class="row au-acts"><input type="month" id="au-sym" value="' + e(ym) + '" class="au-sym"><span class="sub">' + Object.keys(done).length + " of " + staff.length + " entered</span></div>" +
+      (lk ? '<div class="banner">🔒 ' + e(monName(ym)) + " is closed.</div>" : "") +
+      '<form id="au-salf" class="stack" novalidate data-ym="' + e(ym) + '"><div class="card flush au-sl">' + staff.map(function (u) {
+        var d = done[u.uid];
+        return '<div class="au-slr"><div class="au-sln"><b>' + e(u.name || u.email || "") + "</b><small>" + e(A.roleOf ? A.roleOf(u) : u.role || "") + "</small></div>" +
+          (d ? '<a class="au-sld" href="#/au/x/' + e(d.id) + '">✓ ' + e(d.no) + " · " + kd3(d.amount) + " KD · " + e(plName(d.wh)) + "</a>"
+            : sel("w_" + u.uid, places(), guessWh(u.uid, ym), lk ? "disabled" : "") + '<input type="number" inputmode="decimal" step="0.001" name="a_' + e(u.uid) + '" placeholder="Net KD"' + (lk ? " disabled" : "") + ">") + "</div>";
+      }).join("") + "</div>" +
+      (lk ? "" : '<div class="card stack">' + A.field("date", "Payment date", "date", A.today(), "") +
+        '<label><b>📷 Salary sheet / bank (WPS) photo – required, used for every line</b></label><div class="au-phs" id="au-ph"></div>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-auph hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-auph hidden></label></div></div>' +
+        '<div id="au-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="#/au">Cancel</a><button class="btn primary" type="submit">Save salaries</button></div>') + "</form>";
+  }
+  function saveSal(f) {
+    var ym = f.getAttribute("data-ym"), lines = [];
+    if (lockOf(ym)) return fail(monName(ym) + " is closed.");
+    staffList().forEach(function (u) {
+      var a = f.querySelector('[name="a_' + u.uid + '"]'), w = f.querySelector('[name="w_' + u.uid + '"]');
+      if (a && num(a.value) > 0) lines.push({ u: u, amount: r3(a.value), wh: w ? w.value : "" });
+    });
+    if (!lines.length) return fail("Type the net salary for at least one person.");
+    var nw = lines.filter(function (l) { return !l.wh; });
+    if (nw.length) return fail("Choose the warehouse for: " + nw.map(function (l) { return l.u.name; }).join(", "));
+    if (!U.ph.length) return fail("Add the salary sheet / bank (WPS) photo.");
+    var date = f.querySelector("#f-date").value || A.today(), y = date.slice(0, 4), btn = f.querySelector("button[type=submit]");
+    btn.disabled = true;
+    uploadPh(true).then(function (ids) {
+      var n = 0;
+      return lines.reduce(function (pr, l) {
+        return pr.then(function () {
+          btn.textContent = "Saving " + (++n) + " of " + lines.length + "…";
+          var ref = db().collection("coexp").doc();
+          var data = { cat: "salary", catName: "Salary", sub: "", wh: l.wh, whName: plName(l.wh), date: date, ym: ym, staffUid: l.u.uid, staffName: l.u.name || "", payee: "", invNo: "", amount: l.amount,
+            sal: { basic: 0, allow: 0, ot: 0, ded: 0 }, desc: "Salary " + monName(ym), priv: true, photoIds: ids, status: "checked", byUid: me().uid, byName: me().name || "", at: Date.now(), updatedAt: Date.now(),
+            history: [hist("added", "salaries for " + monName(ym))] };
+          return A.S.nextNo("expcounters", "ce-" + y, "CE", y, ref, data);
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      U.ph = []; A.toast(lines.length + " salaries saved – waiting for approval");
+      pingTo(mainTo(), "💼 Salaries " + monName(ym) + " to approve", lines.length + " people · " + kd3(A.sum(lines, function (l) { return l.amount; })) + " KD", "");
+      location.hash = "#/au";
+    }).catch(function (er) { btn.disabled = false; btn.textContent = "Save salaries"; fail(errText(er) + " (lines already saved stay – open the page again to see them)"); });
+  }
+
+  /* ---------- access ---------- */
+  function viewAccess() {
+    var cf = U.cfg || {}, uids = cf.uids || [], names = cf.names || {};
+    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can use Company expenses &amp; audit</h3><p class="sub" style="margin:0 0 10px">You, and the people you add here (e.g. the accountant). They see everything incl. salaries, add expenses and mark them paid. Only you approve. Managers only check the non-private ones.</p>' +
+      (uids.length ? uids.map(function (u) { return '<div class="cm-acc"><span>👤 ' + e(names[u] || userName(u) || u) + '</span><button class="btn small bad" data-au="accdel" data-v="' + e(u) + '">Remove</button></div>'; }).join("") : '<p class="sub">Only you for now.</p>') +
+      '<button class="btn small primary" data-au="accadd" style="margin-top:10px">+ Allow a person</button></div>' +
+      ((cf.log || []).length ? '<details class="card au-log"><summary>🗂 Record (' + cf.log.length + ")</summary>" + cf.log.slice().reverse().map(function (r) { return "<div><b>" + e(A.fmtDate(A.dateOf(r.at))) + "</b> · " + e(r.by || "") + " – " + e(r.text || "") + "</div>"; }).join("") + "</details>" : "");
+  }
+  function cfgSet(patch, text) {
+    patch.log = FV().arrayUnion({ at: Date.now(), by: me().name || "", text: text });
+    return db().collection("auditcfg").doc("main").set(patch, { merge: true }).catch(function (er) { A.toast(errText(er)); });
+  }
+  function accAdd() {
+    var have = (U.cfg && U.cfg.uids) || [];
+    var opts = staffList().filter(function (u) { return have.indexOf(u.uid) < 0 && u.uid !== me().uid; });
+    A.sheet('<h2>Allow a person</h2><div class="field"><label>Person</label><select id="au-acu">' + opts.map(function (u) { return '<option value="' + e(u.uid) + '">' + e(u.name || u.email) + "</option>"; }).join("") + "</select></div>" +
+      '<p class="sub">They will see every company expense incl. salaries, and the audit report.</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="au-acok">Allow</button></div>', function (box, close) {
+      box.querySelector("#au-acok").addEventListener("click", function () {
+        var uid = box.querySelector("#au-acu").value; if (!uid) return;
+        var nm = userName(uid), names = {}; names[uid] = nm;
+        cfgSet({ uids: FV().arrayUnion(uid), names: names }, "allowed " + nm).then(close);
+      });
+    });
+  }
+
+  /* ---------- audit report ---------- */
+  function loadSrc() {
+    var s = U.src;
+    if (s.busy || (s.at && Date.now() - s.at < 300000)) return;
+    s.busy = true;
+    var gen = db().collection("generators").get().then(function (g) {
+      var gs = {}; g.docs.forEach(function (d) { var x = d.data(); x.id = d.id; gs[d.id] = x; });
+      return db().collection("genlogs").where("pump", "==", true).get().then(function (l) { s.gens = gs; s.pumps = l.docs.map(function (d) { return d.data(); }); s.genErr = ""; });
+    }).catch(function () { s.gens = {}; s.pumps = []; s.genErr = "Generator diesel not included (no access)"; });
+    var com = db().collection("commmonths").get().then(function (q) { s.comm = q.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); s.comErr = ""; })
+      .catch(function () { s.comm = []; s.comErr = "Agent commission not included (no access)"; });
+    Promise.all([gen, com]).then(function () { s.busy = false; s.at = Date.now(); A.refresh(); });
+  }
+  function extraRows(period) {
+    var s = U.src, out = [], inP = function (d) { return (d || "").indexOf(period) === 0; };
+    (s.pumps || []).forEach(function (l) {
+      if (!inP(l.date)) return;
+      var g = (s.gens || {})[l.genId] || {}, price = l.price != null && l.price !== "" ? num(l.price) : 0.14, amt = l.amount != null && l.amount !== "" ? num(l.amount) : r3(num(l.litres) * price);
+      if (amt <= 0) return;
+      out.push({ ref: "GEN-" + (l.date || "").replace(/-/g, ""), date: l.date, paidOn: l.date, kind: "Generator", category: "Generator diesel", who: g.name || l.genName || "", plate: "", place: "",
+        desc: num(l.litres) + " L × " + price.toFixed(3) + " KD" + (l.meter ? " · meter " + l.meter + " h" : ""), method: "", approvedBy: "", paidBy: l.byName || "", receipts: (l.photoIds || []).length,
+        confirmed: "", status: "paid", amount: r3(amt), paid: true, wh: g.warehouse || l.warehouse || "" });
+    });
+    Object.keys(s.gens || {}).forEach(function (k) {
+      var g = s.gens[k];
+      (g.services || []).forEach(function (v) {
+        if (!inP(v.date) || !(num(v.cost) > 0)) return;
+        out.push({ ref: "GSV-" + (v.date || "").replace(/-/g, ""), date: v.date, paidOn: v.date, kind: "Generator", category: "Generator service", who: g.name || "", plate: "", place: "",
+          desc: (v.kind || "Service") + (v.note ? " · " + v.note : "") + " · meter " + (v.meter || ""), method: "", approvedBy: "", paidBy: v.by || "", receipts: (v.photoIds || []).length,
+          confirmed: "", status: "paid", amount: r3(v.cost), paid: true, wh: g.warehouse || "" });
+      });
+    });
+    (s.comm || []).forEach(function (m) {
+      var p = m.paid || {};
+      Object.keys(p).forEach(function (aid) {
+        var x = p[aid], d = x.at ? A.dateOf(x.at) : "";
+        if (!inP(d) || !(num(x.amount) > 0)) return;
+        var ln = (m.lines || []).filter(function (l) { return l.agentId === aid; });
+        out.push({ ref: "COM-" + (m.ym || m.id || "").replace("-", "") + "-" + aid.slice(0, 4).toUpperCase(), date: d, paidOn: d, kind: "Agent commission", category: "Agent commission", who: (ln[0] && ln[0].agentName) || "Agent", plate: "", place: "",
+          desc: "Commission " + monName(m.ym || m.id) + " · " + ln.map(function (l) { return l.customerName; }).join(", "), method: x.method || "", approvedBy: "", paidBy: x.by || "", receipts: 0, noRcptOk: true,
+          confirmed: "", status: "paid", amount: r3(x.amount), paid: true, wh: "office" });
+      });
+    });
+    return out;
+  }
+  function coRows(period) {
+    return U.list.filter(function (x) { return (x.ym || "").indexOf(period) === 0 && x.status !== "rejected"; }).map(function (x) {
+      var paid = x.status === "paid";
+      return { ref: x.no || "", date: x.date, paidOn: paid ? x.paidOn || A.dateOf(x.paidAt) : "", kind: "Company expenses", category: catShort(x.cat) + (x.sub ? ": " + x.sub : ""), who: x.staffName || x.payee || "", plate: "", place: "",
+        desc: [x.desc, x.invNo ? "bill " + x.invNo : "", x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · "), method: paid ? (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") : "",
+        approvedBy: x.approvedBy || "", verifiedBy: x.checkedBy || "", paidBy: x.paidBy || "", receipts: (x.photoIds || []).length, confirmed: "", status: x.status, amount: num(x.amount), paid: paid, wh: x.wh || "", co: x };
+    });
+  }
+  function reportData(period) {
+    var base = window.EZVeh && window.EZVeh.reportData ? window.EZVeh.reportData(period) : { rows: [], audit: { notConf: [] } };
+    var rows = base.rows.concat(extraRows(period), coRows(period)).map(function (r) { var w = normWh(r.wh); return Object.assign({}, r, { wh: w, whName: plName(w) }); })
+      .sort(function (a, b) { return ((a.paidOn || a.date) || "").localeCompare((b.paidOn || b.date) || ""); });
+    var sum = function (l) { return l.reduce(function (a, r) { return a + r.amount; }, 0); };
+    var grp = function (key, two) {
+      var g = {}, order = [];
+      rows.forEach(function (r) { var k = r[key] || "—"; if (!g[k]) { g[k] = { name: k, n: 0, total: 0, paid: 0, unpaid: 0 }; order.push(k); } g[k].n++; g[k].total += r.amount; if (r.paid) g[k].paid += r.amount; else g[k].unpaid += r.amount; });
+      return order.map(function (k) { return g[k]; }).sort(function (a, b) { return b.total - a.total; });
+    };
+    var unpaidRows = rows.filter(function (r) { return !r.paid; });
+    var cos = U.list.filter(function (x) { return (x.ym || "").indexOf(period) === 0; });
+    var extra = [
+      ["Entries without a warehouse", rows.filter(function (r) { return !r.wh; }), true],
+      ["Company expenses waiting for a manager check", cos.filter(function (x) { return x.status === "submitted"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true],
+      ["Company expenses waiting for EZ Management approval", cos.filter(function (x) { return x.status === "checked"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true],
+      ["Company expenses returned (to fix)", cos.filter(function (x) { return x.status === "returned"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true]
+    ];
+    if (period.length === 7 && period <= ymNow()) {
+      var has = {}; cos.forEach(function (x) { if (x.cat === "salary" && x.status !== "rejected") has[x.staffUid] = 1; });
+      var miss = staffList().filter(function (u) { return !has[u.uid] && (!A.clocks || A.clocks(u)); });
+      extra.push(["Staff with no salary entry for " + monName(period), miss.map(function (u) { return { ref: u.name || u.email, amount: 0 }; }), true]);
+    }
+    var info = [U.src.genErr, U.src.comErr].filter(Boolean);
+    return { rows: rows, byCat: grp("category"), byWho: grp("who").filter(function (x) { return x.name !== "—"; }), byWh: grp("whName"),
+      kinds: grp("kind").map(function (k) { return { name: k.name, n: k.n, paid: k.paid, unpaid: k.unpaid }; }),
+      total: sum(rows), paidTotal: sum(rows.filter(function (r) { return r.paid; })), unpaid: sum(unpaidRows), info: info,
+      audit: { noRcpt: rows.filter(function (r) { return r.paid && !r.receipts && !r.noRcptOk; }), notConf: (base.audit && base.audit.notConf) || [], waiting: unpaidRows, extra: extra } };
+  }
+  function auLine(list, bad, good) {
+    if (!list.length) return '<div class="xr-ok">✓ ' + e(good) + "</div>";
+    return '<div class="xr-bad">⚠ <b>' + list.length + "</b> " + e(bad) + "<small>" + list.slice(0, 10).map(function (r) { return e((r.ref || r.category || "") + (r.amount ? " · " + kd3(r.amount) + " KD" : "")); }).join(" · ") + (list.length > 10 ? " · +" + (list.length - 10) + " more" : "") + "</small></div>";
+  }
+  function lockState(d, ym) {
+    var lk = lockOf(ym);
+    if (!lk) return null;
+    var diff = r3(d.paidTotal - num(lk.paid));
+    return { lk: lk, diff: diff, text: "🔒 Closed " + A.fmtDate(A.dateOf(lk.at)) + " by " + (lk.by || "") + " · closed with " + kd3(lk.paid) + " KD paid" + (Math.abs(diff) >= 0.001 ? " · ⚠ changed after closing: " + (diff > 0 ? "+" : "") + kd3(diff) + " KD" : " · ✓ nothing changed since") };
+  }
+  function viewReport() {
+    loadSrc();
+    var ms = A.lastMonths(13), yr = A.today().slice(0, 4);
+    if (!U.rep) U.rep = ms[0];
+    var d = reportData(U.rep), per = U.rep.length === 4 ? "Year " + U.rep : monName(U.rep), ls = U.rep.length === 7 ? lockState(d, U.rep) : null;
+    var whs = U.wh === "all" ? d.byWh : d.byWh.filter(function (g) { return g.name === plName(U.wh); });
+    var h = '<div class="chips au-mon"><button class="chip' + (U.rep === yr ? " on" : "") + '" data-au="rep" data-v="' + yr + '">Year ' + yr + "</button>" +
+      ms.map(function (k) { return '<button class="chip' + (U.rep === k ? " on" : "") + '" data-au="rep" data-v="' + k + '">' + e(A.monthLabel(k)) + (lockOf(k) ? " 🔒" : "") + "</button>"; }).join("") + "</div>";
+    if (ls) h += '<div class="banner ' + (Math.abs(ls.diff) >= 0.001 ? "bad" : "good") + '">' + e(ls.text) + "</div>";
+    h += '<div class="kpis">' + A.kpi("Paid out", kd3(d.paidTotal), "KD", e(per), true) + A.kpi("Not paid yet", kd3(d.unpaid), "KD", d.audit.waiting.length + " waiting") + A.kpi("Entries", d.rows.length, "", "every payment with its reference") + "</div>";
+    h += '<div class="section-title"><h2>🏢 Warehouse wise</h2></div><div class="au-whs">' + d.byWh.map(function (g) {
+      var pct = d.paidTotal ? Math.round(g.paid / d.paidTotal * 100) : 0, nog = g.name === "No warehouse given";
+      return '<div class="card au-whc' + (nog ? " bad" : "") + '"><b>' + e(g.name) + "</b><div class=\"au-whk\">" + kd3(g.paid) + " <small>KD</small></div><span>" + g.n + " entries · " + pct + "%" + (g.unpaid ? " · " + kd3(g.unpaid) + " not paid" : "") + '</span><div class="exp-bar"><i style="width:' + pct + '%"></i></div></div>';
+    }).join("") + "</div>";
+    h += '<div class="card flush xr-acc"><div class="xr-h">📒 Accounts · ' + e(per) + "</div>" + d.kinds.map(function (k) {
+      return '<div class="xr-r"><span>' + e(k.name) + "<small>" + A.plural(k.n, "entry").replace("entrys", "entries") + (k.unpaid ? " · " + kd3(k.unpaid) + " KD not paid yet" : "") + "</small></span><b>" + kd3(k.paid) + " KD</b></div>";
+    }).join("") + '<div class="xr-r xr-t"><span>Total paid out</span><b>' + kd3(d.paidTotal) + " KD</b></div></div>";
+    h += '<div class="card xr-aud"><div class="xr-h">🔎 Audit checks</div>' + auLine(d.audit.noRcpt, "paid without a bill / receipt photo", "Every payment has a bill / receipt photo") +
+      auLine(d.audit.notConf, "staff payments not yet confirmed by the staff member", "Every staff payment confirmed as received") +
+      d.audit.extra.map(function (c) { return auLine(c[1], c[0].charAt(0).toLowerCase() + c[0].slice(1), "No " + c[0].charAt(0).toLowerCase() + c[0].slice(1)); }).join("") +
+      auLine(d.audit.waiting, "not paid yet", "Nothing waiting to be paid") + (d.info.length ? '<p class="sub" style="margin:6px 0 0">' + e(d.info.join(" · ")) + "</p>" : "") + "</div>";
+    h += '<div class="btn-row" style="margin:8px 0 4px"><button class="btn small primary" data-au="file" data-v="pdf">⬇ PDF</button><button class="btn small primary" data-au="file" data-v="xlsx">⬇ Excel</button>' +
+      (A.canShare() ? '<button class="btn small wa" data-au="file" data-v="pdf" data-share="1">Share PDF</button><button class="btn small wa" data-au="file" data-v="xlsx" data-share="1">Share Excel</button>' : "") + "</div>";
+    if (isMain() && U.rep.length === 7) h += '<div class="btn-row">' + (lockOf(U.rep) ? '<button class="btn small" data-au="reopen">↩ Reopen ' + e(monName(U.rep)) + "</button>" : U.rep < ymNow() ? '<button class="btn small bad" data-au="close">🔒 Close ' + e(monName(U.rep)) + "</button>" : "") + "</div>";
+    var tb = function (t, l) {
+      return l.length ? '<div class="section-title"><h2>' + e(t) + '</h2></div><div class="card flush list">' + l.map(function (g) {
+        var pct = d.total ? Math.round(g.total / d.total * 100) : 0;
+        return '<div class="item"><div class="main"><b>' + e(g.name) + "</b><span>" + A.plural(g.n, "entry").replace("entrys", "entries") + " · " + pct + '%</span><div class="exp-bar"><i style="width:' + pct + '%"></i></div></div><div class="side"><span class="amt">' + kd3(g.total) + " KD</span></div></div>";
+      }).join("") + "</div>" : "";
+    };
+    return h + (d.rows.length ? tb("By type", d.byCat) + tb("By person / paid to", d.byWho.slice(0, 30)) : '<div class="card empty"><b>Nothing in ' + e(per) + "</b></div>") +
+      '<p class="sub">Paid out = money paid in the period (by the paid date). Company expenses count in the month they are for. Petty cash counts when the claim is paid back.</p>' + (whs ? "" : "");
+  }
+  function closeMonth(ym) {
+    var d = reportData(ym), issues = d.audit.noRcpt.length + d.audit.extra.reduce(function (a, c) { return a + (c[2] ? c[1].length : 0); }, 0);
+    A.sheet("<h2>🔒 Close " + e(monName(ym)) + "?</h2><p>Paid out <b>" + kd3(d.paidTotal) + " KD</b> · " + d.rows.length + " entries" + (d.unpaid ? " · <b>" + kd3(d.unpaid) + " KD not paid yet</b>" : "") + "</p>" +
+      (issues ? '<div class="banner warn">⚠ ' + issues + " audit check" + (issues === 1 ? "" : "s") + " still open – you can close anyway.</div>" : '<div class="banner good">✓ All audit checks OK</div>') +
+      '<p class="sub">After closing nobody can add or change company expenses of this month (only you can reopen). The totals are saved now – if anything elsewhere changes later, the report shows it.</p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="au-clok">🔒 Close month</button></div>', function (box, close) {
+      box.querySelector("#au-clok").addEventListener("click", function () {
+        var bw = {}; d.byWh.forEach(function (g) { bw[g.name] = r3(g.paid); });
+        var lk = {}; lk[ym] = { at: Date.now(), by: me().name || "", byUid: me().uid, total: r3(d.total), paid: r3(d.paidTotal), n: d.rows.length, byWh: bw };
+        cfgSet({ locks: lk }, "closed " + monName(ym) + " (" + kd3(d.paidTotal) + " KD paid)").then(function () { close(); A.toast("🔒 " + monName(ym) + " closed"); });
+      });
+    });
+  }
+  function reopen(ym) {
+    A.sheet("<h2>↩ Reopen " + e(monName(ym)) + "?</h2><p class=\"sub\">Company expenses of this month can be changed again. It stays in the record.</p><div class=\"btn-row\"><button class=\"btn\" data-close>Cancel</button><button class=\"btn primary\" id=\"au-ro\">Reopen</button></div>", function (box, close) {
+      box.querySelector("#au-ro").addEventListener("click", function () {
+        db().collection("auditcfg").doc("main").update(new firebase.firestore.FieldPath("locks", ym), FV().delete(), "log", FV().arrayUnion({ at: Date.now(), by: me().name || "", text: "reopened " + monName(ym) }))
+          .then(function () { close(); A.toast("Reopened"); }).catch(function (er) { A.toast(errText(er)); });
+      });
+    });
+  }
+  function repFile(kind, share) {
+    var d = reportData(U.rep), label = U.rep.length === 4 ? "Year " + U.rep : monName(U.rep), name = (A.C.companyName || "") + " audit " + U.rep, ls = U.rep.length === 7 ? lockState(d, U.rep) : null;
+    try {
+      var blob;
+      if (kind === "xlsx") {
+        var run = 0, cos = coRows(U.rep);
+        blob = window.EZBackup.xlsx([
+          { name: "Accounts", title: "Audit report · " + label, rows: [["Account", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.kinds.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; })).concat([["Total", d.rows.length, r3(d.paidTotal), r3(d.unpaid)]]) },
+          { name: "By warehouse", title: "Warehouse wise · " + label, rows: [["Warehouse / cost centre", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.byWh.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; })).concat([["Total", d.rows.length, r3(d.paidTotal), r3(d.unpaid)]]) },
+          { name: "Ledger", title: "Payments ledger · " + label, rows: [["No.", "Reference", "Date", "Paid on", "Account", "Warehouse", "Type", "Paid to / person", "Vehicle", "Details", "Method / ref", "Checked by", "Approved by", "Paid / recorded by", "Receipts", "Status", "KD", "Running total (KD)"]]
+            .concat(d.rows.filter(function (r) { return r.paid; }).map(function (r, i) { run += r.amount; return [i + 1, r.ref, r.date, r.paidOn, r.kind, r.whName, r.category, r.who, r.plate, r.desc, r.method, r.verifiedBy || "", r.approvedBy, r.paidBy, r.receipts, r.status, r3(r.amount), r3(run)]; }))
+            .concat([["Total", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", r3(d.paidTotal), ""]]) },
+          { name: "Company expenses", rows: [["No.", "Type", "Cost", "Warehouse", "For month", "Date", "Staff / paid to", "Bill no.", "Basic", "Allowances", "Overtime", "Deductions", "KD", "Status", "Added by", "Checked by", "Approved by", "Paid by", "Paid", "Photos"]]
+            .concat(cos.map(function (r) { var x = r.co, s = x.sal || {}; return [x.no, catShort(x.cat), x.sub || "", plName(x.wh), x.ym, x.date, x.staffName || x.payee, x.invNo || "", x.sal ? r3(s.basic) : "", x.sal ? r3(s.allow) : "", x.sal ? r3(s.ot) : "", x.sal ? r3(s.ded) : "", r3(x.amount), (ST[x.status] || [x.status])[0], x.byName || "", x.checkedBy || "", x.approvedBy || "", x.paidBy || "", x.status === "paid" ? (x.paidMethod || "") + " " + (x.paidRef || "") + " " + (x.paidOn || "") : "", (x.photoIds || []).length]; })) },
+          { name: "Not paid yet", rows: [["Reference", "Date", "Account", "Warehouse", "Person / paid to", "Type", "Status", "KD"]].concat(d.audit.waiting.map(function (r) { return [r.ref, r.date, r.kind, r.whName, r.who, r.category, r.status, r3(r.amount)]; })).concat([["Total", "", "", "", "", "", "", r3(d.unpaid)]]) },
+          { name: "Audit checks", rows: [["Check", "Count", "References"]].concat([["Paid without a bill / receipt photo", d.audit.noRcpt], ["Staff payments not confirmed as received", d.audit.notConf]].concat(d.audit.extra.map(function (c) { return [c[0], c[1]]; })).concat([["Not paid yet", d.audit.waiting]]).map(function (c) {
+            return [c[0], c[1].length, c[1].map(function (r) { return (r.ref || r.category || "") + (r.amount ? " (" + r3(r.amount) + ")" : ""); }).join(", ")]; })).concat(ls ? [["Month closed", "", ls.text]] : []) },
+          { name: "Change record", rows: [["No.", "When", "Who", "What", "Note", "Changes"]].concat([].concat.apply([], cos.map(function (r) {
+            return (r.co.history || []).map(function (hh) { return [r.co.no, new Date(hh.at).toLocaleString("en-GB"), hh.by || "", hh.act || "", hh.note || "", (hh.ch || []).map(function (c) { return c[0] + ": " + c[1] + " → " + c[2]; }).join("; ")]; });
+          }))) }]);
+        name += ".xlsx";
+      } else {
+        blob = A.P.buildExpenseReport({ label: label, d: d, by: me().name || "", title: "AUDIT REPORT", lockNote: ls ? ls.text.replace(/^🔒 /, "CLOSED ").replace("⚠ ", "").replace("✓ ", "") : "", lockBad: ls && Math.abs(ls.diff) >= 0.001 }, A.C).output("blob");
+        name += ".pdf";
+      }
+      if (share) A.shareFile(blob, name, "Audit " + label); else A.saveFile(blob, name);
+    } catch (x) { A.toast("Couldn't make the file: " + x.message); }
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest && ev.target.closest("[data-au]");
+    if (!el || !A || !can()) return;
+    var a = el.getAttribute("data-au"), v = el.getAttribute("data-v");
+    if (a === "tab") { U.tab = v; A.refresh(); }
+    else if (a === "lm") { U.lm = v; A.refresh(); }
+    else if (a === "wh") { U.wh = v; A.refresh(); }
+    else if (a === "rep") { U.rep = v; A.refresh(); }
+    else if (a === "act") actSheet(el.getAttribute("data-a"), v);
+    else if (a === "accadd" && isMain()) accAdd();
+    else if (a === "accdel" && isMain()) cfgSet({ uids: FV().arrayRemove(v) }, "removed " + ((U.cfg && U.cfg.names && U.cfg.names[v]) || userName(v)));
+    else if (a === "close" && isMain()) closeMonth(U.rep);
+    else if (a === "reopen" && isMain()) reopen(U.rep);
+    else if (a === "file") repFile(v, el.getAttribute("data-share") === "1");
+    else if (a === "phx") { ev.preventDefault(); var i = Number(v.slice(1)); if (v[0] === "k") U.keep.splice(i, 1); else U.ph.splice(i, 1); drawPh(); }
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.matches && t.matches("input[data-auph]")) {
+      var files = Array.prototype.slice.call(t.files || []), pr = Promise.resolve();
+      files.forEach(function (fl) { pr = pr.then(function () { if (U.keep.length + U.ph.length >= MAXPH) return; return A.compressImage(fl, 1400, 320000).then(function (d) { U.ph.push(d); drawPh(); }); }); });
+      t.value = "";
+      return;
+    }
+    var f = t.closest && t.closest("#au-form");
+    if (f && (t.id === "f-cat")) formChange(f);
+    if (t.id === "au-sym" && t.value) location.hash = "#/au/sal/" + t.value;
+  });
+  document.addEventListener("input", function (ev) { var t = ev.target; if (t.matches && t.matches("[data-au-sal]")) { var f = t.closest("#au-form"); if (f) salCalc(f); } });
+  document.addEventListener("submit", function (ev) {
+    var f = ev.target;
+    if (f.id === "au-form") { ev.preventDefault(); saveForm(f); }
+    else if (f.id === "au-salf") { ev.preventDefault(); saveSal(f); }
+  });
+
+  window.EZAudit = { can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
+  (window.EZModules = window.EZModules || []).push({
+    under: "more",
+    pages: {
+      au: function (parts) {
+        A = window.EZApp; start();
+        if (parts[1] === "x" && parts[2]) return viewItem(parts[2]);
+        if (parts[1] === "new") { if (!U.newOpen) { U.ph = []; } U.newOpen = true; return viewForm(""); }
+        if (parts[1] === "edit" && parts[2]) { U.ph = []; return viewForm(parts[2]); }
+        if (parts[1] === "sal") { U.ph = []; return viewSal(parts[2]); }
+        U.newOpen = false;
+        return view();
+      }
+    },
+    afterRender: function () {
+      if (!/^#\/au\b/.test(location.hash)) return;
+      if (document.getElementById("au-ph")) drawPh();
+      var box = document.querySelector("[data-au-ph]");
+      if (box) {
+        var x = item(box.getAttribute("data-au-ph"));
+        (x && x.photoIds || []).forEach(function (id, i) { photo(id).then(function (d) { var im = box.querySelector('img[data-i="' + i + '"]'); if (im && d) { im.src = d; im.onclick = function () { if (A.photoViewer) A.photoViewer(d, x.no + " · bill " + (i + 1)); }; } }); });
+      }
+    },
+    menu: function () {
+      A = window.EZApp;
+      return can() ? [{ href: "#/au", label: "Company expenses & audit", icon: A.ICON.receipt || A.ICON.money, note: (aOk() ? "🔒 " : "") + "Salaries, bills, suppliers, crane · warehouse wise" + (todo().length ? " · " + todo().length + " for you" : "") }] : [];
+    },
+    banners: function () {
+      A = window.EZApp; if (!can()) return "";
+      var t = todo();
+      return t.length ? '<a class="card banner" href="#/au">🧾 ' + t.length + " company expense" + (t.length === 1 ? "" : "s") + " waiting for you →</a>" : "";
+    },
+    notify: function () {
+      A = window.EZApp; if (!can()) return { todo: [] };
+      var t = todo();
+      return { todo: t.length ? [{ n: t.length, text: "company expense" + (t.length > 1 ? "s" : "") + " to check / approve / pay", href: t.length === 1 ? "#/au/x/" + t[0].id : "#/au" }] : [] };
+    },
+    subscribe: function (st, add) { A = window.EZApp; stop(); start(); add(function () { stop(); }); },
+    holdRefresh: function (hash) { return /^#\/au\/(new|edit|sal)\b/.test(hash || ""); }
+  });
+})();

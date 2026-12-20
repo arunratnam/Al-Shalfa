@@ -422,7 +422,7 @@
     return P.claims.filter(function (c) { return c.status === "paid" && A.dateOf(c.paidAt).indexOf(period) === 0; }).map(function (c) {
       return { ref: c.no, date: c.to || A.dateOf(c.paidAt), paidOn: A.dateOf(c.paidAt), kind: "Petty cash", category: "Petty cash · " + (c.whName || ""), who: c.custName || "", plate: "", place: c.whName || "",
         desc: c.count + " bills " + sd(c.from) + " – " + sd(c.to), method: c.paidMethod || "", approvedBy: c.approvedBy || "", paidBy: c.paidBy || "", receipts: (c.lines || []).reduce(function (s, x) { return s + (x.photoIds || []).length; }, 0),
-        confirmed: c.receivedAt ? "Yes" : "No", status: "paid", amount: num(c.paidAmount || c.total), paid: true };
+        confirmed: c.receivedAt ? "Yes" : "No", wh: c.fundId || "", status: "paid", amount: num(c.paidAmount || c.total), paid: true };
     });
   }
   /** 8.9.104 Expenses form "Paid from: petty cash" – saves the expense as a bill of my fund. photos = data URLs */

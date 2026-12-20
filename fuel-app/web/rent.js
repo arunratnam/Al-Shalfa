@@ -957,9 +957,9 @@
       var how = function (o) { return ((METHODS[o.method] || o.method || "").replace(/^\S+\s/, "")) + (o.chequeNo ? " no. " + o.chequeNo : "") + (o.bank ? " · " + o.bank : "") + (o.ref ? " · " + o.ref : "") + (o.rcptNo ? " · receipt " + o.rcptNo : ""); };
       var refBase = "RENT-" + (y.ym || "").replace("-", "") + "-" + (pl.name || nm).replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase();
       if (num(y.amount) > 0 && inP(y.paidOn)) out.push({ ref: refBase, date: y.paidOn, paidOn: y.paidOn, kind: "Accommodation", category: "Accommodation rent", who: y.paidTo || collText(pl) || nm, plate: "", place: nm,
-        desc: "Rent " + monName(y.ym) + " · " + nm + (num(y.amount) < num(y.due) - 0.0005 ? " (part of " + kd3(y.due) + ")" : ""), method: how(y), approvedBy: "", paidBy: y.by || "", receipts: (y.photoIds || []).length, confirmed: "", status: "paid", amount: num(y.amount), paid: true });
+        desc: "Rent " + monName(y.ym) + " · " + nm + (num(y.amount) < num(y.due) - 0.0005 ? " (part of " + kd3(y.due) + ")" : ""), method: how(y), approvedBy: "", paidBy: y.by || "", receipts: (y.photoIds || []).length, confirmed: "", status: "paid", amount: num(y.amount), paid: true, wh: "accom" });
       (y.extras || []).forEach(function (x, i) { if (num(x.amount) > 0 && inP(x.paidOn)) out.push({ ref: refBase + "-X" + (i + 1), date: x.paidOn, paidOn: x.paidOn, kind: "Accommodation", category: "Accommodation: " + (XK[x.kind] || "Other").replace(/^\S+\s/, ""), who: x.note || nm, plate: "", place: nm,
-        desc: (x.what || (XK[x.kind] || "Extra").replace(/^\S+\s/, "")) + " · " + nm, method: how(x), approvedBy: "", paidBy: x.by || "", receipts: (x.photoIds || []).length, confirmed: "", status: "paid", amount: num(x.amount), paid: true }); });
+        desc: (x.what || (XK[x.kind] || "Extra").replace(/^\S+\s/, "")) + " · " + nm, method: how(x), approvedBy: "", paidBy: x.by || "", receipts: (x.photoIds || []).length, confirmed: "", status: "paid", amount: num(x.amount), paid: true, wh: "accom" }); });
     });
     return out;
   }

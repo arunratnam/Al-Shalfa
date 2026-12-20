@@ -769,6 +769,58 @@ service cloud.firestore {
       allow delete: if isOffice();
     }
 
+    // ---- 8.9.118 company expenses & audit: the main owner and the people he lists (auditcfg/main.uids) see everything;
+    //      managers / admins add and check the non-private ones (priv false; salaries and staff costs are private);
+    //      only the main owner approves; a closed month (auditcfg/main.locks[ym]) refuses every add / change; history only grows; never deleted ----
+    function auCfg() { return get(/databases/$(database)/documents/auditcfg/main).data; }
+    function auditOk() {
+      return isMainOwner() || (active() && exists(/databases/$(database)/documents/auditcfg/main) && request.auth.uid in auCfg().get('uids', []));
+    }
+    function auOpen(ym) { return !exists(/databases/$(database)/documents/auditcfg/main) || !(ym in auCfg().get('locks', {})); }
+    function ceOk(d) {
+      return num(d.amount) && d.amount > 0 && d.no is string && d.ym is string && d.ym.size() == 7 && d.date is string && d.date.size() == 10
+        && d.wh is string && d.wh.size() > 0 && d.cat is string && d.priv is bool && d.photoIds is list && d.photoIds.size() > 0 && d.photoIds.size() <= 6
+        && d.history is list && d.byUid is string;
+    }
+    function ceDecKeys() { return ['checkedBy', 'checkedByUid', 'checkedAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'paidBy', 'paidByUid', 'paidAt', 'paidMethod', 'paidRef', 'paidOn']; }
+    match /auditcfg/{id} {
+      allow read: if auditOk();
+      allow write: if isMainOwner();
+    }
+    match /coexp/{id} {
+      allow read: if auditOk() || (canApprove() && resource.data.priv == false);
+      allow create: if (auditOk() || (canApprove() && request.resource.data.priv == false))
+        && ceOk(request.resource.data) && request.resource.data.byUid == request.auth.uid && auOpen(request.resource.data.ym)
+        && request.resource.data.history.size() == 1 && !request.resource.data.keys().hasAny(ceDecKeys())
+        && ((request.resource.data.priv == true && now('checked')) || (request.resource.data.priv == false && now('submitted')));
+      allow update: if auOpen(resource.data.ym) && auOpen(request.resource.data.ym) && ceOk(request.resource.data)
+        && request.resource.data.no == resource.data.no && request.resource.data.byUid == resource.data.byUid && request.resource.data.priv == resource.data.priv
+        && request.resource.data.history.size() > resource.data.history.size()
+        && request.resource.data.history[0:resource.data.history.size()] == resource.data.history
+        && (
+          // the person who added it changes it while it waits / after it was returned, and sends it again
+          ((auditOk() || canApprove()) && resource.data.byUid == request.auth.uid && !changes().hasAny(ceDecKeys())
+            && (was('submitted') || was('returned') || (resource.data.priv == true && was('checked')))
+            && ((resource.data.priv == false && now('submitted')) || (resource.data.priv == true && now('checked'))))
+          // a manager / admin checks a non-private one (never their own)
+          || (canApprove() && resource.data.priv == false && resource.data.byUid != request.auth.uid && was('submitted')
+            && (now('checked') || now('returned') || now('rejected'))
+            && changes().hasOnly(['status', 'checkedBy', 'checkedByUid', 'checkedAt', 'note', 'history', 'updatedAt']))
+          // the main owner approves, returns, rejects or changes it
+          || isMainOwner()
+          // the main owner and the people he allows mark an approved one paid
+          || (auditOk() && was('approved') && now('paid')
+            && changes().hasOnly(['status', 'paidBy', 'paidByUid', 'paidAt', 'paidMethod', 'paidRef', 'paidOn', 'note', 'history', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+    match /coexpphotos/{id} {
+      allow read: if auditOk() || (canApprove() && resource.data.priv == false);
+      allow create: if (auditOk() || (canApprove() && request.resource.data.priv == false)) && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.priv is bool && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      allow delete: if false;
+    }
+
     // ---- claim numbers ----
     match /counters/{uid} {
       allow read, write: if active() && request.auth.uid == uid;
