@@ -2,7 +2,9 @@
  * 8.9.118 Company expenses & audit (owner: "from Jan we need to build a complete audit – every single expense covered, warehouse wise").
  * More → "Company expenses & audit" (#/au). Who: the main EZ Management account and the people he lists on the 🔒 Access tab
  * (auditcfg/main.uids); managers / admins see and check the non-private ones (salaries and staff costs stay private).
- *   auditcfg/main   {uids [], names {uid: name}, locks {ym: {at, by, byUid, total, paid, n, byWh {name: KD}}}, log [{at, by, text}]}
+ * 8.9.119 (owner): supervisors add bills (non-private, see only their own) → manager checks & approves → EZ Management approves →
+ * the accountant (Muhasiba) pays and settles: only people on Access ticked "💵 Pays and settles" (auditcfg/main.pay) and the main owner.
+ *   auditcfg/main   {uids [], pay [], names {uid: name}, locks {ym: {at, by, byUid, total, paid, n, byWh {name: KD}}}, log [{at, by, text}]}
  *   coexp/{id}      CE-YYYY-NNNN {cat, catName, sub, wh, whName, date (paid / bill date), ym (the month it is for), staffUid, staffName,
  *                    payee, invNo, amount, sal {basic, allow, ot, ded}, desc, photoIds [], priv, status submitted → checked (manager, never own)
  *                    → approved (main EZ Management) → paid (method, ref) | returned | rejected, byUid, byName, at, updatedAt,
@@ -48,11 +50,14 @@
   function isMain() { return !!(A && A.isMainOwner && A.isMainOwner()); }
   function mgr() { return !!(A && A.canApprove && A.canApprove()); }
   function aOk() { return isMain() || U.ok; }
+  function sup() { return !!(A && A.isOffice && A.isOffice()); } // supervisors and above add bills
+  function payUids() { return (U.cfg && U.cfg.pay) || []; }
+  function payer() { return isMain() || (U.ok && payUids().indexOf(me().uid) >= 0); } // the accountants EZ Management ticks
   function can() {
     A = A || window.EZApp;
     if (!A || !live()) return false;
     if (isMain() && !U.ok) { U.ok = true; watchData(); } // EZ Management's details may arrive after the start
-    return aOk() || mgr();
+    return aOk() || mgr() || sup();
   }
   function errText(er) { var m = (er && er.message) || String(er || ""); return /permission/i.test(m) ? "Not allowed – the month may be closed, or the new Firebase rules are not published yet (tell EZ Management)." : m; }
   function back(h, l) { return '<a class="link back-link" href="' + h + '">← ' + l + "</a>"; }
@@ -82,7 +87,7 @@
     if (x.status === "returned" && mine) return "fix";
     if (x.status === "submitted" && !x.priv && mgr() && !isMain() && !mine) return "check";
     if (x.status === "checked" && isMain()) return "approve";
-    if (x.status === "approved" && aOk()) return "pay";
+    if (x.status === "approved" && payer()) return "pay";
     return "";
   }
   function todo() { return U.list.filter(function (x) { return !!myStep(x); }); }
@@ -95,11 +100,12 @@
   /* ---------- data ---------- */
   function unsubAll() { U.unsub.forEach(function (f) { try { f(); } catch (x) {} }); U.unsub = []; }
   function watchData() {
-    var mode = aOk() ? "all" : mgr() ? "mgr" : "";
+    var mode = aOk() ? "all" : mgr() ? "mgr" : sup() ? "sup" : "";
     if (mode === U.mode) return;
     unsubAll(); U.mode = mode; U.loaded = false; U.list = []; U.err = "";
     if (!mode) return;
-    var q = mode === "all" ? db().collection("coexp") : db().collection("coexp").where("priv", "==", false);
+    var q = mode === "all" ? db().collection("coexp") : mode === "mgr" ? db().collection("coexp").where("priv", "==", false)
+      : db().collection("coexp").where("priv", "==", false).where("byUid", "==", me().uid);
     U.unsub.push(q.onSnapshot(function (s) {
       U.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
       U.loaded = true; A.refresh();
@@ -139,7 +145,7 @@
   function hero() {
     var t = todo().length, ym = ymNow(), mon = U.list.filter(function (x) { return x.ym === ym && x.status !== "rejected"; });
     var paid = mon.filter(function (x) { return x.status === "paid"; }), wait = U.list.filter(function (x) { return ["submitted", "checked", "approved"].indexOf(x.status) >= 0; });
-    return '<div class="au-hero"><div class="au-h1"><span>🧾 Company expenses &amp; audit</span><em>' + (aOk() ? "🔒 EZ Management + people allowed" : "Manager check") + "</em></div>" +
+    return '<div class="au-hero"><div class="au-h1"><span>🧾 Company expenses &amp; audit</span><em>' + (aOk() ? "🔒 EZ Management + people allowed" : mgr() ? "Manager check & approval" : "Your bills") + "</em></div>" +
       '<div class="au-k"><div><small>For you</small><b>' + t + "</b></div><div><small>" + e(monName(ym)) + " paid</small><b>" + kd3(A.sum(paid, function (x) { return num(x.amount); })) + "</b></div>" +
       "<div><small>Waiting</small><b>" + wait.length + "</b></div></div></div>";
   }
@@ -166,7 +172,7 @@
     }).join("") + "</div>";
   }
   function view() {
-    if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Only EZ Management, the people he allows and managers</b></div>';
+    if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Only supervisors, managers, EZ Management and the people he allows</b></div>';
     var h = back("#/more", "More") + hero() + tabsHtml() +
       '<div class="row au-acts"><a class="btn small primary" href="#/au/new">+ New expense</a>' + (aOk() ? '<a class="btn small" href="#/au/sal/' + e(ymNow()) + '">💼 Salaries for a month</a>' : "") + "</div>";
     if (U.err) h += '<div class="banner bad">' + e(U.err) + "</div>";
@@ -188,7 +194,7 @@
   }
 
   function steps(x) {
-    var s = [["Added", x.byName, x.at], [x.priv ? "Manager check (not needed – private)" : "Checked by manager", x.checkedBy, x.checkedAt], ["Approved by EZ Management", x.approvedBy, x.approvedAt], ["Paid", x.paidBy, x.paidAt]];
+    var s = [["Added", x.byName, x.at], [x.priv ? "Manager check (not needed – private)" : "Checked & approved by manager", x.checkedBy, x.checkedAt], ["Approved by EZ Management", x.approvedBy, x.approvedAt], ["Paid & settled by accountant", x.paidBy, x.paidAt]];
     return '<div class="card au-steps">' + s.map(function (r) {
       return '<div class="au-st' + (r[2] ? " on" : "") + '"><i>' + (r[2] ? "✓" : "○") + "</i><div><b>" + e(r[0]) + "</b><span>" + (r[2] ? e((r[1] || "") + " · " + new Date(r[2]).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })) : "—") + "</span></div></div>";
     }).join("") + "</div>";
@@ -211,9 +217,10 @@
       steps(x);
     if (!lk) {
       var b = [];
-      if (st === "check") b.push('<button class="btn good" data-au="act" data-a="check" data-v="' + e(x.id) + '">✔ Checked – send to EZ Management</button>');
+      if (st === "check") b.push('<button class="btn good" data-au="act" data-a="check" data-v="' + e(x.id) + '">✔ Checked &amp; approved – send to EZ Management</button>');
       if (st === "approve") b.push('<button class="btn good" data-au="act" data-a="approve" data-v="' + e(x.id) + '">✅ Approve</button>');
-      if (st === "pay") b.push('<button class="btn good" data-au="act" data-a="pay" data-v="' + e(x.id) + '">💵 Mark paid</button>');
+      if (st === "pay") b.push('<button class="btn good" data-au="act" data-a="pay" data-v="' + e(x.id) + '">💵 Paid &amp; settled</button>');
+      if (x.status === "approved" && st !== "pay") b.push('<span class="sub">💵 Waiting for the accountant to pay and settle' + (payUids().length ? " (" + e(payUids().map(function (u) { return ((U.cfg.names || {})[u]) || userName(u); }).join(", ")) + ")" : "") + "</span>");
       if (st === "check" || st === "approve" || (isMain() && ["submitted", "approved"].indexOf(x.status) >= 0)) {
         b.push('<button class="btn" data-au="act" data-a="return" data-v="' + e(x.id) + '">↩ Return</button><button class="btn bad" data-au="act" data-a="reject" data-v="' + e(x.id) + '">❌ Reject</button>');
       }
@@ -336,7 +343,7 @@
   /* ---------- decisions ---------- */
   function actSheet(a, id) {
     var x = item(id); if (!x) return;
-    var L = { check: "✔ Checked – send to EZ Management", approve: "✅ Approve", pay: "💵 Mark paid", "return": "↩ Return", reject: "❌ Reject" };
+    var L = { check: "✔ Checked & approved – send to EZ Management", approve: "✅ Approve", pay: "💵 Paid & settled", "return": "↩ Return", reject: "❌ Reject" };
     var need = a === "return" || a === "reject";
     A.sheet('<h2 style="margin:0 0 6px">' + e(L[a]) + "</h2><p class=\"sub\">" + e(x.no + " · " + catShort(x.cat) + " · " + (x.staffName || x.payee || "") + " · " + kd3(x.amount) + " KD") + "</p>" +
       (a === "pay" ? '<div class="field"><label>How was it paid?</label><div class="chips" id="au-how">' + METHODS.map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" +
@@ -361,6 +368,7 @@
           close(); A.toast("Done");
           var body = x.no + " · " + catShort(x.cat) + " · " + kd3(x.amount) + " KD · " + (u.name || "") + (note ? " – " + note : "");
           if (a === "check") pingTo(mainTo(), "🧾 To approve: " + catShort(x.cat), body, id);
+          if (a === "approve") pingTo(payUids().filter(function (v) { return v !== u.uid; }), "💵 To pay and settle: " + x.no, body, id);
           else pingTo([x.byUid].filter(function (v) { return v !== u.uid; }), { approve: "✅ Approved", pay: "💵 Paid", "return": "↩ Returned", reject: "❌ Rejected" }[a] + ": " + x.no, body, id, a === "return");
         }).catch(function (er) { btn.disabled = false; m.hidden = false; m.textContent = errText(er); });
       });
@@ -430,8 +438,8 @@
   /* ---------- access ---------- */
   function viewAccess() {
     var cf = U.cfg || {}, uids = cf.uids || [], names = cf.names || {};
-    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can use Company expenses &amp; audit</h3><p class="sub" style="margin:0 0 10px">You, and the people you add here (e.g. the accountant). They see everything incl. salaries, add expenses and mark them paid. Only you approve. Managers only check the non-private ones.</p>' +
-      (uids.length ? uids.map(function (u) { return '<div class="cm-acc"><span>👤 ' + e(names[u] || userName(u) || u) + '</span><button class="btn small bad" data-au="accdel" data-v="' + e(u) + '">Remove</button></div>'; }).join("") : '<p class="sub">Only you for now.</p>') +
+    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can use Company expenses &amp; audit</h3><p class="sub" style="margin:0 0 10px">You, and the people you add here (e.g. the accountant). They see everything incl. salaries and the audit report. Tick <b>💵 Pays and settles</b> for the accountant (Muhasiba) – only they (and you) mark bills paid. Steps: supervisor adds → manager checks &amp; approves → you approve → accountant pays and settles.</p>' +
+      (uids.length ? uids.map(function (u) { var p = (cf.pay || []).indexOf(u) >= 0; return '<div class="cm-acc"><span>👤 ' + e(names[u] || userName(u) || u) + '</span><span class="row" style="gap:6px"><button class="btn small' + (p ? " good" : "") + '" data-au="accpay" data-v="' + e(u) + '">' + (p ? "✓ 💵 Pays and settles" : "💵 Pays and settles") + '</button><button class="btn small bad" data-au="accdel" data-v="' + e(u) + '">Remove</button></span></div>'; }).join("") : '<p class="sub">Only you for now.</p>') +
       '<button class="btn small primary" data-au="accadd" style="margin-top:10px">+ Allow a person</button></div>' +
       ((cf.log || []).length ? '<details class="card au-log"><summary>🗂 Record (' + cf.log.length + ")</summary>" + cf.log.slice().reverse().map(function (r) { return "<div><b>" + e(A.fmtDate(A.dateOf(r.at))) + "</b> · " + e(r.by || "") + " – " + e(r.text || "") + "</div>"; }).join("") + "</details>" : "");
   }
@@ -638,7 +646,8 @@
     else if (a === "rep") { U.rep = v; A.refresh(); }
     else if (a === "act") actSheet(el.getAttribute("data-a"), v);
     else if (a === "accadd" && isMain()) accAdd();
-    else if (a === "accdel" && isMain()) cfgSet({ uids: FV().arrayRemove(v) }, "removed " + ((U.cfg && U.cfg.names && U.cfg.names[v]) || userName(v)));
+    else if (a === "accpay" && isMain()) { var on = payUids().indexOf(v) >= 0, nm = (U.cfg && U.cfg.names && U.cfg.names[v]) || userName(v); cfgSet({ pay: on ? FV().arrayRemove(v) : FV().arrayUnion(v) }, (on ? "removed pay / settle from " : "pays and settles: ") + nm); }
+    else if (a === "accdel" && isMain()) cfgSet({ uids: FV().arrayRemove(v), pay: FV().arrayRemove(v) }, "removed " + ((U.cfg && U.cfg.names && U.cfg.names[v]) || userName(v)));
     else if (a === "close" && isMain()) closeMonth(U.rep);
     else if (a === "reopen" && isMain()) reopen(U.rep);
     else if (a === "file") repFile(v, el.getAttribute("data-share") === "1");

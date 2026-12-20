@@ -782,14 +782,17 @@ service cloud.firestore {
         && d.wh is string && d.wh.size() > 0 && d.cat is string && d.priv is bool && d.photoIds is list && d.photoIds.size() > 0 && d.photoIds.size() <= 6
         && d.history is list && d.byUid is string;
     }
+    function auPayer() { return isMainOwner() || (auditOk() && request.auth.uid in auCfg().get('pay', [])); }
     function ceDecKeys() { return ['checkedBy', 'checkedByUid', 'checkedAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'paidBy', 'paidByUid', 'paidAt', 'paidMethod', 'paidRef', 'paidOn']; }
     match /auditcfg/{id} {
       allow read: if auditOk();
       allow write: if isMainOwner();
     }
     match /coexp/{id} {
-      allow read: if auditOk() || (canApprove() && resource.data.priv == false);
-      allow create: if (auditOk() || (canApprove() && request.resource.data.priv == false))
+      // supervisors add bills and see their own; managers / admins see every non-private one
+      allow read: if auditOk() || (canApprove() && resource.data.priv == false)
+        || (isOffice() && resource.data.priv == false && resource.data.byUid == request.auth.uid);
+      allow create: if (auditOk() || (isOffice() && request.resource.data.priv == false))
         && ceOk(request.resource.data) && request.resource.data.byUid == request.auth.uid && auOpen(request.resource.data.ym)
         && request.resource.data.history.size() == 1 && !request.resource.data.keys().hasAny(ceDecKeys())
         && ((request.resource.data.priv == true && now('checked')) || (request.resource.data.priv == false && now('submitted')));
@@ -799,7 +802,7 @@ service cloud.firestore {
         && request.resource.data.history[0:resource.data.history.size()] == resource.data.history
         && (
           // the person who added it changes it while it waits / after it was returned, and sends it again
-          ((auditOk() || canApprove()) && resource.data.byUid == request.auth.uid && !changes().hasAny(ceDecKeys())
+          ((auditOk() || isOffice()) && resource.data.byUid == request.auth.uid && !changes().hasAny(ceDecKeys())
             && (was('submitted') || was('returned') || (resource.data.priv == true && was('checked')))
             && ((resource.data.priv == false && now('submitted')) || (resource.data.priv == true && now('checked'))))
           // a manager / admin checks a non-private one (never their own)
@@ -808,15 +811,16 @@ service cloud.firestore {
             && changes().hasOnly(['status', 'checkedBy', 'checkedByUid', 'checkedAt', 'note', 'history', 'updatedAt']))
           // the main owner approves, returns, rejects or changes it
           || isMainOwner()
-          // the main owner and the people he allows mark an approved one paid
-          || (auditOk() && was('approved') && now('paid')
+          // the main owner and the accountants he ticks ("Pays and settles") mark an approved one paid
+          || (auPayer() && was('approved') && now('paid')
             && changes().hasOnly(['status', 'paidBy', 'paidByUid', 'paidAt', 'paidMethod', 'paidRef', 'paidOn', 'note', 'history', 'updatedAt']))
         );
       allow delete: if false;
     }
     match /coexpphotos/{id} {
-      allow read: if auditOk() || (canApprove() && resource.data.priv == false);
-      allow create: if (auditOk() || (canApprove() && request.resource.data.priv == false)) && request.resource.data.ownerUid == request.auth.uid
+      allow read: if auditOk() || (canApprove() && resource.data.priv == false)
+        || (isOffice() && resource.data.priv == false && resource.data.ownerUid == request.auth.uid);
+      allow create: if (auditOk() || (isOffice() && request.resource.data.priv == false)) && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.priv is bool && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
       allow delete: if false;
     }
