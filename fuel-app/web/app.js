@@ -1003,11 +1003,11 @@
     var waiting = mine.filter(function (c) { return c.status === "submitted" || c.status === "verified" || c.status === "approved"; });
     var returned = mine.filter(function (c) { return c.status === "returned"; });
     var paidMonth = mine.filter(function (c) { return c.status === "paid" && c.paidAt && monthOf(dateOf(c.paidAt)) === month; });
-    var all = billsWithMileage(), open = all.filter(function (b) { return !b.claimId; });
+    var all = billsWithMileage(), open = all.filter(toClaimF);
     var thisMonth = all.filter(function (b) { return monthOf(b.date) === month; });
     var first = (st.user.name || "").split(" ")[0];
-    var n = open.length, need = CLAIM_SIZE;
-    var cur = open.slice(0, need), m = mileageOf(cur);
+    var n = open.length;
+    var cur = open.slice(0, CLAIM_MAX), m = mileageOf(cur);
     var curAmount = sum(cur, function (b) { return Number(b.amount) || 0; }), curLitres = sum(cur, function (b) { return Number(b.litres) || 0; });
     var last = mine.filter(function (c) { return c.status !== "draft"; }).sort(function (x, y) { return (y.submittedAt || 0) - (x.submittedAt || 0); })[0];
     var h = "<h1>Hello, " + esc(first) + '</h1><p class="sub">' + now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) + "</p>" + (LOCAL || isOffice() ? "" : banners()) + uploadBanner() + attendanceCard();
@@ -1024,18 +1024,15 @@
     }
     if (!LOCAL) h += '<div class="section-title" style="margin-top:18px"><h2>Fuel</h2></div>';
 
-    // the bills collected for the next claim, counted separately from claimed / paid bills
-    var pct = Math.min(100, Math.round(n / need * 100));
-    h += '<div class="card stack progress-card"><div class="spread"><div><div class="eyebrow">Next claim · new bills</div><div class="big num">' + Math.min(n, need) + "<small> / " + need + " bills</small></div></div>" +
-      (n >= need ? '<span class="status good">Ready to claim</span>' : '<span class="status muted">' + (need - n) + " more needed</span>") + "</div>" +
-      '<div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="' + need + '" aria-valuenow="' + Math.min(n, need) + '"><span style="width:' + pct + '%"></span></div>' +
+    // 8.9.122 own-money bills waiting for a claim (any number); fuel card bills are not claimed
+    h += '<div class="card stack progress-card"><div class="spread"><div><div class="eyebrow">My own money · to claim</div><div class="big num">' + n + "<small> " + (n === 1 ? "bill" : "bills") + "</small></div></div>" +
+      (n ? '<span class="status good">' + kd(curAmount) + " KD</span>" : '<span class="status muted">Nothing to claim</span>') + "</div>" +
       (n ? '<div class="mini"><div><span>Amount</span><b>' + kd(curAmount) + " KD</b></div><div><span>Distance</span><b>" + (m && m.km ? m.km.toLocaleString() + " km" : "—") + "</b></div>" +
         "<div><span>Litres</span><b>" + lit(curLitres) + "</b></div><div><span>Mileage</span><b>" + (m && m.kmpl ? m.kmpl.toFixed(1) + " km/L" : "—") + "</b></div></div>" : "") +
-      (n >= need
-        ? '<p class="sub" style="margin:0">' + need + " bills are ready. Create the claim and send the PDF on WhatsApp.</p>" +
-          '<div class="btn-row"><a class="btn primary" href="#/make-claim">Create claim</a><button class="btn" data-act="add-bill">' + ICON.camera + "Add fuel bill</button></div>"
-        : '<p class="sub" style="margin:0">' + (n ? "Bills added since your last claim." : last ? "Your last claim is done. Start adding bills for the next one." : "Add each fuel bill when you fill up.") +
-          " After " + need + " bills you can make a claim.</p>" +
+      (n
+        ? '<p class="sub" style="margin:0">Bills you paid yourself. Make the claim at the end of the month' + (n > CLAIM_MAX ? " (" + CLAIM_MAX + " bills per claim)" : "") + ".</p>" +
+          '<div class="btn-row"><a class="btn primary" href="#/make-claim">Create claim (' + Math.min(n, CLAIM_MAX) + ')</a><button class="btn" data-act="add-bill">' + ICON.camera + "Add fuel bill</button></div>"
+        : '<p class="sub" style="margin:0">Paid with the fuel card? Just add the bill – no claim needed. Paid with your own money? It comes here for your claim.</p>' +
           '<button class="btn primary block" data-act="add-bill">' + ICON.camera + "Add fuel bill</button>") + "</div>";
 
     // claims already made
@@ -1054,8 +1051,8 @@
       kpi("Distance driven", sum(thisMonth, function (b) { return b.distance || 0; }).toLocaleString(), "km", plural(thisMonth.length, "bill")) +
       kpi("Fuel cost", kd(sum(thisMonth, function (b) { return Number(b.amount) || 0; })), "KD", lit(sum(thisMonth, function (b) { return Number(b.litres) || 0; })) + " litres") + "</div>";
 
-    var recent = open.slice().reverse().slice(0, 5);
-    h += '<div class="section-title"><h2>New bills (not claimed yet)</h2><a href="#/bills">All bills</a></div>';
+    var recent = all.filter(function (b) { return !b.claimId; }).slice().reverse().slice(0, 5);
+    h += '<div class="section-title"><h2>Latest bills</h2><a href="#/bills">All bills</a></div>';
     h += recent.length ? '<div class="card flush">' + recent.map(billRow).join("") + "</div>"
       : '<div class="card empty"><b>No new bills</b>Tap "Add fuel bill" after you fill up, and take a photo of the bill.</div>';
     return h;
@@ -2218,6 +2215,9 @@
   // ------------------------------------------------------------------ fuel bills (on the phone)
 
   var CLAIM_SIZE = C.billsPerClaim || 10;
+  // 8.9.122 (owner): a claim takes any number of bills paid with the driver's own money (up to CLAIM_MAX); bills paid with a fuel card are never claimed
+  var CLAIM_MAX = 40;
+  function toClaimF(b) { return !b.claimId && b.payBy !== "card"; }
 
   function monthOf(iso) { return String(iso || "").slice(0, 7); }
 
@@ -2450,14 +2450,14 @@
     return '<button class="receipt bill" data-act="open-bill" data-id="' + esc(b.id) + '"><span class="thumb" data-thumb="' + esc(b.photoId || "") + '" data-claim="">' + (b.photoId ? "" : "No photo") + "</span>" +
       '<span class="main"><b>' + (isOffice() && b.ownerUid && b.ownerUid !== st.user.uid ? esc(b.driverName || "") + " · " : "") + esc(b.station || "—") + "</b><span>" + esc(fmtDate(b.date)) + " · " + (b.odometer ? Number(b.odometer).toLocaleString() + " km" : "") + "</span>" +
       (mil.length ? '<span class="mil">' + esc(mil.join(" · ")) + "</span>" : "") +
-      '<span class="tag ' + (b.claimId ? "in" : "") + '">' + (b.claimId ? "In " + esc(claimNoOf(b.claimId)) : "Not claimed yet") + "</span></span>" +
+      '<span class="tag ' + (b.claimId ? "in" : b.payBy === "card" ? "fc" : "") + '">' + (b.claimId ? "In " + esc(claimNoOf(b.claimId)) : b.payBy === "card" ? esc(window.EZFuelCard ? EZFuelCard.billTag(b) : "💳 Fuel card") : "Not claimed yet") + "</span></span>" +
       '<span class="amt">' + kd(b.amount) + " KD<small>" + lit(b.litres) + " L</small></span></button>";
   }
 
   function viewBills() {
-    var all = billsWithMileage(), open = all.filter(function (b) { return !b.claimId; }).length;
+    var all = billsWithMileage(), open = all.filter(toClaimF).length;
     var h = '<div class="spread"><h1>Fuel bills</h1><button class="btn small primary" data-act="add-bill">' + ICON.plus + "Add bill</button></div>" +
-      '<p class="sub">' + plural(all.length, "bill") + " · " + open + " not claimed yet</p>";
+      '<p class="sub">' + plural(all.length, "bill") + " · " + open + " to claim (own money)</p>";
     if (!all.length) return h + '<div class="card empty"><b>No fuel bills yet</b>Tap "Add bill" after you fill up, and take a photo of the bill.</div>';
     var months = {};
     all.forEach(function (b) { (months[monthOf(b.date)] = months[monthOf(b.date)] || []).push(b); });
@@ -2482,8 +2482,10 @@
     if (id && !b) return;
     var locked = !!(b && b.claimId) || other;
     var r = b ? { id: b.id, date: b.date, station: b.station, odometer: b.odometer, litres: b.litres, amount: b.amount, photoId: b.photoId, createdAt: b.createdAt, claimId: b.claimId,
-        vehicleId: b.vehicleId || "", vehiclePlate: b.vehiclePlate || "", fuelType: b.fuelType || "", price: b.price || "" }
-      : { date: today(), station: "", odometer: "", litres: "", amount: "", photoId: "", vehicleId: "", vehiclePlate: "", fuelType: "", price: "" };
+        vehicleId: b.vehicleId || "", vehiclePlate: b.vehiclePlate || "", fuelType: b.fuelType || "", price: b.price || "",
+        payBy: b.payBy || "", cardId: b.cardId || "", cardLast4: b.cardLast4 || "", prevOdo: b.prevOdo || "", prevBy: b.prevBy || "", prevDate: b.prevDate || "" }
+      : { date: today(), station: "", odometer: "", litres: "", amount: "", photoId: "", vehicleId: "", vehiclePlate: "", fuelType: "", price: "", payBy: "", cardId: "", cardLast4: "" };
+    var wasCard = !!(b && b.payBy === "card"), payPick = b ? (b.payBy === "card" ? b.cardId : "own") : null; // 8.9.122 fuel card or own money
     // 8.2 which vehicle: a company vehicle, or the person's own car ("regular" bill). New bill: the vehicle of my last bill, else the one assigned to me.
     var vehs = companyVehicles();
     if (!b) {
@@ -2506,6 +2508,7 @@
       (vehs.length || r.vehicleId ? '<div class="field"><label for="f-r-veh">Vehicle</label><select id="f-r-veh"' + dis + '><option value="">🚗 My own vehicle (regular bill)</option>' + vehs.map(function (v) {
         return '<option value="' + esc(v.id) + '"' + (v.id === r.vehicleId ? " selected" : "") + ">🚚 " + esc(v.plate) + esc([v.type, v.model].filter(Boolean).length ? " · " + [v.type, v.model].filter(Boolean).join(" · ") : "") + "</option>";
       }).join("") + '</select><span class="hint" style="font-size:12.5px">Company vehicle? Choose it here. Your own car: leave "My own vehicle".</span></div>' : "") +
+      '<div class="field" id="r-payw" hidden></div>' +
       (LOCAL ? "" : '<div class="field"><label for="f-r-fuel">Fuel</label><select id="f-r-fuel"' + dis + ">" + FUELS.map(function (f) {
         return '<option value="' + f[0] + '"' + ((r.fuelType || "petrol") === f[0] ? " selected" : "") + ">" + esc(f[1]) + (fuelPrice(f[0]) ? " · " + fuelPrice(f[0]).toFixed(3) + " KD/L" : "") + "</option>";
       }).join("") + "</select></div>") +
@@ -2563,8 +2566,41 @@
         el.querySelector("#r-calc").innerHTML = out.join(" · ");
       }
       el.addEventListener("input", calc);
-      el.addEventListener("change", function (ev) { if (ev.target && (ev.target.id === "f-r-veh" || ev.target.id === "f-r-fuel")) calc(ev); });
+      el.addEventListener("change", function (ev) { if (ev.target && (ev.target.id === "f-r-veh" || ev.target.id === "f-r-fuel")) calc(ev); if (ev.target && ev.target.id === "f-r-veh") drawPay(); });
       calc();
+      // 8.9.122 paid with the fuel card (the vehicle's card, or the card I hold for my own car) or my own money (goes into a claim)
+      var payOpts = [];
+      function drawPay() {
+        var w = el.querySelector("#r-payw");
+        if (!w) return;
+        payOpts = window.EZFuelCard ? EZFuelCard.optionsFor(curVeh(), b && b.ownerUid ? b.ownerUid : st.user.uid) : [];
+        if (wasCard && r.cardId && !payOpts.some(function (o) { return o.id === r.cardId; })) payOpts.push({ id: r.cardId, last4: r.cardLast4, name: "", bal: null });
+        if (!payOpts.length) { w.hidden = true; w.innerHTML = ""; return; }
+        if (payPick === null || (payPick !== "own" && !payOpts.some(function (o) { return o.id === payPick; }))) payPick = payOpts[0].id;
+        w.hidden = false;
+        w.innerHTML = '<label>Paid with</label><div class="chips fc-pay">' + payOpts.map(function (o) {
+          return '<button type="button" class="chip' + (payPick === o.id ? " on" : "") + '" data-pay="' + esc(o.id) + '"' + dis + ">💳 Fuel card …" + esc(o.last4) + (o.bal != null ? " · " + kd(o.bal) + " KD left" : "") + "</button>";
+        }).join("") + '<button type="button" class="chip' + (payPick === "own" ? " on" : "") + '" data-pay="own"' + dis + ">💵 My own money (claim)</button></div>" +
+          '<span class="hint" id="r-payh" style="font-size:12.5px"></span>';
+        payHint();
+      }
+      function payHint() {
+        var hh = el.querySelector("#r-payh");
+        if (!hh) return;
+        var o = payOpts.filter(function (x) { return x.id === payPick; })[0], amount = Number(el.querySelector("#f-r-amount").value) || 0;
+        if (!o) { hh.innerHTML = "Paid from your own pocket – this bill goes into your fuel claim."; return; }
+        var left = o.bal == null ? null : o.bal + (wasCard && b && b.cardId === o.id ? Number(b.amount) || 0 : 0) - amount;
+        hh.innerHTML = "Paid with the fuel card – not claimed. Still add the bill photo and odometer." +
+          (left != null && amount > 0 ? (left < 0 ? ' <b style="color:var(--bad,#c62828)">⚠ The card shows only ' + kd(left + amount) + " KD – save anyway, the office may not have recorded the last recharge.</b>" : " Card after this bill: <b>" + kd(left) + " KD</b>.") : "");
+      }
+      el.addEventListener("click", function (ev) {
+        var pb = ev.target && ev.target.closest ? ev.target.closest("[data-pay]") : null;
+        if (!pb || locked) return;
+        payPick = pb.getAttribute("data-pay");
+        drawPay();
+      });
+      el.addEventListener("input", function (ev) { if (ev.target && ev.target.id === "f-r-amount") payHint(); });
+      drawPay();
       function onFile(e) {
         var f = e.target.files && e.target.files[0];
         if (!f) return;
@@ -2579,7 +2615,7 @@
       }
       var del = el.querySelector("#r-del");
       if (del) del.onclick = function () {
-        S.deleteBill(b.id).then(function () { close(); toast("Bill deleted"); }).catch(function (e) { toast(e.message); });
+        S.deleteBill(b.id).then(function () { if (window.EZFuelCard) EZFuelCard.dropBill(b); close(); toast("Bill deleted"); }).catch(function (e) { toast(e.message); });
       };
       var save = el.querySelector("#r-save");
       if (save) save.onclick = function () {
@@ -2592,6 +2628,8 @@
         var vsel = el.querySelector("#f-r-veh"), fsel = el.querySelector("#f-r-fuel"), vsv = vsel ? vehById(vsel.value) : null;
         if (vsel) { r.vehicleId = vsv ? vsv.id : ""; r.vehiclePlate = vsv ? vsv.plate : ""; }
         if (fsel) { r.fuelType = fsel.value; r.price = fuelPrice(fsel.value) || ""; }
+        var po = payOpts.filter(function (x) { return x.id === payPick; })[0];
+        if (po) { r.payBy = "card"; r.cardId = po.id; r.cardLast4 = po.last4 || ""; } else { r.payBy = ""; r.cardId = ""; r.cardLast4 = ""; }
         var miss = [];
         if (!newPhoto && !r.photoId) miss.push("bill photo");
         if (!r.date) miss.push("date");
@@ -2639,16 +2677,15 @@
         }
         btn.disabled = true;
         btn.textContent = "Saving…";
-        var before = st.bills.filter(function (x) { return !x.claimId; }).length;
         (newPhoto ? S.savePhoto(null, newPhoto).then(function (pid) { st.photoCache[pid] = newPhoto; r.photoId = pid; }) : Promise.resolve())
           .then(function () { return S.saveBill(r); })
-          .then(function () {
+          .then(function (saved) {
+            if (window.EZFuelCard && saved) EZFuelCard.syncBill(saved, wasCard).then(function () { if (saved.payBy === "card") setTimeout(function () { EZFuelCard.checkLow(saved.cardId); }, 2500); });
             // the company vehicle's odometer follows its newest fuel bill
             var vv = vehById(r.vehicleId);
             if (vv && S.bumpVehicleOdo && r.odometer > (Number(vv.odometer) || 0)) S.bumpVehicleOdo(vv.id, r.odometer, r.date);
             close();
-            var after = before + (b ? 0 : 1);
-            toast(!b && after === CLAIM_SIZE ? CLAIM_SIZE + " bills ready. You can create a claim now." : "Bill saved");
+            toast(r.payBy === "card" ? "Bill saved · paid with fuel card …" + r.cardLast4 : "Bill saved");
           })
           .catch(function (e) {
             btn.disabled = false;
@@ -2662,13 +2699,13 @@
   // ---- create a claim from 10 bills ----
 
   function viewMakeClaim() {
-    var open = billsWithMileage().filter(function (b) { return !b.claimId; });
-    if (open.length < CLAIM_SIZE) {
-      return '<h1>Create claim</h1><div class="card empty"><b>' + open.length + " of " + CLAIM_SIZE + " bills</b>A claim needs " + CLAIM_SIZE + " fuel bills. Add " + (CLAIM_SIZE - open.length) + " more.<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"add-bill\">Add fuel bill</button></div></div>";
+    var open = billsWithMileage().filter(toClaimF);
+    if (!open.length) {
+      return '<h1>Create claim</h1><div class="card empty"><b>No bills to claim</b>Only bills you paid with your own money go into a claim. Bills paid with the fuel card are not claimed.<div style="margin-top:14px"><button class="btn primary" data-act="add-bill">Add fuel bill</button></div></div>';
     }
-    var chosen = open.slice(0, CLAIM_SIZE), u = st.user;
+    var chosen = open.slice(0, CLAIM_MAX), u = st.user;
     var litres = sum(chosen, function (b) { return Number(b.litres) || 0; }), amount = sum(chosen, function (b) { return Number(b.amount) || 0; });
-    var h = "<h1>Create claim</h1><p class=\"sub\">Your oldest " + CLAIM_SIZE + " bills, " + esc(fmtDate(chosen[0].date)) + " – " + esc(fmtDate(chosen[chosen.length - 1].date)) + "</p>" +
+    var h = "<h1>Create claim</h1><p class=\"sub\">" + (chosen.length < open.length ? "Your oldest " + chosen.length + " bills" : plural(chosen.length, "bill") + " paid with your own money") + ", " + esc(fmtDate(chosen[0].date)) + " – " + esc(fmtDate(chosen[chosen.length - 1].date)) + "</p>" +
       '<div class="card flush totals"><div><span>Bills</span><b>' + chosen.length + "</b></div><div><span>Litres</span><b>" + lit(litres) + "</b></div><div><span>Total</span><b>" + kd(amount) + " KD</b></div></div>" +
       (function () {
         var gs = vehGroupsOf(chosen, st.user.vehicle || "", function (b) { return b.distance == null ? null : b.distance; });
@@ -2690,7 +2727,7 @@
   }
 
   function createClaim() {
-    var open = billsWithMileage().filter(function (b) { return !b.claimId; }).slice(0, CLAIM_SIZE);
+    var open = billsWithMileage().filter(toClaimF).slice(0, CLAIM_MAX);
     var msg = document.getElementById("submit-msg"), problems = [];
     var sig = st.user.signature || (draftPad && !draftPad.isEmpty() ? draftPad.toDataURL() : "");
     if (!document.getElementById("decl").checked) problems.push("Tick the declaration to confirm.");
@@ -2802,14 +2839,14 @@
   function driverStats(d) {
     var month = monthOf(today());
     var bills = billsWithMileage(st.allBills.filter(function (b) { return b.ownerUid === d.uid; }));
-    var open = bills.filter(function (b) { return !b.claimId; });
+    var open = bills.filter(toClaimF);
     var monthBills = bills.filter(function (b) { return monthOf(b.date) === month; });
     var waiting = st.all.filter(function (c) { return c.ownerUid === d.uid && (c.status === "submitted" || c.status === "verified" || c.status === "approved"); });
     var last = bills[bills.length - 1];
     var lastPlate = last ? (last.vehicleId ? (last.vehiclePlate || ((vehById(last.vehicleId) || {}).plate) || "") : (d.vehicle ? "own " + d.vehicle : "own vehicle")) : "";
     return {
       lastPlate: lastPlate, vehicles: vehGroupsOf(bills.filter(function (b) { return monthOf(b.date) === month; }), d.vehicle || "", function (b) { return b.distance == null ? null : b.distance; }).length,
-      open: open.length, openKd: sum(open, function (b) { return Number(b.amount) || 0; }), openMileage: mileageOf(open.slice(0, CLAIM_SIZE)),
+      open: open.length, openKd: sum(open, function (b) { return Number(b.amount) || 0; }), openMileage: mileageOf(open.slice(0, CLAIM_MAX)),
       month: mileageOf(monthBills), monthKd: sum(monthBills, function (b) { return Number(b.amount) || 0; }), monthCount: monthBills.length,
       waiting: waiting.length, waitingKd: sum(waiting), lastOdo: last ? Number(last.odometer) : null, lastDate: last ? last.date : null
     };
@@ -2821,11 +2858,11 @@
   function myFuelCard() {
     var h = "";
     if (hasFuel(st.user)) {
-      var open = st.bills.filter(function (b) { return !b.claimId; }).length;
-      h += '<div class="card spread my-fuel"><div><div class="eyebrow">My fuel bills</div><b>' + Math.min(open, CLAIM_SIZE) + " / " + CLAIM_SIZE + "</b> " +
-        '<span class="sub" style="margin:0">for the next claim</span></div><div class="row">' +
-        (open >= CLAIM_SIZE ? '<a class="btn small primary" href="#/make-claim">Create claim</a>' : "") +
-        '<button class="btn small' + (open >= CLAIM_SIZE ? "" : " primary") + '" data-act="add-bill">' + ICON.camera + 'Add fuel bill</button><a class="btn small" href="#/mine">My fuel</a></div></div>';
+      var open = st.bills.filter(toClaimF).length;
+      h += '<div class="card spread my-fuel"><div><div class="eyebrow">My fuel bills</div><b>' + open + "</b> " +
+        '<span class="sub" style="margin:0">own-money ' + (open === 1 ? "bill" : "bills") + " to claim</span></div><div class=\"row\">" +
+        (open ? '<a class="btn small primary" href="#/make-claim">Create claim</a>' : "") +
+        '<button class="btn small' + (open ? "" : " primary") + '" data-act="add-bill">' + ICON.camera + 'Add fuel bill</button><a class="btn small" href="#/mine">My fuel</a></div></div>';
     } else if (isAdmin()) {
       h += '<p class="sub" style="font-size:13px">Want to add your own fuel bills? Tick <b>Fuel allowance</b> for yourself on <a href="#/users">People</a>.</p>';
     }
@@ -2930,12 +2967,13 @@
     var h = '<div class="spread"><h1>Fuel</h1><span class="row"><a class="btn small" href="#/reports">Monthly reports</a><a class="btn small" href="#/claims/all">All claims</a></span></div>' +
       '<p class="sub">Fuel bills and claims from drivers · ' + esc(monthLabel(month)) + "</p>";
     if (window.EZGen) h += EZGen.card(); // 8.6.18 the animated Generator tile right at the top of Fuel
+    if (window.EZFuelCard) h += EZFuelCard.tile(); // 8.9.122 fuel cards: balance, recharges, low alerts
     h += myFuelCard();
     h += fuelPricesCard();
 
     if (st.allError) h += '<div class="banner bad" style="margin-bottom:14px">' + esc(st.allError) + "</div>";
     h += '<div class="kpis">' +
-      kpi("Drivers", ds.filter(function (d) { return d.active; }).length, "", ds.filter(function (d) { return driverStats(d).open >= CLAIM_SIZE; }).length + " ready to claim") +
+      kpi("Drivers", ds.filter(function (d) { return d.active; }).length, "", ds.filter(function (d) { return driverStats(d).open > 0; }).length + " with bills to claim") +
       kpi("To verify", waiting.length, "", kd(sum(waiting)) + " KD", waiting.length > 0 && !canApprove()) +
       kpi("Verified, to approve", verified.length, "", kd(sum(verified)) + " KD", verified.length > 0 && canApprove()) +
       kpi("Approved, to pay", kd(sum(toPay)), "KD", plural(toPay.length, "claim")) + "</div><div class=\"kpis\" style=\"margin-top:10px\">" +
@@ -2946,11 +2984,11 @@
     if (!ds.length) {
       h += '<div class="card empty"><b>No drivers yet</b>Drivers appear here once they create their account in the app.</div>';
     } else {
-      h += '<div class="card flush table-wrap"><table><thead><tr><th>Driver</th><th>Next claim</th><th class="r">New bills KD</th><th class="r">Last odometer</th><th class="r">Km this month</th><th class="r">km/L this month</th><th class="r">Waiting KD</th></tr></thead><tbody>' +
+      h += '<div class="card flush table-wrap"><table><thead><tr><th>Driver</th><th>To claim (own money)</th><th class="r">To claim KD</th><th class="r">Last odometer</th><th class="r">Km this month</th><th class="r">km/L this month</th><th class="r">Waiting KD</th></tr></thead><tbody>' +
         ds.map(function (d) {
-          var x = driverStats(d), n = Math.min(x.open, CLAIM_SIZE);
+          var x = driverStats(d);
           return '<tr><td><a href="#/all-bills/' + esc(d.uid) + '"><b>' + esc(d.name) + "</b></a><br><span class=\"sub\" style=\"font-size:12px\">" + esc(d.vehicle || "") + (d.active ? "" : " · turned off") + "</span></td>" +
-            '<td><div class="meter small-meter"><span style="width:' + Math.round(n / CLAIM_SIZE * 100) + '%"></span></div><span style="font-size:12.5px">' + x.open + " / " + CLAIM_SIZE + (x.open >= CLAIM_SIZE ? " · ready" : "") + "</span></td>" +
+            '<td><span style="font-size:12.5px">' + (x.open ? plural(x.open, "bill") : "—") + "</span></td>" +
             '<td class="r">' + kd(x.openKd) + '</td><td class="r">' + (x.lastOdo ? x.lastOdo.toLocaleString() + "<br><span class=\"sub\" style=\"font-size:12px\">" + esc(x.lastPlate ? x.lastPlate + " · " : "") + esc(fmtDate(x.lastDate)) + "</span>" : "—") + "</td>" +
             '<td class="r">' + (x.month ? x.month.km.toLocaleString() : "0") + '</td><td class="r">' + (x.month && x.month.kmpl ? x.month.kmpl.toFixed(1) : "—") + "</td>" +
             '<td class="r">' + (x.waiting ? kd(x.waitingKd) + "<br><span class=\"sub\" style=\"font-size:12px\">" + plural(x.waiting, "claim") + "</span>" : "—") + "</td></tr>";
@@ -2977,12 +3015,12 @@
     var list = withKm.filter(function (b) { return pool.indexOf(st.allBills.filter(function (x) { return x.id === b.id; })[0]) >= 0; })
       .sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0); });
     var h = '<div class="spread"><h1>All bills</h1><button class="btn small" data-act="bills-csv">' + ICON.pdf + "Export Excel (CSV)</button></div>" +
-      '<p class="sub">' + plural(list.length, "bill") + " · " + kd(sum(list, function (b) { return Number(b.amount) || 0; })) + " KD · " + list.filter(function (b) { return !b.claimId; }).length + " not claimed yet</p>" +
+      '<p class="sub">' + plural(list.length, "bill") + " · " + kd(sum(list, function (b) { return Number(b.amount) || 0; })) + " KD · " + list.filter(toClaimF).length + " to claim (own money)</p>" +
       '<div class="chips" style="margin-bottom:12px"><a class="chip' + (sel === "all" ? " on" : "") + '" href="#/all-bills">All drivers</a>' +
       ds.map(function (d) { return '<a class="chip' + (sel === d.uid ? " on" : "") + '" href="#/all-bills/' + esc(d.uid) + '">' + esc(d.name) + "</a>"; }).join("") + "</div>";
     if (sel !== "all") {
       var x = driverStats(ds.filter(function (d) { return d.uid === sel; })[0] || { uid: sel });
-      h += '<div class="kpis" style="margin-bottom:12px">' + kpi("Next claim", Math.min(x.open, CLAIM_SIZE) + " / " + CLAIM_SIZE, "", kd(x.openKd) + " KD") +
+      h += '<div class="kpis" style="margin-bottom:12px">' + kpi("To claim (own money)", x.open, "", kd(x.openKd) + " KD") +
         kpi("Last odometer", x.lastOdo ? x.lastOdo.toLocaleString() : "—", "km", (x.lastPlate ? x.lastPlate + " · " : "") + (x.lastDate ? fmtDate(x.lastDate) : "")) +
         kpi("This month", x.month ? x.month.km.toLocaleString() : "0", "km", (x.month && x.month.kmpl ? x.month.kmpl.toFixed(1) + " km/L" : "") + (x.vehicles > 1 ? " · " + x.vehicles + " vehicles" : "")) +
         kpi("Waiting for payment", kd(x.waitingKd), "KD", plural(x.waiting, "claim")) + "</div>" +

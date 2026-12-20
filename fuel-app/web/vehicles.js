@@ -478,6 +478,8 @@
         desc: "Fuel claim · " + n + " bills" + (c.totals && c.totals.litres ? " · " + (Math.round(c.totals.litres * 100) / 100) + " L" : ""), method: c.paidRef ? "Ref " + c.paidRef : "", approvedBy: c.approvedBy || "", verifiedBy: c.verifiedBy || "", paidBy: c.paidBy || "",
         receipts: n, confirmed: "", no: c.claimNo || "", wh: "veh", status: "paid", amount: Number(c.paidAmount || c.amountApproved || (c.totals && c.totals.amount)) || 0, paid: true };
     });
+    // 8.9.122 fuel card recharges are fuel paid out too
+    if (window.EZFuelCard && window.EZFuelCard.paidRows) fuel = fuel.concat(window.EZFuelCard.paidRows(period));
     var rent = window.EZRent && window.EZRent.paidRows ? window.EZRent.paidRows(period) : [];
     var fac = window.EZMaint && window.EZMaint.paidRows ? window.EZMaint.paidRows(period) : [];
     var pc = window.EZPetty && window.EZPetty.paidRows ? window.EZPetty.paidRows(period) : [];
@@ -491,7 +493,7 @@
     return { rows: rows, byCat: group("category"), byWho: group("who").filter(function (x) { return x.name !== "—"; }), byVeh: group("plate").filter(function (x) { return x.name !== "—"; }),
       total: sum(rows), expTotal: sum(exps), maintTotal: sum(maint), fuelTotal: sum(fuel), rentTotal: sum(rent), facTotal: sum(fac), pcTotal: sum(pc), hasRent: !!(window.EZRent && window.EZRent.can()), hasFac: !!(A.isMainOwner && A.isMainOwner()),
       paidTotal: sum(rows.filter(function (r) { return r.paid; })),
-      kinds: [["Staff expenses", exps], ["Vehicle maintenance", maint], ["Fuel claims", fuel], ["Accommodation", rent], ["Facility maintenance", fac], ["Petty cash", pc]].filter(function (k, i) { return i < 3 || (i === 3 ? !!(window.EZRent && window.EZRent.can()) : i === 5 ? !!(window.EZPetty && window.EZPetty.can()) : !!(A.isMainOwner && A.isMainOwner())); })
+      kinds: [["Staff expenses", exps], ["Vehicle maintenance", maint], ["Fuel (claims + card recharges)", fuel], ["Accommodation", rent], ["Facility maintenance", fac], ["Petty cash", pc]].filter(function (k, i) { return i < 3 || (i === 3 ? !!(window.EZRent && window.EZRent.can()) : i === 5 ? !!(window.EZPetty && window.EZPetty.can()) : !!(A.isMainOwner && A.isMainOwner())); })
         .map(function (k) { var l = k[1]; return { name: k[0], n: l.length, paid: sum(l.filter(function (r) { return r.paid; })), unpaid: sum(l.filter(function (r) { return !r.paid; })) }; }),
       audit: { noRcpt: rows.filter(function (r) { return r.paid && !r.receipts; }), notConf: exps.filter(function (r) { return r.paid && r.confirmed === "Not yet"; }), waiting: exps.filter(function (r) { return !r.paid; }) },
       unpaid: sum(exps.filter(function (r) { return !r.paid; })) };

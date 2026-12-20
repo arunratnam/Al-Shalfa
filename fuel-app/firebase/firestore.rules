@@ -86,7 +86,9 @@ service cloud.firestore {
         && num(request.resource.data.amount) && request.resource.data.amount > 0;
       // the owner edits a bill only until it is claimed; after that only its claim link can change
       allow update: if mine(resource.data) && request.resource.data.ownerUid == request.auth.uid
-        && (resource.data.claimId == null || changes().hasOnly(['claimId', 'updatedAt']));
+        && (resource.data.claimId == null || changes().hasOnly(['claimId', 'updatedAt']))
+        // 8.9.122 a bill paid with the fuel card never goes into a claim
+        && !(request.resource.data.get('payBy', '') == 'card' && request.resource.data.get('claimId', null) != null);
       allow delete: if (mine(resource.data) && resource.data.claimId == null) || isAdmin();
     }
 
@@ -117,6 +119,34 @@ service cloud.firestore {
 
       // the owner can withdraw a claim before anyone checks it, or after it was returned; its bills go back to the list
       allow delete: if (mine(resource.data) && resource.data.status in ['submitted', 'returned']) || isAdmin();
+    }
+
+    // ---- 8.9.122 fuel cards (one per company vehicle, or one for a driver who uses their own car) ----
+    match /fuelcards/{id} {
+      allow read: if active();
+      allow create: if isOffice() && request.resource.data.no is string && request.resource.data.kind in ['veh', 'driver'];
+      allow update: if (isOffice() && request.resource.data.kind in ['veh', 'driver'])
+        // anyone may mark that the low-balance pop-up went out
+        || (active() && changes().hasOnly(['lowSent', 'lowAt']));
+      allow delete: if isAdmin();
+    }
+    // recharges (office) and copies of fuel bills paid with a card (the driver, or office apps keeping them right)
+    match /fueltx/{id} {
+      function topOk() {
+        return request.resource.data.kind == 'top' && request.resource.data.byUid == request.auth.uid
+          && num(request.resource.data.amount) && request.resource.data.amount > 0 && request.resource.data.date is string
+          && exists(/databases/$(database)/documents/fuelcards/$(request.resource.data.cardId));
+      }
+      function billOk() {
+        return request.resource.data.kind == 'bill' && id == 'b_' + request.resource.data.billId
+          && num(request.resource.data.amount) && request.resource.data.amount >= 0
+          && (request.resource.data.ownerUid == request.auth.uid || isOffice());
+      }
+      allow read: if active();
+      allow create: if (isOffice() && topOk()) || (active() && billOk());
+      allow update: if (resource.data.kind == 'top' && isAdmin() && topOk())
+        || (resource.data.kind == 'bill' && active() && billOk() && (resource.data.ownerUid == request.auth.uid || isOffice()));
+      allow delete: if (resource.data.kind == 'bill' && (resource.data.ownerUid == request.auth.uid || isOffice())) || isAdmin();
     }
 
     // ---- bill photos ----
