@@ -255,7 +255,7 @@
   function lineRow(l, i) {
     l = l || {};
     var b = l.basis || "day";
-    return '<div class="lb-line" data-i="' + i + '"><div class="spread"><b>Work ' + (i + 1) + '</b><button type="button" class="link" data-lb="ldel">Remove</button></div>' +
+    return '<div class="lbw-line" data-i="' + i + '"><div class="spread"><b>Work ' + (i + 1) + '</b><button type="button" class="link" data-lb="ldel">Remove</button></div>' +
       '<div class="grid2"><div class="field"><label>Kind of work</label><select data-l="trade" data-nosearch>' + TRADES.map(function (t) { return '<option' + (t === (l.trade || "") ? " selected" : "") + ">" + e(t) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label>Paid</label><select data-l="basis" data-nosearch>' + Object.keys(BASIS).map(function (k) { return '<option value="' + k + '"' + (k === b ? " selected" : "") + ">" + BASIS[k] + "</option>"; }).join("") + "</select></div></div>" +
       '<div class="grid3 lb-hd"' + (b === "lump" ? " hidden" : "") + '><div class="field"><label>Workers</label><input data-l="workers" type="number" min="1" step="1" inputmode="numeric" value="' + e(l.workers || 1) + '"></div>' +
@@ -286,7 +286,7 @@
       '<div class="field"><label for="f-desc">Details (optional)</label><textarea id="f-desc" name="desc">' + e(j.desc || "") + "</textarea></div>" +
       '<div class="grid2">' + A.field("date", "Work date (from)", "date", j.date || A.today(), 'required') + A.field("dateTo", "To (optional)", "date", j.dateTo || "", "") + "</div></div>" +
       '<div class="section-title"><h2>Work and price</h2></div><p class="sub" style="margin-top:-6px">One line for each kind of work – e.g. the same technician did welding, cement work and carpentry: add three lines.</p>' +
-      '<div id="lb-lines">' + (j.lines || []).map(lineRow).join("") + "</div>" +
+      '<div id="lbw-lines">' + (j.lines || []).map(lineRow).join("") + "</div>" +
       '<button type="button" class="btn small" data-lb="ladd">＋ Add another kind of work</button>' +
       '<div class="card lb-total"><span>Total</span><b id="lb-tot">0.000</b><span>KD</span></div>' +
       '<div class="card stack"><label class="check"><input type="checkbox" id="f-hasq"' + (q ? " checked" : "") + "><span>📄 They gave a quotation</span></label>" +
@@ -299,7 +299,7 @@
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/lb/j/" + e(id) : "#/lb") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Send for approval") + "</button></div></form>";
   }
   function readLines(f) {
-    return Array.prototype.map.call(f.querySelectorAll(".lb-line"), function (r) {
+    return Array.prototype.map.call(f.querySelectorAll(".lbw-line"), function (r) {
       var g = function (k) { var el = r.querySelector('[data-l="' + k + '"]'); return el ? el.value.trim() : ""; };
       var l = { trade: g("trade"), basis: g("basis"), workers: g("basis") === "lump" ? 0 : Math.max(1, Math.round(num(g("workers")) || 1)), qty: g("basis") === "lump" ? 0 : r3(g("qty")), rate: g("basis") === "lump" ? 0 : r3(g("rate")), amount: 0, note: g("note") };
       l.amount = g("basis") === "lump" ? r3(g("amount")) : lineAmt(l);
@@ -308,7 +308,7 @@
   }
   function calc(f) {
     var tot = 0;
-    f.querySelectorAll(".lb-line").forEach(function (r, i) {
+    f.querySelectorAll(".lbw-line").forEach(function (r, i) {
       var b = r.querySelector('[data-l="basis"]').value;
       r.querySelector(".lb-hd").hidden = b === "lump"; r.querySelector(".lb-lp").hidden = b !== "lump";
       r.querySelector(".lb-ql").textContent = b === "hour" ? "Hours" : "Days";
@@ -326,7 +326,7 @@
   }
   function fillRates(f) {
     var p = party(f.querySelector("#f-party").value); if (!p) return;
-    f.querySelectorAll(".lb-line").forEach(function (r) {
+    f.querySelectorAll(".lbw-line").forEach(function (r) {
       var b = r.querySelector('[data-l="basis"]').value, rt = r.querySelector('[data-l="rate"]');
       if (!rt.value && b === "hour" && p.rateHr) rt.value = p.rateHr;
       if (!rt.value && b === "day" && p.rateDay) rt.value = p.rateDay;
@@ -686,12 +686,12 @@
       fillRates(f); calc(f);
     });
     else if (a === "ladd" && f) {
-      var box = f.querySelector("#lb-lines"), n = box.querySelectorAll(".lb-line").length, kind = f.querySelector('[name="kind"]').value;
+      var box = f.querySelector("#lbw-lines"), n = box.querySelectorAll(".lbw-line").length, kind = f.querySelector('[name="kind"]').value;
       if (n >= 20) return A.toast("Up to 20 lines");
       box.insertAdjacentHTML("beforeend", lineRow({ trade: "General labour", basis: kind === "contract" ? "lump" : "day", workers: 1 }, n));
       fillRates(f); calc(f);
     }
-    else if (a === "ldel" && f) { var rows = f.querySelectorAll(".lb-line"); if (rows.length <= 1) return A.toast("Keep at least one line"); t.closest(".lb-line").remove(); calc(f); }
+    else if (a === "ldel" && f) { var rows = f.querySelectorAll(".lbw-line"); if (rows.length <= 1) return A.toast("Keep at least one line"); t.closest(".lbw-line").remove(); calc(f); }
     else if (a === "phx") { var k = t.getAttribute("data-kind"), i = Number(v.slice(1)); if (v[0] === "k") L.keep[k].splice(i, 1); else L.ph[k].splice(i, 1); drawPh(k); }
     else if (a === "act") actSheet(t.getAttribute("data-a"), t.closest(".lb-acts").getAttribute("data-id"));
     else if (a === "pay") paySheet(t.closest(".lb-acts").getAttribute("data-id"));
