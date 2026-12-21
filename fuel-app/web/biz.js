@@ -9,7 +9,10 @@
  *   bizcfg/main  {uids [], names {uid: name}, past {ym: {whId: KD}} (revenue typed for months before app invoices), log []}
  *   bizsum/{ym}  {ym, at, by, rev, revN, cost, siteCost, shared, unpaidCost, contrib, margin, result, out, overdue, avail, total,
  *                 sites [{id, name, rev, src app|typed|both|none, cost, contrib, margin, avail, total, pct}], aging {cur, a30, a60, a90, a91},
- *                 debtors [{name, bal, od, days}], trend [{ym, rev, cost}], actions [{t, n, kd}], capOk}
+ *                 debtors [{name, bal, od, days}], trend [{ym, rev, cost}], actions [{t, n, kd}], capOk,
+ *                 ops {wh, sched, people, fuel, trips, gen, maint, sales, docs} (8.9.136, each null = not loaded → "No data")}
+ * 8.9.136: operations from every part of the app (goods notes + stock held, schedule, attendance / OT, fuel, trips, generator, maintenance,
+ * inquiries, expiring papers) and a Home card (bannersHigh) for the main owner and the allowed people. Saved every 5 min when a figure changed.
  *
  * Revenue = EZ-INV invoices by SERVICE month (invoice.ym), not cancelled, site = invoice.wh (chosen on the invoice); a site + month with no app
  * invoice may use the typed past revenue. Costs = the audit report rows of the month (Company expenses & audit): a warehouse id = that site's
@@ -132,14 +135,78 @@
     (rep.audit.extra || []).forEach(function (x) { if (x[1].length && /waiting|returned/i.test(x[0])) actions.push({ t: x[0], n: x[1].length, kd: r3(x[1].reduce(function (t, r) { return t + num(r.amount); }, 0)), href: "#/au" }); });
     if (unpaid > 0.0005) actions.push({ t: "Costs of " + monName(ym) + " not paid yet", n: rep.rows.filter(function (r) { return !r.paid; }).length, kd: r3(unpaid), href: "#/au" });
     sites.forEach(function (s) { if (s.src === "both") actions.push({ t: s.name + ": typed past revenue AND app invoices for " + monName(ym) + " – only the app invoices are counted", n: 1, kd: 0, href: "" }); });
-    var siteRevT = r3(siteRev + R.noWh), contrib = r3(siteRev - siteC);
+    var siteRevT = r3(siteRev + R.noWh), contrib = r3(siteRev - siteC), OP = ops(ym);
+    if (OP.wh) sites.forEach(function (s) { var b = OP.wh.by[s.id]; if (b) { s.inN = b.inN; s.outN = b.outN; s.stock = b.stock; } });
+    if (OP.wh && OP.wh.expired) actions.push({ t: "Customer goods batches already expired – return them to the customer", n: OP.wh.expired, kd: 0, href: "#/inv" });
+    if (OP.sched && OP.sched.late) actions.push({ t: "Schedule orders not finished from earlier days", n: OP.sched.late, kd: 0, href: "#/sched" });
+    if (OP.maint && OP.maint.urgent) actions.push({ t: "Urgent maintenance jobs open", n: OP.maint.urgent, kd: 0, href: "#/mt" });
+    if (OP.people && OP.people.otWait) actions.push({ t: "Overtime waiting for approval (hours)", n: OP.people.otWait, kd: 0, href: "#/time" });
+    if (OP.docs && OP.docs.expired) actions.push({ t: "Documents already expired (staff / vehicles)", n: OP.docs.expired, kd: 0, href: "#/expiry" });
     return {
       ym: ym, rev: siteRevT, revN: R.n, noWh: r3(R.noWh), cost: r3(rep.total), siteCost: r3(siteC), shared: r3(shared), unpaidCost: r3(unpaid),
       contrib: contrib, margin: siteRev ? Math.round(contrib / siteRev * 1000) / 10 : null, result: r3(siteRevT - rep.total),
       out: r3(out), overdue: r3(od), overdueN: odN, avail: cap ? r3(cap.reduce(function (t, c) { return t + (c.setup ? c.avail : 0); }, 0)) : null,
       total: cap ? r3(cap.reduce(function (t, c) { return t + (c.setup ? c.total : 0); }, 0)) : null, capOk: !!cap,
-      sites: sites, aging: ag, debtors: debtors, trend: trend, actions: actions, hasRev: sites.some(function (s) { return s.rev != null; }) || R.noWh > 0
+      ops: OP, sites: sites, aging: ag, debtors: debtors, trend: trend, actions: actions, hasRev: sites.some(function (s) { return s.rev != null; }) || R.noWh > 0
     };
+  }
+  /* 8.9.136 operations from every part of the app (owner: "BI dashboard tracks all our data, interconnected with every function").
+     Each block is null when its data is not loaded on this phone (shown as "No data", never 0). */
+  function safe(f) { try { return f(); } catch (x) { return null; } }
+  function ops(ym) {
+    var W = whs(), today = A.today(), O = {};
+    O.wh = safe(function () {
+      var notes = window.EZInv && window.EZInv.notes ? window.EZInv.notes() : null;
+      if (!notes) return null;
+      var by = {}, cust = {}, T = { inN: 0, outN: 0, inCbm: 0, outCbm: 0, dmg: 0 };
+      W.forEach(function (w) { by[w.id] = { inN: 0, outN: 0, inCbm: 0, outCbm: 0, stock: 0 }; });
+      notes.forEach(function (m) {
+        if (String(m.date || "").slice(0, 7) !== ym) return;
+        var c = num((m.totals || {}).cbm), b = by[m.warehouse] = by[m.warehouse] || { inN: 0, outN: 0, inCbm: 0, outCbm: 0, stock: 0 };
+        if (m.type === "in") { T.inN++; T.inCbm += c; b.inN++; b.inCbm += c; } else { T.outN++; T.outCbm += c; b.outN++; b.outCbm += c; }
+        if (m.hasDamage) T.dmg++;
+        if (m.customerId) cust[m.customerId] = 1;
+      });
+      var held = {}, stock = 0, exp = 0;
+      (window.EZInv.live() || []).forEach(function (k) {
+        if (num(k.qty) <= 0.0005) return;
+        var c = Math.max(0, num(k.cbm)); stock += c;
+        if (by[k.wh]) by[k.wh].stock += c;
+        var h = held[k.cust] = held[k.cust] || { name: k.custName || "Customer", cbm: 0 }; h.cbm += c;
+        if (k.exp && k.exp < today) exp++;
+      });
+      var top = Object.keys(held).map(function (k) { return { name: held[k].name, cbm: r3(held[k].cbm) }; }).sort(function (a, b) { return b.cbm - a.cbm; });
+      Object.keys(by).forEach(function (k) { var b = by[k]; b.inCbm = r3(b.inCbm); b.outCbm = r3(b.outCbm); b.stock = r3(b.stock); });
+      return { inN: T.inN, outN: T.outN, inCbm: r3(T.inCbm), outCbm: r3(T.outCbm), dmg: T.dmg, served: Object.keys(cust).length,
+        stock: r3(stock), holding: top.length, top: top.slice(0, 8), expired: exp, by: by };
+    });
+    O.sched = safe(function () { return window.EZSched && window.EZSched.biz ? window.EZSched.biz(ym) : null; });
+    O.people = safe(function () {
+      if (!A.st.allAttRaw || !A.hoursRows) return null;
+      var start = ymAdd(ymNow(), -2); if (ym < start) return null; // the app keeps 3 months of clock-ins on the phone
+      var R = A.hoursRows(ym), sm = function (f) { return R.reduce(function (t, r) { return t + num(f(r)); }, 0); };
+      var on = {}; (A.st.allAtt || []).forEach(function (x) { if (!x.outAt && x.date === today) on[x.ownerUid] = 1; });
+      var lv = window.EZLeave ? window.EZLeave.biz() : null;
+      return { staff: R.length, worked: sm(function (r) { return r.days ? 1 : 0; }), hours: Math.round(sm(function (r) { return r.workedMin; }) / 60),
+        otH: Math.round(sm(function (r) { return r.ot; }) / 6) / 10, otKD: r3(sm(function (r) { return r.otKD; })), otWait: Math.round(sm(function (r) { return r.pending; }) / 6) / 10,
+        open: sm(function (r) { return r.open; }), onSite: Object.keys(on).length, leaveToday: lv ? lv.today : null, leavePend: lv ? lv.pending : null };
+    });
+    O.fuel = safe(function () {
+      if (!A.st.allBillsOk) return null;
+      var l = (A.st.allBills || []).filter(function (b) { return String(b.date || "").slice(0, 7) === ym; });
+      return { bills: l.length, litres: Math.round(l.reduce(function (t, b) { return t + num(b.litres); }, 0)), kd: r3(l.reduce(function (t, b) { return t + num(b.amount); }, 0)),
+        card: l.filter(function (b) { return b.payBy === "card"; }).length };
+    });
+    O.trips = safe(function () { return window.EZTrips && window.EZTrips.biz ? window.EZTrips.biz(ym) : null; });
+    O.gen = safe(function () { return window.EZGen && window.EZGen.biz ? window.EZGen.biz(ym) : null; });
+    O.maint = safe(function () { return window.EZMaint && window.EZMaint.biz ? window.EZMaint.biz(ym) : null; });
+    O.sales = safe(function () { return window.EZSales && window.EZSales.biz ? window.EZSales.biz(ym) : null; });
+    O.docs = safe(function () {
+      if (!window.EZExpiry) return null;
+      var it = window.EZExpiry.items().filter(function (x) { return !x.done; });
+      return { expired: it.filter(function (x) { return x.days != null && x.days < 0; }).length, soon: it.filter(function (x) { return x.days != null && x.days >= 0 && x.days <= 30; }).length };
+    });
+    return O;
   }
   function sig(S) { var c = Object.assign({}, S); delete c.at; delete c.by; delete c.byUid; return JSON.stringify(c); }
   function save(S, force) {
@@ -178,14 +245,15 @@
     var best = S.sites.filter(function (s) { return s.contrib != null; }).sort(function (a, b) { return b.contrib - a.contrib; })[0];
     var bestM = S.sites.filter(function (s) { return s.margin != null; }).sort(function (a, b) { return b.margin - a.margin; })[0];
     var mx = Math.max.apply(null, S.sites.map(function (s) { return Math.max(s.rev || 0, s.cost); }).concat([1]));
-    h += '<div class="section-title"><h2>🏢 Which facility contributes the most?</h2></div><div class="card flush table-wrap"><table class="bz-t"><thead><tr><th>Site</th><th>Revenue</th><th>Costs</th><th>Contribution</th><th>Margin</th><th>Free m³</th></tr></thead><tbody>' +
+    h += '<div class="section-title"><h2>🏢 Which facility contributes the most?</h2></div><div class="card flush table-wrap"><table class="bz-t"><thead><tr><th>Site</th><th>Revenue</th><th>Costs</th><th>Contribution</th><th>Margin</th><th>Free m³</th><th>Goods held m³</th><th>IN / OUT notes</th></tr></thead><tbody>' +
       S.sites.map(function (s) {
-        return "<tr><td><b>" + e(s.name) + "</b>" + (s.src === "typed" ? ' <i class="bz-src">typed</i>' : "") + '<div class="bz-bar"><i class="r" style="width:' + Math.round((s.rev || 0) / mx * 100) + '%"></i><i class="c" style="width:' + Math.round(s.cost / mx * 100) + '%"></i></div></td><td>' + kd(s.rev) + "</td><td>" + k3(s.cost) + '</td><td class="' + (s.contrib < 0 ? "neg" : "") + '">' + kd(s.contrib) + "</td><td>" + (s.margin == null ? "—" : s.margin.toFixed(1) + "%") + "</td><td>" + (s.avail == null ? "—" : k0(s.avail) + (s.pct != null ? '<small> · ' + s.pct.toFixed(0) + "% full</small>" : "")) + "</td></tr>";
+        return "<tr><td><b>" + e(s.name) + "</b>" + (s.src === "typed" ? ' <i class="bz-src">typed</i>' : "") + '<div class="bz-bar"><i class="r" style="width:' + Math.round((s.rev || 0) / mx * 100) + '%"></i><i class="c" style="width:' + Math.round(s.cost / mx * 100) + '%"></i></div></td><td>' + kd(s.rev) + "</td><td>" + k3(s.cost) + '</td><td class="' + (s.contrib < 0 ? "neg" : "") + '">' + kd(s.contrib) + "</td><td>" + (s.margin == null ? "—" : s.margin.toFixed(1) + "%") + "</td><td>" + (s.avail == null ? "—" : k0(s.avail) + (s.pct != null ? '<small> · ' + s.pct.toFixed(0) + "% full</small>" : "")) + "</td><td>" + (s.stock == null ? "—" : k0(s.stock)) + "</td><td>" + (s.inN == null ? "—" : s.inN + " / " + s.outN) + "</td></tr>";
       }).join("") +
-      (S.noWh ? '<tr class="bz-warn"><td>Invoices without a site</td><td>' + k3(S.noWh) + "</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>" : "") +
-      '<tr class="bz-sh"><td>Shared costs <small>(office, accommodation, vehicles, no warehouse)</small></td><td>–</td><td>' + k3(S.shared) + "</td><td>–</td><td>–</td><td>–</td></tr>" +
+      (S.noWh ? '<tr class="bz-warn"><td>Invoices without a site</td><td>' + k3(S.noWh) + "</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>" : "") +
+      '<tr class="bz-sh"><td>Shared costs <small>(office, accommodation, vehicles, no warehouse)</small></td><td>–</td><td>' + k3(S.shared) + "</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>" +
       "</tbody></table></div>" +
       (best ? '<p class="bz-note">In ' + e(monName(ym)) + ", <b>" + e(best.name) + "</b> gives the most contribution (" + k3(best.contrib) + " KD)" + (bestM && bestM !== best ? "; <b>" + e(bestM.name) + "</b> keeps the highest share of its revenue (" + bestM.margin.toFixed(1) + "%)" : "") + ". Check free space and demand before deciding where to grow.</p>" : '<p class="bz-note">No revenue for ' + e(monName(ym)) + " yet – make the invoices (Billing check → Make invoice) and choose each invoice's warehouse.</p>");
+    h += renderOps(S);
     // trend
     var tm = Math.max.apply(null, S.trend.map(function (t) { return Math.max(t.rev || 0, t.cost || 0); }).concat([1]));
     h += '<div class="section-title"><h2>📈 Last 6 months</h2><span class="bz-leg"><i class="r"></i>Revenue <i class="c"></i>Costs</span></div><div class="card bz-tr">' +
@@ -209,6 +277,63 @@
     h += '<p class="bz-foot">Revenue = EZ-INV invoices by service month (cancelled left out) and revenue typed for months before the app. Costs = every entry of Company expenses &amp; audit for the month (paid and waiting). ' +
       "Contribution = revenue − the site's direct costs; shared costs are not split between sites. Net profit only after finance checks the full month.</p>";
     return h;
+  }
+  /* 8.9.136 operations blocks (warehouse, schedule, people, fleet, maintenance, sales, documents) */
+  function na() { return '<span class="bz-na">No data</span>'; }
+  function tile(icon, label, val, sub, cls) { return '<div class="bz-o' + (cls ? " " + cls : "") + '"><i>' + icon + "</i><small>" + e(label) + "</small><b>" + val + "</b>" + (sub ? "<em>" + sub + "</em>" : "") + "</div>"; }
+  function grp(title, href, body) { return '<div class="bz-og"><div class="bz-oh"><b>' + title + "</b>" + (href && isMain() ? '<a href="' + href + '">Open →</a>' : "") + '</div><div class="bz-os">' + body + "</div></div>"; }
+  function renderOps(S) {
+    var O = S.ops || {}, ym = S.ym, h = '<div class="section-title"><h2>🏭 Operations · ' + e(monName(ym)) + "</h2></div>";
+    var w = O.wh, sc = O.sched, p = O.people, f = O.fuel, t = O.trips, g = O.gen, m = O.maint, sa = O.sales, d = O.docs;
+    h += grp("📦 Warehouse", "#/wh", w ? tile("📥", "Goods IN notes", w.inN, k3(w.inCbm) + " m³ received") + tile("📤", "Goods OUT notes", w.outN, k3(w.outCbm) + " m³ released") +
+      tile("🏬", "Goods held now", k0(w.stock) + " m³", w.holding + " customers") + tile("👥", "Customers served", w.served, "IN / OUT this month") +
+      tile("⚠", "Notes with damage", w.dmg, "this month", w.dmg ? "warn" : "") + tile("⛔", "Expired batches", w.expired, "in store now", w.expired ? "bad" : "") : na());
+    if (w && w.top && w.top.length) {
+      var mx = Math.max.apply(null, w.top.map(function (x) { return x.cbm; }).concat([1]));
+      h += '<div class="card bz-top"><div class="bz-oh"><b>🏆 Biggest customers by goods held now</b></div>' + w.top.map(function (x) {
+        return '<div class="bz-tr2"><span>' + e(x.name) + '</span><i><u style="width:' + Math.round(x.cbm / mx * 100) + '%"></u></i><b>' + k0(x.cbm) + " m³</b></div>";
+      }).join("") + "</div>";
+    }
+    h += grp("🗓️ Schedule", "#/sched", sc ? tile("🚚", "Operations booked", sc.n, sc.inN + " IN · " + sc.outN + " OUT · " + sc.visit + " visits") + tile("✅", "Done", sc.done, "of " + sc.n) +
+      tile("⏱", "On time", sc.onTime == null ? "—" : sc.onTime + "%", "±30 min of the booked time") + tile("⏳", "Not finished (earlier days)", sc.late, "open now", sc.late ? "warn" : "") : na());
+    h += grp("👷 People", "#/time", p ? tile("🟢", "On site now", p.onSite, "of " + p.staff + " staff") + tile("🕘", "Hours worked", k0(p.hours) + " h", p.worked + " people worked") +
+      tile("⏱", "Overtime approved", p.otH + " h", p.otKD != null ? k3(p.otKD) + " KD" : "") + tile("⏳", "OT waiting", p.otWait + " h", "not approved yet", p.otWait ? "warn" : "") +
+      tile("🌴", "On leave today", p.leaveToday == null ? "—" : p.leaveToday, p.leavePend ? p.leavePend + " requests waiting" : "") + tile("⚠", "Forgot to clock out", p.open, "open clock-ins", p.open ? "warn" : "") : na());
+    h += grp("🚚 Fleet & fuel", "#/fuel", (f ? tile("⛽", "Fuel bills", f.bills, f.litres + " L · " + k3(f.kd) + " KD") : tile("⛽", "Fuel bills", na(), "")) +
+      (t ? tile("🛣️", "Vehicle trips", t.n, k0(t.km) + " km · " + t.out + " out now") : tile("🛣️", "Vehicle trips", na(), "")) +
+      (g ? tile("⚡", "Generator diesel", g.litres + " L", k3(g.kd) + " KD · " + g.pumps + " pumps") : tile("⚡", "Generator diesel", na(), "")));
+    h += grp("🛠️ Maintenance", "#/mt", m ? tile("🔧", "Open jobs", m.open, m.working + " being worked on") + tile("🚨", "Urgent open", m.urgent, "", m.urgent ? "bad" : "") +
+      tile("📝", "Reported", m.reported, "this month") + tile("✅", "Finished", m.done, "this month") : na());
+    h += grp("💼 Sales", "#/sales", sa ? tile("📨", "New inquiries", sa.newN, sa.sent + " proposals sent") + tile("🔁", "Open inquiries", sa.open, sa.due ? sa.due + " to follow up" : "follow-ups up to date", sa.due ? "warn" : "") +
+      tile("🏆", "Jobs won", sa.won, k3(sa.wonKD) + " KD a month") : na());
+    h += grp("📄 Documents", "#/expiry", d ? tile("⛔", "Expired", d.expired, "staff / vehicle papers", d.expired ? "bad" : "") + tile("⏰", "Expiring ≤ 30 days", d.soon, "", d.soon ? "warn" : "") : na());
+    return h;
+  }
+  /** Home card for the main owner and the allowed people (Ahilan, Taher …): the month's key figures, tap = full dashboard. */
+  function homeCard() {
+    A = window.EZApp; watch();
+    if (!can()) return "";
+    var S = null, live = false;
+    if (isMain()) {
+      // working the figures out reads every note and cost, so the Home card re-uses them for 30 s
+      if (!Z.hc || Date.now() - Z.hc.t > 30000 || Z.hc.ym !== ymNow()) Z.hc = { t: Date.now(), ym: ymNow(), S: compute(ymNow()) };
+      S = Z.hc.S; if (S.wait) S = null; else { live = true; save(S); }
+    }
+    if (!S) S = Z.sums[ymNow()] || null;
+    if (!S) return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD</div><b>' + (Z.err ? e(Z.err) : "Figures are being prepared – open the dashboard") + "</b></a>";
+    var O = S.ops || {}, w = O.wh, p = O.people, old = !live && Date.now() - num(S.at) > 86400000;
+    var k = function (l, v, sub, cls) { return '<div class="bz-hk' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b>" + (sub ? "<em>" + sub + "</em>" : "") + "</div>"; };
+    return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD · ' + e(monName(S.ym).toUpperCase()) + "</div>" +
+      '<div class="bz-hupd' + (old ? " old" : "") + '">' + (live ? "● Live" : (old ? "⚠ Not updated for " : "Updated ") + e(ago(num(S.at)))) + "</div>" +
+      '<div class="bz-hks">' +
+      k("Revenue", S.hasRev ? k3(S.rev) : '<span class="bz-na">No data</span>', "KD") +
+      k("Contribution", S.hasRev ? k3(S.contrib) : '<span class="bz-na">No data</span>', S.margin == null ? "" : S.margin.toFixed(1) + "% margin") +
+      k("Outstanding", k3(S.out), S.overdue > 0 ? k3(S.overdue) + " overdue" : "nothing overdue", S.overdue > 0 ? "warn" : "") +
+      k("Free storage", S.avail == null ? "—" : k0(S.avail) + " m³", S.total ? "of " + k0(S.total) : "") +
+      k("Goods held", w ? k0(w.stock) + " m³" : "—", w ? w.inN + " IN · " + w.outN + " OUT" : "") +
+      k("On site now", p ? p.onSite : "—", p ? "of " + p.staff + " staff" : "") +
+      "</div>" + (S.actions && S.actions.length ? '<div class="bz-hact">⚠ ' + S.actions.length + " thing" + (S.actions.length > 1 ? "s" : "") + " " + (S.actions.length > 1 ? "need" : "needs") + " attention</div>" : "") +
+      '<div class="bz-hgo">Open full dashboard →</div></a>';
   }
   function chips(list, cur) {
     return '<div class="bz-mons">' + list.map(function (m) { return '<button class="chip' + (m === cur ? " on" : "") + '" data-bz="ym" data-v="' + m + '">' + e(monShort(m)) + "</button>"; }).join("") + "</div>";
@@ -299,7 +424,10 @@
     }
   });
 
-  window.EZBiz = { compute: function (ym) { A = window.EZApp; return compute(ym); }, can: function () { return can(); } };
+  window.EZBiz = { compute: function (ym) { A = window.EZApp; return compute(ym); }, can: function () { return can(); },
+    home: function () { try { A = window.EZApp; return homeCard(); } catch (x) { return ""; } } };
+  // 8.9.136 (owner: "display on Taher's and Ahilan's main page, on their Home"): card right under the sliders
+  (window.EZModules = window.EZModules || []).push({ bannersHigh: true, banners: function () { try { A = window.EZApp; if (A.isOffice && A.isOffice()) return ""; return homeCard(); } catch (x) { return ""; } } }); // office dashboards show it right under the header (app.js)
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { biz: function () { A = window.EZApp; return view(); } },
@@ -312,7 +440,7 @@
       add(function () { stop(); });
       // the main owner's app keeps the summaries fresh for the people he allowed (this month + last month, every 30 min)
       if (Z.timer) clearInterval(Z.timer);
-      Z.timer = setInterval(function () { try { auto(); } catch (x) {} }, 1800000);
+      Z.timer = setInterval(function () { try { auto(); } catch (x) {} }, 300000); // every 5 min, saved only when a figure changed
       setTimeout(function () { try { auto(); } catch (x) {} }, 45000);
     }
   });

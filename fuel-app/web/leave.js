@@ -45,6 +45,10 @@
     var waiting = A.sum(L.list.filter(function (x) { return x.ownerUid === u.uid && x.status === "pending" && x.type === "Annual" && yearOf(x) === year; }), function (x) { return x.days || 0; });
     return { ent: ent, used: used, left: ent - used, waiting: waiting, sick: sum("Sick"), unpaid: sum("Unpaid"), other: A.sum(mine.filter(function (x) { return ["Annual", "Sick", "Unpaid"].indexOf(x.type) < 0; }), function (x) { return x.days || 0; }) };
   }
+  window.EZLeave = { biz: function () {
+    if (!L.loaded) return null; // 8.9.136 business dashboard
+    return { today: onLeave(A.today()).length, pending: L.list.filter(function (x) { return x.status === "pending"; }).length };
+  } };
   function onLeave(day) {
     return L.list.filter(function (x) { return x.status === "approved" && x.from <= day && x.to >= day; });
   }

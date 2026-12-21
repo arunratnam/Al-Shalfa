@@ -335,6 +335,12 @@
   });
 
   window.EZTrips = {
+    /** 8.9.136 business dashboard: trips taken in a month + vehicles out now */
+    biz: function (ym) {
+      if (!T.loaded) return null;
+      var l = T.trips.filter(function (t) { return String(t.outDate || "").slice(0, 7) === ym; });
+      return { n: l.length, km: Math.round(l.reduce(function (s, t) { return s + (Number(t.km) || 0); }, 0)), out: openTrips().length };
+    },
     outBy: function (uid) { return openTrips().filter(function (t) { return t.driverUid === uid; })[0] || null; },
     stickers: function () { A = window.EZApp; stickers(); }
   };

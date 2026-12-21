@@ -553,7 +553,10 @@
       }, function () { if (first[1]) { first[1] = false; done(); } }));
     }
   });
-  window.EZGen = { card: card };
+  window.EZGen = { card: card, biz: function (ym) {
+    if (!G.loaded) return null; // 8.9.136 business dashboard: diesel for the generators in a month
+    var d = monthData(ym); return { litres: Math.round(d.T.lit), kd: Math.round(d.T.kd * 1000) / 1000, pumps: d.T.n, hours: Math.round(d.T.hrs) };
+  } };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */

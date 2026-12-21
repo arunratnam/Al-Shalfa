@@ -2899,7 +2899,7 @@
       '<div class="ops-sub">' + esc(CO || APP) + " · " + esc(roleName(roleKey(st.user))) + '</div></div><span class="ops-live"><i></i>Live</span></div>' +
       (window.EZSched ? EZSched.hero() : "") + "</div>";
     // 7.16.27 (owner): supervisors, managers and admins clock in / out too – their own card right under the schedule (management ticks stay out)
-    var h = head + myCorner() + payBanner() + banners();
+    var h = head + (window.EZBiz && window.EZBiz.home ? window.EZBiz.home() : "") + myCorner() + payBanner() + banners();
     // needs your action
     h += '<div class="section-title" id="ops-act"><h2>Needs your action</h2></div>';
     h += acts.length ? '<div class="ops-acts">' + acts.map(function (a) {
@@ -5802,7 +5802,7 @@
     st.unsub = [];
     st.mine = [];
     st.bills = [];
-    st.allBills = [];
+    st.allBills = []; st.allBillsOk = false;
     st.att = [];
     st.allAtt = []; st.allAttRaw = null;
     st.ot = [];
@@ -5864,7 +5864,7 @@
         }
         ensurePay(); refresh();
       }));
-      st.unsub.push(S.watchBills(function (list) { st.allBills = list; refresh(); }, "all"));
+      st.unsub.push(S.watchBills(function (list) { st.allBills = list; st.allBillsOk = true; refresh(); }, "all"));
       st.unsub.push(S.watchClaims("all", function (list, err) { st.all = list; st.allError = err ? err.message : null; refresh(); }));
       st.unsub.push(S.watchUsers(function (list) { st.users = list; dropMgmt(); refresh(); }));
       if (S.watchCustomers) st.unsub.push(S.watchCustomers(function (list) { st.whCustomers = list; }));
@@ -5896,7 +5896,7 @@
   function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (canPeople() || u.mvgo === true); }
   window.EZApp = {
     canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
-    isMainOwner: isMainOwner, ownerUids: ownerUids,
+    isMainOwner: isMainOwner, ownerUids: ownerUids, hoursRows: function (m) { return hoursRows(m); },
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,

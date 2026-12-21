@@ -1524,7 +1524,15 @@
         receipts: (x.photos || []).length, confirmed: "", status: "paid", amount: Number(x.amount) || 0, paid: true, wh: x.place || "" };
     });
   }
-  window.EZMaint = { counts: function () { return counts(); }, paidRows: paidRows };
+  window.EZMaint = { counts: function () { return counts(); }, paidRows: paidRows,
+    /** 8.9.136 business dashboard: facility maintenance jobs (check jobs left out) */
+    biz: function (ym) {
+      if (!T.loaded) return null;
+      var l = T.list.filter(function (j) { return j.kind !== "check"; }), m = function (t) { return t && A.dateOf(t).slice(0, 7) === ym; };
+      return { open: l.filter(live).length, urgent: l.filter(function (j) { return live(j) && j.prio === "urgent"; }).length, over: l.filter(overdue).length,
+        working: l.filter(function (j) { return j.status === "working"; }).length, reported: l.filter(function (j) { return m(j.at); }).length,
+        done: l.filter(function (j) { return m(j.doneAt); }).length };
+    } };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */

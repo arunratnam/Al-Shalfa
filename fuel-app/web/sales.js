@@ -822,6 +822,15 @@
   // ------------------------------------------------------------------ registration
 
   window.EZSales = {
+    /** 8.9.136 business dashboard: inquiries and jobs won in a month */
+    biz: function (ym) {
+      if (!Q.loaded) return null;
+      var won = Q.list.filter(function (x) { return x.status === "won" && String(x.jobDate || "").slice(0, 7) === ym; });
+      return { open: Q.list.filter(isOpen).length, due: Q.list.filter(due).length,
+        newN: Q.list.filter(function (x) { return String(x.date || "").slice(0, 7) === ym; }).length,
+        sent: Q.list.filter(function (x) { return String(x.sentDate || "").slice(0, 7) === ym; }).length,
+        won: won.length, wonKD: Math.round(A.sum(won, function (x) { return Number(x.monthly) || 0; }) * 1000) / 1000 };
+    },
     prefill: function (p) { Q.prefill = p; },
     /** storage charges → a new invoice for the warehouse customer (linked to their open job order when there is exactly one) */
     storageInvoice: function (d) {
