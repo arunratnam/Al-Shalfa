@@ -106,9 +106,21 @@
     var sites = W.map(function (w) {
       var rv = R.by[w.id], c = r3(siteCost[w.id] || 0), cb = capBy[w.id];
       var rev = rv.v == null ? null : r3(rv.v), con = rev == null ? null : r3(rev - c);
-      return { id: w.id, name: w.name, rev: rev, src: rv.src, cost: c, contrib: con, margin: rev ? Math.round(con / rev * 1000) / 10 : null,
-        avail: cb && cb.setup ? r3(cb.avail) : null, total: cb && cb.setup ? r3(cb.total) : null, pct: cb && cb.setup ? Math.round(cb.pct * 10) / 10 : null };
+      var s = { id: w.id, name: w.name, rev: rev, src: rv.src, cost: c, contrib: con, margin: rev ? Math.round(con / rev * 1000) / 10 : null,
+        avail: cb && cb.setup ? r3(cb.avail) : null, total: cb && cb.setup ? r3(cb.total) : null, pct: cb && cb.setup ? Math.round(cb.pct * 10) / 10 : null,
+        used: cb ? r3(cb.used) : null, res: cb && cb.setup ? r3(cb.res) : null, un: cb && cb.setup ? r3(cb.un) : null,
+        sqm: cb ? r3(cb.sqm) : null, sqmUsed: cb ? r3(num(cb.sqmUsed) + num(cb.sqmBk)) : null, cust: cb ? cb.cust : null };
+      s.kdCbm = s.rev != null && s.used > 0.0005 ? r3(s.rev / s.used) : null; // revenue per occupied CBM
+      return s;
     });
+    // 8.9.141 space (CBM + SQM) straight from Warehouse capacity
+    var sp = null;
+    if (cap) {
+      sp = { total: 0, used: 0, res: 0, un: 0, free: 0, sqm: 0, sqmUsed: 0, cust: 0 };
+      cap.forEach(function (c) { sp.used += num(c.used); sp.sqm += num(c.sqm); sp.sqmUsed += num(c.sqmUsed) + num(c.sqmBk); sp.cust += num(c.cust); if (c.setup) { sp.total += num(c.total); sp.res += num(c.res); sp.un += num(c.un); sp.free += num(c.avail); } });
+      Object.keys(sp).forEach(function (k) { sp[k] = r3(sp[k]); });
+      sp.pct = sp.total > 0 ? Math.round((sp.total - sp.free) / sp.total * 1000) / 10 : null;
+    }
     var siteRev = sites.reduce(function (t, s) { return t + (s.rev || 0); }, 0), siteC = sites.reduce(function (t, s) { return t + s.cost; }, 0);
     // outstanding as of today (all months)
     var ag = { cur: 0, a30: 0, a60: 0, a90: 0, a91: 0 }, deb = {}, out = 0, od = 0, odN = 0;
@@ -149,7 +161,7 @@
       ym: ym, rev: siteRevT, revN: R.n, noWh: r3(R.noWh), cost: r3(rep.total), siteCost: r3(siteC), shared: r3(shared), unpaidCost: r3(unpaid),
       contrib: contrib, margin: siteRev ? Math.round(contrib / siteRev * 1000) / 10 : null, result: r3(siteRevT - rep.total),
       out: r3(out), overdue: r3(od), overdueN: odN, avail: cap ? r3(cap.reduce(function (t, c) { return t + (c.setup ? c.avail : 0); }, 0)) : null,
-      total: cap ? r3(cap.reduce(function (t, c) { return t + (c.setup ? c.total : 0); }, 0)) : null, capOk: !!cap,
+      total: cap ? r3(cap.reduce(function (t, c) { return t + (c.setup ? c.total : 0); }, 0)) : null, capOk: !!cap, space: sp,
       ops: OP, sites: sites, aging: ag, debtors: debtors, trend: trend, actions: actions, hasRev: sites.some(function (s) { return s.rev != null; }) || R.noWh > 0
     };
   }
@@ -217,7 +229,7 @@
     var k = sig(S), last = Z.lastSave[S.ym], old = Z.sums[S.ym];
     if (!force && last === k) return Promise.resolve();
     if (!force && old && sig(old) === k && Date.now() - num(old.at) < 3600000) { Z.lastSave[S.ym] = k; return Promise.resolve(); }
-    if (!S.capOk && old && old.capOk) { S = Object.assign({}, S, { avail: old.avail, total: old.total }); }
+    if (!S.capOk && old && old.capOk) { S = Object.assign({}, S, { avail: old.avail, total: old.total, space: old.space || null, sites: S.sites.map(function (x) { var o = (old.sites || []).filter(function (y) { return y.id === x.id; })[0]; return o ? Object.assign({}, x, { avail: o.avail, total: o.total, pct: o.pct, used: o.used, res: o.res, un: o.un, sqm: o.sqm, sqmUsed: o.sqmUsed, cust: o.cust, kdCbm: o.kdCbm }) : x; }) }); }
     Z.lastSave[S.ym] = k;
     var data = JSON.parse(JSON.stringify(S)); data.at = Date.now(); data.by = me().name || ""; data.byUid = me().uid || "";
     return db().collection("bizsum").doc(S.ym).set(data).catch(function (er) { Z.lastSave[S.ym] = ""; Z.err = /permission/i.test((er && er.message) || "") ? "Could not save for the people you allowed – publish the new Firebase rules (bizsum)." : (er && er.message) || ""; A.refresh(); });
@@ -242,6 +254,7 @@
       card("Outstanding invoices", k3(S.out), S.overdue > 0 ? '<span class="bz-red">' + k3(S.overdue) + " overdue</span>" : "nothing overdue", S.overdue > 0 ? "warn" : "") +
       card("Available storage", S.avail == null ? '<span class="bz-na">Not set</span>' : k0(S.avail) + " m³", S.total ? "of " + k0(S.total) + " m³" : "Warehouse capacity") +
       "</div></div>";
+    h += '<div class="bz-spc">' + space(S) + "</div>";
     // company result line
     h += '<div class="bz-res"><span>Company result before finance check</span><b class="' + (S.result < 0 ? "neg" : "") + '">' + k3(S.result) + ' KD</b><em>All revenue ' + k3(S.rev) + " − all costs " + k3(S.cost) + (S.unpaidCost > 0 ? " (" + k3(S.unpaidCost) + " not paid yet)" : "") + "</em></div>";
     // sites
@@ -338,23 +351,40 @@
     if (!S) S = Z.sums[ymNow()] || null;
     if (!S) { // same size as the full card, so nothing below moves when the figures arrive
       var ph = function (l) { return '<div class="bz-hk"><small>' + l + "</small><b>…</b><em>&nbsp;</em></div>"; };
-      return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD</div><div class="bz-hupd">' + (Z.err ? e(Z.err) : "Loading the figures…") + "</div>" +
-        '<div class="bz-hks">' + ph("Revenue") + ph("Contribution") + ph("Outstanding") + ph("Free storage") + ph("Goods held") + ph("On site now") + "</div>" +
+      return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD</div><div class="bz-hupd">' + (Z.err ? e(Z.err) : "Loading the figures…") + "</div>" + space(null) +
+        '<div class="bz-hks">' + ph("Revenue") + ph("Expenses") + ph("Contribution") + ph("Outstanding") + ph("Goods notes") + ph("On site now") + "</div>" +
         '<div class="bz-hact">&nbsp;</div><div class="bz-hgo">Open full dashboard →</div></a>';
     }
     var O = S.ops || {}, w = O.wh, p = O.people, old = !live && Date.now() - num(S.at) > 86400000;
     var k = function (l, v, sub, cls) { return '<div class="bz-hk' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b>" + (sub ? "<em>" + sub + "</em>" : "") + "</div>"; };
     return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD · ' + e(monName(S.ym).toUpperCase()) + "</div>" +
       '<div class="bz-hupd' + (old ? " old" : "") + '">' + (live ? "● Live" : (old ? "⚠ Not updated for " : "Updated ") + e(ago(num(S.at)))) + "</div>" +
-      '<div class="bz-hks">' +
-      k("Revenue", S.hasRev ? k3(S.rev) : '<span class="bz-na">No data</span>', "KD") +
-      k("Contribution", S.hasRev ? k3(S.contrib) : '<span class="bz-na">No data</span>', S.margin == null ? "" : S.margin.toFixed(1) + "% margin") +
+      space(S) + '<div class="bz-hks">' +
+      k("Revenue", S.hasRev ? k3(S.rev) : '<span class="bz-na">No invoices yet</span>', "KD · invoices") +
+      k("Expenses", k3(S.cost), S.unpaidCost > 0 ? k3(S.unpaidCost) + " not paid yet" : "KD · all costs", S.unpaidCost > 0 ? "warn" : "") +
+      k("Contribution", S.hasRev ? k3(S.contrib) : '<span class="bz-na">No invoices yet</span>', S.margin == null ? "revenue − site costs" : S.margin.toFixed(1) + "% margin") +
       k("Outstanding", k3(S.out), S.overdue > 0 ? k3(S.overdue) + " overdue" : "nothing overdue", S.overdue > 0 ? "warn" : "") +
-      k("Free storage", S.avail == null ? "—" : k0(S.avail) + " m³", S.total ? "of " + k0(S.total) : "") +
-      k("Goods held", w ? k0(w.stock) + " m³" : "—", w ? w.inN + " IN · " + w.outN + " OUT" : "") +
+      k("Goods notes", w ? w.inN + " IN · " + w.outN + " OUT" : "—", w ? k0(w.inCbm) + " CBM in · " + k0(w.outCbm) + " out" : "") +
       k("On site now", p ? p.onSite : "—", p ? "of " + p.staff + " staff" : "") +
       "</div>" + (S.actions && S.actions.length ? '<div class="bz-hact">⚠ ' + S.actions.length + " thing" + (S.actions.length > 1 ? "s" : "") + " " + (S.actions.length > 1 ? "need" : "needs") + " attention</div>" : '<div class="bz-hact">✅ Nothing needs attention</div>') +
       '<div class="bz-hgo">Open full dashboard →</div></a>';
+  }
+  /* 8.9.141 (owner: "dashboard CBM wise, data automatically from warehouse capacity – some customers we charge per SQM"): space block */
+  function space(S) {
+    var p = S && S.space, W = whs();
+    var t = function (l, v, sub, cls) { return '<div class="bz-sp' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b><em>" + (sub || "&nbsp;") + "</em></div>"; };
+    var h = '<div class="bz-spt">📦 SPACE · CBM &amp; SQM <i>from Warehouse capacity</i></div><div class="bz-sps">' +
+      t("Total", p ? k0(p.total) : "…", "CBM") + t("Occupied", p ? k0(p.used) : "…", p ? p.cust + " customers" : "", "oc") +
+      t("Booked", p ? k0(p.res) : "…", "CBM shelves", "bk") + t("Free", p ? k0(p.free) : "…", p && p.pct != null ? p.pct.toFixed(0) + "% full" : "", "fr") + "</div>" +
+      '<div class="bz-sqm">⬛ SQM: ' + (p ? (p.sqm > 0 ? "<b>" + k0(p.sqmUsed) + "</b> used of " + k0(p.sqm) + " · <b>" + k0(Math.max(p.sqm - p.sqmUsed, 0)) + "</b> free" : p.sqmUsed > 0 ? "<b>" + k0(p.sqmUsed) + "</b> SQM charged to customers" : "no SQM set in Warehouse capacity") : "…") + "</div>";
+    var rows = p ? (S.sites || []) : W.map(function (w) { return { name: w.name }; });
+    h += '<div class="bz-spw">' + rows.map(function (s) {
+      var q = s.pct == null ? 0 : Math.max(0, Math.min(100, s.pct)), cls = q >= 95 ? "bad" : q >= 80 ? "warn" : "ok";
+      var sub = !p ? "…" : s.total ? k0(s.avail) + " free of " + k0(s.total) + " CBM" + (s.sqm > 0 ? " · " + k0(Math.max(s.sqm - s.sqmUsed, 0)) + " SQM free" : s.sqmUsed > 0 ? " · " + k0(s.sqmUsed) + " SQM" : "") : s.sqm > 0 ? k0(Math.max(s.sqm - s.sqmUsed, 0)) + " SQM free of " + k0(s.sqm) : "Not set up in Warehouse capacity";
+      return '<div class="bz-sw"><div class="bz-swh"><b>' + e(s.name) + "</b><span>" + (p && s.pct != null && s.total ? q.toFixed(0) + "%" : "") + "</span></div>" +
+        '<div class="bz-swb ' + cls + '"><i style="width:' + q + '%"></i></div><small>' + sub + (s.kdCbm != null ? " · " + k3(s.kdCbm) + " KD / CBM" : "") + "</small></div>";
+    }).join("") + "</div>";
+    return h;
   }
   function chips(list, cur) {
     return '<div class="bz-mons">' + list.map(function (m) { return '<button class="chip' + (m === cur ? " on" : "") + '" data-bz="ym" data-v="' + m + '">' + e(monShort(m)) + "</button>"; }).join("") + "</div>";
