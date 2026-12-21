@@ -253,7 +253,7 @@
       card("Site contribution", S.hasRev ? k3(S.contrib) : '<span class="bz-na">No data</span>', "revenue − direct costs") +
       card("Contribution margin", S.margin == null ? '<span class="bz-na">—</span>' : S.margin.toFixed(1) + "%", "contribution ÷ revenue") +
       card("Outstanding invoices", k3(S.out), S.overdue > 0 ? '<span class="bz-red">' + k3(S.overdue) + " overdue</span>" : "nothing overdue", S.overdue > 0 ? "warn" : "") +
-      card("Available storage", S.avail == null ? '<span class="bz-na">Not set</span>' : k0(S.avail) + " m³", S.total ? "of " + k0(S.total) + " m³" : "Warehouse capacity") +
+      card("Available storage", S.avail == null ? '<span class="bz-na">Not set</span>' : k0(S.avail) + " CBM", S.total ? "of " + k0(S.total) + " CBM" : "Warehouse capacity") +
       "</div></div>";
     h += '<div class="bz-spc">' + space(S) + "</div>";
     // company result line
@@ -262,7 +262,7 @@
     var best = S.sites.filter(function (s) { return s.contrib != null; }).sort(function (a, b) { return b.contrib - a.contrib; })[0];
     var bestM = S.sites.filter(function (s) { return s.margin != null; }).sort(function (a, b) { return b.margin - a.margin; })[0];
     var mx = Math.max.apply(null, S.sites.map(function (s) { return Math.max(s.rev || 0, s.cost); }).concat([1]));
-    h += '<div class="section-title"><h2>🏢 Which facility contributes the most?</h2></div><div class="card flush table-wrap"><table class="bz-t"><thead><tr><th>Site</th><th>Revenue</th><th>Costs</th><th>Contribution</th><th>Margin</th><th>Free m³</th><th>Goods held m³</th><th>IN / OUT notes</th></tr></thead><tbody>' +
+    h += '<div class="section-title"><h2>🏢 Which facility contributes the most?</h2></div><div class="card flush table-wrap"><table class="bz-t"><thead><tr><th>Site</th><th>Revenue</th><th>Costs</th><th>Contribution</th><th>Margin</th><th>Free CBM</th><th>Goods held CBM</th><th>IN / OUT notes</th></tr></thead><tbody>' +
       S.sites.map(function (s) {
         return "<tr><td><b>" + e(s.name) + "</b>" + (s.src === "typed" ? ' <i class="bz-src">typed</i>' : "") + '<div class="bz-bar"><i class="r" style="width:' + Math.round((s.rev || 0) / mx * 100) + '%"></i><i class="c" style="width:' + Math.round(s.cost / mx * 100) + '%"></i></div></td><td>' + kd(s.rev) + "</td><td>" + k3(s.cost) + '</td><td class="' + (s.contrib < 0 ? "neg" : "") + '">' + kd(s.contrib) + "</td><td>" + (s.margin == null ? "—" : s.margin.toFixed(1) + "%") + "</td><td>" + (s.avail == null ? "—" : k0(s.avail) + (s.pct != null ? '<small> · ' + s.pct.toFixed(0) + "% full</small>" : "")) + "</td><td>" + (s.stock == null ? "—" : k0(s.stock)) + "</td><td>" + (s.inN == null ? "—" : s.inN + " / " + s.outN) + "</td></tr>";
       }).join("") +
@@ -302,13 +302,13 @@
   function renderOps(S) {
     var O = S.ops || {}, ym = S.ym, h = '<div class="section-title"><h2>🏭 Operations · ' + e(monName(ym)) + "</h2></div>";
     var w = O.wh, sc = O.sched, p = O.people, f = O.fuel, t = O.trips, g = O.gen, m = O.maint, sa = O.sales, d = O.docs;
-    h += grp("📦 Warehouse", "#/wh", w ? tile("📥", "Goods IN notes", w.inN, k3(w.inCbm) + " m³ received") + tile("📤", "Goods OUT notes", w.outN, k3(w.outCbm) + " m³ released") +
-      tile("🏬", "Goods held now", k0(w.stock) + " m³", w.holding + " customers") + tile("👥", "Customers served", w.served, "IN / OUT this month") +
+    h += grp("📦 Warehouse", "#/wh", w ? tile("📥", "Goods IN notes", w.inN, k3(w.inCbm) + " CBM received") + tile("📤", "Goods OUT notes", w.outN, k3(w.outCbm) + " CBM released") +
+      tile("🏬", "Goods held now", k0(w.stock) + " CBM", w.holding + " customers") + tile("👥", "Customers served", w.served, "IN / OUT this month") +
       tile("⚠", "Notes with damage", w.dmg, "this month", w.dmg ? "warn" : "") + tile("⛔", "Expired batches", w.expired, "in store now", w.expired ? "bad" : "") : na());
     if (w && w.top && w.top.length) {
       var mx = Math.max.apply(null, w.top.map(function (x) { return x.cbm; }).concat([1]));
       h += '<div class="card bz-top"><div class="bz-oh"><b>🏆 Biggest customers by goods held now</b></div>' + w.top.map(function (x) {
-        return '<div class="bz-tr2"><span>' + e(x.name) + '</span><i><u style="width:' + Math.round(x.cbm / mx * 100) + '%"></u></i><b>' + k0(x.cbm) + " m³</b></div>";
+        return '<div class="bz-tr2"><span>' + e(x.name) + '</span><i><u style="width:' + Math.round(x.cbm / mx * 100) + '%"></u></i><b>' + k0(x.cbm) + " CBM</b></div>";
       }).join("") + "</div>";
     }
     h += grp("🗓️ Schedule", "#/sched", sc ? tile("🚚", "Operations booked", sc.n, sc.inN + " IN · " + sc.outN + " OUT · " + sc.visit + " visits") + tile("✅", "Done", sc.done, "of " + sc.n) +
