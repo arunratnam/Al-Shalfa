@@ -118,7 +118,7 @@
     var today = A.today(), m = cd.method;
     var vol = m === "sqm" ? num(cd.qty) + " SQM" : m === "shelf" ? num(cd.qty) + " SHELVES" : k3(r.cbm.close) + " CBM";
     return {
-      customerId: cid, ym: ym, toName: String(c.name || "").toUpperCase(), toAddr: String(prev.toAddr || c.address || "").toUpperCase(),
+      customerId: cid, ym: ym, wh: prev.wh || "", toName: String(c.name || "").toUpperCase(), toAddr: String(prev.toAddr || c.address || "").toUpperCase(),
       date: today, d3: prev.d3 || "due", due: addDays(today, cd.payDays || 30), svc: prev.svc || "", orderNo: prev.orderNo || "", contact: String(prev.contact || c.contact || "").toUpperCase(),
       currency: "KWD", shipper: String(c.name || "").toUpperCase(), shipTo: prev.shipTo || "", service: prev.service || "STORAGE", location: prev.location || "", goods: prev.goods || "General",
       volume: vol, mode: prev.mode || "AC",
@@ -341,6 +341,12 @@
     return '<div class="field"><label>' + e(label) + "</label>" + (type === "area" ? '<textarea data-ek="' + k + '" rows="2">' + e(val || "") + "</textarea>" :
       '<input data-ek="' + k + '" type="' + (type || "text") + '" value="' + e(val || "") + '"' + (extra || "") + ">") + "</div>";
   }
+  // 8.9.135 (owner: business dashboard – revenue per site): each invoice says which warehouse it is for
+  function whSel(d) {
+    var ws = (A.tcfg().warehouses || []);
+    return '<div class="field"><label>🏢 Warehouse (site) – for the business dashboard</label><select data-ek="wh" data-nosearch><option value="">– choose –</option>' +
+      ws.map(function (w) { return '<option value="' + e(w.id) + '"' + (d.wh === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div>";
+  }
   function linesHtml(d) {
     return (d.lines || []).map(function (l, i) {
       var auto = hasV(l.q) && hasV(l.r);
@@ -367,7 +373,7 @@
       '<div class="card"><h3>Invoice details</h3><div class="grid2">' + inp("date", "Invoice Date", d.date, "date") +
       '<div class="field"><label>Third line</label><select data-ek="d3" data-nosearch><option value="due"' + (d.d3 !== "svc" ? " selected" : "") + '>Due Date</option><option value="svc"' + (d.d3 === "svc" ? " selected" : "") + ">Service Date</option></select></div>" +
       inp("due", "Due Date (payment)", d.due, "date") + inp("svc", "Service Date", d.svc, "date") + inp("orderNo", "Order No", d.orderNo, "text", ' placeholder="EZ-JO-00131"') + inp("contact", "Contact", d.contact) + inp("currency", "Currency", d.currency) + "</div></div>" +
-      '<div class="card"><h3>Shipment</h3>' + inp("shipper", "Shipper", d.shipper) + inp("shipTo", "Ship to Address", d.shipTo) + '<div class="grid2">' + inp("service", "Service", d.service) + inp("location", "Location", d.location, "text", ' placeholder="Mina Shuaiba"') +
+      '<div class="card"><h3>Shipment</h3>' + whSel(d) + inp("shipper", "Shipper", d.shipper) + inp("shipTo", "Ship to Address", d.shipTo) + '<div class="grid2">' + inp("service", "Service", d.service) + inp("location", "Location", d.location, "text", ' placeholder="Mina Shuaiba"') +
       inp("goods", "Goods / PKGS", d.goods) + inp("volume", "Volume / Gross Weight (CBM / SQM)", d.volume) + inp("mode", "Storage Mode", d.mode) + "</div>" + inp("note", "Note", d.note) + "</div>" +
       '<div class="card"><h3>Particulars</h3><div id="ei-lines">' + linesHtml(d) + '</div><button type="button" class="btn small" data-ei="ladd">+ Add a line</button>' + (isNew ? ' <button type="button" class="btn small" data-ei="recalc">↻ Work out again from the goods notes</button>' : "") +
       '<div class="ei-tot" id="ei-tot">' + totHtml(d) + "</div></div>" +
@@ -432,6 +438,7 @@
   }
   function check(d) {
     if (!hasV(d.toName)) return "Type the customer name";
+    if (!d.wh) return "Choose the warehouse (site) of this invoice";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || "")) return "Choose the invoice date";
     if (d.d3 === "svc" ? !d.svc : !d.due) return d.d3 === "svc" ? "Choose the service date" : "Choose the due date";
     if (!(d.lines || []).length) return "Add at least one line";
@@ -446,7 +453,7 @@
   }
   function clean(d) {
     var o = {};
-    ["customerId", "ym", "toName", "toAddr", "date", "d3", "due", "svc", "orderNo", "contact", "currency", "shipper", "shipTo", "service", "location", "goods", "volume", "mode", "note", "preparedBy", "approvedBy"].forEach(function (k) { o[k] = d[k] === undefined ? "" : String(d[k]); });
+    ["customerId", "ym", "toName", "toAddr", "date", "d3", "due", "svc", "orderNo", "contact", "currency", "shipper", "shipTo", "service", "location", "goods", "volume", "mode", "note", "preparedBy", "approvedBy", "wh"].forEach(function (k) { o[k] = d[k] === undefined ? "" : String(d[k]); });
     o.lines = d.lines.map(function (l) { return { d: String(l.d || ""), q: hasV(l.q) ? num(l.q) : "", r: hasV(l.r) ? num(l.r) : "", a: lineAmt(l) }; });
     o.total = totalOf(d);
     return o;
@@ -636,7 +643,9 @@
     return '<a class="card ei-od" href="#/binv"><b>🧾 ' + od.length + " invoice" + (od.length > 1 ? "s" : "") + " overdue · " + k3(sum) + " KD</b><span>" + od.slice(0, 3).map(function (v) { return e(v.no) + " " + e(v.toName); }).join(" · ") + " →</span></a>";
   }
 
-  window.EZInvoice = { clear: function () { V.draft = null; V.dkey = ""; }, words: amountWords, buildPdf: buildPdf, forPeriod: function (cid, ym) { watch(); return forPeriod(cid, ym); }, lineAmt: lineAmt };
+  window.EZInvoice = { clear: function () { V.draft = null; V.dkey = ""; }, words: amountWords, buildPdf: buildPdf, forPeriod: function (cid, ym) { watch(); return forPeriod(cid, ym); }, lineAmt: lineAmt,
+    // 8.9.135 business dashboard (main owner's app)
+    all: function () { A = A || window.EZApp; watch(); return { loaded: V.loaded, err: V.err, list: list() }; }, paidOf: paidOf };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {

@@ -397,6 +397,13 @@
     return h + "</div>";
   }
   window.EZCapTabs = tabs;
+  // 8.9.135 business dashboard: free CBM per warehouse (null until the capacity doc and the stock are loaded)
+  window.EZCap = { summary: function () {
+    A = window.EZApp; if (!own()) return null; watch(); loadStock();
+    if (!K.doc || !K.stock) return null;
+    var rows = compute();
+    return whList().map(function (w) { var o = stats(w, rows); return { id: w.id, name: w.name, total: o.total, used: o.used, res: o.resC, un: o.unC, avail: o.avail, pct: o.pct, setup: !!o.setup }; });
+  } };
   function view() {
     if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only warehouse people and EZ Management can open this page</b></div>';
     watch();

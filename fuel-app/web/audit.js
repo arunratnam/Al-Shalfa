@@ -508,7 +508,7 @@
   function coRows(period) {
     return U.list.filter(function (x) { return (x.ym || "").indexOf(period) === 0 && x.status !== "rejected"; }).map(function (x) {
       var paid = x.status === "paid";
-      return { ref: x.no || "", date: x.date, paidOn: paid ? x.paidOn || A.dateOf(x.paidAt) : "", kind: "Company expenses", category: catShort(x.cat) + (x.sub ? ": " + x.sub : ""), who: x.staffName || x.payee || "", plate: "", place: "",
+      return { ref: x.no || "", date: x.date, paidOn: paid ? x.paidOn || (x.paidAt ? A.dateOf(x.paidAt) : "") : "", kind: "Company expenses", category: catShort(x.cat) + (x.sub ? ": " + x.sub : ""), who: x.staffName || x.payee || "", plate: "", place: "",
         desc: [x.desc, x.invNo ? "bill " + x.invNo : "", x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · "), method: paid ? (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") : "",
         approvedBy: x.approvedBy || "", verifiedBy: x.checkedBy || "", paidBy: x.paidBy || "", receipts: (x.photoIds || []).length, confirmed: "", status: x.status, amount: num(x.amount), paid: paid, wh: x.wh || "", co: x };
     });
@@ -672,7 +672,7 @@
     else if (f.id === "au-salf") { ev.preventDefault(); saveSal(f); }
   });
 
-  window.EZAudit = { can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
+  window.EZAudit = { report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {

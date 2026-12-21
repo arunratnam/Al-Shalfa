@@ -537,6 +537,19 @@ service cloud.firestore {
       allow read, write: if isOwner();
     }
     // ---- 8.7.2 warehouse capacity: total CBM / SQM per warehouse + customers' start CBM – the MAIN owner only ----
+    // ---- 8.9.135 business dashboard: the main owner's app saves monthly summaries; only he and the people in bizcfg/main.uids read them ----
+    function bizOk() {
+      return isMainOwner() || (active() && exists(/databases/$(database)/documents/bizcfg/main)
+        && request.auth.uid in get(/databases/$(database)/documents/bizcfg/main).data.get('uids', []));
+    }
+    match /bizcfg/{id} {
+      allow read: if bizOk();
+      allow write: if isMainOwner();
+    }
+    match /bizsum/{id} {
+      allow read: if bizOk();
+      allow write: if isMainOwner();
+    }
     // ---- 8.9.36 agent commission: confidential – the main owner and only the people he lists in commcfg/main.uids ----
     function commOk() {
       return isMainOwner() || (active() && exists(/databases/$(database)/documents/commcfg/main)
