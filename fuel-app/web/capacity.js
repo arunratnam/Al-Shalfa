@@ -401,11 +401,39 @@
   window.EZCap = { summary: function () {
     A = window.EZApp; if (!own()) return null; watch(); loadStock();
     if (!K.doc || !K.stock) return null;
+    if (window.EZBill && EZBill.watch) { try { EZBill.watch(); } catch (x) {} if (EZBill.loaded && !EZBill.loaded()) return null; } // 8.9.147: price cards say how each customer is charged
     var rows = compute();
+    var wCount = {}; Object.keys(rows).forEach(function (wh) { (rows[wh] || []).forEach(function (r) { if (r.now > 0.0005 || r.sqm > 0) wCount[r.cid] = (wCount[r.cid] || 0) + 1; }); });
     return whList().map(function (w) { var o = stats(w, rows); return { id: w.id, name: w.name, total: o.total, used: o.used, res: o.resC, un: o.unC, avail: o.avail, pct: o.pct, setup: !!o.setup,
       sqm: o.sqm, sqmUsed: o.usedS, sqmBk: o.lkSqm, cust: o.list.filter(function (r) { return r.now > 0.0005 || r.sqm > 0; }).length,
-      custs: o.list.filter(function (r) { return r.now > 0.0005 || r.sqm > 0; }).map(function (r) { return { name: r.name || "Customer", cbm: Math.round(num(r.now) * 1000) / 1000, sqm: num(r.sqm) }; }) }; }); // 8.9.141 SQM + customers for the business dashboard
+      custs: chargeList(w, o, wCount), shLocs: o.locs, shOcc: o.occL, shAv: o.avL, shLk: Object.keys(o.lks).filter(function (c) { var m = metaOf(w.id, c); return !(m && m.area); }).length }; }); // 8.9.141 SQM + customers; 8.9.147 how each customer is charged
   } };
+  // 8.9.147 (owner: "some customers by SQM, some by shelves"): each customer's charge unit – the Billing check price card (sqm / shelf / CBM methods);
+  // no price card: locked shelves with SQM = SQM, locked shelves = shelves, else CBM
+  function chargeList(w, o, wCount) {
+    var by = {}, B = window.EZBill;
+    o.list.forEach(function (r) { if (r.now > 0.0005 || r.sqm > 0) by[r.cid] = { cid: r.cid, name: r.name || "Customer", cbm: Math.round(num(r.now) * 1000) / 1000, sqm: num(r.sqm) }; });
+    var lk = {};
+    o.lkG.forEach(function (g) {
+      var c = g.cust || ""; if (!c) return;
+      var x = lk[c] || (lk[c] = { n: 0, sqm: 0, name: g.custName || "" });
+      x.n += (g.codes || []).length; x.sqm += num(g.sqm);
+      if (!by[c]) by[c] = { cid: c, name: g.custName || "Customer", cbm: 0, sqm: 0 };
+    });
+    return Object.keys(by).map(function (c) {
+      var r = by[c], l = lk[c], card = B && B.card ? B.card(c) : {}, m = card.method || "", q = num(card.qty), one = (wCount[c] || 1) <= 1;
+      var held = shelvesOf(w.id, c);
+      r.lkN = l ? l.n : 0; r.held = held;
+      if (!r.sqm && l && l.sqm) r.sqm = l.sqm;
+      r.shelves = r.lkN || held;
+      if (m === "sqm") { r.unit = "sqm"; if (q > 0 && one) r.sqm = q; }
+      else if (m === "shelf") { r.unit = "shelf"; if (q > 0 && one) r.shelves = q; }
+      else if (m) r.unit = "cbm";
+      else r.unit = (l && l.sqm) || r.sqm > 0 ? "sqm" : l && l.n ? "shelf" : "cbm";
+      r.src = m ? "card" : l ? "lock" : "";
+      return r;
+    });
+  }
   function view() {
     if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only warehouse people and EZ Management can open this page</b></div>';
     watch();
