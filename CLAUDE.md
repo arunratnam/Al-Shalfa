@@ -5,6 +5,17 @@ Read this first. It describes what is in this repository and how to build and up
 **Running without Claude? Read `fuel-app/RUN-WITHOUT-CLAUDE.md`.** **New chat? Read `fuel-app/HANDOFF.md` first** – release branch `claude/always-on-display-task-ha76x0` (push there to publish),
 release flow, rules publishing, APK signing, emulator testing, what is waiting on the owner and his preferences.
 
+## Working with the owner (read every new chat)
+
+- The owner (IT support at EZ Storage, main owner in the app) builds this app **only with Claude** – no other AI tools (owner, 2026-12-21: "you and me only").
+  Claude does not remember past chats: this file, `fuel-app/HANDOFF.md` and `fuel-app/RUN-WITHOUT-CLAUDE.md` are the shared memory – keep them updated after every change.
+- Customers' goods are worth millions: be very careful, test every change on the emulator before publishing, never change stock / Goods IN / OUT /
+  customer data without asking, ask first when anything is unclear. The company is a storage and space service provider (not a stock owner) and plans
+  many more warehouses (general, frozen …) – build for growth (DHL-level WMS, strong data, digital reports).
+- Reply in very short, simple English, one step at a time; the owner sends phone screenshots.
+- Safety plan agreed 2026-12-21: company accounts + second admin, 2 copies of the signing key, monthly code ZIP, Firebase automatic daily backups,
+  GitHub repository private (the owner does these two in the consoles – this session can't change repo settings).
+
 ## Projects
 
 | Folder | What it is |
