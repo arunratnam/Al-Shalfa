@@ -2899,6 +2899,8 @@
       '<div class="ops-sub">' + esc(CO || APP) + " · " + esc(roleName(roleKey(st.user))) + '</div></div><span class="ops-live"><i></i>Live</span></div>' +
       (window.EZSched ? EZSched.hero() : "") + "</div>";
     // 7.16.27 (owner): supervisors, managers and admins clock in / out too – their own card right under the schedule (management ticks stay out)
+    // 8.9.144 (owner): people allowed on the business dashboard see only the BI card (+ their own clock in / out card) on Home
+    if (window.EZBiz && EZBiz.only && EZBiz.only()) return EZBiz.home() + myCorner();
     var h = head + (window.EZBiz && window.EZBiz.home ? window.EZBiz.home() : "") + myCorner() + payBanner() + banners();
     // needs your action
     h += '<div class="section-title" id="ops-act"><h2>Needs your action</h2></div>';

@@ -352,15 +352,11 @@
     if (!S) S = Z.sums[ymNow()] || null;
     if (!S) { // same size as the full card, so nothing below moves when the figures arrive
       var ph = function (l) { return '<div class="bz-hk"><small>' + l + "</small><b>…</b><em>&nbsp;</em></div>"; };
-      if (!isMain()) return '<a class="bz-home" href="#/biz"><div class="bz-tag">📦 WAREHOUSE SPACE</div><div class="bz-hupd">' + (Z.err ? e(Z.err) : "Loading the figures…") + "</div>" + space(null) + '<div class="bz-hgo">Open full dashboard →</div></a>';
       return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD</div><div class="bz-hupd">' + (Z.err ? e(Z.err) : "Loading the figures…") + "</div>" + space(null) +
         '<div class="bz-hks">' + ph("Revenue") + ph("Expenses") + ph("Contribution") + ph("Outstanding") + ph("Goods notes") + ph("On site now") + "</div>" +
         '<div class="bz-hact">&nbsp;</div><div class="bz-hgo">Open full dashboard →</div></a>';
     }
     var O = S.ops || {}, w = O.wh, p = O.people, old = !live && Date.now() - num(S.at) > 86400000;
-    // 8.9.143 (owner: "Ahilan and Taher – only the space on their Home, not everything like ours"): allowed people see only the CBM / SQM space
-    if (!isMain()) return '<a class="bz-home" href="#/biz"><div class="bz-tag">📦 WAREHOUSE SPACE · ' + e(monName(S.ym).toUpperCase()) + "</div>" +
-      '<div class="bz-hupd' + (old ? " old" : "") + '">' + (old ? "⚠ Not updated for " : "Updated ") + e(ago(num(S.at))) + "</div>" + space(S, true) + '<div class="bz-hgo">Open full dashboard →</div></a>';
     var k = function (l, v, sub, cls) { return '<div class="bz-hk' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b>" + (sub ? "<em>" + sub + "</em>" : "") + "</div>"; };
     return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD · ' + e(monName(S.ym).toUpperCase()) + "</div>" +
       '<div class="bz-hupd' + (old ? " old" : "") + '">' + (live ? "● Live" : (old ? "⚠ Not updated for " : "Updated ") + e(ago(num(S.at)))) + "</div>" +
@@ -515,7 +511,18 @@
   });
 
   window.EZBiz = { compute: function (ym) { A = window.EZApp; return compute(ym); }, can: function () { return can(); },
-    home: function () { try { A = window.EZApp; return homeCard(); } catch (x) { return ""; } } };
+    home: function () { try { A = window.EZApp; return homeCard(); } catch (x) { return ""; } },
+    // 8.9.144 (owner: "Ahilan and Taher – only the business intelligence dashboard on their Home"): people on the Access list (not the owners)
+    // remembered on the phone, so Home doesn't show the full dashboard first and then jump while the access list loads
+    only: function () {
+      try {
+        A = window.EZApp; var u = A.st.user || {}, k = "ezstaff-bizonly-" + (u.uid || "");
+        if (!u.uid || isMain() || (A.canPeople && A.canPeople())) return false;
+        if (!Z.cfgOk) { watch(); return localStorage.getItem(k) === "1"; }
+        var v = can(); try { localStorage.setItem(k, v ? "1" : "0"); } catch (x) {}
+        return v;
+      } catch (x) { return false; }
+    } };
   // 8.9.136 (owner: "display on Taher's and Ahilan's main page, on their Home"): card right under the sliders
   (window.EZModules = window.EZModules || []).push({ bannersHigh: true, banners: function () { try { A = window.EZApp; if (A.isOffice && A.isOffice()) return ""; return homeCard(); } catch (x) { return ""; } } }); // office dashboards show it right under the header (app.js)
   (window.EZModules = window.EZModules || []).push({
