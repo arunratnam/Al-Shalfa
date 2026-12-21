@@ -293,8 +293,6 @@
       var inner = '<span>' + e(x.t) + "</span><b>" + (x.n > 1 || x.kd ? x.n + (x.kd ? " · " + k3(x.kd) + " KD" : "") : "") + "</b>";
       return x.href && isMain() ? '<a class="bz-act" href="' + x.href + '">' + inner + "</a>" : '<div class="bz-act">' + inner + "</div>";
     }).join("") : '<p class="sub" style="margin:0">Nothing waiting. 👍</p>') + "</div>";
-    h += '<p class="bz-foot">Revenue = EZ-INV invoices by service month (cancelled left out) and revenue typed for months before the app. Costs = every entry of Company expenses &amp; audit for the month (paid and waiting). ' +
-      "Contribution = revenue − the site's direct costs; shared costs are not split between sites. Net profit only after finance checks the full month.</p>";
     return h;
   }
   /* 8.9.136 operations blocks (warehouse, schedule, people, fleet, maintenance, sales, documents) */
