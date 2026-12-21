@@ -1,5 +1,5 @@
 {
- "version": "10.5-8fc48490",
+ "version": "10.5-b322d152",
  "files": {
   "app.css": "b8d34735955d79e0b905cc918f5f92ed759252fe2413c8e4161633737622223e",
   "app.js": "19ed3ab7299f7931aa15ea8e7d1add04506bde63a3a77b6ac9358dc2f704edb8",
@@ -31,7 +31,7 @@
   "img/proposal/watermark.jpg": "354ded8ab485d3e63a9ac496a1a4f69a5830b804321c1297ef0e4c17e5a12b47",
   "index.html": "5a99a738a80b4184d61f6f15599c5d0683df67d280a4d1c035ef4b71bb12e8a0",
   "inventory.js": "dd533bd20f464cff766bdfb513d78bd0dbc930398e77d8ff3e9c3b9a00ce1ada",
-  "labour.js": "d892fde40d175f6ecace244132617c323044034dfb3eb5c31b7d2dad178f4ceb",
+  "labour.js": "dad9b4192ebe3c0c95ae34af09d5e18ffec4bf303b9e296f72f22b20043e838c",
   "leave.js": "092e9f312e5de55acc38110269223b4ac02ea5e215d0b42daefa91831bf8f59d",
   "locations.js": "5e39427cabb60c478527feec5de8a9059f3fb26cd38d052452b0437fbe5ecd5b",
   "mail.js": "8ede4e1fc8f8faeb19da99157ffeffe4f477dba7219caf23de9cc53e71dc20d3",
@@ -47,7 +47,7 @@
   "schedule.js": "88326034bb0c568b54388a788d0a7210835df34be4a082d91924ce7b6f8bb2de",
   "stockcount.js": "e3e0fb0333381600290b631633c4121cef4bd2eedc27b33d3696a35333ff3ca3",
   "store.js": "4081d4e4cd4e5acb58d5ee2bfc1292e873189173c153b9320d0b67fef809be97",
-  "sw.js": "73a273bd4756d2168c526fb3d27f023c0d2beea93d672515bffd540806093f66",
+  "sw.js": "ed5dbe49247ae7471970644ac0b7ff49226e0a67a31b976dd0984377317cfbe9",
   "tasks.js": "d9d4ff2b704ec74c00edd690b1ebba0ddbc2489c93c8767add4e3f3cc27119f3",
   "transfer.js": "ad2b70a0a8a141ac90948fb28db2c6ca5e250d04ce25dc750fb5472f262fc43b",
   "vehicles.js": "7c471a6933982c3577b8d8352592712756ab6ee53bfc7cd9f14cf5f9fe853ec7",

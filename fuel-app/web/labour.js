@@ -6,7 +6,7 @@
  * the accountant pays and settles); advance + balance (part payments); a saved list of contractors / labour suppliers.
  *
  * Expenses page → "👷 Outside labour & contractors" card → #/lb, #/lb/new/<labour|contract>, #/lb/edit/<id>, #/lb/j/<id>, #/lb/p/<partyId>
- *   lbparties/{id} {name, kind company|person|freelance, phone, idNo (CR / Civil ID), trades [], rateHr, rateDay, note, active, at, by, byUid}
+ *   lbparties/{id} {name, kind company|person|freelance, phone, idNo (CR / Civil ID), trades [], rateHr, rateDay, rateLump (usual fixed amount), note, active, at, by, byUid}
  *   lbjobs/{id}    LB-YYYY-NNNN {kind labour|contract, partyId, partyName, partyKind, partyPhone, wh, whName, title, desc, date, dateTo, ym,
  *                  lines [{trade, basis hour|day|lump, workers, qty, rate, amount, note}], total, quote {no, date, amount} | null, quotePhotoIds,
  *                  photoIds, status submitted → checked → approved → part → paid | returned | rejected, checkedBy…, approvedBy…,
@@ -24,7 +24,7 @@
   var TRADES = ["General labour", "Loading / unloading", "Electrical", "Plumbing", "Welding", "Cement / concrete", "Carpentry", "Painting", "AC / cooling",
     "Civil / building", "Steel / racking", "Cleaning", "Maintenance", "Other"];
   var PKIND = { company: "🏢 Company", person: "👤 Individual", freelance: "🧑‍🔧 Freelancer" };
-  var BASIS = { hour: "Per hour", day: "Per day", lump: "Fixed price" };
+  var BASIS = { hour: "Per hour", day: "Per day", lump: "Fixed amount" };
   var METHODS = ["Cash", "Bank transfer", "Cheque", "WAMD", "Link"];
   var PTYPE = { advance: "Advance", part: "Part payment", final: "Final payment" };
   var ST = { submitted: ["⏳ Waiting for manager check", "warn"], checked: ["👀 Checked – waiting for EZ Management", "warn"], approved: ["✔ Approved – to pay", "good"],
@@ -68,7 +68,7 @@
   function kindName(j) { return j.kind === "labour" ? "👷 Outside labour" : "🏗️ Contractor job"; }
   function tradesOf(j) { var t = []; (j.lines || []).forEach(function (l) { if (l.trade && t.indexOf(l.trade) < 0) t.push(l.trade); }); return t; }
   function lineText(l) {
-    if (l.basis === "lump") return "Fixed price";
+    if (l.basis === "lump") return "Fixed amount";
     var w = num(l.workers) || 1;
     return (w > 1 ? w + " workers × " : "") + num(l.qty) + (l.basis === "hour" ? " h" : " day" + (num(l.qty) === 1 ? "" : "s")) + " × " + kd3(l.rate) + " KD";
   }
@@ -204,6 +204,7 @@
       '<div class="grid2">' + A.field("lbp-phone", "Mobile", "tel", p.phone || "", 'autocomplete="off"') + A.field("lbp-id", "CR no. / Civil ID (optional)", "text", p.idNo || "", 'autocomplete="off"') + "</div>" +
       '<div class="field"><label>What work do they do? (tick all)</label><div class="chips" id="lb-ptr">' + TRADES.map(function (t) { return '<button type="button" class="chip' + (tr.indexOf(t) >= 0 ? " on" : "") + '" data-t="' + e(t) + '">' + e(t) + "</button>"; }).join("") + "</div></div>" +
       '<div class="grid2">' + A.field("lbp-rh", "Usual rate per hour (KD)", "number", p.rateHr || "", 'step="0.001" min="0" inputmode="decimal"') + A.field("lbp-rd", "Usual rate per day (KD)", "number", p.rateDay || "", 'step="0.001" min="0" inputmode="decimal"') + "</div>" +
+      A.field("lbp-rl", "Usual fixed amount (KD) – paid by the job, not hours / days (optional)", "number", p.rateLump || "", 'step="0.001" min="0" inputmode="decimal"') +
       A.field("lbp-note", "Note (optional)", "text", p.note || "", 'autocomplete="off"') +
       (id ? '<label class="check"><input type="checkbox" id="lbp-act"' + (p.active !== false ? " checked" : "") + "><span>Still used (untick to hide from the list)</span></label>" : "") +
       '<div id="lbp-m" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></div></form>', function (box, close) {
@@ -216,7 +217,7 @@
         if (!name) { m.hidden = false; m.textContent = "Type the name."; return; }
         var dup = L.parties.filter(function (x) { return x.id !== id && (x.name || "").trim().toLowerCase() === name.toLowerCase(); })[0];
         if (dup) { m.hidden = false; m.textContent = "“" + dup.name + "” is already on the list."; return; }
-        var d = { name: name, kind: kind, phone: g("lbp-phone"), idNo: g("lbp-id"), trades: tr, rateHr: r3(g("lbp-rh")), rateDay: r3(g("lbp-rd")), note: g("lbp-note"), updatedAt: Date.now(), updBy: me().name || "" };
+        var d = { name: name, kind: kind, phone: g("lbp-phone"), idNo: g("lbp-id"), trades: tr, rateHr: r3(g("lbp-rh")), rateDay: r3(g("lbp-rd")), rateLump: r3(g("lbp-rl")), note: g("lbp-note"), updatedAt: Date.now(), updBy: me().name || "" };
         if (id) d.active = box.querySelector("#lbp-act").checked; else { d.active = true; d.at = Date.now(); d.by = me().name || ""; d.byUid = me().uid; }
         var btn = box.querySelector("button[type=submit]"); btn.disabled = true;
         var ref = id ? db().collection("lbparties").doc(id) : db().collection("lbparties").doc();
@@ -242,7 +243,7 @@
       '<p class="sub">' + e(PKIND[p.kind] || "") + " · " + e((p.trades || []).join(" · ") || "—") + (p.idNo ? " · ID " + e(p.idNo) : "") + "</p>" +
       (ph ? '<div class="row" style="gap:8px;margin-bottom:10px"><a class="btn small" href="tel:' + e(ph) + '">📞 Call</a><a class="btn small" href="https://wa.me/' + e(wa) + '" target="_blank" rel="noopener">💬 WhatsApp</a></div>' : "") +
       '<div class="kpis">' + A.kpi("Jobs", s.n, "", "") + A.kpi("Total", kd3(s.total), "KD", "") + A.kpi("Paid", kd3(s.paid), "KD", "") + A.kpi("Still to pay", kd3(s.owed), "KD", "", s.owed > 0.0005) + "</div>" +
-      ((p.rateHr || p.rateDay) ? '<p class="sub">Usual rate: ' + [p.rateHr ? kd3(p.rateHr) + " KD / hour" : "", p.rateDay ? kd3(p.rateDay) + " KD / day" : ""].filter(Boolean).join(" · ") + "</p>" : "") +
+      ((p.rateHr || p.rateDay || p.rateLump) ? '<p class="sub">Usual rate: ' + [p.rateHr ? kd3(p.rateHr) + " KD / hour" : "", p.rateDay ? kd3(p.rateDay) + " KD / day" : "", p.rateLump ? kd3(p.rateLump) + " KD fixed amount" : ""].filter(Boolean).join(" · ") + "</p>" : "") +
       '<div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" data-lb="ppdf" data-v="' + e(id) + '">⬇ Statement PDF</button>' + (A.canShare && A.canShare() ? '<button class="btn" data-lb="ppdf" data-share="1" data-v="' + e(id) + '">↗ Share statement</button>' : "") + "</div>" +
       '<div class="section-title"><h2>Jobs</h2></div>' + list(s.jobs, "No jobs yet.") +
       '<div class="section-title"><h2>Payments (' + pays.length + ")</h2></div>" + (pays.length ? '<div class="card flush">' + pays.map(function (x) {
@@ -320,7 +321,7 @@
     var qa = num((f.querySelector("#f-qamt") || {}).value), qd = f.querySelector("#lb-qdiff");
     if (qd) qd.textContent = qa > 0 && Math.abs(qa - tot) > 0.0005 ? "⚠ The quotation is " + kd3(qa) + " KD and the work lines come to " + kd3(tot) + " KD (" + (tot > qa ? "+" : "−") + kd3(Math.abs(tot - qa)) + "). Write why in Details if this is right." : "";
     var p = party(f.querySelector("#f-party").value), pi = f.querySelector("#lb-pinfo");
-    if (pi) pi.textContent = p ? (PKIND[p.kind] || "") + (p.phone ? " · 📞 " + p.phone : "") + ((p.trades || []).length ? " · " + p.trades.join(", ") : "") + (p.rateHr || p.rateDay ? " · usual " + [p.rateHr ? kd3(p.rateHr) + "/h" : "", p.rateDay ? kd3(p.rateDay) + "/day" : ""].filter(Boolean).join(" ") : "") : "";
+    if (pi) pi.textContent = p ? (PKIND[p.kind] || "") + (p.phone ? " · 📞 " + p.phone : "") + ((p.trades || []).length ? " · " + p.trades.join(", ") : "") + (p.rateHr || p.rateDay || p.rateLump ? " · usual " + [p.rateHr ? kd3(p.rateHr) + "/h" : "", p.rateDay ? kd3(p.rateDay) + "/day" : "", p.rateLump ? kd3(p.rateLump) + " fixed" : ""].filter(Boolean).join(" ") : "") : "";
     return r3(tot);
   }
   function fillRates(f) {
@@ -329,6 +330,8 @@
       var b = r.querySelector('[data-l="basis"]').value, rt = r.querySelector('[data-l="rate"]');
       if (!rt.value && b === "hour" && p.rateHr) rt.value = p.rateHr;
       if (!rt.value && b === "day" && p.rateDay) rt.value = p.rateDay;
+      var am = r.querySelector('[data-l="amount"]');
+      if (am && !am.value && b === "lump" && p.rateLump) am.value = p.rateLump;
     });
   }
   function drawPh(kind) {
@@ -639,8 +642,8 @@
     d.jobs.forEach(function (j) { (j.lines || []).forEach(function (l) { lines.push([j.no || "", j.date || "", j.partyName || "", l.trade || "", BASIS[l.basis] || "", l.basis === "lump" ? "" : num(l.workers), l.basis === "lump" ? "" : num(l.qty), l.basis === "lump" ? "" : num(l.rate), num(l.amount), l.note || ""]); }); });
     var pays = [["Date", "Job no", "Contractor", "Payment", "How", "Ref", "Amount KD", "Received by", "Signed", "Receipt photos", "Paid by", "Note"]];
     d.pays.forEach(function (x) { pays.push([x.p.date || "", x.j.no || "", x.j.partyName || "", PTYPE[x.p.type] || "", x.p.method || "", x.p.ref || "", num(x.p.amount), x.p.rcvName || "", x.p.rcvSig ? "Yes" : "", (x.p.photoIds || []).length, x.p.by || "", x.p.note || ""]); });
-    var ps = [["Contractor", "Who", "Mobile", "CR / Civil ID", "Work", "Rate / hour", "Rate / day", "Jobs (all)", "Total KD (all)", "Paid KD (all)", "Still to pay KD"]];
-    L.parties.forEach(function (p) { var s = partyStats(p.id); ps.push([p.name, (PKIND[p.kind] || "").replace(/^\S+\s/, ""), p.phone || "", p.idNo || "", (p.trades || []).join(", "), num(p.rateHr), num(p.rateDay), s.n, r3(s.total), r3(s.paid), r3(s.owed)]); });
+    var ps = [["Contractor", "Who", "Mobile", "CR / Civil ID", "Work", "Rate / hour", "Rate / day", "Fixed amount", "Jobs (all)", "Total KD (all)", "Paid KD (all)", "Still to pay KD"]];
+    L.parties.forEach(function (p) { var s = partyStats(p.id); ps.push([p.name, (PKIND[p.kind] || "").replace(/^\S+\s/, ""), p.phone || "", p.idNo || "", (p.trades || []).join(", "), num(p.rateHr), num(p.rateDay), num(p.rateLump), s.n, r3(s.total), r3(s.paid), r3(s.owed)]); });
     try { A.saveFile(window.EZBackup.xlsx([{ name: "Jobs", rows: jobs }, { name: "Work lines", rows: lines }, { name: "Payments", rows: pays }, { name: "Contractors", rows: ps }]), "Outside labour " + d.per + ".xlsx"); }
     catch (x) { A.toast("Couldn't make the Excel: " + x.message); }
   }
