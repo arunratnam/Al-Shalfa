@@ -2,7 +2,7 @@
 
 Read this first. It describes what is in this repository and how to build and update it.
 
-**New chat? Read `fuel-app/HANDOFF.md` first** – release branch `claude/always-on-display-task-ha76x0` (push there to publish),
+**Running without Claude? Read `fuel-app/RUN-WITHOUT-CLAUDE.md`.** **New chat? Read `fuel-app/HANDOFF.md` first** – release branch `claude/always-on-display-task-ha76x0` (push there to publish),
 release flow, rules publishing, APK signing, emulator testing, what is waiting on the owner and his preferences.
 
 ## Projects
