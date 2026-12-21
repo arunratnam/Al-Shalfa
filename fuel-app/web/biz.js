@@ -59,7 +59,10 @@
   function watchSums() {
     if (Z.sumUnsub || !can()) return;
     Z.sumUnsub = db().collection("bizsum").onSnapshot(function (s) {
-      Z.sums = {}; s.docs.forEach(function (d) { Z.sums[d.id] = d.data(); }); Z.err = ""; A.refresh();
+      Z.sums = {}; s.docs.forEach(function (d) { Z.sums[d.id] = d.data(); }); Z.err = "";
+      if (s.metadata && s.metadata.hasPendingWrites) return; // our own save – nothing new to show
+      if (isMain() && !/^#\/biz/.test(location.hash || "")) return; // the owner's Home card is worked out live
+      A.refresh();
     }, function (er) { Z.err = /permission/i.test((er && er.message) || "") ? "The new Firebase rules are not published yet (bizsum) – tell IT." : (er && er.message) || ""; Z.sumUnsub = function () {}; A.refresh(); });
   }
   function stop() {
@@ -309,6 +312,19 @@
     h += grp("📄 Documents", "#/expiry", d ? tile("⛔", "Expired", d.expired, "staff / vehicle papers", d.expired ? "bad" : "") + tile("⏰", "Expiring ≤ 30 days", d.soon, "", d.soon ? "warn" : "") : na());
     return h;
   }
+  // while the owner's figures are still loading, look again every 3 s and redraw once when they are ready (one timer, no listeners)
+  function waitHome() {
+    if (Z.hw) return;
+    var n = 0;
+    Z.hw = setInterval(function () {
+      n++;
+      var S = null; try { S = compute(ymNow()); } catch (x) {}
+      if ((S && !S.wait) || n > 40) {
+        clearInterval(Z.hw); Z.hw = null;
+        if (S && !S.wait) { Z.hc = { t: Date.now(), ym: ymNow(), S: S }; var hh = location.hash || ""; if ((hh === "" || hh === "#" || hh === "#/") && !(A.busy && A.busy())) A.refresh(); }
+      }
+    }, 3000);
+  }
   /** Home card for the main owner and the allowed people (Ahilan, Taher …): the month's key figures, tap = full dashboard. */
   function homeCard() {
     A = window.EZApp; watch();
@@ -316,11 +332,16 @@
     var S = null, live = false;
     if (isMain()) {
       // working the figures out reads every note and cost, so the Home card re-uses them for 30 s
-      if (!Z.hc || Date.now() - Z.hc.t > 30000 || Z.hc.ym !== ymNow()) Z.hc = { t: Date.now(), ym: ymNow(), S: compute(ymNow()) };
-      S = Z.hc.S; if (S.wait) S = null; else { live = true; save(S); }
+      if (!Z.hc || Z.hc.S.wait || Date.now() - Z.hc.t > 30000 || Z.hc.ym !== ymNow()) Z.hc = { t: Date.now(), ym: ymNow(), S: compute(ymNow()) };
+      S = Z.hc.S; if (S.wait) { S = null; waitHome(); } else live = true; // 8.9.137: no save from Home (each save redrew the page – it jumped)
     }
     if (!S) S = Z.sums[ymNow()] || null;
-    if (!S) return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD</div><b>' + (Z.err ? e(Z.err) : "Figures are being prepared – open the dashboard") + "</b></a>";
+    if (!S) { // same size as the full card, so nothing below moves when the figures arrive
+      var ph = function (l) { return '<div class="bz-hk"><small>' + l + "</small><b>…</b><em>&nbsp;</em></div>"; };
+      return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD</div><div class="bz-hupd">' + (Z.err ? e(Z.err) : "Loading the figures…") + "</div>" +
+        '<div class="bz-hks">' + ph("Revenue") + ph("Contribution") + ph("Outstanding") + ph("Free storage") + ph("Goods held") + ph("On site now") + "</div>" +
+        '<div class="bz-hact">&nbsp;</div><div class="bz-hgo">Open full dashboard →</div></a>';
+    }
     var O = S.ops || {}, w = O.wh, p = O.people, old = !live && Date.now() - num(S.at) > 86400000;
     var k = function (l, v, sub, cls) { return '<div class="bz-hk' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b>" + (sub ? "<em>" + sub + "</em>" : "") + "</div>"; };
     return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD · ' + e(monName(S.ym).toUpperCase()) + "</div>" +
@@ -332,7 +353,7 @@
       k("Free storage", S.avail == null ? "—" : k0(S.avail) + " m³", S.total ? "of " + k0(S.total) : "") +
       k("Goods held", w ? k0(w.stock) + " m³" : "—", w ? w.inN + " IN · " + w.outN + " OUT" : "") +
       k("On site now", p ? p.onSite : "—", p ? "of " + p.staff + " staff" : "") +
-      "</div>" + (S.actions && S.actions.length ? '<div class="bz-hact">⚠ ' + S.actions.length + " thing" + (S.actions.length > 1 ? "s" : "") + " " + (S.actions.length > 1 ? "need" : "needs") + " attention</div>" : "") +
+      "</div>" + (S.actions && S.actions.length ? '<div class="bz-hact">⚠ ' + S.actions.length + " thing" + (S.actions.length > 1 ? "s" : "") + " " + (S.actions.length > 1 ? "need" : "needs") + " attention</div>" : '<div class="bz-hact">✅ Nothing needs attention</div>') +
       '<div class="bz-hgo">Open full dashboard →</div></a>';
   }
   function chips(list, cur) {

@@ -5901,7 +5901,7 @@
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, withStamp: withStamp, stampP: stampP, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,
-    monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route,
+    monthLabel: monthLabel, lastMonths: lastMonths, tcfg: tcfg, isOffice: isOffice, isAdmin: isAdmin, hasWh: hasWh, refresh: refresh, route: route, busy: function () { return updBusy(); },
     csvLine: csvLine, plural: plural, initials: initials, monthChips: monthChips, compressImage: compressImage, kd: kd, hasFuel: hasFuel, ping: ping, dateOf: dateOf, canPeople: canPeople, otStep: otStep, canAllow: canAllow, avatar: avatar, canApprove: canApprove, qrClock: qrClock, roleOf: roleOf
   };
 
