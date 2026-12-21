@@ -352,11 +352,15 @@
     if (!S) S = Z.sums[ymNow()] || null;
     if (!S) { // same size as the full card, so nothing below moves when the figures arrive
       var ph = function (l) { return '<div class="bz-hk"><small>' + l + "</small><b>…</b><em>&nbsp;</em></div>"; };
+      if (!isMain()) return '<a class="bz-home" href="#/biz"><div class="bz-tag">📦 WAREHOUSE SPACE</div><div class="bz-hupd">' + (Z.err ? e(Z.err) : "Loading the figures…") + "</div>" + space(null) + '<div class="bz-hgo">Open full dashboard →</div></a>';
       return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD</div><div class="bz-hupd">' + (Z.err ? e(Z.err) : "Loading the figures…") + "</div>" + space(null) +
         '<div class="bz-hks">' + ph("Revenue") + ph("Expenses") + ph("Contribution") + ph("Outstanding") + ph("Goods notes") + ph("On site now") + "</div>" +
         '<div class="bz-hact">&nbsp;</div><div class="bz-hgo">Open full dashboard →</div></a>';
     }
     var O = S.ops || {}, w = O.wh, p = O.people, old = !live && Date.now() - num(S.at) > 86400000;
+    // 8.9.143 (owner: "Ahilan and Taher – only the space on their Home, not everything like ours"): allowed people see only the CBM / SQM space
+    if (!isMain()) return '<a class="bz-home" href="#/biz"><div class="bz-tag">📦 WAREHOUSE SPACE · ' + e(monName(S.ym).toUpperCase()) + "</div>" +
+      '<div class="bz-hupd' + (old ? " old" : "") + '">' + (old ? "⚠ Not updated for " : "Updated ") + e(ago(num(S.at))) + "</div>" + space(S, true) + '<div class="bz-hgo">Open full dashboard →</div></a>';
     var k = function (l, v, sub, cls) { return '<div class="bz-hk' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b>" + (sub ? "<em>" + sub + "</em>" : "") + "</div>"; };
     return '<a class="bz-home" href="#/biz"><div class="bz-tag">📊 BUSINESS DASHBOARD · ' + e(monName(S.ym).toUpperCase()) + "</div>" +
       '<div class="bz-hupd' + (old ? " old" : "") + '">' + (live ? "● Live" : (old ? "⚠ Not updated for " : "Updated ") + e(ago(num(S.at)))) + "</div>" +
@@ -374,7 +378,7 @@
   /* 8.9.142 (owner: "CBM wise as default; some customers we gave SQM – select and view SQM too"): 📦 CBM (default) / ⬛ SQM switch,
      remembered on the phone (localStorage ezstaff-bzunit); customers of each warehouse listed under its bar (tap the warehouse) */
   function unit() { if (!Z.unit) { try { Z.unit = localStorage.getItem("ezstaff-bzunit") || "cbm"; } catch (x) { Z.unit = "cbm"; } } return Z.unit === "sqm" ? "sqm" : "cbm"; }
-  function space(S) {
+  function space(S, noKd) {
     var p = S && S.space, W = whs(), u = unit(), sq = u === "sqm";
     var t = function (l, v, sub, cls) { return '<div class="bz-sp' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b><em>" + (sub || "&nbsp;") + "</em></div>"; };
     var h = '<div class="bz-spt"><span>📦 SPACE <i>from Warehouse capacity</i></span><span class="bz-unit"><button type="button" data-bzu="cbm" class="' + (sq ? "" : "on") + '">📦 CBM</button><button type="button" data-bzu="sqm" class="' + (sq ? "on" : "") + '">⬛ SQM</button></span></div><div class="bz-sps">';
@@ -392,7 +396,7 @@
       var q, sub, right = "";
       if (!sq) {
         q = s.pct == null ? 0 : s.pct;
-        sub = !p ? "…" : s.total ? k0(s.avail) + " free of " + k0(s.total) + " CBM" + (s.kdCbm != null ? " · " + k3(s.kdCbm) + " KD / CBM" : "") : "CBM not set up in Warehouse capacity";
+        sub = !p ? "…" : s.total ? k0(s.avail) + " free of " + k0(s.total) + " CBM" + (s.kdCbm != null && !noKd ? " · " + k3(s.kdCbm) + " KD / CBM" : "") : "CBM not set up in Warehouse capacity";
         if (p && s.total) right = Math.round(Math.max(0, Math.min(100, q))) + "%";
       } else {
         var us = num(s.sqmCu != null ? s.sqmCu : s.sqmUsed) + num(s.sqmBk);
