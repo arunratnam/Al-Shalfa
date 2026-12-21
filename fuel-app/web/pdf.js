@@ -3362,7 +3362,7 @@
       if (y > 250) { doc.addPage(); y = 20; }
       section(doc, letters.charAt(si + 1) + ". " + sc.title, y);
       y += 3;
-      if (sc.rows && sc.rows.length) y = table(doc, y, sc.cols, sc.rows, { boldLast: sc.boldLast });
+      if (sc.rows && sc.rows.length) y = table(doc, y, sc.cols, sc.rows, { boldLast: sc.boldLast, wrap: sc.wrap });
       else { doc.setFontSize(9); doc.text(sc.empty || "Nothing this month.", M, y + 6); y += 8; }
       if (sc.note) {
         doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
@@ -3381,6 +3381,19 @@
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
       if (i2 === 0) coStamp(doc, xx + 42, y + 6, 22);
+    });
+    // 8.9.138: optional photo pages (2 per page) – outside labour / contractor job proof, quotations, payment receipts
+    (d.photos || []).forEach(function (p, i) {
+      var slot = i % 2;
+      if (slot === 0) { doc.addPage(); section(doc, d.photoTitle || "PHOTOS", 16); }
+      var top = slot === 0 ? 22 : 152;
+      doc.setFontSize(8.5);
+      fit(doc, p.cap || "Photo " + (i + 1), M, top + 3, W, 8.5);
+      try {
+        var props = doc.getImageProperties(p.data);
+        var sc = Math.min(W / props.width, 122 / props.height), iw = props.width * sc, ih = props.height * sc;
+        doc.addImage(p.data, /^data:image\/png/.test(p.data) ? "PNG" : "JPEG", M + (W - iw) / 2, top + 5, iw, ih);
+      } catch (er) { doc.text("(photo could not be added)", M, top + 12); }
     });
     footer(doc, { claimNo: (d.foot || "Generator diesel") + " · " + (d.period || "") });
     return doc;

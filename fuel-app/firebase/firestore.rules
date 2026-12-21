@@ -877,6 +877,62 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---- 8.9.138 outside labour & contractors: supervisors and above (and the Company expenses & audit people) add jobs; a manager checks
+    //      (never their own); only the main owner approves; the main owner and the accountants ticked "Pays and settles" record payments
+    //      (advance / part / final, one at a time, never more than the total); history only grows; never deleted ----
+    function lbSee() { return isOffice() || auditOk(); }
+    function lbOk(d) {
+      return d.no is string && d.ym is string && d.ym.size() == 7 && d.date is string && d.date.size() == 10 && d.ym == d.date[0:7]
+        && d.kind in ['labour', 'contract'] && d.partyId is string && d.partyName is string && d.partyName.size() > 0
+        && d.wh is string && d.wh.size() > 0 && d.title is string && d.title.size() > 0
+        && num(d.total) && d.total > 0 && d.lines is list && d.lines.size() > 0 && d.lines.size() <= 20
+        && d.photoIds is list && d.photoIds.size() <= 6 && d.quotePhotoIds is list && d.quotePhotoIds.size() <= 6
+        && d.photoIds.size() + d.quotePhotoIds.size() > 0
+        && d.payments is list && num(d.paidTotal) && d.paidTotal <= d.total + 0.001
+        && d.history is list && d.byUid is string;
+    }
+    function lbDecKeys() { return ['checkedBy', 'checkedByUid', 'checkedAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'payments', 'paidTotal']; }
+    match /lbparties/{id} {
+      allow read, create, update: if lbSee();
+      allow delete: if isAdmin();
+    }
+    match /lbphotos/{id} {
+      allow read: if lbSee();
+      allow create: if lbSee() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      allow delete: if false;
+    }
+    match /lbjobs/{id} {
+      allow read: if auditOk() || canApprove() || (isOffice() && resource.data.byUid == request.auth.uid);
+      allow create: if lbSee() && lbOk(request.resource.data) && request.resource.data.byUid == request.auth.uid
+        && now('submitted') && request.resource.data.payments.size() == 0 && request.resource.data.paidTotal == 0
+        && request.resource.data.history.size() == 1 && auOpen(request.resource.data.ym)
+        && !request.resource.data.keys().hasAny(['checkedBy', 'checkedByUid', 'checkedAt', 'approvedBy', 'approvedByUid', 'approvedAt']);
+      allow update: if lbOk(request.resource.data)
+        && request.resource.data.no == resource.data.no && request.resource.data.byUid == resource.data.byUid
+        && request.resource.data.history.size() > resource.data.history.size()
+        && request.resource.data.history[0:resource.data.history.size()] == resource.data.history
+        && (
+          // the person who added it changes it while it waits / after it was returned, and sends it again
+          (lbSee() && resource.data.byUid == request.auth.uid && !changes().hasAny(lbDecKeys())
+            && (was('submitted') || was('returned')) && now('submitted'))
+          // a manager / admin checks it (never their own)
+          || (canApprove() && resource.data.byUid != request.auth.uid && was('submitted')
+            && (now('checked') || now('returned') || now('rejected'))
+            && changes().hasOnly(['status', 'checkedBy', 'checkedByUid', 'checkedAt', 'note', 'history', 'updatedAt']))
+          // the main owner approves, returns, rejects or changes it
+          || isMainOwner()
+          // the main owner and the accountants record one payment at a time on an approved job
+          || (auPayer() && (was('approved') || was('part')) && (now('part') || now('paid'))
+            && changes().hasOnly(['status', 'payments', 'paidTotal', 'history', 'updatedAt'])
+            && request.resource.data.payments.size() == resource.data.payments.size() + 1
+            && (resource.data.payments.size() == 0 || request.resource.data.payments[0:resource.data.payments.size()] == resource.data.payments)
+            && request.resource.data.paidTotal > resource.data.paidTotal
+            && request.resource.data.total == resource.data.total)
+        );
+      allow delete: if false;
+    }
+
     // ---- claim numbers ----
     match /counters/{uid} {
       allow read, write: if active() && request.auth.uid == uid;

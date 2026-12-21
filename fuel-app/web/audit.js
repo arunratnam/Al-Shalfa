@@ -672,7 +672,9 @@
     else if (f.id === "au-salf") { ev.preventDefault(); saveSal(f); }
   });
 
-  window.EZAudit = { report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
+  window.EZAudit = { report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; },
+    // 8.9.138 outside labour & contractors use the same access list, accountants and month locks
+    info: function () { A = window.EZApp; if (!A || !live()) return { ok: false, payer: false, pay: [], names: {}, main: "" }; start(); return { ok: aOk(), payer: payer(), pay: payUids(), names: (U.cfg && U.cfg.names) || {}, main: U.mainUid || ((A.ownerUids && A.ownerUids()[0]) || ""), locked: function (ym) { return !!lockOf(ym); } }; } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: {
