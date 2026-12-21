@@ -403,7 +403,8 @@
     if (!K.doc || !K.stock) return null;
     var rows = compute();
     return whList().map(function (w) { var o = stats(w, rows); return { id: w.id, name: w.name, total: o.total, used: o.used, res: o.resC, un: o.unC, avail: o.avail, pct: o.pct, setup: !!o.setup,
-      sqm: o.sqm, sqmUsed: o.usedS, sqmBk: o.lkSqm, cust: o.list.filter(function (r) { return r.now > 0.0005 || r.sqm > 0; }).length }; }); // 8.9.141 SQM + customers for the business dashboard
+      sqm: o.sqm, sqmUsed: o.usedS, sqmBk: o.lkSqm, cust: o.list.filter(function (r) { return r.now > 0.0005 || r.sqm > 0; }).length,
+      custs: o.list.filter(function (r) { return r.now > 0.0005 || r.sqm > 0; }).map(function (r) { return { name: r.name || "Customer", cbm: Math.round(num(r.now) * 1000) / 1000, sqm: num(r.sqm) }; }) }; }); // 8.9.141 SQM + customers for the business dashboard
   } };
   function view() {
     if (!can()) return '<a class="link back-link" href="#/more">← More</a><div class="card empty"><b>Only warehouse people and EZ Management can open this page</b></div>';

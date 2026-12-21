@@ -109,15 +109,16 @@
       var s = { id: w.id, name: w.name, rev: rev, src: rv.src, cost: c, contrib: con, margin: rev ? Math.round(con / rev * 1000) / 10 : null,
         avail: cb && cb.setup ? r3(cb.avail) : null, total: cb && cb.setup ? r3(cb.total) : null, pct: cb && cb.setup ? Math.round(cb.pct * 10) / 10 : null,
         used: cb ? r3(cb.used) : null, res: cb && cb.setup ? r3(cb.res) : null, un: cb && cb.setup ? r3(cb.un) : null,
-        sqm: cb ? r3(cb.sqm) : null, sqmUsed: cb ? r3(num(cb.sqmUsed) + num(cb.sqmBk)) : null, cust: cb ? cb.cust : null };
+        sqm: cb ? r3(cb.sqm) : null, sqmUsed: cb ? r3(num(cb.sqmUsed) + num(cb.sqmBk)) : null, sqmCu: cb ? r3(cb.sqmUsed) : null, sqmBk: cb ? r3(cb.sqmBk) : null, cust: cb ? cb.cust : null,
+        custs: cb && cb.custs ? cb.custs : [] };
       s.kdCbm = s.rev != null && s.used > 0.0005 ? r3(s.rev / s.used) : null; // revenue per occupied CBM
       return s;
     });
     // 8.9.141 space (CBM + SQM) straight from Warehouse capacity
     var sp = null;
     if (cap) {
-      sp = { total: 0, used: 0, res: 0, un: 0, free: 0, sqm: 0, sqmUsed: 0, cust: 0 };
-      cap.forEach(function (c) { sp.used += num(c.used); sp.sqm += num(c.sqm); sp.sqmUsed += num(c.sqmUsed) + num(c.sqmBk); sp.cust += num(c.cust); if (c.setup) { sp.total += num(c.total); sp.res += num(c.res); sp.un += num(c.un); sp.free += num(c.avail); } });
+      sp = { total: 0, used: 0, res: 0, un: 0, free: 0, sqm: 0, sqmUsed: 0, sqmCu: 0, sqmBk: 0, cust: 0 };
+      cap.forEach(function (c) { sp.used += num(c.used); sp.sqm += num(c.sqm); sp.sqmUsed += num(c.sqmUsed) + num(c.sqmBk); sp.sqmCu += num(c.sqmUsed); sp.sqmBk += num(c.sqmBk); sp.cust += num(c.cust); if (c.setup) { sp.total += num(c.total); sp.res += num(c.res); sp.un += num(c.un); sp.free += num(c.avail); } });
       Object.keys(sp).forEach(function (k) { sp[k] = r3(sp[k]); });
       sp.pct = sp.total > 0 ? Math.round((sp.total - sp.free) / sp.total * 1000) / 10 : null;
     }
@@ -229,7 +230,7 @@
     var k = sig(S), last = Z.lastSave[S.ym], old = Z.sums[S.ym];
     if (!force && last === k) return Promise.resolve();
     if (!force && old && sig(old) === k && Date.now() - num(old.at) < 3600000) { Z.lastSave[S.ym] = k; return Promise.resolve(); }
-    if (!S.capOk && old && old.capOk) { S = Object.assign({}, S, { avail: old.avail, total: old.total, space: old.space || null, sites: S.sites.map(function (x) { var o = (old.sites || []).filter(function (y) { return y.id === x.id; })[0]; return o ? Object.assign({}, x, { avail: o.avail, total: o.total, pct: o.pct, used: o.used, res: o.res, un: o.un, sqm: o.sqm, sqmUsed: o.sqmUsed, cust: o.cust, kdCbm: o.kdCbm }) : x; }) }); }
+    if (!S.capOk && old && old.capOk) { S = Object.assign({}, S, { avail: old.avail, total: old.total, space: old.space || null, sites: S.sites.map(function (x) { var o = (old.sites || []).filter(function (y) { return y.id === x.id; })[0]; return o ? Object.assign({}, x, { avail: o.avail, total: o.total, pct: o.pct, used: o.used, res: o.res, un: o.un, sqm: o.sqm, sqmUsed: o.sqmUsed, sqmCu: o.sqmCu, sqmBk: o.sqmBk, cust: o.cust, custs: o.custs || [], kdCbm: o.kdCbm }) : x; }) }); }
     Z.lastSave[S.ym] = k;
     var data = JSON.parse(JSON.stringify(S)); data.at = Date.now(); data.by = me().name || ""; data.byUid = me().uid || "";
     return db().collection("bizsum").doc(S.ym).set(data).catch(function (er) { Z.lastSave[S.ym] = ""; Z.err = /permission/i.test((er && er.message) || "") ? "Could not save for the people you allowed – publish the new Firebase rules (bizsum)." : (er && er.message) || ""; A.refresh(); });
@@ -370,19 +371,41 @@
       '<div class="bz-hgo">Open full dashboard →</div></a>';
   }
   /* 8.9.141 (owner: "dashboard CBM wise, data automatically from warehouse capacity – some customers we charge per SQM"): space block */
+  /* 8.9.142 (owner: "CBM wise as default; some customers we gave SQM – select and view SQM too"): 📦 CBM (default) / ⬛ SQM switch,
+     remembered on the phone (localStorage ezstaff-bzunit); customers of each warehouse listed under its bar (tap the warehouse) */
+  function unit() { if (!Z.unit) { try { Z.unit = localStorage.getItem("ezstaff-bzunit") || "cbm"; } catch (x) { Z.unit = "cbm"; } } return Z.unit === "sqm" ? "sqm" : "cbm"; }
   function space(S) {
-    var p = S && S.space, W = whs();
+    var p = S && S.space, W = whs(), u = unit(), sq = u === "sqm";
     var t = function (l, v, sub, cls) { return '<div class="bz-sp' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b><em>" + (sub || "&nbsp;") + "</em></div>"; };
-    var h = '<div class="bz-spt">📦 SPACE · CBM &amp; SQM <i>from Warehouse capacity</i></div><div class="bz-sps">' +
-      t("Total", p ? k0(p.total) : "…", "CBM") + t("Occupied", p ? k0(p.used) : "…", p ? p.cust + " customers" : "", "oc") +
-      t("Booked", p ? k0(p.res) : "…", "CBM shelves", "bk") + t("Free", p ? k0(p.free) : "…", p && p.pct != null ? p.pct.toFixed(0) + "% full" : "", "fr") + "</div>" +
-      '<div class="bz-sqm">⬛ SQM: ' + (p ? (p.sqm > 0 ? "<b>" + k0(p.sqmUsed) + "</b> used of " + k0(p.sqm) + " · <b>" + k0(Math.max(p.sqm - p.sqmUsed, 0)) + "</b> free" : p.sqmUsed > 0 ? "<b>" + k0(p.sqmUsed) + "</b> SQM charged to customers" : "no SQM set in Warehouse capacity") : "…") + "</div>";
+    var h = '<div class="bz-spt"><span>📦 SPACE <i>from Warehouse capacity</i></span><span class="bz-unit"><button type="button" data-bzu="cbm" class="' + (sq ? "" : "on") + '">📦 CBM</button><button type="button" data-bzu="sqm" class="' + (sq ? "on" : "") + '">⬛ SQM</button></span></div><div class="bz-sps">';
+    if (!sq) {
+      h += t("Total", p ? k0(p.total) : "…", "CBM") + t("Occupied", p ? k0(p.used) : "…", p ? p.cust + " customers" : "", "oc") +
+        t("Booked", p ? k0(p.res) : "…", "CBM shelves", "bk") + t("Free", p ? k0(p.free) : "…", p && p.pct != null ? p.pct.toFixed(0) + "% full" : "", "fr");
+    } else {
+      var su = p ? num(p.sqmCu != null ? p.sqmCu : p.sqmUsed) : 0, sb = p ? num(p.sqmBk) : 0, sf = p ? Math.max(num(p.sqm) - su - sb, 0) : 0;
+      h += t("Total", p ? (p.sqm > 0 ? k0(p.sqm) : "–") : "…", "SQM") + t("Customers", p ? k0(su) : "…", "SQM charged", "oc") +
+        t("Booked", p ? k0(sb) : "…", "SQM shelves", "bk") + t("Free", p ? (p.sqm > 0 ? k0(sf) : "–") : "…", p && p.sqm > 0 ? Math.round((su + sb) / p.sqm * 100) + "% used" : "set SQM in capacity", "fr");
+    }
+    h += "</div>";
     var rows = p ? (S.sites || []) : W.map(function (w) { return { name: w.name }; });
     h += '<div class="bz-spw">' + rows.map(function (s) {
-      var q = s.pct == null ? 0 : Math.max(0, Math.min(100, s.pct)), cls = q >= 95 ? "bad" : q >= 80 ? "warn" : "ok";
-      var sub = !p ? "…" : s.total ? k0(s.avail) + " free of " + k0(s.total) + " CBM" + (s.sqm > 0 ? " · " + k0(Math.max(s.sqm - s.sqmUsed, 0)) + " SQM free" : s.sqmUsed > 0 ? " · " + k0(s.sqmUsed) + " SQM" : "") : s.sqm > 0 ? k0(Math.max(s.sqm - s.sqmUsed, 0)) + " SQM free of " + k0(s.sqm) : "Not set up in Warehouse capacity";
-      return '<div class="bz-sw"><div class="bz-swh"><b>' + e(s.name) + "</b><span>" + (p && s.pct != null && s.total ? q.toFixed(0) + "%" : "") + "</span></div>" +
-        '<div class="bz-swb ' + cls + '"><i style="width:' + q + '%"></i></div><small>' + sub + (s.kdCbm != null ? " · " + k3(s.kdCbm) + " KD / CBM" : "") + "</small></div>";
+      var q, sub, right = "";
+      if (!sq) {
+        q = s.pct == null ? 0 : s.pct;
+        sub = !p ? "…" : s.total ? k0(s.avail) + " free of " + k0(s.total) + " CBM" + (s.kdCbm != null ? " · " + k3(s.kdCbm) + " KD / CBM" : "") : "CBM not set up in Warehouse capacity";
+        if (p && s.total) right = Math.round(Math.max(0, Math.min(100, q))) + "%";
+      } else {
+        var us = num(s.sqmCu != null ? s.sqmCu : s.sqmUsed) + num(s.sqmBk);
+        q = s.sqm > 0 ? us / s.sqm * 100 : 0;
+        sub = !p ? "…" : s.sqm > 0 ? k0(Math.max(s.sqm - us, 0)) + " free of " + k0(s.sqm) + " SQM" : us > 0 ? k0(us) + " SQM charged · total SQM not set" : "No SQM set in Warehouse capacity";
+        if (p && s.sqm > 0) right = Math.round(Math.max(0, Math.min(100, q))) + "%";
+      }
+      q = Math.max(0, Math.min(100, q)); var cls = q >= 95 ? "bad" : q >= 80 ? "warn" : "ok";
+      var cu = (s.custs || []).filter(function (c) { return sq ? c.sqm > 0 : c.cbm > 0.0005; }).sort(function (a, b) { return sq ? b.sqm - a.sqm : b.cbm - a.cbm; });
+      var list = cu.length ? '<div class="bz-swc">' + cu.slice(0, 12).map(function (c) { return "<div><span>" + e(c.name) + "</span><b>" + (sq ? k0(c.sqm) + " SQM" : k3(c.cbm) + " CBM") + "</b></div>"; }).join("") + (cu.length > 12 ? '<div class="sub">+ ' + (cu.length - 12) + " more</div>" : "") + "</div>" : "";
+      var head = '<div class="bz-swh"><b>' + e(s.name) + (cu.length ? ' <i>· ' + cu.length + " customer" + (cu.length > 1 ? "s" : "") + " ▾</i>" : "") + "</b><span>" + right + "</span></div>" +
+        '<div class="bz-swb ' + cls + '"><i style="width:' + q + '%"></i></div><small>' + sub + "</small>";
+      return list ? '<details class="bz-sw"><summary>' + head + "</summary>" + list + "</details>" : '<div class="bz-sw">' + head + "</div>";
     }).join("") + "</div>";
     return h;
   }
@@ -461,6 +484,18 @@
     });
   }
 
+  // CBM / SQM switch (also inside the Home card link: stop the link, open nothing)
+  document.addEventListener("click", function (ev) {
+    var u = ev.target.closest("[data-bzu]"); if (!u) return;
+    ev.preventDefault(); ev.stopPropagation();
+    Z.unit = u.getAttribute("data-bzu"); try { localStorage.setItem("ezstaff-bzunit", Z.unit); } catch (x) {}
+    A = window.EZApp; A.refresh();
+  }, true);
+  // a customer list opened inside the Home card link: open / close it, not the dashboard
+  document.addEventListener("click", function (ev) {
+    var sm = ev.target.closest(".bz-home summary"); if (!sm) return;
+    ev.preventDefault(); ev.stopPropagation(); var d = sm.parentNode; d.open = !d.open;
+  }, true);
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-bz]"); if (!b || !/^#\/biz/.test(location.hash)) return;
     var k = b.getAttribute("data-bz"), v = b.getAttribute("data-v");
