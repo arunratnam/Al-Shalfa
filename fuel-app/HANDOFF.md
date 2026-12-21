@@ -61,6 +61,7 @@ Read this first in a new chat, then the matching section of `CLAUDE.md` (the ful
 ## 6. Waiting on the owner (2026-12-08)
 
 ### Where we stopped (2026-12-20, newest) – START HERE
+- **Topic to discuss later (owner, 2026-12-21): Docker / own data center** – owner asked what Docker is and said "keep this in mind, we will discuss deeply later" (plan: DHL-level WMS, strong data center, digital reporting). Raise it when he is ready; nothing built yet – the app stays on Firebase until he decides.
 - Last release **8.9.136** (sw.js cache **ezfuel-v150** → next v151, next note 8.9.137, next APK 10.6 / versionCode 118).
 - Last three features: 8.9.129 tap-and-lock / book shelves (`whlocks`), 8.9.130 booked customers totals card + Excel, 8.9.131 Warehouse capacity
   PDF report (% per warehouse / section, customers holding CBM / shelves / SQM, booked shelves). All tested on the emulator, all live.
