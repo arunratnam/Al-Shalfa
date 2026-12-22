@@ -4670,6 +4670,33 @@
 
   // ------------------------------------------------------------------ router
 
+  // 8.9.149 (owner: "it's jumping – fix it permanently"): when the same page is drawn again (new data, timers, other people's changes)
+  // and something above grows or shrinks, the screen used to stay at the same pixel and the content slid. Now the last heading at /
+  // above the top of the screen is found again in the new page and the screen is moved so that heading sits exactly where it was.
+  function heads() { return $main.querySelectorAll("h1,h2,h3,h4"); }
+  function headKey(h) { return (h.textContent || "").replace(/[\d.,:%]+/g, "#").replace(/\s+/g, " ").trim().slice(0, 80); }
+  function pageAnchor() {
+    var hs = heads(), best = null, seen = {};
+    for (var i = 0; i < hs.length; i++) {
+      var k = headKey(hs[i]); if (!k) continue;
+      seen[k] = (seen[k] || 0) + 1;
+      var t = hs[i].getBoundingClientRect().top;
+      if (t <= 140) best = { k: k, n: seen[k], top: t }; else break;
+    }
+    return best;
+  }
+  function holdAnchor(a) {
+    var hs = heads(), seen = {};
+    for (var i = 0; i < hs.length; i++) {
+      var k = headKey(hs[i]); if (!k) continue;
+      seen[k] = (seen[k] || 0) + 1;
+      if (k === a.k && seen[k] === a.n) {
+        var d = hs[i].getBoundingClientRect().top - a.top;
+        if (Math.abs(d) > 2) { window.scrollBy(0, d); st.wantY = null; }
+        return;
+      }
+    }
+  }
   function route() {
     stampReady();
     try { stampSync(); } catch (x) {}
@@ -4754,6 +4781,7 @@
     // shorter for a moment (still loading) and the phone had to move up.
     var rh = location.hash || "#/home", ry = window.scrollY || 0, rsame = st.rtHash === rh;
     if (rsame && st.wantY != null && Math.abs(ry - st.clampY) < 3) ry = st.wantY;
+    var anc = rsame && ry > 40 ? pageAnchor() : null; // 8.9.149: keep the heading the person is reading in the same place
     $main.innerHTML = html;
     if (!rsame) { window.scrollTo(0, 0); st.wantY = null; }
     else {
@@ -4766,6 +4794,7 @@
     markWideTables();
     try { searchSelects($main); } catch (x) {}
     try { locLock(); } catch (x) {}
+    if (anc) { try { holdAnchor(anc); } catch (x) {} }
     var ul = document.getElementById("upd-latest");
     if (ul) latestWeb().then(function (j) {
       var u = st.appUpd || {}, rel = document.getElementById("upd-release");
