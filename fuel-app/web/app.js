@@ -903,7 +903,7 @@
     var ph = st.signupPhoto;
     return '<label class="sign-photo' + (ph ? " has" : "") + '">' + (ph ? '<img alt="Your photo" src="' + esc(ph) + '">' : '<span class="sp-cam">📷</span>') +
       "<span><b>" + (ph ? "Change photo" : "Add your photo") + '</b><span class="sub" style="display:block;margin:0;font-size:12.5px">Take a photo or choose one</span></span>' +
-      '<input type="file" accept="image/*" hidden data-signphoto="1"></label>';
+      '<input type="file" accept="image/*" hidden data-crop data-signphoto="1"></label>';
   }
 
   /** A person's round picture: their photo, or their initials. */
@@ -2161,7 +2161,7 @@
     var h = '<h1>Profile</h1><p class="sub">' + (LOCAL ? "These details go on every claim form." : esc(u.email || "") + " · " + esc(roleName(roleKey(u)))) + "</p>" +
       (LOCAL ? "" : profileBanner() + '<div class="card spread" style="margin-bottom:12px"><div class="row" style="gap:14px">' + avatar(u, "span", ' style="width:64px;height:64px;font-size:22px"') +
         '<div><b>Your photo</b><div class="sub" style="margin:0;font-size:13px">Helps the office know who is who.</div></div></div>' +
-        '<label class="btn small">' + (u.photo ? "Change photo" : "Add photo") + '<input type="file" accept="image/*" data-act-file="profile-photo" hidden></label></div>') +
+        '<label class="btn small">' + (u.photo ? "Change photo" : "Add photo") + '<input type="file" accept="image/*" data-act-file="profile-photo" data-crop hidden></label></div>') +
       '<form id="profile-form" class="card stack">' + field("name", "Full name", "text", u.name, 'required minlength="3" placeholder="First and last name"') +
       '<div class="grid2">' + (LOCAL ? field("employeeId", "Employee ID", "text", u.employeeId || "", "")
         : '<div class="field"><label>Employee ID</label><input value="' + esc(u.employeeId || "Not set yet") + '" disabled title="Set by the office"><span class="sub" style="margin:0;font-size:12px">Set by the office</span></div>') +
@@ -5910,7 +5910,7 @@
   function refresh() {
     // don't redraw while the person is filling in the claim form or a dialog is open
     var page = (location.hash || "").slice(2).split("/")[0];
-    if (page === "new" || page === "edit" || page === "make-claim" || page === "settings" || document.querySelector(".scrim")) return;
+    if (page === "new" || page === "edit" || page === "make-claim" || page === "settings" || document.querySelector(".scrim, .crp")) return;
     if (mapState.map && document.getElementById("map")) { drawMap(); return; }
     if (mods().some(function (md) { return md.holdRefresh && md.holdRefresh(location.hash); })) return;
     clearTimeout(refreshTimer);
@@ -5985,7 +5985,7 @@
   /** Someone is filling in a form / a sheet is open: don't reload under their fingers. */
   function updBusy() {
     var h = location.hash || "", a = document.activeElement;
-    if (document.querySelector(".scrim")) return true;
+    if (document.querySelector(".scrim, .crp")) return true;
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
     if (/\/(new|edit)\b/.test(h) || /^#\/(new|edit)\b/.test(h)) return true;
     return mods().some(function (md) { try { return md.holdRefresh && md.holdRefresh(h); } catch (e) { return false; } });

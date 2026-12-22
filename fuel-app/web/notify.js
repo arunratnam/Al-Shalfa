@@ -252,7 +252,7 @@
           return '<label class="pick"><input type="checkbox" name="to" value="' + e(u.uid) + '"' + ((n.toUids || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.roleOf(u)) + "</span></span></label>";
         }).join("") + "</div>" +
       '<div class="field"><label>Photo (optional)</label><div class="ann-ph" id="n-ph">' + (isPhoto(n.photo) ? '<img alt="" src="' + n.photo + '">' : "") + "</div>" +
-      '<span class="row" style="gap:8px"><label class="btn small">' + (isPhoto(n.photo) ? "Change photo" : "📷 Add photo") + '<input type="file" accept="image/*" id="n-file" hidden></label>' +
+      '<span class="row" style="gap:8px"><label class="btn small">' + (isPhoto(n.photo) ? "Change photo" : "📷 Add photo") + '<input type="file" accept="image/*" id="n-file" data-crop hidden></label>' +
       '<button type="button" class="btn small" id="n-ph-x"' + (isPhoto(n.photo) ? "" : " hidden") + ">Remove</button></span></div>" +
       '<label class="check"><input type="checkbox" name="pinned"' + (n.pinned ? " checked" : "") + "><span>📌 Pin it: stays in the slider on everyone's Home screen until you unpin it</span></label>" +
       '<label class="check"><input type="checkbox" name="important"' + (n.important ? " checked" : "") + "><span>⚠ Important: red, shown first, and an urgent pop-up on phones</span></label>" +
