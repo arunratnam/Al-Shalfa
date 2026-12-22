@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-20, online 8.9.131 (update.json 10.5-caeb58f7) / APK 10.5 versionCode 117)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-22, online 8.9.159 (update.json 10.7-dc1e86c0) / APK 10.7 versionCode 119)
 
 Takeover plan for a new person / AI: `fuel-app/TAKEOVER.md`. Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
@@ -66,7 +66,7 @@ Takeover plan for a new person / AI: `fuel-app/TAKEOVER.md`. Read this first in 
 
 ### Where we stopped (2026-12-20, newest) – START HERE
 - **Topic to discuss later (owner, 2026-12-21): Docker / own data center** – owner asked what Docker is and said "keep this in mind, we will discuss deeply later" (plan: DHL-level WMS, strong data center, digital reporting). Raise it when he is ready; nothing built yet – the app stays on Firebase until he decides.
-- Last release **8.9.152** (sw.js cache **ezfuel-v166** → next v167, next note 8.9.153, next APK 10.7 / versionCode 119).
+- Last release **8.9.159** (sw.js cache **ezfuel-v173** → next v174, next note 8.9.160, next APK 10.8 / versionCode 120).
 - Last three features: 8.9.129 tap-and-lock / book shelves (`whlocks`), 8.9.130 booked customers totals card + Excel, 8.9.131 Warehouse capacity
   PDF report (% per warehouse / section, customers holding CBM / shelves / SQM, booked shelves). All tested on the emulator, all live.
 - **Waiting on IT / owner:** publish the latest `firestore.rules` (8.9.129 `whlocks`, plus 8.9.127 whcap / whlocs and 8.9.122 fuel cards if not done)
@@ -295,6 +295,7 @@ Takeover plan for a new person / AI: `fuel-app/TAKEOVER.md`. Read this first in 
   put on shelves / shelf × (`saveShelves`) and Move goods save. Note page Shelves card / move page show the approval; shelf CBM pill red when one note puts
   more than the limit on a shelf. Limit = `settings/appcfg.shelfMax` (default 8; App settings → "📍 Shelf limit", main owner; `EZWh.shelfMax()`). Pallets are
   not limited (owner). No rules change. Tested on the emulator: Cabinet 2.1 CBM → A-01-01 (6.14) = 8.24 → alert, reason required, approved move saved with overCap.
+- **APK 10.7** (versionCode 119, versionName 10.7, 2026-12-22; owner: "give me new apk version"): built with the owner's key (same certificate SHA-256 e900a055…), carries web 8.9.159 (AI on Goods IN / Item list / vehicle card, CBM on the item list, crop after a camera photo). Online version 10.7-dc1e86c0. No native, web or rules change. Next APK: 10.8 / versionCode 120.
 - **APK 10.6** (versionCode 118, versionName 10.6, 2026-12-22; owner: "give me new apk and rules"): built with the owner's key (same certificate SHA-256 e900a055…), carries web 8.9.152 (total CBM shared over any number of lines). No native change. Rules unchanged since 8.9.137 (server zip matches). Next APK: 10.7 / versionCode 119.
 - 8.9.152 (owner: "20 lines was only an example – no limit on lines"): no line limit on Goods IN (there never was one). `shareCbm` now shares in thousandths: every line gets the same share and the few left-over 0.001s go one each to the first lines (before, all rounding went onto the last line, which grew with many lines). Tested on the emulator: 250 lines 486.650 → 999.999, every line +2.053 / +2.054, lines add up exactly, saved total 999.999; the 8.9.151 tests pass again. sw.js cache v166.
 - 8.9.151 (owner: "make sure both work – line by line and the total at the end – accurately"): the unsaved-note copy now keeps the 📦 Total CBM box (`cbmTotal` added to the fields `saveDraft` keeps – it was lost when the app closed). Tested on the emulator: line-by-line only (sizes + typed, no total → no `cbmAdd`, total 10.653); 20 lines 130 → 140.333 (0.517 each, last 0.510, lines add up exactly, stock 140.333, blank line ignored); edit shows the own CBM, clearing the total goes back to 130; a smaller total 12 → 11 (−0.5 each), too small refused; unsaved copy keeps the total; Goods OUT has no box. sw.js cache v165.
