@@ -30,6 +30,8 @@ ATTRS = {
     "targetSdkVersion": ("integer|string", None, None),
     "maxSdkVersion": ("integer", None, None),
     "allowBackup": ("boolean", None, None),
+    "authorities": ("string", None, None),
+    "grantUriPermissions": ("boolean", None, None),
     "foregroundServiceType": (None, None, {"specialUse": 0x40000000}),
     "permission": ("string", None, None),
     "resource": ("reference", None, None),

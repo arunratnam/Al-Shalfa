@@ -68,6 +68,19 @@ public class MainActivity extends Activity implements Model.Listener {
         setup.setOrientation(LinearLayout.VERTICAL);
         col.addView(setup, Ui.fill());
 
+        // ---- password vault ----
+        section("Password Vault");
+        TextView vault = Ui.button(this, "🔐  Password Vault", 0xFF1E2A38, Ui.FG);
+        vault.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, VaultActivity.class));
+            }
+        });
+        col.addView(vault, Ui.fill());
+        TextView vnote = Ui.text(this, "Facebook, Instagram, email, CCTV of each warehouse… Encrypted, only on this phone, opens with your master password or fingerprint.", 13, Ui.MUTED);
+        vnote.setPadding(0, dp(8), 0, 0);
+        col.addView(vnote);
+
         // ---- lists ----
         listsHeader = section("Lists");
         listsBox = new LinearLayout(this);
