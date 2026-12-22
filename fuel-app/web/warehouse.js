@@ -630,6 +630,7 @@
           if (c.length && locs1) {
             x.stk = c[0].ik; x.loc = c[0].loc; if (c[0].exp) x.exp = c[0].exp;
             if (c[0].per > 1 && !x.per) x.per = c[0].per;
+            if (Number(x.cbmEa) > 0 && c[0].cbm > 0) { x.cbmEa = ""; x.cbm = 0; delete x.cbmIn; } // 8.9.157 the goods in stock decide, not the item list
             if (!(x.cbm > 0) && c[0].l) { x.l = c[0].l; x.w = c[0].w; x.h = c[0].h; calc(x); } // sizes from the goods in stock, so the CBM is right
             else if (!(x.cbm > 0) && c[0].qty > 0 && c[0].cbm > 0) { x.cbmEa = c[0].cbm / c[0].qty; calc(x); }
           }
@@ -1042,6 +1043,7 @@
         if (window.EZInv && EZInv.expOk(it.mfg)) o.mfg = it.mfg; // 8.9.28 manufacturing date (information only)
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
+        if (isInF && it.sku && Number(it.cbmEa) > 0 && !(it.l * it.w * it.h > 0)) o.cbmEa = Number(it.cbmEa); // 8.9.157 CBM each from the item list, so the CBM follows the qty when edited
         if (isInF && it.cbmAdd) o.cbmAdd = it.cbmAdd; // 8.9.150 share of the note's total CBM (already inside cbm)
         if (Number(it.per) > 1) o.per = Number(it.per);
         if (Number(it.per) > 1 && Number(it.loose) > 0) o.loose = Number(it.loose);
@@ -1787,7 +1789,12 @@
       throw new Error("“" + t.slice(0, 40) + "” is not in " + ((findCust(W.formCust) || {}).name || "this customer") + "'s item list and is not a location code – add the item on the customer's 📋 Item list.");
     } });
   }
-  function itemCbm(x) { var v = (Number(x.l) || 0) * (Number(x.w) || 0) * (Number(x.h) || 0) / 1e6; return v; }
+  /** CBM of ONE package of an item: from L × W × H, or (8.9.157, owner) the CBM typed straight in when there are no sizes */
+  function sizeCbm(x) { return (Number(x.l) || 0) * (Number(x.w) || 0) * (Number(x.h) || 0) / 1e6; }
+  function itemCbm(x) { return sizeCbm(x) || Math.max(0, Number(x.cbm) || 0); }
+  /** the typed CBM each for a goods line – nothing when the sizes already give it */
+  function itemEa(x) { return x && !(sizeCbm(x) > 0) && Number(x.cbm) > 0 ? Number(x.cbm) : ""; }
+  function cbmTxt(v) { return v >= 0.01 ? n3(v) : String(parseFloat(v.toFixed(6))); }
   function skuOptions(cid, cur) {
     var list = custItems(cid);
     if (cur && !list.some(function (x) { return String(x.code).toUpperCase() === String(cur).toUpperCase(); })) list = list.concat([{ code: cur, name: "(not in the list now)" }]);
@@ -1831,6 +1838,14 @@
   function skuRefresh() {
     document.querySelectorAll('#wh-items select[data-k="sku"]').forEach(function (sel) { var v = sel.value; sel.innerHTML = skuOptions(W.formCust, v); if (sel.value !== v) skuFill(sel.closest(".wh-item"), sel.value); });
   }
+  /** 8.9.157 CBM of one package from the item list → the line's CBM = that × quantity; a CBM worked out for the item before is cleared */
+  function setEa(row, v) {
+    var h = row.querySelector('[data-k="cbmEa"]'), c = row.querySelector('[data-k="cbmIn"]');
+    if (c && c.readOnly) c.value = "";
+    if (!v) { if (h) h.remove(); return; }
+    if (!h) { h = document.createElement("input"); h.type = "hidden"; h.setAttribute("data-k", "cbmEa"); row.querySelector(".wh-item-grid").appendChild(h); }
+    h.value = v;
+  }
   function skuFill(row, code) {
     var x = code ? itemByCode(W.formCust, code) : null, q = function (k) { return row.querySelector('[data-k="' + k + '"]'); };
     var d = q("desc"), pk = q("pkg");
@@ -1838,11 +1853,12 @@
       d.value = x.name || ""; d.readOnly = true;
       if (pk) { pk.value = x.pkg || "pallet"; pk.disabled = true; pk.dispatchEvent(new Event("change", { bubbles: true })); }
       ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
+      setEa(row, itemEa(x));
       var per = q("per"), pb = row.querySelector(".wh-per");
       if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
       if (W.formType !== "out") ["rcv"].forEach(function (k) { var i = q(k); if (i && !i.readOnly && x[k] && !i.value) i.value = x[k]; });
       var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry" + (x.fefo ? " *" : "");
-    } else { d.readOnly = false; if (pk) pk.disabled = false; }
+    } else { d.readOnly = false; if (pk) pk.disabled = false; setEa(row, ""); }
     updateTotals();
   }
   /** 8.7.36 (owner: "release items from the item list; the item list becomes the stock list"): the item list is the catalogue –
@@ -1874,7 +1890,7 @@
   function itemReceive(x) {
     var d = getDraft(dkFor("in", null, ""));
     if (d && (d.items || []).some(function (it) { return it.desc || it.qty; })) { A.toast("Finish or throw away your unsaved Goods IN note first."); location.hash = "#/wh/new/in"; return; }
-    W.prefill = { type: "in", once: true, customerId: x.customerId, lines: [{ sku: x.code, desc: x.name || "", pkg: x.pkg || "pallet", per: Number(x.per) > 1 ? x.per : "", l: x.l || "", w: x.w || "", h: x.h || "", rcv: x.rcv || "" }] }; // 8.9.2: no expiry from the item list – each shipment types its own
+    W.prefill = { type: "in", once: true, customerId: x.customerId, lines: [{ sku: x.code, desc: x.name || "", pkg: x.pkg || "pallet", per: Number(x.per) > 1 ? x.per : "", l: x.l || "", w: x.w || "", h: x.h || "", cbmEa: itemEa(x), rcv: x.rcv || "" }] }; // 8.9.2: no expiry from the item list – each shipment types its own
     location.hash = "#/wh/new/in/" + x.customerId;
   }
   function itemRelease(x) {
@@ -1966,7 +1982,7 @@
       (list.length && window.EZScan && EZScan.itemLabels ? '<button class="btn small" data-wa="item-labels" data-cid="' + e(cid) + '">🏷️ Print labels</button>' : "") +
       '<button class="btn primary small" data-wa="item-new" data-cid="' + e(cid) + '">+ Add item</button></div></div>' +
       '<p class="sub">' + e(c.name) + " · " + A.plural(list.filter(function (x) { return x.active !== false; }).length, "item") +
-      ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
+      ". Pick these on Goods IN / OUT – name, package, units each, size and CBM fill by themselves, and the stock is kept per item code.</p>" +
       (window.EZAI ? EZAI.autoBox("items") + EZAI.listBox(cid) : "") +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell EZ Management." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 3 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
@@ -1974,7 +1990,7 @@
         shown.map(function (x) {
           var cb = itemCbm(x);
           return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b>" + (x.barcode ? '<div class="wh-skuc">▮▮ ' + e(x.barcode) + "</div>" : "") + "</td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
-            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (cb > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? n3(cb) : "—") + "</td><td>" + (x.rcv ? e(A.fmtDate(x.rcv)) : "—") + "</td><td>" + (x.fefo ? '<span class="chip">📅 FEFO</span>' : "—") +
+            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (sizeCbm(x) > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? "<b>" + cbmTxt(cb) + "</b>" : "—") + "</td><td>" + (x.rcv ? e(A.fmtDate(x.rcv)) : "—") + "</td><td>" + (x.fefo ? '<span class="chip">📅 FEFO</span>' : "—") +
             '</td><td class="r">' + itemStockCell(x) + '</td><td><div class="row" style="flex-wrap:nowrap;gap:6px">' +
             (x.active !== false ? '<button class="btn small" data-wa="item-in" data-id="' + e(x.id) + '">📥 Receive</button>' : "") +
             (itemStock(x).qty > 1e-9 ? '<button class="btn small primary" data-wa="item-out" data-id="' + e(x.id) + '">📤 Release</button>' : "") +
@@ -1992,7 +2008,10 @@
         A.field("name", "Item name", "text", x.name || "", "required") + "</div>" +
       '<div class="grid2"><div class="field"><label for="f-ipkg">Package</label><select id="f-ipkg" name="pkg" data-nosearch>' + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + ((x.pkg || "cm") === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></div>" +
       A.field("per", "Units inside each (optional)", "number", x.per || "", 'inputmode="numeric" min="1" step="1"') + "</div>" +
-      '<div class="grid3">' + A.field("l", "L cm", "number", x.l || "", 'inputmode="decimal" step="any"') + A.field("w", "W cm", "number", x.w || "", 'inputmode="decimal" step="any"') + A.field("h", "H cm", "number", x.h || "", 'inputmode="decimal" step="any"') + "</div>" +
+      '<div class="grid2">' + A.field("l", "L cm", "number", x.l || "", 'inputmode="decimal" step="any"') + A.field("w", "W cm", "number", x.w || "", 'inputmode="decimal" step="any"') + A.field("h", "H cm", "number", x.h || "", 'inputmode="decimal" step="any"') +
+        // 8.9.157 (owner): CBM on the item – worked out from the sizes, or typed straight in
+        A.field("cbm", "CBM of 1 package", "number", itemEa(x), 'inputmode="decimal" min="0" step="any" placeholder="or type it"') + "</div>" +
+      '<p class="sub" id="item-cbm" style="margin:-6px 0 0"></p>' +
       '<div class="field"><label for="f-barcode">Barcode / QR on the goods (optional)</label><span class="wh-locrow"><input id="f-barcode" name="barcode" autocomplete="off" placeholder="Scan or type" value="' + e(x.barcode || "") + '">' +
         (window.EZScan ? '<button type="button" class="btn small" data-iscan aria-label="Scan the barcode">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
       A.field("note", "Note (optional – colour, brand)", "text", x.note || "", "") +
@@ -2004,6 +2023,18 @@
       '<div id="item-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row">' + (!isNew && A.isAdmin && A.isAdmin() ? '<button type="button" class="btn bad" data-idel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
       var f = box.querySelector("#item-form"), msg = f.querySelector("#item-msg");
+      var typed = f.querySelector('[name="cbm"]').value;
+      f.__cbm = function (ev) {
+        var n = function (k) { return Number(f.querySelector('[name="' + k + '"]').value) || 0; }, c = f.querySelector('[name="cbm"]'), h = f.querySelector("#item-cbm"), v = sizeCbm({ l: n("l"), w: n("w"), h: n("h") });
+        if (ev && ev.target === c && !c.readOnly) typed = c.value;
+        if (v > 0) { c.readOnly = true; c.value = parseFloat(v.toFixed(6)); }
+        else if (c.readOnly) { c.readOnly = false; c.value = typed; }
+        var one = Number(c.value) || 0;
+        h.textContent = one > 80 ? "⚠ " + c.value + " CBM for one package is very big – check the sizes (cm)." : v > 0 ? "Worked out from the sizes. To type the CBM yourself, clear a size." : "Type the sizes, or only the CBM. On Goods IN it is multiplied by the quantity.";
+        h.classList.toggle("warnline", one > 80);
+      };
+      f.addEventListener("input", f.__cbm);
+      f.__cbm();
       if (isNew && window.EZAI) EZAI.itemWire(f, cid);
       var del = f.querySelector("[data-idel]");
       f.querySelectorAll("[data-iscan]").forEach(function (isc) {
@@ -2029,6 +2060,8 @@
         var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
           l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: g("rcv"), exp: "", fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
           at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
+        v.cbm = Math.round((sizeCbm(v) || Number(g("cbm")) || 0) * 1e6) / 1e6;
+        if (v.l < 0 || v.w < 0 || v.h < 0 || v.cbm < 0) { msg.hidden = false; msg.textContent = "Sizes and CBM can't be below 0."; return; }
         if (!v.code || !v.name) { msg.hidden = false; msg.textContent = "Please type the item code and the name."; return; }
         var dup = custItems(cid, true).filter(function (y) { return y.id !== x.id && String(y.code).toUpperCase() === v.code; })[0];
         if (dup) { msg.hidden = false; msg.textContent = "Code " + v.code + " is already used for " + dup.name + " – one code for one item."; return; }
@@ -2519,7 +2552,7 @@
     var seen = {}, bad = "", col = A.S.db().collection("whitems");
     custItems(cid, true).forEach(function (x) { seen[String(x.code).toUpperCase()] = 1; });
     list = list.map(function (l) { return { customerId: cid, code: String(l.code || "").trim().toUpperCase().replace(/\s+/g, "-"), name: String(l.name || "").trim(), pkg: l.pkg || "other", per: l.per > 1 ? Math.round(l.per) : 0,
-      l: l.l || 0, w: l.w || 0, h: l.h || 0, barcode: "", note: "", rcv: "", exp: "", fefo: !!l.fefo, active: true, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }; });
+      l: l.l || 0, w: l.w || 0, h: l.h || 0, cbm: Math.round(sizeCbm(l) * 1e6) / 1e6, barcode: "", note: "", rcv: "", exp: "", fefo: !!l.fefo, active: true, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }; });
     list.forEach(function (v) {
       if (bad) return;
       if (!v.code || !v.name) bad = "Every ticked item needs a code and a name.";

@@ -213,7 +213,8 @@
         if (!it && !bar) { show('<span class="ai-note">AI is not sure what this is – please type it.</span> <button type="button" class="ai-chip" data-aii="again">↻ Try again</button>'); return; }
         it = it || { desc: "" };
         put("name", it.desc); put("code", norm(it.code)); put("barcode", bar); put("pkg", it.pkg); put("per", it.per > 1 ? it.per : "");
-        if (it.l && it.w && it.h && free("l") && free("w") && free("h")) { put("l", it.l); put("w", it.w); put("h", it.h); }
+        var cb = el("cbm"), hand = !cb.readOnly && cb.value.trim(); // a CBM the person typed stays
+        if (it.l && it.w && it.h && !hand && free("l") && free("w") && free("h")) { put("l", it.l); put("w", it.w); put("h", it.h); if (f.__cbm) f.__cbm(); }
         all.forEach(function (x) {
           if ((it.code && norm(x.code) === norm(it.code)) || (bar && same(x.barcode, bar)) || (it.desc && same(x.name, it.desc))) warn.push(x.code + " · " + x.name);
         });

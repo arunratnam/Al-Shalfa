@@ -319,7 +319,7 @@
     "Container number (optional)": "رقم الحاوية (اختياري)", "Customer reference / DO / PO (optional)": "مرجع العميل / أمر التسليم / أمر الشراء (اختياري)",
     "Delivered by (driver name)": "سلّمها (اسم السائق)", "Collected by (driver name)": "استلمها (اسم السائق)", "Goods": "البضائع",
     "Sizes in cm · CBM and SQM are worked out for you": "المقاسات بالسنتيمتر · يتم حساب المتر المكعب والمتر المربع تلقائياً",
-    "Description (goods, marks)": "الوصف (البضائع، العلامات)", "Package": "العبوة", "Qty": "الكمية", "L cm": "الطول سم", "W cm": "العرض سم", "H cm": "الارتفاع سم",
+    "Description (goods, marks)": "الوصف (البضائع، العلامات)", "Package": "العبوة", "Qty": "الكمية", "L cm": "الطول سم", "W cm": "العرض سم", "H cm": "الارتفاع سم", "CBM of 1 package": "CBM للعبوة الواحدة", "Type the sizes, or only the CBM. On Goods IN it is multiplied by the quantity.": "اكتب المقاسات أو CBM فقط. عند الإدخال يُضرب في الكمية.", "Worked out from the sizes. To type the CBM yourself, clear a size.": "محسوب من المقاسات. لكتابة CBM بنفسك امسح أحد المقاسات.",
     "Pallet": "طبلية", "Box": "صندوق", "Crate": "قفص", "Carton (small)": "كرتون (صغير)", "Carton (medium)": "كرتون (وسط)", "Carton (large)": "كرتون (كبير)",
     "Container 20ft": "حاوية 20 قدم", "Container 40ft": "حاوية 40 قدم", "Other": "أخرى", "+ Add line": "+ إضافة سطر", "Lines": "الأسطر", "Total qty": "مجموع الكمية",
     "Total CBM": "مجموع المتر المكعب", "Total SQM": "مجموع المتر المربع", "Notes (optional)": "ملاحظات (اختياري)",
