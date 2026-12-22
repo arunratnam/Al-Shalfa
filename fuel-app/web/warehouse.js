@@ -940,9 +940,10 @@
     var ls = items.filter(function (it) { return it.desc || it.qty; }), n = ls.length;
     if (!n) return;
     var base = Math.round(A.sum(ls, function (it) { return it.cbmBase; }) * 1000) / 1000, diff = Math.round((tot - base) * 1000) / 1000;
-    var each = Math.round(diff / n * 1000) / 1000, bad = false;
+    // in thousandths of a CBM: every line gets the same share, the few left-over 0.001s go one each to the first lines (no line limit)
+    var dk = Math.round(diff * 1000), q = Math.floor(dk / n), rem = dk - q * n, each = q / 1000, bad = false;
     ls.forEach(function (it, i) {
-      var add = i === n - 1 ? Math.round((diff - each * (n - 1)) * 1000) / 1000 : each;
+      var add = (q + (i < rem ? 1 : 0)) / 1000;
       it.cbmAdd = add; it.cbm = Math.round((it.cbmBase + add) * 1000) / 1000;
       if (it.cbm < 0) bad = true;
     });
