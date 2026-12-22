@@ -58,11 +58,12 @@
     var ref = db().collection("vphotos").doc();
     return ref.set({ data: d, ownerUid: user().uid, createdAt: now() }).then(function () { V.photoCache[ref.id] = d; return ref.id; });
   }
-  function photoBox(required, label) {
+  var CARD_PH = "📷 Registration card photo (front / back)";
+  function photoBox(required, label, more) {
     return '<div class="card stack"><div class="spread"><div class="eyebrow">' + (label || (required ? "Photo proof (required)" : "Receipt / bill photos")) + '</div><span class="sub" style="margin:0;font-size:12.5px" id="v-ph-count"></span></div>' +
       (required ? '<p class="sub" style="margin:0;font-size:12.5px">Take a photo of the receipt. No receipt? Photograph the repair, the damaged part or the place instead.</p>' : "") +
       '<div class="wh-photos" id="v-photos"></div><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-v-file="1" hidden></label>' +
-      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-v-file="1" hidden></label></div></div>';
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-v-file="1" hidden></label></div>' + (more || "") + "</div>";
   }
   function drawPhotos() {
     var box = document.getElementById("v-photos");
@@ -368,7 +369,8 @@
     if (!v) return '<div class="card empty"><b>Vehicle not found</b></div>';
     var staff = (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     return back(id ? "#/veh/v/" + e(id) : "#/veh", id ? v.plate : "Vehicles") + "<h1>" + (id ? "Edit vehicle" : "Add vehicle") + "</h1>" +
-      '<form id="veh-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
+      '<form id="veh-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + ">" +
+      (window.EZAI && EZAI.on() ? EZAI.autoBox("veh") + photoBox(false, CARD_PH, '<div class="ai-box ai-card" aria-live="polite"></div>') : "") + '<div class="card stack">' +
       '<div class="grid2">' + A.field("plate", "Plate number", "text", v.plate || "", 'required placeholder="e.g. KWT 12-34567"') + A.field("model", "Make / model", "text", v.model || "", 'placeholder="e.g. Toyota Hilux"') + "</div>" +
       '<div class="grid2">' + A.selectField("type", "Type", VTYPES, v.type || "") + A.field("year", "Year (optional)", "number", v.year || "", 'inputmode="numeric"') + "</div>" +
       '<div class="grid2"><div class="field"><label for="f-fuelType">Fuel</label><select id="f-fuelType" name="fuelType">' + FUELS.map(function (f) {
@@ -393,7 +395,7 @@
       '<div class="grid3">' + A.field("seats", "Passengers (الركاب)", "number", v.seats || "", 'inputmode="numeric"') + A.field("weight", "Weight (الوزن, t)", "text", v.weight || "", 'inputmode="decimal"') + A.field("payload", "Load (حمولة, t)", "text", v.payload || "", 'inputmode="decimal"') + "</div>" +
       ((v.vdocs || []).length ? '<div class="eyebrow" style="margin-top:4px">Other documents (from before)</div><div id="vd-rows" class="stack">' + v.vdocs.map(vdRow).join("") + "</div>" : "") +
       '<p class="sub" style="margin:0;font-size:12.5px">Reminders start ' + DOC_WARN + ' days before the expiry date: on the Home screen until someone taps "Renewed" or "Done", and phone pop-ups at 60, 30 and 7 days and when expired.</p></div>' +
-      photoBox(false, "📷 Registration card photo (front / back)") +
+      (window.EZAI && EZAI.on() ? "" : photoBox(false, CARD_PH)) +
       '<div class="card stack"><div class="field"><label for="f-vnotes">Notes (optional)</label><textarea id="f-vnotes" name="notes">' + e(v.notes || "") + "</textarea></div>" +
       (id ? '<label class="check"><input type="checkbox" name="active"' + (v.active === false ? "" : " checked") + "><span>In use</span></label>" : "") + "</div>" +
       '<div id="v-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/veh/v/" + e(id) : "#/veh") + '">Cancel</a><button class="btn primary" type="submit">Save</button></div></form>';
@@ -874,8 +876,9 @@
       var files = Array.prototype.slice.call(t.files), room = MAX_PHOTOS - V.keep.length - V.ph.length;
       if (files.length > room) A.toast("Up to " + MAX_PHOTOS + " photos");
       files.slice(0, Math.max(0, room)).reduce(function (ch, f) {
-        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { V.ph.push(d); drawPhotos(); }); });
-      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+        return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { V.ph.push(d); drawPhotos();
+          return V.aiRead ? A.compressImage(f, 2200, 1400000).then(function (big) { V.big[d] = big; }) : null; }); }); // AI reads small print: it gets a sharper copy (not saved)
+      }, Promise.resolve()).then(function () { if (V.aiRead && room > 0 && document.getElementById("veh-form")) V.aiRead(); }).catch(function (x) { A.toast(x.message); });
       t.value = "";
     }
   });
@@ -1069,8 +1072,10 @@
         f.setAttribute("data-phinit", "1");
         var cur = f.id === "vm-form" ? V.maint.filter(function (m) { return m.id === f.getAttribute("data-id"); })[0] : f.id === "veh-form" ? findV(f.getAttribute("data-id")) : findX(f.getAttribute("data-id"));
         V.keep = cur ? ((f.id === "veh-form" ? cur.regPhotoIds : cur.photoIds) || []).slice() : [];
-        V.ph = [];
+        V.ph = []; V.big = {}; V.aiRead = null;
         drawPhotos();
+        if (f.id === "veh-form" && window.EZAI) V.aiRead = EZAI.cardWire(f, { isNew: !cur, id: cur ? cur.id : "", company: (window.EZ_CONFIG || {}).companyName || "", purposes: LIC_PURPOSES, hasSaved: V.keep.length > 0,
+          vehicles: function () { return V.vehicles; }, fresh: function () { return V.ph.map(function (d) { return V.big[d] || d; }); }, saved: function () { return Promise.all(V.keep.slice(-3).map(photo)); } });
       }
       loadPhotos(document.getElementById("main"));
       // 8.2: a new lorry / truck / bus / forklift is usually diesel – suggest it when the type changes (the person can still change it)

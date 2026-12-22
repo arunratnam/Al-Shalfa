@@ -13,11 +13,11 @@
   // 8.9.155 (owner): "Auto" tick at the top of Goods IN – ticked = AI works, unticked = manual, no AI at all. Remembered per person on this phone; starts unticked.
   function autoKey() { return "ezstaff-ai-auto-" + ((A.st.user && A.st.user.uid) || ""); }
   function auto() { try { return on() && localStorage.getItem(autoKey()) === "1"; } catch (x) { return false; } }
-  function autoTxt(a, items) { return !a ? "OFF – manual, you type everything" : items ? "ON – tap + Add item and take the photo, AI fills it" : "ON – take the photo, AI writes the name and quantity"; }
+  function autoTxt(a, items) { return !a ? "OFF – manual, you type everything" : items === "veh" ? "ON – take the photo of the registration card, AI fills the boxes" : items ? "ON – tap + Add item and take the photo, AI fills it" : "ON – take the photo, AI writes the name and quantity"; }
   function autoBox(kind) {
     if (!on()) return "";
     var a = auto();
-    return '<label class="card ai-auto' + (a ? " on" : "") + '"><span><b>✨ Auto (AI)</b><small>' + autoTxt(a, kind) + '</small></span><input type="checkbox" role="switch" data-ai-auto' + (kind ? '="items"' : "") + (a ? " checked" : "") + "></label>";
+    return '<label class="card ai-auto' + (a ? " on" : "") + '"><span><b>✨ Auto (AI)</b><small>' + autoTxt(a, kind) + '</small></span><input type="checkbox" role="switch" data-ai-auto' + (kind ? '="' + kind + '"' : "") + (a ? " checked" : "") + "></label>";
   }
   function setAuto(t) {
     var a = t.checked, box = t.closest(".ai-auto");
@@ -26,6 +26,7 @@
     box.querySelector("small").textContent = autoTxt(a, t.getAttribute("data-ai-auto"));
     var l = document.querySelector(".ai-list");
     if (l) l.classList.toggle("off", !a);
+    if (Z.card) Z.card();
     Array.prototype.forEach.call(document.querySelectorAll(".wh-item"), function (row) {
       if (!a) { row.__aiTok = (row.__aiTok || 0) + 1; row.__aiBusy = false; var b = row.querySelector(".ai-box"); if (b) b.innerHTML = ""; } // an answer still on its way is thrown away
       else if (!inp(row, "desc").readOnly && EZWh.linePhotos(row.getAttribute("data-key")).length) again(row);
@@ -249,6 +250,85 @@
       b.remove();
     });
   }
+
+  // ------------------------------------------------------------------ 4. registration card photo → vehicle form (8.9.158)
+  var CARD = [["plate", "Plate"], ["model", "Make / model"], ["type", "Type"], ["year", "Year"], ["color", "Colour"], ["licPurpose", "License purpose"], ["regIssued", "Issued on"], ["regOwner", "Owner"], ["regOwnerNo", "Owner no."],
+    ["insCo", "Insurance company"], ["insNo", "Policy no."], ["regExpiry", "Expiry date"], ["chassis", "Chassis no."], ["engineNo", "Engine no."], ["shape", "Body"], ["seats", "Passengers"], ["weight", "Weight"], ["payload", "Load"]];
+  /** o: {isNew, id, company, purposes [], vehicles(), fresh() → photos added now, saved() → Promise of the photos already on the vehicle}. Returns read(): called after a photo was added. */
+  function cardWire(f, o) {
+    var box = f.querySelector(".ai-card"), tok = 0, mine = {}, last = {}, shot = "";
+    if (!box) return null;
+    var el = function (k) { return f.querySelector('[name="' + k + '"]'); };
+    var plain = function (s) { s = String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff.]/g, ""); return s && !isNaN(s) ? String(Number(s)) : s; };
+    // only an empty box, AI's own earlier value, or an untouched starting value of a new vehicle – never what a person typed or saved
+    var free = function (k) { var i = el(k); return !i.value.trim() || (mine[k] !== undefined && i.value === mine[k]) || (o.isNew && !i.__hand && (k === "type" || (k === "regOwner" && i.value === o.company))); };
+    var set = function (k, v) { var i = el(k); i.value = v; mine[k] = i.value; i.classList.add("ai-guess"); };
+    var label = function (k) { return CARD.filter(function (c) { return c[0] === k; })[0][1]; };
+    var show = function (h) { box.innerHTML = h; };
+    var hand = function (ev) { if (ev.target.classList) { ev.target.classList.remove("ai-guess"); ev.target.__hand = true; } };
+    f.addEventListener("input", hand); f.addEventListener("change", hand);
+    function idle() {
+      tok++;
+      if (!auto()) { show(""); return; }
+      show('<span class="ai-note">✨ Take a clear, straight photo of the whole card – AI fills the boxes, you check and save.</span>' + (o.fresh().length || o.hasSaved ? '<div class="ai-chips"><button type="button" class="ai-chip" data-aiv="read">✨ Fill the boxes from the card photo</button></div>' : ""));
+    }
+    function read() {
+      if (!auto()) return;
+      var t = ++tok, l = o.fresh().slice(-3);
+      show('<span class="ai-wait"><i></i>✨ AI is reading the card…</span>');
+      (l.length ? Promise.resolve(l) : o.saved()).then(function (u) {
+        u = u.filter(Boolean).slice(-3);
+        if (!u.length) throw new Error("Take a photo of the card first.");
+        shot = u[0];
+        return call({ op: "vehcard", files: u });
+      }).then(function (r) {
+        if (t !== tok || !f.isConnected) return;
+        if (!r.v) throw new Error("Unknown request.");
+        if (!r.isCard) { show('<span class="ai-note bad">This doesn’t look like a registration card. Take the photo again, or type it.</span> <button type="button" class="ai-chip" data-aiv="read">↻ Try again</button>'); return; }
+        r.v.licPurpose = o.purposes[r.v.licPurpose] || "";
+        last = r;
+        var fuel = el("fuelType"), typeFree = free("type");
+        CARD.forEach(function (c) { var k = c[0]; if (r.v[k] && free(k)) set(k, r.v[k]); });
+        if (o.isNew && r.v.type && typeFree && !fuel.__hand) { fuel.value = /lorry|truck|bus|forklift/i.test(r.v.type) ? "diesel" : "petrol"; fuel.classList.add("ai-guess"); }
+        draw();
+      }).catch(function (x) {
+        if (t !== tok || !f.isConnected) return;
+        show('<span class="ai-note bad">' + e(/unknown request/i.test(x.message) ? "The AI server part is old – run EZ-server-update.bat once, then try again." : x.message) + '</span> <button type="button" class="ai-chip" data-aiv="read">↻ Try again</button>');
+      });
+    }
+    function draw() {
+      var v = last.v, warn = [], diff = [], none = [], today = A.today();
+      CARD.forEach(function (c) {
+        var k = c[0];
+        if (!v[k]) { if (!el(k).value && k !== "engineNo") none.push(c[1]); } else if (plain(el(k).value) !== plain(v[k])) diff.push(k);
+      });
+      var un = last.unsure.filter(function (k) { return v[k]; }).map(label);
+      if (un.length) warn.push("Hard to read – check well: <b>" + e(un.join(", ")) + "</b>");
+      if (v.chassis && !/^[A-HJ-NPR-Z0-9]{17}$/.test(v.chassis)) warn.push("Chassis no. is normally 17 letters / numbers without I, O, Q – this one has " + v.chassis.length + ". Compare it with the card.");
+      if (v.regExpiry && v.regExpiry < today) warn.push("This card expired on " + e(A.fmtDate(v.regExpiry)) + ".");
+      if (v.regIssued && (v.regIssued > today || (v.regExpiry && v.regExpiry <= v.regIssued))) warn.push("The issue date and expiry date don’t fit together – check both.");
+      o.vehicles().forEach(function (x) {
+        if (x.id === o.id) return;
+        if (v.plate && plain(x.plate).replace(/\D/g, "") === v.plate.replace(/\D/g, "")) warn.push("Plate " + e(v.plate) + " is already in the app: <b>" + e(x.plate + " " + (x.model || "")) + "</b>");
+        else if (v.chassis && plain(x.chassis) === plain(v.chassis)) warn.push("This chassis no. is already on <b>" + e(x.plate) + "</b>");
+      });
+      show((warn.length ? '<div class="banner warn">⚠ ' + warn.join("<br>⚠ ") + "</div>" : "") +
+        '<span class="ai-note">✨ Filled by AI – check the orange boxes. <b>Compare the plate, chassis no., policy no. and expiry date with the card.</b>' + (o.isNew ? " Fuel is not on the card – choose it yourself." : "") +
+        (none.length ? "<br>Not found on the photo: " + e(none.join(", ")) + "." : "") + (diff.length ? "<br>The card says something different – tap to use it:" : "") + '</span><div class="ai-chips">' +
+        diff.map(function (k) { return '<button type="button" class="ai-chip" data-aiv="use" data-k="' + k + '">' + e(label(k) + ": " + (/^reg(Expiry|Issued)$/.test(k) ? A.fmtDate(v[k]) : v[k])) + "</button>"; }).join("") +
+        '<button type="button" class="ai-chip add" data-aiv="open">🔍 Open the card</button><button type="button" class="ai-chip add" data-aiv="read">↻ Read again</button></div>');
+    }
+    box.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-aiv]"), a = b && b.getAttribute("data-aiv");
+      if (a === "read") read();
+      else if (a === "open") A.photoViewer(shot, "Registration card");
+      else if (a === "use") { set(b.getAttribute("data-k"), last.v[b.getAttribute("data-k")]); draw(); }
+    });
+    Z.card = function () { if (f.isConnected) idle(); };
+    idle();
+    return read;
+  }
+
   /** a customer's list → new items: every line with its own code, nothing saved before the tap */
   function reviewItems(r, cid) {
     var have = {}, seen = {}, skip = [], old = 0, twice = 0, rows = [];
@@ -297,7 +377,7 @@
     if (!Z.st) { load(); return h + '<div class="card empty">Loading…</div>'; }
     var s = Z.st;
     return h + '<div class="card stack ai-set">' + (Z.err ? '<div class="banner bad">' + e(Z.err) + ' <button type="button" class="link" data-ai="reload">Try again</button></div>' : "") +
-      '<p class="sub" style="margin:0">Goods IN and Item list: AI writes the description from the photo and reads packing lists. A person always checks and saves. The photos go to Anthropic (Claude) to be read.</p>' +
+      '<p class="sub" style="margin:0">Goods IN and Item list: AI writes the description from the photo and reads packing lists. Vehicles: AI reads the registration card. A person always checks and saves. The photos go to Anthropic (Claude) to be read.</p>' +
       (s.hasKey ? '<div class="spread"><b>Key</b><span class="chip ok">✓ Saved</span></div>' +
         '<div class="spread"><b>Used this month</b><span>' + (s.n || 0) + " times · about $" + (s.usd || 0).toFixed(2) + " of $" + s.cap + "</span></div>" +
         '<div class="as-fmts">' + WHO.map(function (w) { return '<button type="button" class="card as-fmt' + (s.who === w[0] ? " on" : "") + '" data-ai="who" data-v="' + w[0] + '"><b class="as-tt">' + w[1] + '</b><span class="as-tx">' + w[2] + '</span><span class="as-pick">' + (s.who === w[0] ? "✓ In use" : "Use this") + "</span></button>"; }).join("") + "</div>" +
@@ -346,5 +426,5 @@
     t.value = "";
     readList(f, t.getAttribute("data-cid") || "");
   });
-  window.EZAI = { on: on, autoBox: autoBox, photo: photo, listBox: listBox, itemBox: itemBox, itemWire: itemWire, card: card };
+  window.EZAI = { on: on, autoBox: autoBox, photo: photo, listBox: listBox, itemBox: itemBox, itemWire: itemWire, cardWire: cardWire, card: card };
 })();

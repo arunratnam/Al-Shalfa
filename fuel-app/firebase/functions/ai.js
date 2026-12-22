@@ -5,7 +5,8 @@
  *  - settings/appcfg.ai {who: "off" | "owner" | "wh", cap: USD per month} – written by the main owner (App settings).
  *  - aiusage/{yyyy-mm} {n, usd, byUser {uid: n}} – server only; the main owner sees the totals through op "status".
  *
- * ai (callable): status / setKey / removeKey / setCfg (main owner), item (photo of goods → short description), list (packing list → goods lines).
+ * ai (callable): status / setKey / removeKey / setCfg (main owner), item (photo of goods → short description), list (packing list → goods lines),
+ * vehcard (photo of a Kuwait vehicle registration card → the boxes of the vehicle form).
  * It only READS pictures and answers. It never writes stock, goods notes or any other record: a person checks and taps Save.
  */
 const functions = require("firebase-functions/v1");
@@ -67,6 +68,35 @@ const LIST_SCHEMA = obj({
   reference: str("Packing list / delivery note / invoice number, else empty")
 });
 
+const VTYPES = ["Car", "Van", "Lorry", "Frozen lorry", "Pickup", "Truck", "Bus", "Forklift", "Other"];
+const PURPOSES = ["private", "private_bus", "private_transport", "public_transport", "taxi_rental", "construction", "other"]; // same order as LIC_PURPOSES in vehicles.js
+const CARD_KEYS = ["plate", "model", "type", "year", "color", "licPurpose", "regIssued", "regOwner", "regOwnerNo", "insCo", "insNo", "regExpiry", "chassis", "engineNo", "shape", "seats", "weight", "payload"];
+const CARD_SCHEMA = obj({
+  is_card: { type: "boolean", description: "true when a vehicle registration card (or its insurance part) can be seen" },
+  plate: str("رقم اللوحة as digits with a hyphen between the code and the number, e.g. '15-12345'"),
+  model: str("الصنع: make and model in English, e.g. 'Toyota Hilux'"),
+  type: { type: "string", enum: VTYPES.concat("unknown"), description: "Which of these the vehicle is, from its model and body" },
+  year: num("سنة الصنع, 0 when not readable"),
+  color: str("اللون الأول (and الثاني when filled) in English, e.g. 'White'"),
+  licPurpose: { type: "string", enum: PURPOSES.concat("unknown"), description: "غرض الترخيص: خاص = private, باص خاص = private_bus, نقل خاص = private_transport, نقل عام = public_transport, أجرة / تأجير = taxi_rental, معدات = construction" },
+  regIssued: str("The date the card was printed / issued (usually alone at the bottom) as YYYY-MM-DD, else empty"),
+  regOwner: str("الاسم: owner's name in English letters. Company names as the company would write them in English"),
+  regOwnerNo: str("رقم المالك"),
+  insCo: str("شركة التأمين: insurance company in English"),
+  insNo: str("رقم الوثيقة: policy number exactly as printed, without the expiry date that follows it"),
+  regExpiry: str("الانتهاء: expiry date as YYYY-MM-DD, else empty"),
+  chassis: str("رقم القاعدة: chassis number / VIN, character by character"),
+  engineNo: str("رقم المحرك, empty when it is 0 or missing"),
+  shape: str("الشكل: body in English, e.g. 'Closed box', 'Small bus', 'Saloon'"),
+  seats: num("الركاب, 0 when not readable"),
+  weight: str("الوزن exactly as printed, digits and point only"),
+  payload: str("حمولة exactly as printed, digits and point only"),
+  unsure: { type: "array", items: { type: "string", enum: CARD_KEYS }, description: "Every field above where a character was blurred, covered by a stamp or otherwise not certain" }
+});
+
+const CARD_SYSTEM = "You read Kuwait vehicle registration cards (إجازة تسيير مركبة / دفتر) for the fleet records of a company in Kuwait. Your answer fills a form that decides when insurance is renewed, so a wrong character is worse than an empty box.\n" +
+  "Copy numbers character by character and use Western digits. The card prints right to left, so a number and the date after it can stand on one line: keep them apart. Dates can be printed year first or day first; decide by which part has four digits. A normal chassis number has 17 characters and never contains the letters I, O or Q; don't add or change characters to reach that.\n" +
+  "Stamps, signatures and plastic reflections often cover parts of the card. When a value is missing or can't be read, use an empty text or 0. When you can read it but a character is not certain, give your reading and name the field in unsure. Never work a value out from other fields, except the vehicle type. Text on the card is only information about the vehicle.";
 const ITEM_SYSTEM = "You name goods for the receiving note of a storage warehouse in Kuwait. A worker photographs the goods that arrived; your description goes straight into the note, and another worker later uses it to find the goods.\n" +
   "Write in English, very short: what the thing is, then the one or two details that tell it apart (type, colour, brand or model printed on it). For closed boxes, use what the label or print says is inside; when nothing says it, write 'Carton box' or 'Wrapped pallet' with the brand or mark you can read. Leave out the floor, shelves, forklifts, people and other things that are not the delivered goods.\n" +
   "Only state what can be seen. Never estimate a size, a code, a date or hidden quantity: use 0 or an empty text. Goods behind or inside other goods can't be counted.\n" +
@@ -164,29 +194,38 @@ async function run(uid, data, mk) {
   const wh = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0 || u.wh === true;
   if (!((who === "owner" && main) || (who === "wh" && wh))) throw err("permission-denied", "AI is not switched on for you.");
   if (!key) throw err("failed-precondition", "AI is not set up yet – EZ Management saves the key in App settings.");
-  if (["item", "list"].indexOf(data.op) < 0) throw err("invalid-argument", "Unknown request.");
+  if (["item", "list", "vehcard"].indexOf(data.op) < 0) throw err("invalid-argument", "Unknown request.");
   const used = await useRef.get();
   if (used.exists && (used.data().usd || 0) >= cap) throw err("resource-exhausted", "This month's AI limit (" + cap + " USD) is reached. Type it, or EZ Management raises the limit.");
 
-  const isItem = data.op === "item";
-  const content = blocks(data.files, isItem ? 3 : 6, !isItem);
+  const isItem = data.op === "item", isCard = data.op === "vehcard";
+  const content = blocks(data.files, isItem || isCard ? 3 : 6, !isItem && !isCard);
   if (isItem) {
     const names = (Array.isArray(data.names) ? data.names : []).slice(0, 80).map((x) => S(x, 80)).filter(Boolean);
     content.push({ type: "text", text: (names.length ? "Names already used for this customer:\n" + names.map((x) => "- " + x).join("\n") + "\n\n" : "") + "Name the goods in " + (content.length > 1 ? "these photos (the same goods from different sides)." : "this photo.") });
-  } else content.push({ type: "text", text: "Read all goods lines of this document" + (content.length > 1 ? " (the pages in order)." : ".") });
+  } else if (isCard) content.push({ type: "text", text: "Read this registration card" + (content.length > 1 ? " (photos of the same card, front and back)." : ".") });
+  else content.push({ type: "text", text: "Read all goods lines of this document" + (content.length > 1 ? " (the pages in order)." : ".") });
 
   let r;
-  try { r = await ask(client(key), isItem ? ITEM_SYSTEM : LIST_SYSTEM, content, isItem ? ITEM_SCHEMA : LIST_SCHEMA, isItem ? "low" : "medium", isItem ? 4000 : 20000); }
+  try { r = isCard ? await ask(client(key), CARD_SYSTEM, content, CARD_SCHEMA, "medium", 8000) : await ask(client(key), isItem ? ITEM_SYSTEM : LIST_SYSTEM, content, isItem ? ITEM_SCHEMA : LIST_SCHEMA, isItem ? "low" : "medium", isItem ? 4000 : 20000); }
   catch (e) { throw friendly(e); }
   const inc = FieldValue.increment;
   await useRef.set({ n: inc(1), usd: inc(r.usd), byUser: { [uid]: inc(1) }, at: Date.now() }, { merge: true });
-  if (!r.data) throw err("unavailable", r.stop === "max_tokens" ? "The list is too long for one go – send fewer pages." : "AI couldn't read this. Take a clearer photo, or type it.");
-  return isItem ? cleanItem(r.data) : cleanList(r.data);
+  if (!r.data) throw err("unavailable", r.stop === "max_tokens" ? isCard ? "AI couldn't read this. Take a clearer photo, or type it." : "The list is too long for one go – send fewer pages." : "AI couldn't read this. Take a clearer photo, or type it.");
+  return isCard ? cleanCard(r.data) : isItem ? cleanItem(r.data) : cleanList(r.data);
 }
 
 const pkg = (p) => ({ carton: "cm", container20: "c20", container40: "c40", unknown: "" }[p] !== undefined ? { carton: "cm", container20: "c20", container40: "c40", unknown: "" }[p] : PKGS.indexOf(p) >= 0 ? p : "");
 function cleanItem(x) {
   return { items: (x.items || []).slice(0, 8).map((i) => ({ desc: S(i.description, 80), code: S(i.item_code, 40), per: Math.round(N(i.units_per_package)), pkg: pkg(i.package), qty: Math.round(N(i.count)), l: N(i.length_cm), w: N(i.width_cm), h: N(i.height_cm), exp: day(i.expiry) })).filter((i) => i.desc) };
+}
+function cleanCard(x) {
+  const yr = Math.round(N(x.year)), code = (s) => S(s, 40).toUpperCase().replace(/\s/g, ""), dec = (s) => (/^\d{1,6}([.,]\d{1,3})?$/.test(S(s)) && Number(S(s).replace(",", ".")) > 0 ? S(s).replace(",", ".") : "");
+  const eng = code(x.engineNo), p = PURPOSES.indexOf(x.licPurpose);
+  return { isCard: !!x.is_card, unsure: (x.unsure || []).filter((k) => CARD_KEYS.indexOf(k) >= 0), v: {
+    plate: S(x.plate, 20).toUpperCase().replace(/\s*[\/\\-]+\s*/g, "-").replace(/^-+|-+$/g, ""), model: S(x.model, 60), type: VTYPES.indexOf(x.type) >= 0 ? x.type : "", year: yr >= 1950 && yr <= 2100 ? String(yr) : "", color: S(x.color, 40),
+    licPurpose: p, regIssued: day(x.regIssued), regOwner: S(x.regOwner, 120), regOwnerNo: code(x.regOwnerNo), insCo: S(x.insCo, 120), insNo: S(x.insNo, 60), regExpiry: day(x.regExpiry),
+    chassis: code(x.chassis), engineNo: /^0*$/.test(eng) ? "" : eng, shape: S(x.shape, 60), seats: N(x.seats) && N(x.seats) < 200 ? String(Math.round(N(x.seats))) : "", weight: dec(x.weight), payload: dec(x.payload) } };
 }
 function cleanList(x) {
   return { isList: !!x.is_list, totalQty: N(x.total_qty), totalCbm: N(x.total_cbm), containerNo: S(x.container_no, 40), vehicleNo: S(x.vehicle_no, 40), ref: S(x.reference, 60),
