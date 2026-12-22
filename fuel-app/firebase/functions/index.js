@@ -130,3 +130,6 @@ exports.quickmove = qm.quickmove;
 const wa = require("./whatsapp");
 exports.waHook = wa.waHook;
 exports.whatsapp = wa.whatsapp;
+
+// 8.9.153 AI (Claude API): reads photos of goods and packing lists for the Goods IN form; key only on the server
+exports.ai = require("./ai").ai;

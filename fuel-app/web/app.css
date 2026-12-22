@@ -3686,3 +3686,21 @@ button.cd-cs{font:inherit;cursor:pointer;width:100%}button.cd-cc{font:inherit;cu
 .wh-cbmtot input { font-size: 18px; font-weight: 700; }
 .wh-share { font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
 .wh-share b { color: var(--in-fg); background: var(--in-chip); padding: 2px 8px; border-radius: 999px; }
+
+/* 8.9.153 AI on Goods IN */
+.ai-box{margin-top:8px;font-size:13px}.ai-box:empty{display:none}
+.ai-note{color:var(--muted)}.ai-note.bad{color:var(--red,#c8102e)}
+.ai-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.ai-chips:empty{display:none}
+.ai-chip{border:1px solid #8b5cf6;background:rgba(139,92,246,.1);color:inherit;border-radius:999px;padding:8px 13px;font:600 13px/1.25 inherit;font-family:inherit;min-height:38px;text-align:start;cursor:pointer}
+.ai-chip:active{transform:scale(.97)}.ai-chip.add{border-style:dashed}
+.ai-wait{display:flex;align-items:center;gap:8px;font-weight:600}
+.ai-wait i{width:16px;height:16px;flex:none;border-radius:50%;border:2.5px solid rgba(139,92,246,.25);border-top-color:#8b5cf6;animation:aispin .8s linear infinite}
+@keyframes aispin{to{transform:rotate(1turn)}}
+input.ai-in{box-shadow:0 0 0 3px rgba(139,92,246,.35);transition:box-shadow .4s}
+.card.ai-list{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-inline-start:4px solid #8b5cf6;margin-bottom:12px}
+.ai-list b{display:block}.ai-list span{font-size:13px;color:var(--muted)}
+.ai-lines{max-height:46vh;overflow:auto;margin:10px 0}
+.ai-line{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)}
+.ai-line input{width:20px;height:20px;flex:none;margin-top:2px}.ai-line b,.ai-line small,.ai-line em{display:block;overflow-wrap:anywhere}
+.ai-line small{color:var(--muted);font-size:13px}.ai-line em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red,#c8102e)}
+@media (prefers-reduced-motion:reduce){.ai-wait i{animation-duration:3s}}

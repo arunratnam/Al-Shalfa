@@ -489,6 +489,7 @@
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
       driverField(m, isIn) + "</div></div>" +
       '<div class="section-title"><h2>Goods</h2><span class="sub" style="margin:0;font-size:12.5px">Sizes in cm · CBM is worked out for you, or type the CBM</span></div>' +
+      (isIn && window.EZAI ? EZAI.listBox() : "") +
       '<div id="wh-items" class="stack">' + (m.items || []).map(itemRow).join("") + "</div>" +
       '<datalist id="wh-locs">' + knownLocs().map(function (l) { return '<option value="' + e(l) + '">'; }).join("") + "</datalist>" +
       (isIn ? '<button type="button" class="btn" data-wa="item-add">+ Add line</button>' + shelfCard(m)
@@ -2426,7 +2427,7 @@
       if (lfiles.length > lroom) A.toast("Up to " + MAX_LINE_PHOTOS + " photos for each item");
       lfiles.slice(0, Math.max(0, lroom)).reduce(function (ch, f) {
         return ch.then(function () { return A.compressImage(f, 1280, 300000).then(function (d) { lp.add.push(d); drawLinePhotos(lkey); }); });
-      }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
+      }, Promise.resolve()).then(function () { if (window.EZAI && lroom > 0) EZAI.photo(lkey, lp.add); }).catch(function (x) { A.toast(x.message); });
       t.value = "";
       return;
     }
@@ -2500,7 +2501,27 @@
 
   // ------------------------------------------------------------------ registration
 
-  window.EZWh = { shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
+  /** 8.9.153 (AI): goods lines from outside the form – the first empty line is replaced */
+  function addLines(list) {
+    var box = document.getElementById("wh-items");
+    if (!box) return;
+    Array.prototype.forEach.call(box.querySelectorAll(".wh-item"), function (r) {
+      var d = W.lph[r.getAttribute("data-key")] || { keep: [], add: [] };
+      var used = Array.prototype.some.call(r.querySelectorAll("input[data-k], textarea[data-k]"), function (i) { return i.type === "checkbox" ? i.checked : i.type !== "hidden" && i.value.trim(); });
+      if (!used && !d.keep.length && !d.add.length) r.remove();
+    });
+    box.insertAdjacentHTML("beforeend", list.map(itemRow).join(""));
+    updateTotals();
+  }
+  /** the goods names already used for a customer (newest first), so AI writes the same item the same way */
+  function custNames(cid) {
+    var seen = {}, out = [];
+    if (cid) W.moves.filter(function (m) { return m.customerId === cid && m.type === "in"; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).forEach(function (m) {
+      (m.items || []).forEach(function (it) { var k = String(it.desc || "").trim(), l = k.toLowerCase(); if (k && !seen[l] && out.length < 80) { seen[l] = 1; out.push(k); } });
+    });
+    return out;
+  }
+  window.EZWh = { aiCfg: function () { return W.aiCfg; }, addLines: addLines, custNames: custNames, touch: function () { updateTotals(); }, linePhotos: function (k) { return (W.lph[k] || { add: [] }).add; }, shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {
@@ -2591,7 +2612,9 @@
         var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
         W.shelfMax = Number(d.shelfMax) > 0 ? Number(d.shelfMax) : 8; // 8.9.15 CBM limit per shelf / pallet
         W.mfgOn = d.mfg === true; // 8.9.29 MFG date box only when EZ Management turns it on (App settings)
-        if (f !== W.fmt || im !== W.itemsMode) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
+        var ai = JSON.stringify(d.ai || {}), aiNew = ai !== JSON.stringify(W.aiCfg || {}); // 8.9.153 AI on / off (App settings)
+        W.aiCfg = d.ai || {};
+        if (f !== W.fmt || im !== W.itemsMode || aiNew) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
       }, function () {}));
       add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; });
       add(A.S.db().collection("jobs").onSnapshot(function (s) { W.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); }, function () {}));
