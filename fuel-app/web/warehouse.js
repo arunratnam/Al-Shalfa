@@ -476,6 +476,7 @@
         (dr.photosLost ? ". ⚠ " + A.plural(dr.photosLost, "photo") + " did not fit on the phone – take them again" : "") +
         '.</span><button type="button" class="link" data-wa="draft-drop">Start fresh</button></div>' : "") +
       '<p class="sub wh-autosave">💾 Saved on this phone as you type – if the app closes, open Goods ' + (isIn ? "IN" : "OUT") + ' again and it comes back.</p>' +
+      (isIn && window.EZAI ? EZAI.autoBox() : "") +
       '<form id="wh-form" class="stack" novalidate data-dk="' + e(dk) + '" data-type="' + type + '"' + (id ? ' data-id="' + e(id) + '"' : "") + (schedId ? ' data-sched="' + e(schedId) + '"' : "") + ">" +
       '<div class="card stack"><div class="grid2">' + A.field("date", "Date", "date", m.date, "required") + A.field("time", "Time", "time", m.time || "", "") + "</div>" +
       '<div class="field" data-f="warehouse"><label for="f-warehouse">Warehouse</label><select id="f-warehouse" name="warehouse">' +

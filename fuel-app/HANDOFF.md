@@ -2,7 +2,7 @@
 
 Takeover plan for a new person / AI: `fuel-app/TAKEOVER.md`. Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
-**Newest (2026-12-22): 8.9.154 AI on Goods IN** (photo → description, packing-list reader; details in CLAUDE.md). Waiting on the owner: run EZ-server-update.bat, Claude API key + credit from platform.claude.com, paste it in App settings → AI, try it with real goods, management's OK for customer data.
+**Newest (2026-12-22): 8.9.155 AI on Goods IN** (photo → description, packing-list reader; details in CLAUDE.md). Waiting on the owner: run EZ-server-update.bat, Claude API key + credit from platform.claude.com, paste it in App settings → AI, try it with real goods, management's OK for customer data.
 
 ## 1. Branch and where the app runs
 

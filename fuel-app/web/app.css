@@ -3705,3 +3705,11 @@ input.ai-in{box-shadow:0 0 0 3px rgba(139,92,246,.35);transition:box-shadow .4s}
 .ai-line small{color:var(--muted);font-size:13px}.ai-line em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red,#c8102e)}
 @media (prefers-reduced-motion:reduce){.ai-wait i{animation-duration:3s}}
 input.ai-guess{border-color:#d97706;box-shadow:0 0 0 2px rgba(217,119,6,.25)}
+.card.ai-list.off{display:none}
+.card.ai-auto{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;padding:14px 16px;cursor:pointer}
+.ai-auto.on{border-color:#8b5cf6;background:linear-gradient(90deg,rgba(139,92,246,.14),transparent),var(--card,transparent)}
+.ai-auto b,.ai-auto small{display:block}.ai-auto small{color:var(--muted);font-size:13px;margin-top:2px}
+.ai-auto input{appearance:none;-webkit-appearance:none;flex:none;width:54px;height:32px;min-height:0;margin:0;padding:0;border:0;border-radius:99px;background:#9aa3ae;position:relative;cursor:pointer;transition:background .2s}
+.ai-auto input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
+.ai-auto input:checked{background:#8b5cf6}.ai-auto input:checked::after{transform:translateX(22px)}
+.ai-auto input:focus-visible{outline:3px solid rgba(139,92,246,.5);outline-offset:2px}

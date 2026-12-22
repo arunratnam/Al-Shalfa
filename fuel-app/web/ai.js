@@ -10,6 +10,27 @@
   function e(s) { return A.esc(s); }
   function cfg() { return (window.EZWh && EZWh.aiCfg && EZWh.aiCfg()) || {}; }
   function on() { app(); var w = cfg().who; return !!(A && A.S && A.S.callFn && ((w === "owner" && A.isMainOwner()) || (w === "wh" && A.hasWh()))); }
+  // 8.9.155 (owner): "Auto" tick at the top of Goods IN – ticked = AI works, unticked = manual, no AI at all. Remembered per person on this phone; starts unticked.
+  function autoKey() { return "ezstaff-ai-auto-" + ((A.st.user && A.st.user.uid) || ""); }
+  function auto() { try { return on() && localStorage.getItem(autoKey()) === "1"; } catch (x) { return false; } }
+  function autoTxt(a) { return a ? "ON – take the photo, AI writes the name and quantity" : "OFF – manual, you type everything"; }
+  function autoBox() {
+    if (!on()) return "";
+    var a = auto();
+    return '<label class="card ai-auto' + (a ? " on" : "") + '"><span><b>✨ Auto (AI)</b><small>' + autoTxt(a) + '</small></span><input type="checkbox" role="switch" data-ai-auto' + (a ? " checked" : "") + "></label>";
+  }
+  function setAuto(t) {
+    var a = t.checked, box = t.closest(".ai-auto");
+    try { localStorage.setItem(autoKey(), a ? "1" : "0"); } catch (x) { /* storage full: stays as before */ }
+    box.classList.toggle("on", a);
+    box.querySelector("small").textContent = autoTxt(a);
+    var l = document.querySelector(".ai-list");
+    if (l) l.classList.toggle("off", !a);
+    Array.prototype.forEach.call(document.querySelectorAll(".wh-item"), function (row) {
+      if (!a) { row.__aiTok = (row.__aiTok || 0) + 1; row.__aiBusy = false; var b = row.querySelector(".ai-box"); if (b) b.innerHTML = ""; } // an answer still on its way is thrown away
+      else if (!inp(row, "desc").readOnly && EZWh.linePhotos(row.getAttribute("data-key")).length) again(row);
+    });
+  }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function call(o) {
     return A.S.callFn("ai", o).catch(function (x) { throw x.noServer ? new Error("The AI server part is not installed yet (EZ-server-update.bat).") : /^internal$/i.test(x.message) ? new Error("AI didn't answer. Try again, or type it.") : x; });
@@ -26,7 +47,7 @@
   /** Called by warehouse.js after a photo was added to a Goods IN line. */
   function photo(key, photos) {
     var row = rowOf(key);
-    if (!on() || !row || !photos.length || document.getElementById("wh-form").getAttribute("data-type") === "out") return;
+    if (!auto() || !row || !photos.length || document.getElementById("wh-form").getAttribute("data-type") === "out") return;
     var d = inp(row, "desc");
     if (d.readOnly) return; // picked from the item list
     if (d.value.trim() && d.value !== row.__ai) { again(row); return; } // typed by the person: only offer
@@ -78,7 +99,7 @@
 
   // ------------------------------------------------------------------ 2. packing list → goods lines
   function listBox() {
-    return on() ? '<div class="card ai-list"><div><b>✨ Read a packing list</b><span>Photo or PDF – AI fills the goods lines, you check them.</span></div><div class="row">' +
+    return on() ? '<div class="card ai-list' + (auto() ? "" : " off") + '"><div><b>✨ Read a packing list</b><span>Photo or PDF – AI fills the goods lines, you check them.</span></div><div class="row">' +
       '<label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-ai-file hidden></label>' +
       '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf" multiple data-ai-file hidden></label></div></div>' : "";
   }
@@ -206,10 +227,11 @@
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
+    if (t.hasAttribute && t.hasAttribute("data-ai-auto")) { setAuto(t); return; }
     if (!t.hasAttribute || !t.hasAttribute("data-ai-file") || !t.files.length) return;
     var f = Array.prototype.slice.call(t.files);
     t.value = "";
     readList(f);
   });
-  window.EZAI = { on: on, photo: photo, listBox: listBox, card: card };
+  window.EZAI = { on: on, autoBox: autoBox, photo: photo, listBox: listBox, card: card };
 })();
