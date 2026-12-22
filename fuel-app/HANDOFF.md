@@ -2,7 +2,7 @@
 
 Takeover plan for a new person / AI: `fuel-app/TAKEOVER.md`. Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
-**Newest (2026-12-22): 8.9.155 AI on Goods IN** (photo → description, packing-list reader; details in CLAUDE.md). Waiting on the owner: run EZ-server-update.bat, Claude API key + credit from platform.claude.com, paste it in App settings → AI, try it with real goods, management's OK for customer data.
+**Newest (2026-12-22): 8.9.155 AI on Goods IN** (photo → description, packing-list reader; details in CLAUDE.md). **AI set up 2026-12-22:** server deployed by the owner (function `ai` created, rules released), Claude Console organization with $20 prepaid credit (auto-reload off, credit expires after 1 year), API key named EZ-STORAGES (never expires, linked to the owner's console login: AI stops if that key or login is removed) saved in App settings → AI, mode **Only me**, limit $20 a month. Owner's first try: "Successful". Next: he tries 5–10 real items and a packing list, management's OK for customer data, then switch to Warehouse team.
 
 ## 1. Branch and where the app runs
 
