@@ -13,17 +13,17 @@
   // 8.9.155 (owner): "Auto" tick at the top of Goods IN – ticked = AI works, unticked = manual, no AI at all. Remembered per person on this phone; starts unticked.
   function autoKey() { return "ezstaff-ai-auto-" + ((A.st.user && A.st.user.uid) || ""); }
   function auto() { try { return on() && localStorage.getItem(autoKey()) === "1"; } catch (x) { return false; } }
-  function autoTxt(a) { return a ? "ON – take the photo, AI writes the name and quantity" : "OFF – manual, you type everything"; }
-  function autoBox() {
+  function autoTxt(a, items) { return !a ? "OFF – manual, you type everything" : items ? "ON – tap + Add item and take the photo, AI fills it" : "ON – take the photo, AI writes the name and quantity"; }
+  function autoBox(kind) {
     if (!on()) return "";
     var a = auto();
-    return '<label class="card ai-auto' + (a ? " on" : "") + '"><span><b>✨ Auto (AI)</b><small>' + autoTxt(a) + '</small></span><input type="checkbox" role="switch" data-ai-auto' + (a ? " checked" : "") + "></label>";
+    return '<label class="card ai-auto' + (a ? " on" : "") + '"><span><b>✨ Auto (AI)</b><small>' + autoTxt(a, kind) + '</small></span><input type="checkbox" role="switch" data-ai-auto' + (kind ? '="items"' : "") + (a ? " checked" : "") + "></label>";
   }
   function setAuto(t) {
     var a = t.checked, box = t.closest(".ai-auto");
     try { localStorage.setItem(autoKey(), a ? "1" : "0"); } catch (x) { /* storage full: stays as before */ }
     box.classList.toggle("on", a);
-    box.querySelector("small").textContent = autoTxt(a);
+    box.querySelector("small").textContent = autoTxt(a, t.getAttribute("data-ai-auto"));
     var l = document.querySelector(".ai-list");
     if (l) l.classList.toggle("off", !a);
     Array.prototype.forEach.call(document.querySelectorAll(".wh-item"), function (row) {
@@ -98,10 +98,11 @@
   }
 
   // ------------------------------------------------------------------ 2. packing list → goods lines
-  function listBox() {
-    return on() ? '<div class="card ai-list' + (auto() ? "" : " off") + '"><div><b>✨ Read a packing list</b><span>Photo or PDF – AI fills the goods lines, you check them.</span></div><div class="row">' +
-      '<label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-ai-file hidden></label>' +
-      '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf" multiple data-ai-file hidden></label></div></div>' : "";
+  function listBox(cid) {
+    var at = cid ? ' data-cid="' + e(cid) + '"' : "";
+    return on() ? '<div class="card ai-list' + (auto() ? "" : " off") + '"><div>' + (cid ? "<b>✨ Read an item list</b><span>Photo or PDF of the customer’s list – AI makes the items, you check and save.</span>" : "<b>✨ Read a packing list</b><span>Photo or PDF – AI fills the goods lines, you check them.</span>") + '</div><div class="row">' +
+      '<label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-ai-file' + at + ' hidden></label>' +
+      '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf" multiple data-ai-file' + at + ' hidden></label></div></div>' : "";
   }
   function asUrl(f) {
     if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return A.compressImage(f, 2200, 1400000);
@@ -113,20 +114,21 @@
       r.readAsDataURL(f);
     });
   }
-  function readList(files) {
+  function readList(files, cid) {
     if (Z.busy) return;
     if (files.length > 6) { A.toast("Up to 6 pages at one time"); return; }
     Z.busy = true;
-    var form = document.getElementById("wh-form"), body, close, gone = false;
-    A.sheet('<h2>✨ Packing list</h2><div class="ai-body"><p class="ai-wait"><i></i>AI is reading the list… this can take up to a minute.</p><div class="btn-row"><button class="btn" data-close>Cancel</button></div></div>',
+    var form = cid ? document.body : document.getElementById("wh-form"), body, close, gone = false;
+    A.sheet('<h2>✨ ' + (cid ? "Item list" : "Packing list") + '</h2><div class="ai-body"><p class="ai-wait"><i></i>AI is reading the list… this can take up to a minute.</p><div class="btn-row"><button class="btn" data-close>Cancel</button></div></div>',
       function (el, c) { body = el.querySelector(".ai-body"); close = c; });
     Promise.all(files.map(asUrl)).then(function (u) { return call({ op: "list", files: u }); }).then(function (r) {
       Z.busy = false;
       gone = !body.isConnected || !form.isConnected;
       if (gone) return;
-      if (!r.lines.length) throw new Error(r.isList ? "AI couldn't read any goods line. Take a clearer photo, from straight above." : "This doesn't look like a packing list.");
-      Z.list = { r: r, close: close };
-      body.innerHTML = review(r);
+      if (!r.lines.length) throw new Error(r.isList ? "AI couldn't read any goods line. Take a clearer photo, from straight above." : "This doesn't look like a list of goods.");
+      if (cid && r.lines[0].name === undefined) throw new Error("The AI server part is old – run EZ-server-update.bat once, then try again.");
+      Z.list = { r: r, close: close, cid: cid };
+      body.innerHTML = cid ? reviewItems(r, cid) : review(r);
     }).catch(function (x) {
       Z.busy = false;
       if (body.isConnected) body.innerHTML = '<div class="banner bad">' + e(x.message) + '</div><div class="btn-row"><button class="btn" data-close>Close</button></div>';
@@ -172,6 +174,115 @@
     A.toast(A.plural(pick.length, "line") + " added – count the real goods, then save");
   }
 
+  // ------------------------------------------------------------------ 3. Item list (8.9.156, owner: "we need here also the auto option")
+  function norm(c) { return String(c || "").trim().toUpperCase().replace(/\s+/g, "-"); }
+  /** one of our own shelf labels in the photo is not the item's barcode */
+  function shelf(s) { return !!(window.EZLocs && EZLocs.meta("", s)); }
+  function same(a, b) { return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase(); }
+  /** top of the "New item" sheet while Auto is on */
+  function itemBox() {
+    return auto() ? '<div class="ai-item"><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Photo of the item<input type="file" accept="image/*" capture="environment" data-ai-item hidden></label>' +
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-ai-item hidden></label></div><div class="ai-box" aria-live="polite"><span class="ai-note">✨ Take the photo with the label in view – AI fills the boxes, you check and save.</span></div></div>' : "";
+  }
+  function itemWire(f, cid) {
+    var box = f.querySelector(".ai-item .ai-box"), tok = 0, mine = {}, files = [], chips = {};
+    if (!box) return;
+    var el = function (k) { return f.querySelector('[name="' + k + '"]'); };
+    // fills only an empty box, or one that still holds what AI wrote before – never what the person typed
+    var free = function (k) { var i = el(k); return k === "pkg" ? i.value === (mine.pkg || "cm") && !i.__hand : !i.value.trim() || i.value === mine[k]; };
+    var put = function (k, v) {
+      if (!v || !free(k)) return false;
+      var i = el(k); i.value = v; mine[k] = i.value; i.classList.add("ai-guess");
+      return true;
+    };
+    f.addEventListener("input", function (ev) { if (ev.target.classList) ev.target.classList.remove("ai-guess"); });
+    el("pkg").addEventListener("change", function () { this.__hand = true; this.classList.remove("ai-guess"); });
+    function show(h) { box.innerHTML = h; }
+    function readNow() {
+      var t = ++tok, l = files.slice(0, 3);
+      show('<span class="ai-wait"><i></i>✨ AI is looking at the photo…</span>');
+      Promise.all([
+        Promise.all(l.map(function (x) { return A.compressImage(x, 1568, 450000); })).then(function (u) { return call({ op: "item", files: u, names: EZWh.custItems(cid, true).map(function (x) { return x.name; }).slice(0, 80) }); }),
+        // the barcode is read by the scanner in the phone (exact), not by AI
+        window.EZScan && EZScan.readFile ? Promise.all(l.map(EZScan.readFile)) : []
+      ]).then(function (a) {
+        if (t !== tok || !f.isConnected) return;
+        var it = (a[0].items || [])[0], more = (a[0].items || []).slice(1);
+        var bar = a[1].map(function (s) { return String(s || "").split(/\s*\|\s*|[\r\n]+/)[0].trim(); }).filter(function (s) { return s && s.length <= 60 && !/^https?:/i.test(s) && (EZScan.parse(s) || {}).kind !== "pid" && !shelf(s); })[0] || "";
+        var all = EZWh.custItems(cid, true), h = [], warn = [];
+        if (!it && !bar) { show('<span class="ai-note">AI is not sure what this is – please type it.</span> <button type="button" class="ai-chip" data-aii="again">↻ Try again</button>'); return; }
+        it = it || { desc: "" };
+        put("name", it.desc); put("code", norm(it.code)); put("barcode", bar); put("pkg", it.pkg); put("per", it.per > 1 ? it.per : "");
+        if (it.l && it.w && it.h && free("l") && free("w") && free("h")) { put("l", it.l); put("w", it.w); put("h", it.h); }
+        all.forEach(function (x) {
+          if ((it.code && norm(x.code) === norm(it.code)) || (bar && same(x.barcode, bar)) || (it.desc && same(x.name, it.desc))) warn.push(x.code + " · " + x.name);
+        });
+        chips = { bar: norm(bar).slice(0, 40), next: EZWh.nextCode(cid), code: norm(it.code), name: it.desc };
+        if (chips.name && el("name").value !== chips.name) h.push('<button type="button" class="ai-chip" data-aii="name">Use “' + e(chips.name) + "”</button>");
+        if (chips.code && el("code").value !== chips.code) h.push('<button type="button" class="ai-chip" data-aii="code">Code ' + e(chips.code) + "?</button>");
+        if (!el("code").value) {
+          if (chips.bar) h.push('<button type="button" class="ai-chip" data-aii="bar">Use the barcode as the code</button>');
+          h.push('<button type="button" class="ai-chip" data-aii="next">Use the next number: ' + e(chips.next) + "</button>");
+        }
+        if (it.exp && !el("fefo").checked) h.push('<button type="button" class="ai-chip" data-aii="fefo">An expiry date is printed – switch on FEFO</button>');
+        show((warn.length ? '<div class="banner warn">⚠ Looks like it is already on the list: <b>' + e(warn.slice(0, 3).join(", ")) + "</b></div>" : "") +
+          '<span class="ai-note">✨ Filled by AI – check the orange boxes.' + (more.length ? " Also in the photo: " + e(more.map(function (x) { return x.desc; }).join(", ")) + "." : "") + (el("code").value ? "" : " <b>No item code seen – type it, or tap:</b>") +
+          '</span><div class="ai-chips">' + h.join("") + "</div>");
+      }).catch(function (x) {
+        if (t === tok && f.isConnected) show('<span class="ai-note bad">' + e(x.message) + '</span> <button type="button" class="ai-chip" data-aii="again">↻ Try again</button>');
+      });
+    }
+    f.addEventListener("change", function (ev) {
+      var i = ev.target;
+      if (!i.hasAttribute || !i.hasAttribute("data-ai-item") || !i.files.length) return;
+      files = Array.prototype.slice.call(i.files, 0, 3); i.value = "";
+      readNow();
+    });
+    box.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-aii]"), a = b && b.getAttribute("data-aii");
+      if (!a) return;
+      if (a === "again") { readNow(); return; }
+      if (a === "fefo") el("fefo").checked = true;
+      else if (a === "name") el("name").value = mine.name = chips.name;
+      else { el("code").value = mine.code = chips[a]; Array.prototype.forEach.call(box.querySelectorAll('[data-aii="bar"],[data-aii="next"],[data-aii="code"]'), function (x) { x.remove(); }); }
+      b.remove();
+    });
+  }
+  /** a customer's list → new items: every line with its own code, nothing saved before the tap */
+  function reviewItems(r, cid) {
+    var have = {}, seen = {}, skip = [], old = 0, twice = 0, rows = [];
+    EZWh.custItems(cid, true).forEach(function (x) { have[norm(x.code)] = x; });
+    r.lines.forEach(function (l) { if (l.code) skip.push(norm(l.code)); });
+    r.lines.forEach(function (l, i) {
+      var c = norm(l.code), key = c || "n:" + l.name.toLowerCase(), f = [], own = !!c, ex = have[c];
+      if (seen[key]) { twice++; return; } // the same item on two lines of a packing list = one item
+      seen[key] = 1;
+      if (!c) ex = EZWh.custItems(cid, true).filter(function (x) { return same(x.name, l.name); })[0];
+      if (ex) { old++; rows.push('<div class="ai-line done"><span><b>' + e(ex.code + " · " + ex.name) + "</b><small>✓ Already on the list</small></span></div>"); return; }
+      if (!c) { c = EZWh.nextCode(cid, skip); skip.push(c); }
+      if (!own) f.push("no code on the paper – " + c + " is only our next number");
+      if (l.unsure) f.push("hard to read");
+      if (!l.name) f.push("no name");
+      rows.push('<div class="ai-line it' + (f.length ? " chk" : "") + '" data-ai-r="' + i + '"><input type="checkbox" aria-label="Add this item"' + (l.name ? " checked" : "") + '><span><span class="ai-two"><input data-r="code" aria-label="Item code" autocapitalize="characters" autocomplete="off" maxlength="40" class="' + (own ? "" : "ai-guess") + '" value="' + e(c) + '"><input data-r="name" aria-label="Item name" autocomplete="off" value="' + e(l.name) + '"></span><small>' +
+        e([l.pkg ? EZWh.pkgName(l.pkg) : "package: Other", l.per > 1 ? l.per + " in each" : "", l.l && l.w && l.h ? l.l + " × " + l.w + " × " + l.h + " cm" : "", l.exp ? "FEFO (has an expiry date)" : ""].filter(Boolean).join(" · ")) +
+        "</small>" + (f.length ? "<em>⚠ " + e(f.join(" · ")) + "</em>" : "") + "</span></div>");
+    });
+    var n = rows.length - old;
+    return '<p class="sub">' + A.plural(n, "new item") + (old ? " · " + old + " already on the list" : "") + (twice ? " · " + twice + " repeated lines left out" : "") + ". Check the codes and names with the paper. This adds no stock.</p>" +
+      '<div class="ai-lines">' + rows.join("") + '</div><div class="banner bad" data-ai-msg hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button>' + (n ? '<button type="button" class="btn primary" data-ai="saveitems">Save the ticked items</button>' : "") + "</div>";
+  }
+  function saveItems(btn) {
+    var s = Z.list, body = btn.closest(".ai-body"), msg = body.querySelector("[data-ai-msg]");
+    var pick = Array.prototype.filter.call(body.querySelectorAll("[data-ai-r]"), function (x) { return x.querySelector("input[type=checkbox]").checked; }).map(function (x) {
+      var l = s.r.lines[Number(x.getAttribute("data-ai-r"))], g = function (k) { return x.querySelector('[data-r="' + k + '"]').value; };
+      return { code: g("code"), name: g("name"), pkg: l.pkg, per: l.per, l: l.l && l.w && l.h ? l.l : 0, w: l.l && l.w && l.h ? l.w : 0, h: l.l && l.w && l.h ? l.h : 0, fefo: !!l.exp };
+    });
+    if (!pick.length) { A.toast("Tick at least one item"); return; }
+    btn.disabled = true; msg.hidden = true;
+    EZWh.addItems(s.cid, pick).then(function () { s.close(); Z.list = null; A.toast(A.plural(pick.length, "item") + " saved"); })
+      .catch(function (x) { btn.disabled = false; msg.hidden = false; msg.textContent = x.message; });
+  }
+
   // ------------------------------------------------------------------ App settings card (main EZ Management account)
   function load() {
     if (Z.loading) return;
@@ -185,7 +296,7 @@
     if (!Z.st) { load(); return h + '<div class="card empty">Loading…</div>'; }
     var s = Z.st;
     return h + '<div class="card stack ai-set">' + (Z.err ? '<div class="banner bad">' + e(Z.err) + ' <button type="button" class="link" data-ai="reload">Try again</button></div>' : "") +
-      '<p class="sub" style="margin:0">Goods IN: AI writes the description from the photo and reads packing lists. A person always checks and saves. The photos go to Anthropic (Claude) to be read.</p>' +
+      '<p class="sub" style="margin:0">Goods IN and Item list: AI writes the description from the photo and reads packing lists. A person always checks and saves. The photos go to Anthropic (Claude) to be read.</p>' +
       (s.hasKey ? '<div class="spread"><b>Key</b><span class="chip ok">✓ Saved</span></div>' +
         '<div class="spread"><b>Used this month</b><span>' + (s.n || 0) + " times · about $" + (s.usd || 0).toFixed(2) + " of $" + s.cap + "</span></div>" +
         '<div class="as-fmts">' + WHO.map(function (w) { return '<button type="button" class="card as-fmt' + (s.who === w[0] ? " on" : "") + '" data-ai="who" data-v="' + w[0] + '"><b class="as-tt">' + w[1] + '</b><span class="as-tx">' + w[2] + '</span><span class="as-pick">' + (s.who === w[0] ? "✓ In use" : "Use this") + "</span></button>"; }).join("") + "</div>" +
@@ -203,6 +314,7 @@
     if (!el || !app()) return;
     var a = el.getAttribute("data-ai"), row = el.closest(".wh-item");
     if (a === "use") { useList(el); return; }
+    if (a === "saveitems") { saveItems(el); return; }
     if (a === "reload") { load(); return; }
     if (a === "who") { if (Z.st.who !== el.getAttribute("data-v")) setting({ op: "setCfg", who: el.getAttribute("data-v"), cap: Z.st.cap }, "Saved", el); return; }
     if (a === "cap") { setting({ op: "setCfg", who: Z.st.who, cap: Number(document.getElementById("ai-cap").value) }, "Monthly limit saved", el); return; }
@@ -231,7 +343,7 @@
     if (!t.hasAttribute || !t.hasAttribute("data-ai-file") || !t.files.length) return;
     var f = Array.prototype.slice.call(t.files);
     t.value = "";
-    readList(f);
+    readList(f, t.getAttribute("data-cid") || "");
   });
-  window.EZAI = { on: on, autoBox: autoBox, photo: photo, listBox: listBox, card: card };
+  window.EZAI = { on: on, autoBox: autoBox, photo: photo, listBox: listBox, itemBox: itemBox, itemWire: itemWire, card: card };
 })();

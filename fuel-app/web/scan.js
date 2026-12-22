@@ -97,6 +97,15 @@
       o.start(); o.stop(SC.ac.currentTime + (ok ? 0.13 : 0.31));
     } catch (er) {}
   }
+  /** 8.9.156 barcode / QR text in a photo file ("" when there is none) – used by the item sheet's AI photo */
+  function readFile(f) {
+    return new Promise(function (ok) {
+      var img = new Image(), done = function (t) { URL.revokeObjectURL(img.src); ok(t || ""); };
+      img.onload = function () { detector().then(function (read) { return read(img); }).then(done, function () { done(""); }); };
+      img.onerror = function () { done(""); };
+      img.src = URL.createObjectURL(f);
+    });
+  }
   function loadJsQR() {
     if (window.jsQR) return Promise.resolve(window.jsQR);
     if (SC.jsqr) return SC.jsqr;
@@ -1047,7 +1056,7 @@
     return doc.output("blob");
   }
 
-  window.EZScan = { zebraBox: zebraBox, zebraWire: function (b, k, g, c) { A = window.EZApp; return zebraWire(b, k, g, c); }, expand: expand, locLabels: function (w, c) { A = window.EZApp; return locLabels(w, c); }, zpl: zpl, itemLabels: itemLabels, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
+  window.EZScan = { readFile: readFile, zebraBox: zebraBox, zebraWire: function (b, k, g, c) { A = window.EZApp; return zebraWire(b, k, g, c); }, expand: expand, locLabels: function (w, c) { A = window.EZApp; return locLabels(w, c); }, zpl: zpl, itemLabels: itemLabels, open: open, pidOf: pidOf, close: close, parse: parse, url: url, labels: labels, qrSvg: qrSvg, qrPdf: qrPdf };
 
   (window.EZModules = window.EZModules || []).push({
     pages: {

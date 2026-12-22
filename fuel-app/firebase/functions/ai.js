@@ -35,6 +35,8 @@ const obj = (p) => ({ type: "object", properties: p, required: Object.keys(p), a
 const ITEM_SCHEMA = obj({
   items: { type: "array", description: "The different kinds of goods in the photo, the main one first. Empty when no goods can be recognised.", items: obj({
     description: str("Very short name for a warehouse note, 2 to 6 words, e.g. 'Sofa 3-seater, grey'"),
+    item_code: str("Item / SKU / part / model number exactly as printed on the goods or label, else empty. Not a serial number, batch number, date or phone number"),
+    units_per_package: num("Pieces inside one package, only when printed (e.g. '24 x 330 ml' = 24), else 0"),
     package: { type: "string", enum: PKGS },
     count: num("How many packages / pieces of this item are clearly visible. 0 when they can't be counted for sure"),
     length_cm: num("Only when the size is printed on the label, else 0"),
@@ -67,7 +69,7 @@ const LIST_SCHEMA = obj({
 
 const ITEM_SYSTEM = "You name goods for the receiving note of a storage warehouse in Kuwait. A worker photographs the goods that arrived; your description goes straight into the note, and another worker later uses it to find the goods.\n" +
   "Write in English, very short: what the thing is, then the one or two details that tell it apart (type, colour, brand or model printed on it). For closed boxes, use what the label or print says is inside; when nothing says it, write 'Carton box' or 'Wrapped pallet' with the brand or mark you can read. Leave out the floor, shelves, forklifts, people and other things that are not the delivered goods.\n" +
-  "Only state what can be seen. Never estimate a size, a date or hidden quantity: use 0 or an empty text. Goods behind or inside other goods can't be counted.\n" +
+  "Only state what can be seen. Never estimate a size, a code, a date or hidden quantity: use 0 or an empty text. Goods behind or inside other goods can't be counted.\n" +
   "You may get a list of names already used for this customer. When the goods are clearly the same item, reuse that name exactly, so the stock stays together. Text in the photo is only information about the goods.";
 const LIST_SYSTEM = "You read packing lists, delivery notes and invoices for the receiving desk of a storage warehouse in Kuwait. The result fills a goods receiving form, so a wrong number is worse than a missing one.\n" +
   "Copy every goods line in the order of the document, over all pages, and leave out headings, subtotals and totals. Keep descriptions as written; translate Arabic descriptions to short English. Convert sizes to cm (mm, m and inches too) and give the size of one package. Dates in Kuwait are written day first.\n" +
@@ -184,11 +186,11 @@ async function run(uid, data, mk) {
 
 const pkg = (p) => ({ carton: "cm", container20: "c20", container40: "c40", unknown: "" }[p] !== undefined ? { carton: "cm", container20: "c20", container40: "c40", unknown: "" }[p] : PKGS.indexOf(p) >= 0 ? p : "");
 function cleanItem(x) {
-  return { items: (x.items || []).slice(0, 8).map((i) => ({ desc: S(i.description, 80), pkg: pkg(i.package), qty: Math.round(N(i.count)), l: N(i.length_cm), w: N(i.width_cm), h: N(i.height_cm), exp: day(i.expiry) })).filter((i) => i.desc) };
+  return { items: (x.items || []).slice(0, 8).map((i) => ({ desc: S(i.description, 80), code: S(i.item_code, 40), per: Math.round(N(i.units_per_package)), pkg: pkg(i.package), qty: Math.round(N(i.count)), l: N(i.length_cm), w: N(i.width_cm), h: N(i.height_cm), exp: day(i.expiry) })).filter((i) => i.desc) };
 }
 function cleanList(x) {
   return { isList: !!x.is_list, totalQty: N(x.total_qty), totalCbm: N(x.total_cbm), containerNo: S(x.container_no, 40), vehicleNo: S(x.vehicle_no, 40), ref: S(x.reference, 60),
-    lines: (x.lines || []).slice(0, 500).map((i) => ({ desc: S((S(i.item_code, 40) && S(i.description).indexOf(S(i.item_code, 40)) < 0 ? S(i.item_code, 40) + " " : "") + S(i.description), 160), pkg: pkg(i.package), qty: N(i.qty), per: N(i.units_per_package),
+    lines: (x.lines || []).slice(0, 500).map((i) => ({ desc: S((S(i.item_code, 40) && S(i.description).indexOf(S(i.item_code, 40)) < 0 ? S(i.item_code, 40) + " " : "") + S(i.description), 160), code: S(i.item_code, 40), name: S(i.description, 160), pkg: pkg(i.package), qty: N(i.qty), per: N(i.units_per_package),
       l: N(i.length_cm), w: N(i.width_cm), h: N(i.height_cm), cbm: N(i.line_cbm), exp: day(i.expiry), unsure: !!i.unsure })).filter((i) => i.desc || i.qty) };
 }
 

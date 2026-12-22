@@ -1967,6 +1967,7 @@
       '<button class="btn primary small" data-wa="item-new" data-cid="' + e(cid) + '">+ Add item</button></div></div>' +
       '<p class="sub">' + e(c.name) + " · " + A.plural(list.filter(function (x) { return x.active !== false; }).length, "item") +
       ". Pick these on Goods IN / OUT – name, package, units each and size fill by themselves, and the stock is kept per item code.</p>" +
+      (window.EZAI ? EZAI.autoBox("items") + EZAI.listBox(cid) : "") +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell EZ Management." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 3 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
       (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>FEFO</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
@@ -1985,6 +1986,7 @@
     x = x || {};
     var isNew = !x.id;
     A.sheet('<h2 style="margin:0 0 12px">' + (isNew ? "New item" : "Edit item") + '</h2><form id="item-form" class="stack" novalidate>' +
+      (isNew && window.EZAI ? EZAI.itemBox() : "") +
       '<div class="grid2"><div class="field"><label for="f-code">Item code (SKU)</label><span class="wh-locrow"><input id="f-code" name="code" autocapitalize="characters" autocomplete="off" required placeholder="Scan or type" value="' + e(x.code || "") + '">' +
         (window.EZScan ? '<button type="button" class="btn small" data-iscan="code" aria-label="Scan the item code">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
         A.field("name", "Item name", "text", x.name || "", "required") + "</div>" +
@@ -2002,6 +2004,7 @@
       '<div id="item-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row">' + (!isNew && A.isAdmin && A.isAdmin() ? '<button type="button" class="btn bad" data-idel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
       var f = box.querySelector("#item-form"), msg = f.querySelector("#item-msg");
+      if (isNew && window.EZAI) EZAI.itemWire(f, cid);
       var del = f.querySelector("[data-idel]");
       f.querySelectorAll("[data-iscan]").forEach(function (isc) {
         isc.addEventListener("click", function () {
@@ -2503,6 +2506,34 @@
   // ------------------------------------------------------------------ registration
 
   /** 8.9.153 (AI): goods lines from outside the form – the first empty line is replaced */
+  /** 8.9.156: next free code for a customer that has no codes of its own, e.g. OTIS-001 (only a suggestion – the person can type another) */
+  function nextCode(cid, skip) {
+    var used = {}, n = 0, c, p = String((findCust(cid) || {}).name || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").trim().split(/\s+/)[0].slice(0, 8) || "ITEM";
+    custItems(cid, true).forEach(function (x) { used[String(x.code).toUpperCase()] = 1; });
+    (skip || []).forEach(function (x) { used[String(x).toUpperCase()] = 1; });
+    do { n++; c = p + "-" + ("00" + n).slice(-Math.max(3, String(n).length)); } while (used[c]);
+    return c;
+  }
+  /** 8.9.156: saves new items read from a list (checked and ticked by the person). Codes must be new for this customer – never changes an existing item. */
+  function addItems(cid, list) {
+    var seen = {}, bad = "", col = A.S.db().collection("whitems");
+    custItems(cid, true).forEach(function (x) { seen[String(x.code).toUpperCase()] = 1; });
+    list = list.map(function (l) { return { customerId: cid, code: String(l.code || "").trim().toUpperCase().replace(/\s+/g, "-"), name: String(l.name || "").trim(), pkg: l.pkg || "other", per: l.per > 1 ? Math.round(l.per) : 0,
+      l: l.l || 0, w: l.w || 0, h: l.h || 0, barcode: "", note: "", rcv: "", exp: "", fefo: !!l.fefo, active: true, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }; });
+    list.forEach(function (v) {
+      if (bad) return;
+      if (!v.code || !v.name) bad = "Every ticked item needs a code and a name.";
+      else if (v.code.length > 40) bad = "Code " + v.code + " is too long (40 letters at most).";
+      else if (seen[v.code]) bad = "Code " + v.code + " is used two times – one code for one item.";
+      seen[v.code] = 1;
+    });
+    if (bad) return Promise.reject(new Error(bad));
+    var run = Promise.resolve();
+    for (var i = 0; i < list.length; i += 400) (function (part) {
+      run = run.then(function () { var b = A.S.db().batch(); part.forEach(function (v) { b.set(col.doc(), v); }); return b.commit(); });
+    })(list.slice(i, i + 400));
+    return run;
+  }
   function addLines(list) {
     var box = document.getElementById("wh-items");
     if (!box) return;
@@ -2522,7 +2553,7 @@
     });
     return out;
   }
-  window.EZWh = { aiCfg: function () { return W.aiCfg; }, addLines: addLines, custNames: custNames, touch: function () { updateTotals(); }, linePhotos: function (k) { return (W.lph[k] || { add: [] }).add; }, shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
+  window.EZWh = { aiCfg: function () { return W.aiCfg; }, addLines: addLines, custNames: custNames, custItems: custItems, nextCode: nextCode, addItems: addItems, touch: function () { updateTotals(); }, linePhotos: function (k) { return (W.lph[k] || { add: [] }).add; }, shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {

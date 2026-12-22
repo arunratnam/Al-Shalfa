@@ -3706,6 +3706,12 @@ input.ai-in{box-shadow:0 0 0 3px rgba(139,92,246,.35);transition:box-shadow .4s}
 @media (prefers-reduced-motion:reduce){.ai-wait i{animation-duration:3s}}
 input.ai-guess{border-color:#d97706;box-shadow:0 0 0 2px rgba(217,119,6,.25)}
 .card.ai-list.off{display:none}
+.ai-item{border:1px dashed #8b5cf6;border-radius:14px;padding:12px;background:rgba(139,92,246,.07)}
+select.ai-guess{border-color:#d97706;box-shadow:0 0 0 2px rgba(217,119,6,.25)}
+.ai-line.it>span{flex:1;min-width:0}.ai-line.done{opacity:.65}
+.ai-two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;margin-bottom:4px}
+.ai-line .ai-two input{width:100%;height:auto;min-height:40px;margin:0;padding:7px 10px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card,transparent);color:inherit}
+.ai-line .ai-two input.ai-guess{border-color:#d97706}
 .card.ai-auto{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;padding:14px 16px;cursor:pointer}
 .ai-auto.on{border-color:#8b5cf6;background:linear-gradient(90deg,rgba(139,92,246,.14),transparent),var(--card,transparent)}
 .ai-auto b,.ai-auto small{display:block}.ai-auto small{color:var(--muted);font-size:13px;margin-top:2px}
