@@ -3682,3 +3682,7 @@ button.cd-cs{font:inherit;cursor:pointer;width:100%}button.cd-cc{font:inherit;cu
 .lbw-line .spread { align-items: center; }
 .lbw-line .field { margin-bottom: 8px; }
 .lbw-line .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .lbw-line .grid3 label { font-size: 13px; }
+/* 8.9.150 total CBM for all lines, shared equally */
+.wh-cbmtot input { font-size: 18px; font-weight: 700; }
+.wh-share { font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
+.wh-share b { color: var(--in-fg); background: var(--in-chip); padding: 2px 8px; border-radius: 999px; }

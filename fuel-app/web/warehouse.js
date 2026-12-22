@@ -299,6 +299,7 @@
   function itemRow(it) {
     it = it || {};
     if (W.dmgMode && W.formType === "out" && it.dmg === undefined) { it.dmg = true; it.dmgRet = true; } // 8.9.40 damage return: every new line is damaged + returned
+    if (Number(it.cbmAdd) && !("cbmIn" in it) && !(Number(it.l) * Number(it.w) * Number(it.h) > 0) && !(Number(it.cbmEa) > 0)) it.cbmIn = Math.round(((Number(it.cbm) || 0) - Number(it.cbmAdd)) * 1000) / 1000; // 8.9.150 saved CBM includes its share
     calc(it);
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
@@ -320,6 +321,7 @@
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"></label>' +
       '<label>CBM<input data-k="cbmIn" type="number" inputmode="decimal" min="0" step="any" placeholder="or type" title="Worked out from L × W × H, or type the CBM when there are no sizes" value="' + (it.cbm > 0 ? n3(it.cbm) : "") + '"' + ((Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0) ? " readonly" : "") + "></label>" +
       (Number(it.cbmEa) > 0 ? '<input type="hidden" data-k="cbmEa" value="' + e(it.cbmEa) + '">' : "") + "</div>" +
+      (W.formType !== "out" ? '<div class="wh-share" data-share hidden></div>' : "") +
       (W.formType !== "out" ? '<div class="wh-per"' + (it.pkg === "pq" || Number(it.per) > 1 ? "" : " hidden") + '><label>Qty inside each pcs<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 5" value="' + e(it.per || "") + '"></label><div class="wh-pcs-tot" data-pcs>' + pcsLine(it) + "</div></div>"
         : (Number(it.per) > 1 ? '<input type="hidden" data-k="per" value="' + e(it.per) + '"><label>+ Loose pieces (opened ' + e((pkgName(it.pkg) || "package").toLowerCase()) + ', ' + e(it.per) + ' in each)<input data-k="loose" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + e(it.loose || "") + '"></label><div class="wh-pcs-tot" data-pcs>' + pcsLine(it) + "</div>" : "")) +
       (W.formType !== "out"
@@ -457,7 +459,7 @@
         vehicleNo: df.vehicleNo, containerNo: df.containerNo, customerRef: df.customerRef, notes: df.notes, otherName: df.otherName,
         driverType: df.driverSel === "cust" ? "customer" : df.driverSel && df.driverSel.indexOf("u:") === 0 ? "staff" : "",
         driverUid: df.driverSel && df.driverSel.indexOf("u:") === 0 ? df.driverSel.slice(2) : "", driverName: df.driverSel === "cust" ? df.driverName || "" : "",
-        loc: df.shelf !== undefined ? df.shelf : m.loc, otherSig: dr.sig || (id ? m.otherSig : ""),
+        loc: df.shelf !== undefined ? df.shelf : m.loc, cbmTotal: df.cbmTotal !== undefined ? df.cbmTotal : m.cbmTotal, otherSig: dr.sig || (id ? m.otherSig : ""),
         items: dr.items && dr.items.length ? dr.items : m.items });
       W.restore = dr;
       W.keepSig = dr.sig || "";
@@ -493,6 +495,10 @@
         : '<div class="btn-row">' + (window.EZScan ? '<button type="button" class="btn primary" data-wa="stk-scan"><i class="qi">' + A.ICON.qr + '</i>Scan pallet / location</button>' : "") + '<button type="button" class="btn' + (window.EZScan ? "" : " primary") + '" data-wa="stk-pick">📦 Pick from stock</button><button type="button" class="btn" data-wa="item-add">+ Add line</button></div>' +
           '<p class="sub" style="margin:0;font-size:12.5px">Pick the goods from this customer\'s stock, so the inventory stays right.</p>') +
       '<div class="card wh-total" id="wh-total"></div>' +
+      // 8.9.150 (owner): one CBM for all the lines – the difference is shared equally over the lines
+      (isIn ? '<div class="card stack wh-cbmtot"><label for="wh-cbmtot"><b>📦 Total CBM for all lines</b> <span class="sub" style="font-size:12.5px">(optional)</span></label>' +
+        '<input id="wh-cbmtot" name="cbmTotal" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 140" value="' + (Number(m.cbmTotal) > 0 ? n3(m.cbmTotal) : "") + '">' +
+        '<div class="sub" style="margin:0;font-size:12.5px" id="wh-cbmtot-msg">Type the total CBM of the whole shipment. The difference from the lines\' CBM is shared equally over every line.</div></div>' : "") +
       '<div class="card stack"><div class="spread"><div class="eyebrow">Photos of the goods</div><span class="sub" style="margin:0;font-size:12.5px" id="wh-ph-count"></span></div>' +
       '<div class="wh-photos" id="wh-photos"></div>' +
       '<div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-wa-file="1" hidden></label>' +
@@ -920,9 +926,27 @@
       ["qty", "l", "w", "h", "dmgQty", "per", "loose", "cbmIn", "cbmEa"].forEach(function (k) { if (k in it) it[k] = it[k] === "" ? "" : Number(it[k]); });
       it.key = row.getAttribute("data-key");
       calc(it);
+      it.cbmBase = it.cbm; it.cbmAdd = 0;
       out.push(it);
     });
+    shareCbm(out);
     return out;
+  }
+  /** 8.9.150 (owner): a total CBM typed for the whole note – (total − the lines' CBM) shared equally over the lines with goods. */
+  function shareCbm(items) {
+    W.cbmShare = null;
+    var tb = document.getElementById("wh-cbmtot"), tot = tb ? Number(tb.value) : 0;
+    if (!(tot > 0)) return;
+    var ls = items.filter(function (it) { return it.desc || it.qty; }), n = ls.length;
+    if (!n) return;
+    var base = Math.round(A.sum(ls, function (it) { return it.cbmBase; }) * 1000) / 1000, diff = Math.round((tot - base) * 1000) / 1000;
+    var each = Math.round(diff / n * 1000) / 1000, bad = false;
+    ls.forEach(function (it, i) {
+      var add = i === n - 1 ? Math.round((diff - each * (n - 1)) * 1000) / 1000 : each;
+      it.cbmAdd = add; it.cbm = Math.round((it.cbmBase + add) * 1000) / 1000;
+      if (it.cbm < 0) bad = true;
+    });
+    W.cbmShare = { tot: tot, base: base, diff: diff, each: each, n: n, bad: bad };
   }
 
   function updateTotals() {
@@ -930,9 +954,18 @@
     var items = readItems(), t = totals(items), box = document.getElementById("wh-total");
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
       var it = items[i], ci = row.querySelector('[data-k="cbmIn"]'), auto = Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0;
-      if (ci) { ci.readOnly = auto; if (auto && document.activeElement !== ci) ci.value = it.cbm > 0 ? n3(it.cbm) : ""; }
+      if (ci) { ci.readOnly = auto; if (auto && document.activeElement !== ci) ci.value = it.cbmBase > 0 ? n3(it.cbmBase) : ""; }
+      var sh = row.querySelector("[data-share]");
+      if (sh) { sh.hidden = !it.cbmAdd; if (it.cbmAdd) sh.innerHTML = (it.cbmAdd > 0 ? "+ " : "− ") + n3(Math.abs(it.cbmAdd)) + " CBM shared from the total → line CBM <b>" + n3(it.cbm) + "</b>"; }
       var pt = row.querySelector("[data-pcs]"); if (pt) pt.innerHTML = pcsLine(it);
     });
+    var tm = document.getElementById("wh-cbmtot-msg"), cs = W.cbmShare;
+    if (tm) {
+      tm.className = "sub" + (cs && cs.bad ? " warnline" : "");
+      tm.innerHTML = !cs ? "Type the total CBM of the whole shipment. The difference from the lines' CBM is shared equally over every line."
+        : "Lines' CBM <b>" + n3(cs.base) + "</b> → total <b>" + n3(cs.tot) + "</b> · " + (cs.diff === 0 ? "same, nothing to share" : (cs.diff > 0 ? "+" : "−") + n3(Math.abs(cs.diff)) + " shared over " + cs.n + " line" + (cs.n > 1 ? "s" : "") + " (" + (cs.each >= 0 ? "+" : "−") + n3(Math.abs(cs.each)) + " each)") +
+          (cs.bad ? "<br>⚠ The total is too small – a line would go below 0 CBM. Type a bigger total or change the lines." : "");
+    }
     var tp = A.sum(items, pcsOf);
     var dq = A.sum(items, function (it) { return it.dmg ? Number(it.dmgQty) || 0 : 0; });
     if (box) box.innerHTML = '<div class="kv"><div><span>Lines</span><b>' + items.length + "</b></div><div><span>Total qty</span><b>" + t.qty + (t.loose ? " + " + t.loose + " loose pcs" : "") +
@@ -962,6 +995,7 @@
       items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { if (seen[x]) bad.push("a different Pallet ID on line " + (i + 1) + " (" + x + " is already on line " + seen[x] + " – one Pallet ID for one item only)"); else seen[x] = i + 1; }); });
     }
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add: " + bad.join(", ") + "."; return; }
+    if (W.cbmShare && W.cbmShare.bad) { msg.hidden = false; msg.textContent = "The Total CBM for all lines is too small – a line would go below 0 CBM. Change the total or the lines."; return; }
     if (f.getAttribute("data-type") === "in" && !f.getAttribute("data-pidok")) {
       var allP = []; items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { allP.push([x, i + 1]); }); });
       if (allP.length) {
@@ -1005,6 +1039,7 @@
         if (window.EZInv && EZInv.expOk(it.mfg)) o.mfg = it.mfg; // 8.9.28 manufacturing date (information only)
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
+        if (isInF && it.cbmAdd) o.cbmAdd = it.cbmAdd; // 8.9.150 share of the note's total CBM (already inside cbm)
         if (Number(it.per) > 1) o.per = Number(it.per);
         if (Number(it.per) > 1 && Number(it.loose) > 0) o.loose = Number(it.loose);
         if (it.dmg) { o.dmgQty = it.dmgQty || 0; o.dmgType = it.dmgType || ""; o.dmgNote = it.dmgNote || ""; }
@@ -1018,6 +1053,7 @@
       notes: v.notes, otherName: v.otherName || v.driverName
     };
     if (isInF) {
+      data.cbmTotal = W.cbmShare ? W.cbmShare.tot : 0; // 8.9.150
       data.loc = shelf;
       data.pids = [];
       data.items.forEach(function (it) { cleanPids(it.pid).forEach(function (x) { if (data.pids.indexOf(x) < 0) data.pids.push(x); }); });
@@ -2362,7 +2398,7 @@
   });
   document.addEventListener("input", function (ev) {
     var t = ev.target;
-    if (t.closest && t.closest("#wh-items")) updateTotals();
+    if (t.closest && (t.closest("#wh-items") || t.id === "wh-cbmtot")) updateTotals();
     else if (t.getAttribute && t.getAttribute("data-wf") === "q") {
       W.f.q = t.value;
       clearTimeout(W.qt);
