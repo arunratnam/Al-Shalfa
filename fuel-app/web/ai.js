@@ -34,7 +34,7 @@
   }
   function again(row) { if (!row.__aiBusy) boxOf(row).innerHTML = '<button type="button" class="ai-chip" data-ai="read">✨ Describe with AI</button>'; }
   function read(row, photos) {
-    var tok = row.__aiTok = (row.__aiTok || 0) + 1, before = inp(row, "desc").value, box = boxOf(row);
+    var tok = row.__aiTok = (row.__aiTok || 0) + 1, before = inp(row, "desc").value, q0 = inp(row, "qty").value, box = boxOf(row);
     row.__aiBusy = true;
     box.innerHTML = '<span class="ai-wait"><i></i>✨ AI is looking at the photo…</span>';
     call({ op: "item", files: photos.slice(0, 3), names: EZWh.custNames((document.getElementById("f-customerId") || {}).value) }).then(function (r) {
@@ -44,13 +44,23 @@
       if (!it) { box.innerHTML = '<span class="ai-note">AI is not sure what this is – please type it.</span> <button type="button" class="ai-chip" data-ai="read">↻ Try again</button>'; return; }
       row.__aiItems = r.items;
       if (d.readOnly) { box.innerHTML = ""; return; }
-      if (d.value === before) { d.value = it.desc; row.__ai = it.desc; d.classList.add("ai-in"); setTimeout(function () { d.classList.remove("ai-in"); }, 1600); EZWh.touch(); }
+      if (d.value === before) { d.value = it.desc; row.__ai = it.desc; d.classList.add("ai-in"); setTimeout(function () { d.classList.remove("ai-in"); }, 1600); EZWh.touch(); fillQty(row, it, q0); }
       draw(row);
     }).catch(function (x) {
       if (tok !== row.__aiTok || !row.isConnected) return;
       row.__aiBusy = false;
       box.innerHTML = '<span class="ai-note bad">' + e(x.message) + '</span> <button type="button" class="ai-chip" data-ai="read">↻ Try again</button>';
     });
+  }
+  /** 8.9.154 (owner): AI's quantity goes into the box too, with its package – only while the box is empty (or still AI's own number); marked until the person changes it */
+  function fillQty(row, it, q0) {
+    var q = inp(row, "qty"), p = inp(row, "pkg");
+    if (!it.qty || q.readOnly || q.value !== q0 || (q.value && Number(q.value) !== row.__aiQty)) return;
+    if (it.pkg && p && !p.disabled && (p.value === "pallet" || p.value === row.__aiPkg)) { p.value = it.pkg; row.__aiPkg = it.pkg; p.dispatchEvent(new Event("change", { bubbles: true })); }
+    q.value = it.qty; row.__aiQty = it.qty;
+    q.classList.add("ai-guess");
+    q.addEventListener("input", function () { q.classList.remove("ai-guess"); }, { once: true });
+    EZWh.touch();
   }
   /** what AI saw, as small buttons – nothing but the description is filled without a tap */
   function draw(row) {
@@ -63,7 +73,7 @@
     if (it.l && it.w && it.h && !(Number(v("l")) === it.l && Number(v("w")) === it.w && Number(v("h")) === it.h)) h.push('<button type="button" class="ai-chip" data-ai="size">Printed size ' + it.l + " × " + it.w + " × " + it.h + " cm?</button>");
     if (it.exp && v("exp") !== it.exp) h.push('<button type="button" class="ai-chip" data-ai="exp">Expiry ' + e(A.fmtDate(it.exp)) + "?</button>");
     l.slice(1).forEach(function (x, i) { if (!x.added) h.push('<button type="button" class="ai-chip add" data-ai="add" data-i="' + (i + 1) + '">+ New line: ' + e(x.desc) + "</button>"); });
-    boxOf(row).innerHTML = '<span class="ai-note">✨ Written by AI – check it.' + (h.length ? " Tap what is right:" : "") + '</span><div class="ai-chips">' + h.join("") + "</div>";
+    boxOf(row).innerHTML = '<span class="ai-note">✨ Written by AI – check it.' + (row.__aiQty && Number(v("qty")) === row.__aiQty ? " <b>Qty " + row.__aiQty + " is a guess – count the goods.</b>" : "") + (h.length ? " Tap what is right:" : "") + '</span><div class="ai-chips">' + h.join("") + "</div>";
   }
 
   // ------------------------------------------------------------------ 2. packing list → goods lines
@@ -190,7 +200,7 @@
     else if (a === "pkg") set("pkg", it.pkg);
     else if (a === "exp") set("exp", it.exp);
     else if (a === "size") { set("l", it.l); set("w", it.w); set("h", it.h); }
-    else if (a === "add") { var x = l[Number(el.getAttribute("data-i"))]; x.added = true; EZWh.addLines([{ desc: x.desc, pkg: x.pkg || "other", qty: "" }]); A.toast("New line added: " + x.desc); }
+    else if (a === "add") { var x = l[Number(el.getAttribute("data-i"))]; x.added = true; EZWh.addLines([{ desc: x.desc, pkg: x.pkg || "other", qty: x.qty || "" }]); A.toast("New line added: " + x.desc + (x.qty ? " – qty " + x.qty + " is a guess, count it" : "")); }
     EZWh.touch();
     draw(row);
   });

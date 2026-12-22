@@ -3704,3 +3704,4 @@ input.ai-in{box-shadow:0 0 0 3px rgba(139,92,246,.35);transition:box-shadow .4s}
 .ai-line input{width:20px;height:20px;flex:none;margin-top:2px}.ai-line b,.ai-line small,.ai-line em{display:block;overflow-wrap:anywhere}
 .ai-line small{color:var(--muted);font-size:13px}.ai-line em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red,#c8102e)}
 @media (prefers-reduced-motion:reduce){.ai-wait i{animation-duration:3s}}
+input.ai-guess{border-color:#d97706;box-shadow:0 0 0 2px rgba(217,119,6,.25)}
