@@ -2130,7 +2130,7 @@
     var f = document.getElementById("wh-form");
     if (!f || !W.dirty || !A) return;
     var k = f.getAttribute("data-dk"), v = {};
-    ["date", "time", "warehouse", "customerId", "jobId", "vehicleNo", "containerNo", "customerRef", "driverSel", "driverName", "shelf", "notes", "otherName"].forEach(function (n) {
+    ["date", "time", "warehouse", "customerId", "jobId", "vehicleNo", "containerNo", "customerRef", "driverSel", "driverName", "shelf", "notes", "otherName", "cbmTotal"].forEach(function (n) {
       var el = f.querySelector('[name="' + n + '"]');
       if (el) v[n] = el.value;
     });
