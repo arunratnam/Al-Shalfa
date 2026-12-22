@@ -79,6 +79,7 @@ Most changes reach Android phones online (step 3). A new APK is needed only for 
 
 ## 6. Where to read about every part
 
+- **`fuel-app/TAKEOVER.md`**: the takeover plan – handover box, message to paste into a new AI.
 - **`CLAUDE.md`** (top folder): the full map of the app. Every screen, every data collection, every rule, and why it was built that way.
 - **`fuel-app/HANDOFF.md`**: release steps, the owner's preferences, what is waiting.
 - **`fuel-app/SETUP.md`**: first Firebase setup.

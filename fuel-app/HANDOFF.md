@@ -1,6 +1,6 @@
 # EZ-STORAGES – handoff for a new chat (updated 2026-12-20, online 8.9.131 (update.json 10.5-caeb58f7) / APK 10.5 versionCode 117)
 
-Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
+Takeover plan for a new person / AI: `fuel-app/TAKEOVER.md`. Read this first in a new chat, then the matching section of `CLAUDE.md` (the full feature guide) before changing a feature.
 
 ## 1. Branch and where the app runs
 
