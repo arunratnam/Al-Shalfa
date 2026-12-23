@@ -1,5 +1,5 @@
 {
- "version": "10.7-2977af39",
+ "version": "10.7-8c3bacb5",
  "files": {
   "ai.js": "b67f0f10c1f05b971eecf4cc92a935973d9d8b6afd8e6c3ff2158aca5a1c5269",
   "app.css": "308feb70dc5a37b53e86d182d2863f5d3acfb99a989a70ee9c1b02fb0dd6fd2b",
@@ -19,7 +19,7 @@
   "ezinvoice.js": "b5a2c34cb608966883fadf92ce9ed4490f57778d3250e22f1ef48c9d66586249",
   "fuelcard.js": "0808d0de50a5276cd5210e7978c64bb5fd856ea0ec2d006d34d78b254820b8cd",
   "generator.js": "34fcbdd874045cfa87f5bbde94c7194497bec3c168d65811e423f795a1eec3ed",
-  "i18n.js": "a5dcfbcacf695b6fa06e1fa25179a3c5f18806fd8b404071c021d48aa9dfcc99",
+  "i18n.js": "f495c972266073aa4b29511f08139ccd164ff0ebc892d75b71d39dcb880c79f4",
   "img/apple-touch-icon.png": "93a38183a6331143f6590796f1a6b7b4f1d909e2f6fdb84cbb2b381c1f2d9810",
   "img/fuelcard.jpg": "64027e477d94283f9294ef04faa317521f86555f0c4c0031d8f983f189251d8d",
   "img/icon-192.png": "c35a733f2ed0dd009bc72cdb056cd9166c4cef074baeaffd35b7298ae64ea1aa",
@@ -49,10 +49,10 @@
   "schedule.js": "88326034bb0c568b54388a788d0a7210835df34be4a082d91924ce7b6f8bb2de",
   "stockcount.js": "e3e0fb0333381600290b631633c4121cef4bd2eedc27b33d3696a35333ff3ca3",
   "store.js": "4081d4e4cd4e5acb58d5ee2bfc1292e873189173c153b9320d0b67fef809be97",
-  "sw.js": "78dd55ac2b802666717819d15eb8fc8d058cf9aabed4c7e0342843bfdb3c6b28",
+  "sw.js": "7e2000afc54dc26acfa40f13a11dc7ba5db8dcbc37bf8b608cdf034f259f91fa",
   "tasks.js": "d9d4ff2b704ec74c00edd690b1ebba0ddbc2489c93c8767add4e3f3cc27119f3",
   "transfer.js": "ad2b70a0a8a141ac90948fb28db2c6ca5e250d04ce25dc750fb5472f262fc43b",
-  "vehicles.js": "f3f6ffc6d9fd4ffd15cfa1a72615bb65b1a272fc5bf958ed71a8bde65eae6e9d",
+  "vehicles.js": "46a6900e79335d6a7ab02d498ba383a6ca8f963d0337a642dbbe1914975b4a1e",
   "vendor/firebase-app-compat.js": "7f910971e64c0ea0f1cb38ce6c1fead9797c7cc73960d45a666f88d1330dd773",
   "vendor/firebase-auth-compat.js": "76dfbde7683aeded92aeb79e7b0248da12c7685312bfc361fbda4cf8e7c46eac",
   "vendor/firebase-firestore-compat.js": "b0a22bbf48e84b59fdf4dd184b083cc08dc9e8c365cfa45271824276e052829e",

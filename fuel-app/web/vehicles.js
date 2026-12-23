@@ -17,7 +17,7 @@
   var FUELS = [["petrol", "Petrol"], ["super", "Super petrol"], ["diesel", "Diesel"], ["superDiesel", "Super diesel"]];
   function fuelName(k) { var f = FUELS.filter(function (x) { return x[0] === k; })[0]; return f ? f[1] : ""; }
   var KINDS = ["Service / oil change", "Tyres", "Battery", "Brakes", "AC", "Repair", "Accident", "Registration / insurance", "Other"];
-  var CATS = ["Tea, sugar & pantry items", "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Mobile recharge",
+  var CATS = ["Tea, sugar & pantry items", "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Mobile recharge", "Fuel card",
     "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
   var VEH_CATS = ["Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash"];
   var STATUS = { submitted: ["Waiting", "warn"], verified: ["Verified", "info"], approved: ["Approved, to pay", "good"], paid: ["Paid", "good"],
@@ -572,6 +572,10 @@
     }).join("") + "</div>" : '<div class="card empty"><b>' + (V.loaded ? empty : "Loading…") + "</b></div>";
   }
 
+  /** 8.9.164 "Fuel card" expense: a recharge recorded on the Fuel card page is already in the expenses report */
+  function fcNote(c) {
+    return '<div class="banner warn" id="exp-fcnote"' + (c === "Fuel card" ? "" : " hidden") + '>💳 Recharge already recorded in Fuel → Fuel cards? Then don’t add it here – it would count twice.</div>';
+  }
   function viewExpForm(vid, id) {
     var x = id ? findX(id) : null;
     if (id && !x) return '<div class="card empty"><b>Expense not found</b></div>';
@@ -582,7 +586,7 @@
     return back(id ? "#/exp/x/" + e(id) : "#/exp", id ? x.no : "Expenses") + "<h1>" + (id ? "Edit expense" : "New expense") + "</h1>" +
       (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
       '<form id="exp-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
-      '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" +
+      '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" + fcNote(x.category) +
       '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
       vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
       A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id) +
@@ -872,6 +876,7 @@
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
+    if (t.id === "f-category" && t.closest("#exp-form")) { var fcn = document.getElementById("exp-fcnote"); if (fcn) fcn.hidden = t.value !== "Fuel card"; }
     if (t.getAttribute && t.getAttribute("data-v-file") && t.files && t.files.length) {
       var files = Array.prototype.slice.call(t.files), room = MAX_PHOTOS - V.keep.length - V.ph.length;
       if (files.length > room) A.toast("Up to " + MAX_PHOTOS + " photos");
