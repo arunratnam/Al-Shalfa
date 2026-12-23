@@ -574,7 +574,7 @@
 
   /** 8.9.164 "Fuel card" expense: a recharge recorded on the Fuel card page is already in the expenses report */
   function fcNote(c) {
-    return '<div class="banner warn" id="exp-fcnote"' + (c === "Fuel card" ? "" : " hidden") + '>💳 Recharge already recorded in Fuel → Fuel cards? Then don’t add it here – it would count twice.</div>';
+    return '<div class="banner warn" id="exp-fcnote"' + (c === "Fuel card" ? "" : " hidden") + '>💳 Already saved with “+ Recharge” on the Fuel cards page? Then don’t add it here – it would count twice.</div>';
   }
   function viewExpForm(vid, id) {
     var x = id ? findX(id) : null;

@@ -404,11 +404,11 @@
     }
   }, true);
 
-  /** Expenses / audit report: recharges paid in the period */
+  /** Expenses / audit report: recharges paid in the period. 8.9.165: not the opening balances – the money for new cards is claimed as a "Fuel card" expense */
   function paidRows(period) {
     A = window.EZApp;
     if (!off() || !live()) return [];
-    return F.tx.filter(function (t) { return t.kind === "top" && (t.date || "").indexOf(period) === 0; }).map(function (t) {
+    return F.tx.filter(function (t) { return t.kind === "top" && t.method !== OPEN && (t.date || "").indexOf(period) === 0; }).map(function (t) {
       var c = cardById(t.cardId) || {};
       return { ref: "FC-" + (t.last4 || c.last4 || "") + "-" + String(t.date || "").replace(/-/g, ""), date: t.date, paidOn: t.date, kind: "Fuel", category: "Fuel card recharges", who: c.kind === "driver" ? c.holderName || "" : "",
         plate: c.kind === "driver" ? "" : c.plate || t.plate || "", place: "", desc: "Fuel card …" + (c.no ? tail(c.no) : t.last4 || "") + " recharge" + (t.note ? " · " + t.note : ""), method: [t.method, t.ref ? "Ref " + t.ref : ""].filter(Boolean).join(" · "),
