@@ -146,6 +146,7 @@
           parts(it, q).forEach(function (p) {
             var b = bucket(m, it, wh, ik, p.loc), pc = c * p.q / q;
             b.qty += p.q; b.cbm += pc; b.inQ += p.q; b.inC += pc;
+            if (Number(it.cbmAdd)) b.shared = true; // 8.9.160 came in with a share of the note's total CBM
             var d0 = expOk(it.rcv) ? it.rcv : m.date; // 8.7.34 the line's received date
             if (!b.first || d0 < b.first) b.first = d0;
             if (expOk(it.mfg) && (!b.mfg || it.mfg < b.mfg)) b.mfg = it.mfg; // 8.9.28 MFG date (information only)
@@ -215,6 +216,7 @@
         if (np.length) pids = np;
         var dst = bucket(t, { desc: src.desc || ln.desc, pkg: src.pkg || ln.pkg, per: src.per || ln.per, sku: src.sku || ln.sku }, tw, ln.ik, tl);
         dst.qty += q; dst.cbm += mc;
+        if (src.shared) dst.shared = true;
         if (src.first && (!dst.first || src.first < dst.first)) dst.first = src.first;
         if (src.mfg && (!dst.mfg || src.mfg < dst.mfg)) dst.mfg = src.mfg;
         dst.last = t.date;
