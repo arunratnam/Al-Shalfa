@@ -13,11 +13,11 @@
   // 8.9.155 (owner): "Auto" tick at the top of Goods IN – ticked = AI works, unticked = manual, no AI at all. Remembered per person on this phone; starts unticked.
   function autoKey() { return "ezstaff-ai-auto-" + ((A.st.user && A.st.user.uid) || ""); }
   function auto() { try { return on() && localStorage.getItem(autoKey()) === "1"; } catch (x) { return false; } }
-  function autoTxt(a, items) { return !a ? "OFF – manual, you type everything" : items === "veh" ? "ON – take the photo of the registration card, AI fills the boxes" : items ? "ON – tap + Add item and take the photo, AI fills it" : "ON – take the photo, AI writes the name and quantity"; }
+  function autoTxt(a, items) { return !a ? "OFF – manual, you type everything" : items === "veh" ? "ON – take the photo of the registration card, the boxes fill by themselves" : items ? "ON – tap + Add item and take the photo, it fills by itself" : "ON – take the photo, the name and quantity fill by themselves"; }
   function autoBox(kind) {
     if (!on()) return "";
     var a = auto();
-    return '<label class="card ai-auto' + (a ? " on" : "") + '"><span><b>✨ Auto (AI)</b><small>' + autoTxt(a, kind) + '</small></span><input type="checkbox" role="switch" data-ai-auto' + (kind ? '="' + kind + '"' : "") + (a ? " checked" : "") + "></label>";
+    return '<label class="card ai-auto' + (a ? " on" : "") + '"><span><b>✨ Auto</b><small>' + autoTxt(a, kind) + '</small></span><input type="checkbox" role="switch" data-ai-auto' + (kind ? '="' + kind + '"' : "") + (a ? " checked" : "") + "></label>";
   }
   function setAuto(t) {
     var a = t.checked, box = t.closest(".ai-auto");
@@ -33,8 +33,14 @@
     });
   }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
+  /** 8.9.166 (owner: "Auto only, remove the AI"): the work screens say only "Auto"; server messages lose the word too (App settings keep it) */
+  function plain(x, o) {
+    if (o.op !== "item" && o.op !== "list" && o.op !== "vehcard" || !x.message) return x;
+    x.message = x.message.replace(/^AI didn't answer/, "No answer").replace(/^AI couldn't/, "Couldn't").replace(/^AI is/, "Auto is").replace(/\bAI (?=key|account|limit)/g, "").replace(/\bAI\b/g, "Auto");
+    return x;
+  }
   function call(o) {
-    return A.S.callFn("ai", o).catch(function (x) { throw x.noServer ? new Error("The AI server part is not installed yet (EZ-server-update.bat).") : /^internal$/i.test(x.message) ? new Error("AI didn't answer. Try again, or type it.") : x; });
+    return A.S.callFn("ai", o).catch(function (x) { throw x.noServer ? new Error("The server part is not installed yet (EZ-server-update.bat).") : /^internal$/i.test(x.message) ? new Error("No answer. Try again, or type it.") : plain(x, o); });
   }
 
   // ------------------------------------------------------------------ 1. photo of an item → description
@@ -54,16 +60,16 @@
     if (d.value.trim() && d.value !== row.__ai) { again(row); return; } // typed by the person: only offer
     read(row, photos);
   }
-  function again(row) { if (!row.__aiBusy) boxOf(row).innerHTML = '<button type="button" class="ai-chip" data-ai="read">✨ Describe with AI</button>'; }
+  function again(row) { if (!row.__aiBusy) boxOf(row).innerHTML = '<button type="button" class="ai-chip" data-ai="read">✨ Describe from the photo</button>'; }
   function read(row, photos) {
     var tok = row.__aiTok = (row.__aiTok || 0) + 1, before = inp(row, "desc").value, q0 = inp(row, "qty").value, box = boxOf(row);
     row.__aiBusy = true;
-    box.innerHTML = '<span class="ai-wait"><i></i>✨ AI is looking at the photo…</span>';
+    box.innerHTML = '<span class="ai-wait"><i></i>✨ Looking at the photo…</span>';
     call({ op: "item", files: photos.slice(0, 3), names: EZWh.custNames((document.getElementById("f-customerId") || {}).value) }).then(function (r) {
       if (tok !== row.__aiTok || !row.isConnected) return;
       row.__aiBusy = false;
       var it = (r.items || [])[0], d = inp(row, "desc");
-      if (!it) { box.innerHTML = '<span class="ai-note">AI is not sure what this is – please type it.</span> <button type="button" class="ai-chip" data-ai="read">↻ Try again</button>'; return; }
+      if (!it) { box.innerHTML = '<span class="ai-note">Not sure what this is – please type it.</span> <button type="button" class="ai-chip" data-ai="read">↻ Try again</button>'; return; }
       row.__aiItems = r.items;
       if (d.readOnly) { box.innerHTML = ""; return; }
       if (d.value === before) { d.value = it.desc; row.__ai = it.desc; d.classList.add("ai-in"); setTimeout(function () { d.classList.remove("ai-in"); }, 1600); EZWh.touch(); fillQty(row, it, q0); }
@@ -95,13 +101,13 @@
     if (it.l && it.w && it.h && !(Number(v("l")) === it.l && Number(v("w")) === it.w && Number(v("h")) === it.h)) h.push('<button type="button" class="ai-chip" data-ai="size">Printed size ' + it.l + " × " + it.w + " × " + it.h + " cm?</button>");
     if (it.exp && v("exp") !== it.exp) h.push('<button type="button" class="ai-chip" data-ai="exp">Expiry ' + e(A.fmtDate(it.exp)) + "?</button>");
     l.slice(1).forEach(function (x, i) { if (!x.added) h.push('<button type="button" class="ai-chip add" data-ai="add" data-i="' + (i + 1) + '">+ New line: ' + e(x.desc) + "</button>"); });
-    boxOf(row).innerHTML = '<span class="ai-note">✨ Written by AI – check it.' + (row.__aiQty && Number(v("qty")) === row.__aiQty ? " <b>Qty " + row.__aiQty + " is a guess – count the goods.</b>" : "") + (h.length ? " Tap what is right:" : "") + '</span><div class="ai-chips">' + h.join("") + "</div>";
+    boxOf(row).innerHTML = '<span class="ai-note">✨ Written automatically – check it.' + (row.__aiQty && Number(v("qty")) === row.__aiQty ? " <b>Qty " + row.__aiQty + " is a guess – count the goods.</b>" : "") + (h.length ? " Tap what is right:" : "") + '</span><div class="ai-chips">' + h.join("") + "</div>";
   }
 
   // ------------------------------------------------------------------ 2. packing list → goods lines
   function listBox(cid) {
     var at = cid ? ' data-cid="' + e(cid) + '"' : "";
-    return on() ? '<div class="card ai-list' + (auto() ? "" : " off") + '"><div>' + (cid ? "<b>✨ Read an item list</b><span>Photo or PDF of the customer’s list – AI makes the items, you check and save.</span>" : "<b>✨ Read a packing list</b><span>Photo or PDF – AI fills the goods lines, you check them.</span>") + '</div><div class="row">' +
+    return on() ? '<div class="card ai-list' + (auto() ? "" : " off") + '"><div>' + (cid ? "<b>✨ Read an item list</b><span>Photo or PDF of the customer’s list – the items are made for you, you check and save.</span>" : "<b>✨ Read a packing list</b><span>Photo or PDF – the goods lines fill by themselves, you check them.</span>") + '</div><div class="row">' +
       '<label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-ai-file' + at + ' hidden></label>' +
       '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf" multiple data-ai-file' + at + ' hidden></label></div></div>' : "";
   }
@@ -120,14 +126,14 @@
     if (files.length > 6) { A.toast("Up to 6 pages at one time"); return; }
     Z.busy = true;
     var form = cid ? document.body : document.getElementById("wh-form"), body, close, gone = false;
-    A.sheet('<h2>✨ ' + (cid ? "Item list" : "Packing list") + '</h2><div class="ai-body"><p class="ai-wait"><i></i>AI is reading the list… this can take up to a minute.</p><div class="btn-row"><button class="btn" data-close>Cancel</button></div></div>',
+    A.sheet('<h2>✨ ' + (cid ? "Item list" : "Packing list") + '</h2><div class="ai-body"><p class="ai-wait"><i></i>Reading the list… this can take up to a minute.</p><div class="btn-row"><button class="btn" data-close>Cancel</button></div></div>',
       function (el, c) { body = el.querySelector(".ai-body"); close = c; });
     Promise.all(files.map(asUrl)).then(function (u) { return call({ op: "list", files: u }); }).then(function (r) {
       Z.busy = false;
       gone = !body.isConnected || !form.isConnected;
       if (gone) return;
-      if (!r.lines.length) throw new Error(r.isList ? "AI couldn't read any goods line. Take a clearer photo, from straight above." : "This doesn't look like a list of goods.");
-      if (cid && r.lines[0].name === undefined) throw new Error("The AI server part is old – run EZ-server-update.bat once, then try again.");
+      if (!r.lines.length) throw new Error(r.isList ? "Couldn't read any goods line. Take a clearer photo, from straight above." : "This doesn't look like a list of goods.");
+      if (cid && r.lines[0].name === undefined) throw new Error("The server part is old – run EZ-server-update.bat once, then try again.");
       Z.list = { r: r, close: close, cid: cid };
       body.innerHTML = cid ? reviewItems(r, cid) : review(r);
     }).catch(function (x) {
@@ -183,7 +189,7 @@
   /** top of the "New item" sheet while Auto is on */
   function itemBox() {
     return auto() ? '<div class="ai-item"><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Photo of the item<input type="file" accept="image/*" capture="environment" data-ai-item hidden></label>' +
-      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-ai-item hidden></label></div><div class="ai-box" aria-live="polite"><span class="ai-note">✨ Take the photo with the label in view – AI fills the boxes, you check and save.</span></div></div>' : "";
+      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-ai-item hidden></label></div><div class="ai-box" aria-live="polite"><span class="ai-note">✨ Take the photo with the label in view – the boxes fill by themselves, you check and save.</span></div></div>' : "";
   }
   function itemWire(f, cid) {
     var box = f.querySelector(".ai-item .ai-box"), tok = 0, mine = {}, files = [], chips = {};
@@ -201,7 +207,7 @@
     function show(h) { box.innerHTML = h; }
     function readNow() {
       var t = ++tok, l = files.slice(0, 3);
-      show('<span class="ai-wait"><i></i>✨ AI is looking at the photo…</span>');
+      show('<span class="ai-wait"><i></i>✨ Looking at the photo…</span>');
       Promise.all([
         Promise.all(l.map(function (x) { return A.compressImage(x, 1568, 450000); })).then(function (u) { return call({ op: "item", files: u, names: EZWh.custItems(cid, true).map(function (x) { return x.name; }).slice(0, 80) }); }),
         // the barcode is read by the scanner in the phone (exact), not by AI
@@ -211,7 +217,7 @@
         var it = (a[0].items || [])[0], more = (a[0].items || []).slice(1);
         var bar = a[1].map(function (s) { return String(s || "").split(/\s*\|\s*|[\r\n]+/)[0].trim(); }).filter(function (s) { return s && s.length <= 60 && !/^https?:/i.test(s) && (EZScan.parse(s) || {}).kind !== "pid" && !shelf(s); })[0] || "";
         var all = EZWh.custItems(cid, true), h = [], warn = [];
-        if (!it && !bar) { show('<span class="ai-note">AI is not sure what this is – please type it.</span> <button type="button" class="ai-chip" data-aii="again">↻ Try again</button>'); return; }
+        if (!it && !bar) { show('<span class="ai-note">Not sure what this is – please type it.</span> <button type="button" class="ai-chip" data-aii="again">↻ Try again</button>'); return; }
         it = it || { desc: "" };
         put("name", it.desc); put("code", norm(it.code)); put("barcode", bar); put("pkg", it.pkg); put("per", it.per > 1 ? it.per : "");
         var cb = el("cbm"), hand = !cb.readOnly && cb.value.trim(); // a CBM the person typed stays
@@ -228,7 +234,7 @@
         }
         if (it.exp && !el("fefo").checked) h.push('<button type="button" class="ai-chip" data-aii="fefo">An expiry date is printed – switch on FEFO</button>');
         show((warn.length ? '<div class="banner warn">⚠ Looks like it is already on the list: <b>' + e(warn.slice(0, 3).join(", ")) + "</b></div>" : "") +
-          '<span class="ai-note">✨ Filled by AI – check the orange boxes.' + (more.length ? " Also in the photo: " + e(more.map(function (x) { return x.desc; }).join(", ")) + "." : "") + (el("code").value ? "" : " <b>No item code seen – type it, or tap:</b>") +
+          '<span class="ai-note">✨ Filled automatically – check the orange boxes.' + (more.length ? " Also in the photo: " + e(more.map(function (x) { return x.desc; }).join(", ")) + "." : "") + (el("code").value ? "" : " <b>No item code seen – type it, or tap:</b>") +
           '</span><div class="ai-chips">' + h.join("") + "</div>");
       }).catch(function (x) {
         if (t === tok && f.isConnected) show('<span class="ai-note bad">' + e(x.message) + '</span> <button type="button" class="ai-chip" data-aii="again">↻ Try again</button>');
@@ -270,12 +276,12 @@
     function idle() {
       tok++;
       if (!auto()) { show(""); return; }
-      show('<span class="ai-note">✨ Take a clear, straight photo of the whole card – AI fills the boxes, you check and save.</span>' + (o.fresh().length || o.hasSaved ? '<div class="ai-chips"><button type="button" class="ai-chip" data-aiv="read">✨ Fill the boxes from the card photo</button></div>' : ""));
+      show('<span class="ai-note">✨ Take a clear, straight photo of the whole card – the boxes fill by themselves, you check and save.</span>' + (o.fresh().length || o.hasSaved ? '<div class="ai-chips"><button type="button" class="ai-chip" data-aiv="read">✨ Fill the boxes from the card photo</button></div>' : ""));
     }
     function read() {
       if (!auto()) return;
       var t = ++tok, l = o.fresh().slice(-3);
-      show('<span class="ai-wait"><i></i>✨ AI is reading the card…</span>');
+      show('<span class="ai-wait"><i></i>✨ Reading the card…</span>');
       (l.length ? Promise.resolve(l) : o.saved()).then(function (u) {
         u = u.filter(Boolean).slice(-3);
         if (!u.length) throw new Error("Take a photo of the card first.");
@@ -293,7 +299,7 @@
         draw();
       }).catch(function (x) {
         if (t !== tok || !f.isConnected) return;
-        show('<span class="ai-note bad">' + e(/unknown request/i.test(x.message) ? "The AI server part is old – run EZ-server-update.bat once, then try again." : x.message) + '</span> <button type="button" class="ai-chip" data-aiv="read">↻ Try again</button>');
+        show('<span class="ai-note bad">' + e(/unknown request/i.test(x.message) ? "The server part is old – run EZ-server-update.bat once, then try again." : x.message) + '</span> <button type="button" class="ai-chip" data-aiv="read">↻ Try again</button>');
       });
     }
     function draw() {
@@ -313,7 +319,7 @@
         else if (v.chassis && plain(x.chassis) === plain(v.chassis)) warn.push("This chassis no. is already on <b>" + e(x.plate) + "</b>");
       });
       show((warn.length ? '<div class="banner warn">⚠ ' + warn.join("<br>⚠ ") + "</div>" : "") +
-        '<span class="ai-note">✨ Filled by AI – check the orange boxes. <b>Compare the plate, chassis no., policy no. and expiry date with the card.</b>' + (o.isNew ? " Fuel is not on the card – choose it yourself." : "") +
+        '<span class="ai-note">✨ Filled automatically – check the orange boxes. <b>Compare the plate, chassis no., policy no. and expiry date with the card.</b>' + (o.isNew ? " Fuel is not on the card – choose it yourself." : "") +
         (none.length ? "<br>Not found on the photo: " + e(none.join(", ")) + "." : "") + (diff.length ? "<br>The card says something different – tap to use it:" : "") + '</span><div class="ai-chips">' +
         diff.map(function (k) { return '<button type="button" class="ai-chip" data-aiv="use" data-k="' + k + '">' + e(label(k) + ": " + (/^reg(Expiry|Issued)$/.test(k) ? A.fmtDate(v[k]) : v[k])) + "</button>"; }).join("") +
         '<button type="button" class="ai-chip add" data-aiv="open">🔍 Open the card</button><button type="button" class="ai-chip add" data-aiv="read">↻ Read again</button></div>');
