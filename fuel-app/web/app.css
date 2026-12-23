@@ -3642,6 +3642,10 @@ button.cd-cs{font:inherit;cursor:pointer;width:100%}button.cd-cc{font:inherit;cu
 
 /* 8.9.138 outside labour & contractors */
 .lb-hero { background: linear-gradient(135deg, #7a0a1c, #c8102e 60%, #e0602a); color: #fff; padding: 14px; border: 0; }
+/* 8.9.161 one or more warehouses for one labour job */
+.chips.lb-whs { flex-wrap: wrap; overflow: visible; }
+.lb-split { border: 1px solid var(--line, #ddd); border-radius: 12px; padding: 12px; }
+.lb-split[hidden] { display: none; } .lb-split .grid2 { margin-top: 8px; }
 .lb-hk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 520px) { .lb-hk { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lb-hk > div { background: rgba(255,255,255,.14); border-radius: 12px; padding: 8px 10px; }

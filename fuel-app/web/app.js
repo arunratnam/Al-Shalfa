@@ -5926,7 +5926,7 @@
   /** 8.9.12 (owner): Move goods, customer stock view and warehouse reports – supervisors and above, or people EZ Management ticks (users.mvgo) */
   function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (canPeople() || u.mvgo === true); }
   window.EZApp = {
-    canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
+    searchSelects: searchSelects, canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
     isMainOwner: isMainOwner, ownerUids: ownerUids, hoursRows: function (m) { return hoursRows(m); },
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
