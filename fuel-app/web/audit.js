@@ -69,7 +69,7 @@
       .concat([["office", "Office / general"], ["accom", "Staff accommodation"], ["veh", "Vehicles"]])));
   }
   function normWh(id) { return id === "other" ? "office" : id || ""; }
-  function plName(id) { id = normWh(id); if (!id) return "No warehouse given"; var p = places().filter(function (x) { return x[0] === id; })[0]; return p ? p[1] : id; }
+  function plName(id) { id = normWh(id); if (!id) return "No warehouse given"; if (id === "multi") return "Several warehouses (one total)"; var p = places().filter(function (x) { return x[0] === id; })[0]; return p ? p[1] : id; }
   function locks() { return (U.cfg && U.cfg.locks) || {}; }
   function lockOf(ym) { return locks()[ym] || null; }
   function item(id) { return U.list.filter(function (x) { return x.id === id; })[0] || null; }

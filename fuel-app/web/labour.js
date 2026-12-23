@@ -7,7 +7,7 @@
  *
  * Expenses page → "👷 Outside labour & contractors" card → #/lb, #/lb/new/<labour|contract>, #/lb/edit/<id>, #/lb/j/<id>, #/lb/p/<partyId>
  *   lbparties/{id} {name, kind company|person|freelance, phone, idNo (CR / Civil ID), trades [], rateHr, rateDay, rateLump (usual fixed amount), note, active, at, by, byUid}
- *   lbjobs/{id}    LB-YYYY-NNNN {kind labour|contract, partyId, partyName, partyKind, partyPhone, wh, whName, whSplit [{wh, name, amount}] (2+ warehouses), custId, custName (optional: which customer the work was for), title, desc, date, dateTo, ym,
+ *   lbjobs/{id}    LB-YYYY-NNNN {kind labour|contract, partyId, partyName, partyKind, partyPhone, wh, whName, whSplit [{wh, name, amount}] (2+ warehouses, each its own amount), whs [ids] (2+ warehouses with one total, not divided), custId, custName (optional: which customer the work was for), title, desc, date, dateTo, ym,
  *                  lines [{trade, basis hour|day|lump, workers, qty, rate, amount, note}], total, quote {no, date, amount} | null, quotePhotoIds,
  *                  photoIds, status submitted → checked → approved → part → paid | returned | rejected, checkedBy…, approvedBy…,
  *                  payments [{id, date, amount, method, ref, note, type advance|part|final, photoIds, rcvName, rcvSig, by, byUid, at}], paidTotal,
@@ -59,27 +59,43 @@
   }
   function plName(id) { if (!id) return ""; var p = places().filter(function (x) { return x[0] === id; })[0]; return p ? p[1] : id; }
   // 8.9.161 one job at several warehouses: whSplit [{wh, name, amount}] (only when 2 or more; the amounts add up to the total)
-  function splitOf(j) { return j.whSplit && j.whSplit.length > 1 ? j.whSplit : [{ wh: j.wh || "", name: j.whName || plName(j.wh) || "", amount: num(j.total) }]; }
+  // 8.9.162 or one total for all of them (whs [ids], no whSplit): one row "Ardiya + Shuaiba", place id "multi" – never put on one warehouse
+  function oneTotal(j) { return !!(j.whs && j.whs.length > 1 && !(j.whSplit && j.whSplit.length > 1)); }
+  function placeIds(j) { return oneTotal(j) ? j.whs : j.whSplit && j.whSplit.length > 1 ? j.whSplit.map(function (x) { return x.wh; }) : j.wh ? [j.wh] : []; }
+  function splitOf(j) { return j.whSplit && j.whSplit.length > 1 ? j.whSplit : [{ wh: oneTotal(j) ? "multi" : j.wh || "", name: j.whName || plName(j.wh) || "", amount: num(j.total) }]; }
   /** money (of the job's total) shared over its warehouses; the parts always add up exactly */
   function shareOut(j, money) {
     var sp = splitOf(j), t = num(j.total), left = r3(money);
     return sp.map(function (x, i) { var a = i === sp.length - 1 ? left : t > 0 ? r3(num(x.amount) * money / t) : 0; left = r3(left - a); return a; });
   }
-  function inWh(j, w) { return splitOf(j).some(function (x) { return x.wh === w; }); }
+  function inWh(j, w) { return placeIds(j).indexOf(w) >= 0; }
   function placeRows(j) { return splitOf(j).map(function (x) { return e(x.name) + " " + kd3(x.amount) + " KD"; }).join(" · "); }
   /** the amount boxes: typed ones stay, the others share the rest of the total equally */
   function drawSplit(f, total) {
     var box = f.querySelector("#lb-split"); if (!box) return;
-    var ids = f.querySelector('[name="wh"]').value.split("|").filter(Boolean), sig = ids.join("|");
+    var ids = f.querySelector('[name="wh"]').value.split("|").filter(Boolean), j0 = job(f.getAttribute("data-id"));
+    if (!box.__old) { box.__old = {}; if (j0 && j0.whSplit && j0.whSplit.length > 1 && !evenSplit(j0)) j0.whSplit.forEach(function (x) { box.__old[x.wh] = String(x.amount); }); }
+    if (!box.getAttribute("data-mode")) box.setAttribute("data-mode", j0 && oneTotal(j0) ? "one" : "each");
+    var one = box.getAttribute("data-mode") === "one", sig = (one ? "one:" : "each:") + ids.join("|");
     if (box.getAttribute("data-sig") !== sig) {
-      var old = {}; box.querySelectorAll("[data-sw]").forEach(function (i) { if (i.getAttribute("data-own")) old[i.getAttribute("data-sw")] = i.value; });
-      if (!box.getAttribute("data-sig")) { var j0 = job(f.getAttribute("data-id")); if (j0 && j0.whSplit && j0.whSplit.length > 1 && !evenSplit(j0)) j0.whSplit.forEach(function (x) { old[x.wh] = String(x.amount); }); }
+      var was = box.querySelectorAll("[data-sw]"), old = box.__old;
+      if (was.length) { old = box.__old = {}; was.forEach(function (i) { if (i.getAttribute("data-own")) old[i.getAttribute("data-sw")] = i.value; }); }
       box.setAttribute("data-sig", sig); box.hidden = ids.length < 2;
-      box.innerHTML = ids.length < 2 ? "" : '<label><b>How much of the total is for each warehouse? (KD)</b></label><div class="grid2">' + ids.map(function (w) {
+      box.innerHTML = ids.length < 2 ? "" : '<label><b>How do you want to give the amount?</b></label><div class="chips lb-whs">' + [["one", "💰 One total amount"], ["each", "🏢 Each warehouse"]].map(function (m) {
+        return '<button type="button" class="chip' + (one === (m[0] === "one") ? " on" : "") + '" data-lb="swmode" data-v="' + m[0] + '">' + m[1] + "</button>"; }).join("") + "</div>" + (one ?
+        '<div class="field" style="margin-top:10px"><label for="lb-one">Total amount for all these places (KD)</label><input id="lb-one" type="number" min="0" step="0.001" inputmode="decimal"><span class="hint" id="lb-onem"></span></div>' :
+        '<div class="grid2">' + ids.map(function (w) {
         return '<div class="field"><label>' + e(plName(w)) + '</label><input data-sw="' + e(w) + '" type="number" min="0" step="0.001" inputmode="decimal" value="' + e(old[w] || "") + '"' + (old[w] ? ' data-own="1"' : "") + "></div>";
-      }).join("") + '</div><div class="spread"><span class="hint" id="lb-swm"></span><button type="button" class="link" data-lb="equal">Share equally</button></div>';
+      }).join("") + '</div><div class="spread"><span class="hint" id="lb-swm"></span><button type="button" class="link" data-lb="equal">Share equally</button></div>');
     }
     if (ids.length < 2) return;
+    if (one) {
+      var ob = box.querySelector("#lb-one"), can1 = !!oneLine(f);
+      if (document.activeElement !== ob || !can1) ob.value = total ? String(total) : "";
+      ob.readOnly = !can1;
+      box.querySelector("#lb-onem").textContent = can1 ? "Type the total here, or fill the work below – it is the same amount." : "Worked out from the work lines below.";
+      return;
+    }
     var ins = Array.prototype.slice.call(box.querySelectorAll("[data-sw]")), auto = ins.filter(function (i) { return !i.getAttribute("data-own"); }), sum = 0;
     ins.forEach(function (i) { if (i.getAttribute("data-own")) sum += num(i.value); });
     var rest = Math.max(0, r3(total - sum)), left = rest;
@@ -87,6 +103,11 @@
     var all = ins.reduce(function (t, i) { return t + num(i.value); }, 0), m = box.querySelector("#lb-swm"), good = Math.abs(all - total) < 0.0005;
     m.textContent = good ? "Shared equally – type an amount to change it." : "⚠ These come to " + kd3(all) + " KD, the total is " + kd3(total) + " KD.";
     if (good && ins.length !== auto.length) m.textContent = "✓ Adds up to " + kd3(total) + " KD";
+  }
+  /** the total can be typed in the box only when there is one work line with no hours / days on it (it becomes a fixed amount) */
+  function oneLine(f) {
+    var l = f.querySelectorAll(".lbw-line"); if (l.length !== 1) return null;
+    return l[0].querySelector('[data-l="basis"]').value === "lump" || !num(l[0].querySelector('[data-l="qty"]').value) ? l[0] : null;
   }
   function evenSplit(j) { var n = j.whSplit.length, a = r3(num(j.total) / n); return j.whSplit.every(function (x) { return Math.abs(num(x.amount) - a) < 0.0015 * n; }); }
   function readSplit(f) { return Array.prototype.map.call(f.querySelectorAll("#lb-split [data-sw]"), function (i) { var w = i.getAttribute("data-sw"); return { wh: w, name: plName(w), amount: r3(i.value) }; }); }
@@ -327,7 +348,7 @@
       '<div class="card stack"><div class="field"><label for="f-party">Contractor / labour supplier</label><div class="row" style="gap:8px"><select id="f-party" name="partyId" style="flex:1"><option value="">Choose…</option>' +
       ps.map(function (p) { return '<option value="' + e(p.id) + '"' + (p.id === j.partyId ? " selected" : "") + ">" + e(p.name + " · " + (PKIND[p.kind] || "").replace(/^\S+\s/, "")) + "</option>"; }).join("") +
       '</select><button type="button" class="btn small" data-lb="pnewf">＋ New</button></div><span class="hint" id="lb-pinfo"></span></div>' +
-      '<div class="field"><label>Where (warehouse / place) – tap one or more</label><div class="chips lb-whs" id="lb-whs">' + places().map(function (p) { return '<button type="button" class="chip' + (inWh(j, p[0]) ? " on" : "") + '" data-v="' + e(p[0]) + '">' + e(p[1]) + "</button>"; }).join("") + '</div><input type="hidden" name="wh" value="' + e(j.wh ? splitOf(j).map(function (x) { return x.wh; }).join("|") : "") + '"></div>' +
+      '<div class="field"><label>Where (warehouse / place) – tap one or more</label><div class="chips lb-whs" id="lb-whs">' + places().map(function (p) { return '<button type="button" class="chip' + (inWh(j, p[0]) ? " on" : "") + '" data-v="' + e(p[0]) + '">' + e(p[1]) + "</button>"; }).join("") + '</div><input type="hidden" name="wh" value="' + e(placeIds(j).join("|")) + '"></div>' +
       '<div id="lb-split" class="lb-split" hidden></div>' +
       '<div class="field"><label for="f-lbcust">For which customer? (optional)</label><div><select id="f-lbcust" name="custId">' + custOpts(j.custId || "", j.custName || "") + "</select></div></div>" +
       A.field("title", "What work (short)", "text", j.title || "", 'required autocomplete="off" placeholder="e.g. Repair loading bay door, unloading 2 containers"') +
@@ -402,7 +423,7 @@
     if (v.dateTo && v.dateTo < v.date) return fail("The 'To' date is before the 'From' date.");
     if (!lines.length || lines.some(function (l) { return !(l.amount > 0); })) return fail("Every work line needs an amount (workers × hours / days × rate, or the fixed price). Remove empty lines.");
     if (!(total > 0)) return fail("The total must be more than 0.");
-    var whs = v.wh.split("|").filter(Boolean), split = whs.length > 1 ? readSplit(f) : [];
+    var whs = v.wh.split("|").filter(Boolean), one = whs.length > 1 && f.querySelector("#lb-split").getAttribute("data-mode") === "one", split = whs.length > 1 && !one ? readSplit(f) : [];
     if (split.length) {
       if (split.some(function (x) { return !(x.amount > 0); })) return fail("Every warehouse you chose needs an amount (or tap it again to take it off).");
       var ss = r3(split.reduce(function (t, x) { return t + x.amount; }, 0));
@@ -422,7 +443,7 @@
     uploadPh(hasQ ? L.ph.quote : []).then(function (ids) { qIds = hasQ ? qIds.concat(ids) : []; return uploadPh(L.ph.work); }).then(function (ids) {
       wIds = wIds.concat(ids);
       var now = Date.now(), data = { kind: v.kind === "contract" ? "contract" : "labour", partyId: p.id, partyName: p.name, partyKind: p.kind || "", partyPhone: p.phone || "",
-        wh: whs[0], whName: whs.map(plName).join(" + "), whSplit: split, custId: v.custId || "", custName: cName, title: v.title, desc: v.desc || "", date: v.date, dateTo: v.dateTo || "", ym: v.date.slice(0, 7), lines: lines, total: total,
+        wh: whs[0], whName: whs.map(plName).join(" + "), whSplit: split, whs: one ? whs : [], custId: v.custId || "", custName: cName, title: v.title, desc: v.desc || "", date: v.date, dateTo: v.dateTo || "", ym: v.date.slice(0, 7), lines: lines, total: total,
         quote: quote, quotePhotoIds: qIds, photoIds: wIds, updatedAt: now };
       if (old) {
         data.status = isMain() ? old.status : "submitted";
@@ -464,7 +485,7 @@
     if (wa && wa.length <= 8) wa = "965" + wa;
     var h = back("#/lb", "Outside labour") + '<div class="spread"><h1>' + e(j.no || "") + "</h1>" + stChip(j) + "</div>" +
       '<p class="sub">' + kindName(j) + " · " + e(j.whName || plName(j.wh)) + " · " + e(sd(j.date)) + (j.dateTo && j.dateTo !== j.date ? " – " + e(sd(j.dateTo)) : "") + "</p>" +
-      '<div class="card lb-head"><b>' + e(j.title || "") + "</b>" + (splitOf(j).length > 1 ? '<p>🏢 ' + placeRows(j) + "</p>" : "") + (j.custName ? '<p>👤 For customer: <b>' + e(j.custName) + "</b></p>" : "") + (j.desc ? "<p>" + e(j.desc) + "</p>" : "") +
+      '<div class="card lb-head"><b>' + e(j.title || "") + "</b>" + (splitOf(j).length > 1 ? '<p>🏢 ' + placeRows(j) + "</p>" : oneTotal(j) ? '<p>🏢 ' + e(j.whName) + " – one total</p>" : "") + (j.custName ? '<p>👤 For customer: <b>' + e(j.custName) + "</b></p>" : "") + (j.desc ? "<p>" + e(j.desc) + "</p>" : "") +
       '<a class="lb-party" href="#/lb/p/' + e(j.partyId) + '">' + e(PKIND[j.partyKind] || "") + " · <b>" + e(j.partyName || "") + "</b>" + (ph ? " · 📞 " + e(j.partyPhone || pt.phone) : "") + " ›</a>" +
       (ph ? '<div class="row" style="gap:8px;margin-top:8px"><a class="btn small" href="tel:' + e(ph) + '">📞 Call</a><a class="btn small" href="https://wa.me/' + e(wa) + "?text=" + encodeURIComponent(waText(j)) + '" target="_blank" rel="noopener">💬 WhatsApp summary</a></div>' : "") + "</div>" +
       '<div class="card lb-money"><div><small>Total</small><b>' + kd3(t) + "</b></div><div><small>Paid</small><b>" + kd3(p) + "</b></div><div class=\"" + (bal > 0.0005 && live2(j) ? "owe" : "") + '"><small>Still to pay</small><b>' + kd3(Math.max(0, bal)) + "</b></div>" +
@@ -686,7 +707,7 @@
         { title: "BY PLACE", cols: [["Place", 100, "left"], ["Jobs", 30, "right"], ["KD", 50, "right"]], rows: d.byWh.map(function (x) { return [x.name, String(x.n), kd3(x.total)]; }), empty: "No jobs." },
         { title: "BY CUSTOMER", cols: [["Customer", 100, "left"], ["Jobs", 30, "right"], ["KD", 50, "right"]], rows: d.byCust.map(function (x) { return [x.name, String(x.n), kd3(x.total)]; }), empty: "No jobs." },
         { title: "JOBS", cols: [["Job no.", 24, "left"], ["Date", 19, "left"], ["Contractor", 27, "left"], ["Work", 34, "left"], ["Place", 19, "left"], ["Customer", 25, "left"], ["Total", 16, "right"], ["Paid", 16, "right"]], wrap: true,
-          rows: d.jobs.slice().sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); }).map(function (j) { return [j.no || "", sd(j.date), j.partyName || "", j.title + "\n" + tradesOf(j).join(", "), splitOf(j).map(function (x) { return x.name; }).join("\n"), j.custName || "", kd3(j.total), kd3(paidOf(j))]; }), empty: "No jobs." },
+          rows: d.jobs.slice().sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); }).map(function (j) { return [j.no || "", sd(j.date), j.partyName || "", j.title + "\n" + tradesOf(j).join(", "), splitOf(j).map(function (x) { return x.name.split(" + ").join("\n"); }).join("\n"), j.custName || "", kd3(j.total), kd3(paidOf(j))]; }), empty: "No jobs." },
         { title: "PAYMENTS", cols: [["Date", 20, "left"], ["Job no.", 24, "left"], ["Contractor", 36, "left"], ["Payment", 22, "left"], ["How", 24, "left"], ["Ref", 32, "left"], ["KD", 22, "right"]],
           rows: d.pays.map(function (x) { return [sd(x.p.date), x.j.no || "", x.j.partyName || "", PTYPE[x.p.type] || "", x.p.method || "", x.p.ref || "", kd3(x.p.amount)]; }).concat(d.pays.length ? [["TOTAL", "", "", "", "", "", kd3(d.paid)]] : []), boldLast: true, empty: "No payments." },
         { title: "STILL TO PAY (ALL JOBS)", cols: [["Job no.", 26, "left"], ["Contractor", 44, "left"], ["Work", 54, "left"], ["Total", 18, "right"], ["Paid", 18, "right"], ["Owed", 20, "right"]],
@@ -698,7 +719,7 @@
   function repXls() {
     var d = repData(L.rep);
     var jobs = [["Job no", "Type", "Date", "To", "Contractor", "Who", "Mobile", "Place", "KD per place", "Customer", "Work", "Kinds of work", "Total KD", "Paid KD", "Still to pay KD", "Status", "Quotation no", "Quoted KD", "Added by", "Checked by", "Approved by"]];
-    d.jobs.forEach(function (j) { jobs.push([j.no || "", j.kind === "labour" ? "Outside labour" : "Contractor job", j.date || "", j.dateTo || "", j.partyName || "", (PKIND[j.partyKind] || "").replace(/^\S+\s/, ""), j.partyPhone || "", j.whName || "", splitOf(j).length > 1 ? splitOf(j).map(function (x) { return x.name + " " + kd3(x.amount); }).join(", ") : "", j.custName || "", j.title || "", tradesOf(j).join(", "), num(j.total), paidOf(j), Math.max(0, balOf(j)), (ST[j.status] || [j.status])[0].replace(/^\S+\s/, ""), (j.quote && j.quote.no) || "", (j.quote && num(j.quote.amount)) || "", j.byName || "", j.checkedBy || "", j.approvedBy || ""]); });
+    d.jobs.forEach(function (j) { jobs.push([j.no || "", j.kind === "labour" ? "Outside labour" : "Contractor job", j.date || "", j.dateTo || "", j.partyName || "", (PKIND[j.partyKind] || "").replace(/^\S+\s/, ""), j.partyPhone || "", j.whName || "", splitOf(j).length > 1 ? splitOf(j).map(function (x) { return x.name + " " + kd3(x.amount); }).join(", ") : oneTotal(j) ? "One total" : "", j.custName || "", j.title || "", tradesOf(j).join(", "), num(j.total), paidOf(j), Math.max(0, balOf(j)), (ST[j.status] || [j.status])[0].replace(/^\S+\s/, ""), (j.quote && j.quote.no) || "", (j.quote && num(j.quote.amount)) || "", j.byName || "", j.checkedBy || "", j.approvedBy || ""]); });
     var lines = [["Job no", "Date", "Contractor", "Kind of work", "Paid", "Workers", "Hours / days", "Rate KD", "Amount KD", "Details"]];
     d.jobs.forEach(function (j) { (j.lines || []).forEach(function (l) { lines.push([j.no || "", j.date || "", j.partyName || "", l.trade || "", BASIS[l.basis] || "", l.basis === "lump" ? "" : num(l.workers), l.basis === "lump" ? "" : num(l.qty), l.basis === "lump" ? "" : num(l.rate), num(l.amount), l.note || ""]); }); });
     var pays = [["Date", "Job no", "Contractor", "Payment", "How", "Ref", "Amount KD", "Received by", "Signed", "Receipt photos", "Paid by", "Note"]];
@@ -718,7 +739,7 @@
       var cat = (j.kind === "labour" ? "Outside labour: " : "Contractor: ") + (tradesOf(j).join(", ") || "work");
       // a job at several warehouses gives one row per warehouse; after the last payment each has exactly its own amount
       var sp = splitOf(j), many = sp.length > 1, cum = 0, before = sp.map(function () { return 0; });
-      var tag = function (k) { return many ? " (" + (k + 1) + "/" + sp.length + ")" : ""; }, forC = j.custName ? " · for " + j.custName : "";
+      var tag = function (k) { return many ? " (" + (k + 1) + "/" + sp.length + ")" : ""; }, forC = (oneTotal(j) ? " · " + j.whName : "") + (j.custName ? " · for " + j.custName : "");
       (j.payments || []).forEach(function (q, i) {
         cum = r3(cum + num(q.amount));
         var now = shareOut(j, cum), part = now.map(function (x, k) { return r3(x - before[k]); }); before = now;
@@ -749,6 +770,7 @@
     if (a === "tab") { L.tab = v; A.refresh(); }
     else if (a === "ym") { L.ym = v; A.refresh(); }
     else if (a === "wh") { L.wh = v; A.refresh(); }
+    else if (a === "swmode") { document.getElementById("lb-split").setAttribute("data-mode", v); calc(f); }
     else if (a === "rep") { L.rep = v; A.refresh(); }
     else if (a === "pnew") partySheet(null, function () { A.refresh(); });
     else if (a === "pedit") partySheet(v, function () { A.refresh(); });
@@ -790,6 +812,7 @@
     var src = im.getAttribute("src"); if (src && A.photoViewer) A.photoViewer(src, im.closest("[data-lbshow]").getAttribute("data-lbshow"));
   });
   document.addEventListener("input", function (ev) { var f = ev.target.closest && ev.target.closest("#lb-form"); if (!f) return;
+    if (ev.target.id === "lb-one") { var ln = oneLine(f); if (ln) { ln.querySelector('[data-l="basis"]').value = "lump"; ln.querySelector('[data-l="amount"]').value = ev.target.value; } }
     if (ev.target.hasAttribute("data-sw")) { if (ev.target.value === "") ev.target.removeAttribute("data-own"); else ev.target.setAttribute("data-own", "1"); }
     calc(f); });
   document.addEventListener("change", function (ev) {
