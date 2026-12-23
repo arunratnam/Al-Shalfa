@@ -8,7 +8,7 @@
  * Expenses page → "👷 Outside labour & contractors" card → #/lb, #/lb/new/<labour|contract>, #/lb/edit/<id>, #/lb/j/<id>, #/lb/p/<partyId>
  *   lbparties/{id} {name, kind company|person|freelance, phone, idNo (CR / Civil ID), trades [], rateHr, rateDay, rateLump (usual fixed amount), note, active, at, by, byUid}
  *   lbjobs/{id}    LB-YYYY-NNNN {kind labour|contract, partyId, partyName, partyKind, partyPhone, wh, whName, whSplit [{wh, name, amount}] (2+ warehouses, each its own amount), whs [ids] (2+ warehouses with one total, not divided), custId, custName (optional: which customer the work was for), title, desc, date, dateTo, ym,
- *                  lines [{trade, basis hour|day|lump, workers, qty, rate, amount, note}], total, quote {no, date, amount} | null, quotePhotoIds,
+ *                  lines [{trade, basis hour|day|lump, workers, qty, rate, amount, note, days (optional day by day)}], total, quote {no, date, amount} | null, quotePhotoIds,
  *                  photoIds, status submitted → checked → approved → part → paid | returned | rejected, checkedBy…, approvedBy…,
  *                  payments [{id, date, amount, method, ref, note, type advance|part|final, photoIds, rcvName, rcvSig, by, byUid, at}], paidTotal,
  *                  history [{at, by, byUid, act, note}], byUid, byName, at, updatedAt}
@@ -107,7 +107,7 @@
   /** the total can be typed in the box only when there is one work line with no hours / days on it (it becomes a fixed amount) */
   function oneLine(f) {
     var l = f.querySelectorAll(".lbw-line"); if (l.length !== 1) return null;
-    return l[0].querySelector('[data-l="basis"]').value === "lump" || !num(l[0].querySelector('[data-l="qty"]').value) ? l[0] : null;
+    var x = readLines(f)[0]; return x.basis === "lump" || (x.days ? !x.amount : !num(x.qty)) ? l[0] : null;
   }
   function evenSplit(j) { var n = j.whSplit.length, a = r3(num(j.total) / n); return j.whSplit.every(function (x) { return Math.abs(num(x.amount) - a) < 0.0015 * n; }); }
   function readSplit(f) { return Array.prototype.map.call(f.querySelectorAll("#lb-split [data-sw]"), function (i) { var w = i.getAttribute("data-sw"); return { wh: w, name: plName(w), amount: r3(i.value) }; }); }
@@ -132,12 +132,28 @@
   function stChip(j) { var s = ST[j.status] || [j.status, ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
   function kindName(j) { return j.kind === "labour" ? "👷 Outside labour" : "🏗️ Contractor job"; }
   function tradesOf(j) { var t = []; (j.lines || []).forEach(function (l) { if (l.trade && t.indexOf(l.trade) < 0) t.push(l.trade); }); return t; }
+  // 8.9.163 day by day (optional) on a work line: days [{date, workers, from, to, qty (hours / days of each worker), rate (empty = the line's rate), amount, note}]
+  function daysOf(l) { return (l && l.days) || []; }
+  function dayAmt(l, d) { return l.basis === "lump" ? 0 : r3((num(d.workers) || 1) * num(d.qty) * (num(d.rate) || num(l.rate))); }
+  function timeH(a, b) { // hours between two times; past midnight counts to the next day
+    if (!/^\d\d:\d\d$/.test(a || "") || !/^\d\d:\d\d$/.test(b || "") || a === b) return 0;
+    var m = Number(b.slice(0, 2)) * 60 + Number(b.slice(3)) - Number(a.slice(0, 2)) * 60 - Number(a.slice(3)); return Math.round((m < 0 ? m + 1440 : m) / 60 * 100) / 100;
+  }
+  function timeText(d) { var h = timeH(d.from, d.to); return d.from || d.to ? (d.from || "…") + " – " + (d.to || "…") + (h ? " (" + h + " h)" : "") : ""; }
+  function dayText(l, d) {
+    var w = num(d.workers) || 1, t = w + (w === 1 ? " worker" : " workers");
+    if (l.basis !== "lump") t += " × " + num(d.qty) + (l.basis === "hour" ? " h" : num(d.qty) === 1 ? " day" : " days") + " × " + kd3(num(d.rate) || num(l.rate)) + " KD";
+    return t;
+  }
+  function nextDay(ds) { var d = new Date(Number(ds.slice(0, 4)), Number(ds.slice(5, 7)) - 1, Number(ds.slice(8, 10)) + 1, 12), z = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
   function lineText(l) {
-    if (l.basis === "lump") return "Fixed amount";
+    var ds = daysOf(l), nd = ds.length + (ds.length === 1 ? " entry" : " entries") + " day by day";
+    if (l.basis === "lump") return "Fixed amount" + (ds.length ? " · " + nd : "");
+    if (ds.length) return nd + " · " + num(l.qty) + (l.basis === "hour" ? " work hours" : " work days") + " in total";
     var w = num(l.workers) || 1;
     return (w > 1 ? w + " workers × " : "") + num(l.qty) + (l.basis === "hour" ? " h" : " day" + (num(l.qty) === 1 ? "" : "s")) + " × " + kd3(l.rate) + " KD";
   }
-  function lineAmt(l) { return l.basis === "lump" ? r3(l.amount) : r3((num(l.workers) || 1) * num(l.qty) * num(l.rate)); }
+  function lineAmt(l) { return l.basis === "lump" ? r3(l.amount) : daysOf(l).length ? r3(daysOf(l).reduce(function (t, d) { return t + dayAmt(l, d); }, 0)) : r3((num(l.workers) || 1) * num(l.qty) * num(l.rate)); }
   function userName(uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? u.name || "" : ""; }
 
   /* ---------- who does what ---------- */
@@ -319,18 +335,30 @@
   }
 
   /* ---------- job form ---------- */
+  function dayRow(d) {
+    d = d || {}; var own = d.qty && num(d.qty) !== timeH(d.from, d.to);
+    return '<div class="lbw-day"><div class="lbd-a"><div class="field"><label>Date</label><input data-d="date" type="date" max="' + A.today() + '" value="' + e(d.date || "") + '"></div>' +
+      '<div class="field"><label>Workers</label><input data-d="workers" type="number" min="1" step="1" inputmode="numeric" value="' + e(d.workers || 1) + '"></div>' +
+      '<div class="field lbd-q"><label class="lbd-ql">Days</label><input data-d="qty" type="number" min="0" step="0.25" inputmode="decimal" value="' + e(d.qty || "") + '"' + (own ? ' data-own="1"' : "") + "></div></div>" +
+      '<div class="lbd-b"><div class="field"><label>From (optional)</label><input data-d="from" type="time" value="' + e(d.from || "") + '"></div>' +
+      '<div class="field"><label>To (optional)</label><input data-d="to" type="time" value="' + e(d.to || "") + '"></div></div>' +
+      '<div class="lbd-c"><div class="field lbd-r"><label>Rate (optional)</label><input data-d="rate" type="number" min="0" step="0.001" inputmode="decimal" value="' + e(d.rate || "") + '"></div>' +
+      '<div class="field lbd-n"><label>Note (optional)</label><input data-d="note" type="text" autocomplete="off" value="' + e(d.note || "") + '"></div></div>' +
+      '<div class="spread"><span class="hint" data-d="sum"></span><button type="button" class="link" data-lb="ddel">Remove this day</button></div></div>';
+  }
   function lineRow(l, i) {
     l = l || {};
     var b = l.basis || "day";
     return '<div class="lbw-line" data-i="' + i + '"><div class="spread"><b>Work ' + (i + 1) + '</b><button type="button" class="link" data-lb="ldel">Remove</button></div>' +
       '<div class="grid2"><div class="field"><label>Kind of work</label><select data-l="trade" data-nosearch>' + TRADES.map(function (t) { return '<option' + (t === (l.trade || "") ? " selected" : "") + ">" + e(t) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label>Paid</label><select data-l="basis" data-nosearch>' + Object.keys(BASIS).map(function (k) { return '<option value="' + k + '"' + (k === b ? " selected" : "") + ">" + BASIS[k] + "</option>"; }).join("") + "</select></div></div>" +
-      '<div class="grid3 lb-hd"' + (b === "lump" ? " hidden" : "") + '><div class="field"><label>Workers</label><input data-l="workers" type="number" min="1" step="1" inputmode="numeric" value="' + e(l.workers || 1) + '"></div>' +
-      '<div class="field"><label class="lb-ql">' + (b === "hour" ? "Hours" : "Days") + '</label><input data-l="qty" type="number" min="0" step="0.25" inputmode="decimal" value="' + e(l.qty || "") + '"></div>' +
+      '<div class="grid3 lb-hd"' + (b === "lump" ? " hidden" : "") + '><div class="field lb-wf"><label>Workers</label><input data-l="workers" type="number" min="1" step="1" inputmode="numeric" value="' + e(l.workers || 1) + '"></div>' +
+      '<div class="field lb-qf"><label class="lb-ql">' + (b === "hour" ? "Hours" : "Days") + '</label><input data-l="qty" type="number" min="0" step="0.25" inputmode="decimal" value="' + e(l.qty || "") + '"></div>' +
       '<div class="field"><label class="lb-rl">KD ' + (b === "hour" ? "per hour" : "per day") + '</label><input data-l="rate" type="number" min="0" step="0.001" inputmode="decimal" value="' + e(l.rate || "") + '"></div></div>' +
       '<div class="field lb-lp"' + (b === "lump" ? "" : " hidden") + '><label>Amount (KD)</label><input data-l="amount" type="number" min="0" step="0.001" inputmode="decimal" value="' + e(b === "lump" ? l.amount || "" : "") + '"></div>' +
-      '<div class="field"><label>Details (optional)</label><input data-l="note" type="text" autocomplete="off" value="' + e(l.note || "") + '" placeholder="e.g. welding the rack legs, 3 bags cement"></div>' +
-      '<div class="lb-lt">= <b data-l="tot">' + kd3(lineAmt({ basis: b, workers: l.workers || 1, qty: l.qty, rate: l.rate, amount: l.amount })) + "</b> KD</div></div>";
+      '<div class="lb-days">' + daysOf(l).map(dayRow).join("") + '</div><button type="button" class="btn small" data-lb="dadd">📅 Record day by day (optional)</button>' +
+      '<div class="field" style="margin-top:8px"><label>Details (optional)</label><input data-l="note" type="text" autocomplete="off" value="' + e(l.note || "") + '" placeholder="e.g. welding the rack legs, 3 bags cement"></div>' +
+      '<div class="lb-lt">= <b data-l="tot">' + kd3(lineAmt({ basis: b, workers: l.workers || 1, qty: l.qty, rate: l.rate, amount: l.amount, days: l.days })) + "</b> KD</div></div>";
   }
   function viewForm(kind, id) {
     if (!can()) return view();
@@ -353,7 +381,7 @@
       '<div class="field"><label for="f-lbcust">For which customer? (optional)</label><div><select id="f-lbcust" name="custId">' + custOpts(j.custId || "", j.custName || "") + "</select></div></div>" +
       A.field("title", "What work (short)", "text", j.title || "", 'required autocomplete="off" placeholder="e.g. Repair loading bay door, unloading 2 containers"') +
       '<div class="field"><label for="f-desc">Details (optional)</label><textarea id="f-desc" name="desc">' + e(j.desc || "") + "</textarea></div>" +
-      '<div class="grid2">' + A.field("date", "Work date (from)", "date", j.date || A.today(), 'required') + A.field("dateTo", "To (optional)", "date", j.dateTo || "", "") + "</div></div>" +
+      '<div class="grid2">' + A.field("date", "Work date (from)", "date", j.date || A.today(), 'required') + A.field("dateTo", "To (optional)", "date", j.dateTo || "", "") + '</div><span class="hint" id="lb-span"></span></div>' +
       '<div class="section-title"><h2>Work and price</h2></div><p class="sub" style="margin-top:-6px">One line for each kind of work – e.g. the same technician did welding, cement work and carpentry: add three lines.</p>' +
       '<div id="lbw-lines">' + (j.lines || []).map(lineRow).join("") + "</div>" +
       '<button type="button" class="btn small" data-lb="ladd">＋ Add another kind of work</button>' +
@@ -371,9 +399,19 @@
     return Array.prototype.map.call(f.querySelectorAll(".lbw-line"), function (r) {
       var g = function (k) { var el = r.querySelector('[data-l="' + k + '"]'); return el ? el.value.trim() : ""; };
       var l = { trade: g("trade"), basis: g("basis"), workers: g("basis") === "lump" ? 0 : Math.max(1, Math.round(num(g("workers")) || 1)), qty: g("basis") === "lump" ? 0 : r3(g("qty")), rate: g("basis") === "lump" ? 0 : r3(g("rate")), amount: 0, note: g("note") };
+      var days = Array.prototype.map.call(r.querySelectorAll(".lbw-day"), function (x) {
+        var v = function (k) { return x.querySelector('[data-d="' + k + '"]').value.trim(); }, lump = l.basis === "lump";
+        var d = { date: v("date"), workers: Math.max(1, Math.round(num(v("workers")) || 1)), from: v("from"), to: v("to"), qty: lump ? 0 : r3(v("qty")), rate: lump ? 0 : r3(v("rate")), amount: 0, note: v("note") };
+        d.amount = dayAmt(l, d); return d;
+      });
+      if (days.length) { l.days = days; if (l.basis !== "lump") { l.workers = 1; l.qty = r3(days.reduce(function (t, d) { return t + d.workers * d.qty; }, 0)); } }
       l.amount = g("basis") === "lump" ? r3(g("amount")) : lineAmt(l);
       return l;
     });
+  }
+  function daySpan(lines) { // first and last date of the day by day record
+    var d = []; lines.forEach(function (l) { daysOf(l).forEach(function (x) { if (x.date) d.push(x.date); }); });
+    d.sort(); return d.length ? [d[0], d[d.length - 1]] : null;
   }
   function calc(f) {
     var tot = 0;
@@ -383,10 +421,27 @@
       r.querySelector(".lb-ql").textContent = b === "hour" ? "Hours" : "Days";
       r.querySelector(".lb-rl").textContent = "KD " + (b === "hour" ? "per hour" : "per day");
       r.querySelector("b").textContent = "Work " + (i + 1);
+      var rows = r.querySelectorAll(".lbw-day"), dd = rows.length > 0;
+      if (b !== "lump") { // hours <-> days: a quantity or rate typed for the other unit must not be counted
+        var was = r.getAttribute("data-unit"); r.setAttribute("data-unit", b);
+        if (was && was !== b) rows.forEach(function (x) { var q = x.querySelector('[data-d="qty"]'); q.value = ""; q.removeAttribute("data-own"); x.querySelector('[data-d="rate"]').value = ""; });
+      }
+      r.querySelector(".lb-wf").hidden = r.querySelector(".lb-qf").hidden = dd;
+      r.querySelector('[data-lb="dadd"]').textContent = dd ? "＋ Add another day" : "📅 Record day by day (optional)";
+      rows.forEach(function (x) {
+        var q = x.querySelector('[data-d="qty"]'), h = timeH(x.querySelector('[data-d="from"]').value, x.querySelector('[data-d="to"]').value);
+        x.querySelector(".lbd-q").hidden = x.querySelector(".lbd-r").hidden = b === "lump";
+        x.querySelector(".lbd-ql").textContent = b === "hour" ? "Hours" : "Days";
+        if (!q.getAttribute("data-own")) q.value = b === "hour" ? h || "" : "1";
+        x.querySelector('[data-d="rate"]').placeholder = num(r.querySelector('[data-l="rate"]').value) ? kd3(r.querySelector('[data-l="rate"]').value) : "";
+      });
       var l = readLines(f)[i]; tot += l.amount;
+      rows.forEach(function (x, k) { var d = l.days[k], h = timeH(d.from, d.to); x.querySelector('[data-d="sum"]').textContent = b === "lump" ? (h ? h + " h" : "") : d.amount ? "= " + kd3(d.amount) + " KD" : ""; });
       r.querySelector('[data-l="tot"]').textContent = kd3(l.amount);
     });
     var t = f.querySelector("#lb-tot"); if (t) t.textContent = kd3(tot);
+    var span = daySpan(readLines(f)), sh = f.querySelector("#lb-span");
+    if (sh) sh.textContent = span ? "📅 The work dates follow the day by day record: " + sd(span[0]) + (span[1] !== span[0] ? " – " + sd(span[1]) : "") : "";
     drawSplit(f, r3(tot));
     var qa = num((f.querySelector("#f-qamt") || {}).value), qd = f.querySelector("#lb-qdiff");
     if (qd) qd.textContent = qa > 0 && Math.abs(qa - tot) > 0.0005 ? "⚠ The quotation is " + kd3(qa) + " KD and the work lines come to " + kd3(tot) + " KD (" + (tot > qa ? "+" : "−") + kd3(Math.abs(tot - qa)) + "). Write why in Details if this is right." : "";
@@ -414,11 +469,25 @@
   function saveForm(f) {
     var id = f.getAttribute("data-id") || "", old = id ? job(id) : null;
     var v = {}; new FormData(f).forEach(function (val, k) { v[k] = String(val).trim(); });
-    var lines = readLines(f).filter(function (l) { return l.amount > 0 || l.note; }), total = calc(f), p = party(v.partyId);
+    var lines = readLines(f).filter(function (l) { return l.amount > 0 || l.note || l.days; }), total = calc(f), p = party(v.partyId);
     if (!p) return fail("Choose the contractor / labour supplier (or tap ＋ New).");
     if (!v.wh) return fail("Choose where the work was done.");
     var cName = v.custId ? custName(v.custId, old) : "";
     if (!v.title) return fail("Write what work it is.");
+    for (var li = 0; li < lines.length; li++) {
+      var ln = lines[li], seen = {};
+      for (var di = 0; di < daysOf(ln).length; di++) {
+        var dy = ln.days[di], nm = ln.trade + ", day " + (di + 1) + (dy.date ? " (" + sd(dy.date) + ")" : "") + ": ", key = [dy.date, dy.from, dy.to, dy.workers, dy.rate, dy.note].join("|");
+        if (!dy.date) return fail(nm + "choose the date.");
+        if (dy.date > A.today()) return fail(nm + "the date can't be in the future.");
+        if (dy.date < "2020-01-01") return fail(nm + "check the year of the date.");
+        if (seen[key]) return fail(nm + "this day is recorded twice. Remove one, or write in the note what is different.");
+        seen[key] = 1;
+        if (ln.basis !== "lump" && !(dy.qty > 0)) return fail(nm + (ln.basis === "hour" ? "type the hours (or the time from – to)." : "type the days (1 = full day, 0.5 = half day)."));
+        if (ln.basis !== "lump" && !(dy.amount > 0)) return fail(nm + "there is no rate. Type a rate, or choose Paid: “Fixed amount” and type only the amount.");
+      }
+    }
+    var span = daySpan(lines); if (span) { v.date = span[0]; v.dateTo = span[1] !== span[0] ? span[1] : ""; }
     if (!v.date || v.date > A.today()) return fail("Choose the work date (not in the future).");
     if (v.dateTo && v.dateTo < v.date) return fail("The 'To' date is before the 'From' date.");
     if (!lines.length || lines.some(function (l) { return !(l.amount > 0); })) return fail("Every work line needs an amount (workers × hours / days × rate, or the fixed price). Remove empty lines.");
@@ -504,7 +573,8 @@
     h += '<div class="row lb-acts" data-id="' + e(j.id) + '" style="gap:8px;flex-wrap:wrap;margin:10px 0">' + b.join("") + "</div>";
     h += '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 12px"><button class="btn" data-lb="jpdf" data-v="' + e(j.id) + '">⬇ PDF report</button>' + (A.canShare && A.canShare() ? '<button class="btn" data-lb="jpdf" data-share="1" data-v="' + e(j.id) + '">↗ Share PDF</button>' : "") + "</div>";
     h += '<div class="section-title"><h2>Work and price</h2></div><div class="card flush">' + (j.lines || []).map(function (l, i) {
-      return '<div class="lb-li"><span><b>' + (i + 1) + ". " + e(l.trade || "") + "</b><small>" + e(lineText(l)) + (l.note ? " · " + e(l.note) : "") + "</small></span><b>" + kd3(l.amount) + "</b></div>";
+      return '<div class="lb-li"><span><b>' + (i + 1) + ". " + e(l.trade || "") + "</b><small>" + e(lineText(l)) + (l.note ? " · " + e(l.note) : "") + "</small></span><b>" + kd3(l.amount) + "</b></div>" + daysOf(l).map(function (d) {
+        return '<div class="lb-dli"><span><b>' + e(sd(d.date)) + "</b>" + (timeText(d) ? " · 🕘 " + e(timeText(d)) : "") + "<small>" + e(dayText(l, d)) + (d.note ? " · " + e(d.note) : "") + "</small></span>" + (l.basis === "lump" ? "" : "<b>" + kd3(d.amount) + "</b>") + "</div>"; }).join("");
     }).join("") + '<div class="lb-li tot"><span><b>Total</b></span><b>' + kd3(t) + " KD</b></div></div>";
     if (j.quote) h += '<div class="section-title"><h2>📄 Quotation</h2></div><div class="card"><div class="sub">' + [j.quote.no ? "No. " + e(j.quote.no) : "", j.quote.date ? e(sd(j.quote.date)) : "", j.quote.amount ? "<b>" + kd3(j.quote.amount) + " KD</b>" : ""].filter(Boolean).join(" · ") +
       (j.quote.amount && Math.abs(num(j.quote.amount) - t) > 0.0005 ? ' · <span class="status warn">job total ' + kd3(t) + " KD</span>" : "") + "</div>" + phStrip(j.quotePhotoIds, "Quotation") + "</div>";
@@ -617,6 +687,8 @@
     var secs = [{ title: "WORK: " + (j.title || "").toUpperCase(), cols: [["No", 10, "center"], ["Kind of work", 40, "left"], ["How", 62, "left"], ["Details", 44, "left"], ["KD", 24, "right"]],
       rows: (j.lines || []).map(function (l, i) { return [String(i + 1), l.trade || "", lineText(l), l.note || "", kd3(l.amount)]; }).concat([["", "TOTAL", "", "", kd3(j.total)]]), boldLast: true,
       note: j.desc || "" }];
+    var dr = []; (j.lines || []).forEach(function (l, i) { daysOf(l).forEach(function (d) { dr.push([sd(d.date), String(i + 1) + ". " + (l.trade || ""), timeText(d), dayText(l, d), d.note || "", l.basis === "lump" ? "-" : kd3(d.amount)]); }); });
+    if (dr.length) secs.push({ title: "DAY BY DAY", cols: [["Date", 24, "left"], ["Kind of work", 34, "left"], ["Time", 32, "left"], ["Workers / rate", 40, "left"], ["Note", 30, "left"], ["KD", 20, "right"]], rows: dr, wrap: true });
     if (splitOf(j).length > 1) secs.push({ title: "COST BY WAREHOUSE", cols: [["Warehouse / place", 120, "left"], ["KD", 60, "right"]],
       rows: splitOf(j).map(function (x) { return [x.name, kd3(x.amount)]; }).concat([["TOTAL", kd3(j.total)]]), boldLast: true });
     if (j.quote) secs.push({ title: "QUOTATION", cols: [["Quotation no.", 50, "left"], ["Date", 40, "left"], ["Quoted KD", 40, "right"], ["Job total KD", 50, "right"]],
@@ -721,12 +793,14 @@
     var jobs = [["Job no", "Type", "Date", "To", "Contractor", "Who", "Mobile", "Place", "KD per place", "Customer", "Work", "Kinds of work", "Total KD", "Paid KD", "Still to pay KD", "Status", "Quotation no", "Quoted KD", "Added by", "Checked by", "Approved by"]];
     d.jobs.forEach(function (j) { jobs.push([j.no || "", j.kind === "labour" ? "Outside labour" : "Contractor job", j.date || "", j.dateTo || "", j.partyName || "", (PKIND[j.partyKind] || "").replace(/^\S+\s/, ""), j.partyPhone || "", j.whName || "", splitOf(j).length > 1 ? splitOf(j).map(function (x) { return x.name + " " + kd3(x.amount); }).join(", ") : oneTotal(j) ? "One total" : "", j.custName || "", j.title || "", tradesOf(j).join(", "), num(j.total), paidOf(j), Math.max(0, balOf(j)), (ST[j.status] || [j.status])[0].replace(/^\S+\s/, ""), (j.quote && j.quote.no) || "", (j.quote && num(j.quote.amount)) || "", j.byName || "", j.checkedBy || "", j.approvedBy || ""]); });
     var lines = [["Job no", "Date", "Contractor", "Kind of work", "Paid", "Workers", "Hours / days", "Rate KD", "Amount KD", "Details"]];
-    d.jobs.forEach(function (j) { (j.lines || []).forEach(function (l) { lines.push([j.no || "", j.date || "", j.partyName || "", l.trade || "", BASIS[l.basis] || "", l.basis === "lump" ? "" : num(l.workers), l.basis === "lump" ? "" : num(l.qty), l.basis === "lump" ? "" : num(l.rate), num(l.amount), l.note || ""]); }); });
+    d.jobs.forEach(function (j) { (j.lines || []).forEach(function (l) { lines.push([j.no || "", j.date || "", j.partyName || "", l.trade || "", BASIS[l.basis] || "", l.basis === "lump" || daysOf(l).length ? "" : num(l.workers), l.basis === "lump" ? "" : num(l.qty), l.basis === "lump" ? "" : num(l.rate) || "", num(l.amount), l.note || ""]); }); });
+    var dayR = [["Date", "Job no", "Contractor", "Place", "Customer", "Kind of work", "Workers", "From", "To", "Hours by time", "Paid", "Hours / days", "Rate KD", "Amount KD", "Note"]];
+    d.jobs.forEach(function (j) { (j.lines || []).forEach(function (l) { daysOf(l).forEach(function (x) { var lp = l.basis === "lump"; dayR.push([x.date, j.no || "", j.partyName || "", j.whName || "", j.custName || "", l.trade || "", num(x.workers), x.from || "", x.to || "", timeH(x.from, x.to) || "", BASIS[l.basis] || "", lp ? "" : num(x.qty), lp ? "" : num(x.rate) || num(l.rate), lp ? "" : num(x.amount), x.note || ""]); }); }); });
     var pays = [["Date", "Job no", "Contractor", "Payment", "How", "Ref", "Amount KD", "Received by", "Signed", "Receipt photos", "Paid by", "Note"]];
     d.pays.forEach(function (x) { pays.push([x.p.date || "", x.j.no || "", x.j.partyName || "", PTYPE[x.p.type] || "", x.p.method || "", x.p.ref || "", num(x.p.amount), x.p.rcvName || "", x.p.rcvSig ? "Yes" : "", (x.p.photoIds || []).length, x.p.by || "", x.p.note || ""]); });
     var ps = [["Contractor", "Who", "Mobile", "CR / Civil ID", "Work", "Rate / hour", "Rate / day", "Fixed amount", "Jobs (all)", "Total KD (all)", "Paid KD (all)", "Still to pay KD"]];
     L.parties.forEach(function (p) { var s = partyStats(p.id); ps.push([p.name, (PKIND[p.kind] || "").replace(/^\S+\s/, ""), p.phone || "", p.idNo || "", (p.trades || []).join(", "), num(p.rateHr), num(p.rateDay), num(p.rateLump), s.n, r3(s.total), r3(s.paid), r3(s.owed)]); });
-    try { A.saveFile(window.EZBackup.xlsx([{ name: "Jobs", rows: jobs }, { name: "Work lines", rows: lines }, { name: "Payments", rows: pays }, { name: "Contractors", rows: ps }]), "Outside labour " + d.per + ".xlsx"); }
+    try { A.saveFile(window.EZBackup.xlsx([{ name: "Jobs", rows: jobs }, { name: "Work lines", rows: lines }, { name: "Day by day", rows: dayR }, { name: "Payments", rows: pays }, { name: "Contractors", rows: ps }]), "Outside labour " + d.per + ".xlsx"); }
     catch (x) { A.toast("Couldn't make the Excel: " + x.message); }
   }
 
@@ -786,6 +860,15 @@
       box.insertAdjacentHTML("beforeend", lineRow({ trade: "General labour", basis: kind === "contract" ? "lump" : "day", workers: 1 }, n));
       fillRates(f); calc(f);
     }
+    else if (a === "dadd" && f) {
+      var ln = t.closest(".lbw-line"), db0 = ln.querySelector(".lb-days"), ls = db0.querySelectorAll(".lbw-day"), last = ls[ls.length - 1], g = function (k) { return last ? last.querySelector('[data-d="' + k + '"]').value : ""; };
+      if (ls.length >= 62) return A.toast("Up to 62 days on one work line");
+      var nx = last ? (g("date") ? nextDay(g("date")) : "") : f.querySelector('[name="date"]').value;
+      db0.insertAdjacentHTML("beforeend", dayRow({ date: nx > A.today() ? "" : nx, workers: last ? g("workers") : ln.querySelector('[data-l="workers"]').value, from: g("from"), to: g("to"), rate: g("rate"),
+        qty: last && last.querySelector('[data-d="qty"]').getAttribute("data-own") ? g("qty") : "" }));
+      calc(f);
+    }
+    else if (a === "ddel" && f) { t.closest(".lbw-day").remove(); calc(f); }
     else if (a === "ldel" && f) { var rows = f.querySelectorAll(".lbw-line"); if (rows.length <= 1) return A.toast("Keep at least one line"); t.closest(".lbw-line").remove(); calc(f); }
     else if (a === "phx") { var k = t.getAttribute("data-kind"), i = Number(v.slice(1)); if (v[0] === "k") L.keep[k].splice(i, 1); else L.ph[k].splice(i, 1); drawPh(k); }
     else if (a === "act") actSheet(t.getAttribute("data-a"), t.closest(".lb-acts").getAttribute("data-id"));
@@ -813,6 +896,7 @@
   });
   document.addEventListener("input", function (ev) { var f = ev.target.closest && ev.target.closest("#lb-form"); if (!f) return;
     if (ev.target.id === "lb-one") { var ln = oneLine(f); if (ln) { ln.querySelector('[data-l="basis"]').value = "lump"; ln.querySelector('[data-l="amount"]').value = ev.target.value; } }
+    if (ev.target.getAttribute("data-d") === "qty") { if (ev.target.value === "") ev.target.removeAttribute("data-own"); else ev.target.setAttribute("data-own", "1"); if (ev.target.value === "") return; }
     if (ev.target.hasAttribute("data-sw")) { if (ev.target.value === "") ev.target.removeAttribute("data-own"); else ev.target.setAttribute("data-own", "1"); }
     calc(f); });
   document.addEventListener("change", function (ev) {
