@@ -568,13 +568,75 @@
     });
   }
 
+  // ---- 8.9.178 (owner: "when we share the report it has to come with the proof, like the medical certificate"): photos become pages of the
+  // report and attached PDFs are added behind it (vendor/pdf-lib, loaded only when needed)
+  var libP = null;
+  function pdfLib() {
+    if (window.PDFLib) return Promise.resolve(window.PDFLib);
+    if (!libP) libP = new Promise(function (ok, no) {
+      var s = document.createElement("script");
+      s.src = "vendor/pdf-lib.min.js";
+      s.onload = function () { ok(window.PDFLib); };
+      s.onerror = function () { libP = null; no(new Error("Couldn't load the PDF part. Check the internet and try again.")); };
+      document.head.appendChild(s);
+    });
+    return libP;
+  }
+  /** this leave, and with it the approved extensions right after it (the report says "Extended until") */
+  function withExt(x) {
+    var end = x.to;
+    return [x].concat(x.status !== "approved" ? [] : family(x).filter(function (y) { if (y.id === x.id || y.status !== "approved" || y.from !== nextDay(end)) return false; end = y.to; return true; }));
+  }
+  function part(id) {
+    if (L.photoCache[id]) return Promise.resolve(L.photoCache[id]);
+    return db().collection("vphotos").doc(id).get().then(function (d) { if (!d.exists) throw new Error("A document of this leave was not found."); return d.data().data; });
+  }
   function pdf(x, share) {
     var owner = (A.st.users || []).filter(function (u) { return u.uid === x.ownerUid; })[0] || user();
-    var b = balance(owner, yearOf(x));
-    try {
-      var blob = A.P.buildLeave(x, { department: owner.department, balance: b, wh: whOf(x), kind: kind(x), until: x.status === "approved" && endOf(x) > x.to ? endOf(x) : "", back: x.status === "approved" ? backOn(x) : "" }, A.C).output("blob"), name = "Leave " + x.ownerName + " " + x.from + ".pdf";
-      if (share) A.shareFile(blob, name, "Leave · " + x.ownerName); else A.saveFile(blob, name);
-    } catch (er) { A.toast("Couldn't make the PDF: " + er.message); }
+    var name = "Leave " + x.ownerName + " " + x.from + ".pdf", title = "Leave · " + x.ownerName, all = withExt(x), photos = [], files = [];
+    var cap = function (y) { return (y.type === "Sick" ? "Medical certificate" : "Document") + " · " + kind(y) + " " + range(y); };
+    all.forEach(function (y) { (y.photoIds || []).forEach(function (id) { photos.push({ id: id, cap: cap(y) }); }); (y.files || []).forEach(function (f) { files.push({ f: f }); }); });
+    var make = function (docs, bad, more) {
+      var inn = files.length - bad.length;
+      return A.P.buildLeave(x, { department: owner.department, balance: balance(owner, yearOf(x)), wh: whOf(x), kind: kind(x), until: x.status === "approved" && endOf(x) > x.to ? endOf(x) : "", back: x.status === "approved" ? backOn(x) : "",
+        docs: docs, more: more, proof: [photos.length ? A.plural(photos.length, "photo") : "", inn ? A.plural(inn, "PDF file") : ""].filter(Boolean).join(" + "), bad: bad }, A.C);
+    };
+    if (!photos.length && !files.length) {
+      try { var blob0 = make([], [], 0).output("blob"); if (share) A.shareFile(blob0, name, title); else A.saveFile(blob0, name); } catch (er) { A.toast("Couldn't make the PDF: " + er.message); }
+      return;
+    }
+    if (L.making) return;
+    L.making = true;
+    A.toast("Making the report with the documents…");
+    Promise.all(photos.map(function (p) { return part(p.id).then(function (d) { return { img: d, cap: p.cap }; }); })).then(function (docs) {
+      if (!files.length) return { blob: make(docs, [], 0).output("blob"), bad: [] };
+      return pdfLib().then(function (PL) {
+        return Promise.all(files.map(function (o) {
+          return Promise.all(o.f.ids.map(part)).then(function (t) {
+            // a locked or broken PDF can't be added: the report names it instead of leaving it out silently
+            return PL.PDFDocument.load(t.join("")).then(function (d) { d.getPageCount(); return d; }).catch(function () { return null; });
+          });
+        })).then(function (srcs) {
+          var bad = files.filter(function (o, i) { return !srcs[i]; }).map(function (o) { return o.f.name; }), good = srcs.filter(Boolean);
+          var more = A.sum(good, function (d) { return d.getPageCount(); });
+          return PL.PDFDocument.load(make(docs, bad, more).output("arraybuffer")).then(function (out) {
+            return good.reduce(function (ch, d) {
+              return ch.then(function () { return out.copyPages(d, d.getPageIndices()); }).then(function (pp) { pp.forEach(function (q) { out.addPage(q); }); });
+            }, Promise.resolve()).then(function () { return out.save(); });
+          }).then(function (b) { return { blob: new Blob([b], { type: "application/pdf" }), bad: bad }; });
+        });
+      });
+    }).then(function (r) {
+      L.making = false;
+      // a phone only shares right after a tap, and loading the documents takes a moment: so one more tap
+      A.sheet('<h2 style="margin:0 0 6px">📄 Leave report ready</h2><p class="sub">' + e(x.ownerName) + " · " + e(A.plural(photos.length + files.length - r.bad.length, "document")) + " inside</p>" +
+        (r.bad.length ? '<div class="banner warn" style="margin-bottom:12px">This PDF is locked or damaged and could not be added: <b>' + e(r.bad.join(", ")) + "</b>. Send it separately from the leave page.</div>" : "") +
+        '<div class="btn-row"><button class="btn' + (share ? "" : " primary") + '" id="lr-dl">Download</button>' + (A.canShare() ? '<button class="btn' + (share ? " primary" : "") + '" id="lr-sh">Share</button>' : "") + "</div>", function (box, close) {
+        box.querySelector("#lr-dl").onclick = function () { A.saveFile(r.blob, name); close(); };
+        var sh = box.querySelector("#lr-sh");
+        if (sh) sh.onclick = function () { A.shareFile(r.blob, name, title); close(); };
+      });
+    }).catch(function (er) { L.making = false; A.toast("Couldn't make the PDF: " + A.S.friendly(er).message); });
   }
   function csv() {
     var rows = [["Name", "Employee ID", "Type", "From", "To", "Working days", "Calendar days", "Status", "Decided by", "Reason", "Note", "Extension", "Travelling to", "Phone there", "Warehouse"]];

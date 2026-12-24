@@ -149,13 +149,13 @@
   }
 
   function footer(doc, claim) {
-    var n = doc.getNumberOfPages();
+    var n = doc.getNumberOfPages(), all = n + (claim.more || 0); // more = pages of other PDFs added behind (8.9.178)
     for (var i = 1; i <= n; i++) {
       doc.setPage(i);
       doc.setFontSize(7.5);
       doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
       doc.text((claim.claimNo || "") + "  ·  Generated " + dt(Date.now()) + " " + new Date().toTimeString().slice(0, 5), M, 290);
-      doc.text("Page " + i + " of " + n, M + W, 290, { align: "right" });
+      doc.text("Page " + i + " of " + all, M + W, 290, { align: "right" });
       doc.setTextColor(INK[0], INK[1], INK[2]);
     }
   }
@@ -2242,6 +2242,15 @@
     y += 2;
     pairRow(doc, y, 8, [[x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy || "", 30, 61], ["Date", x.decidedAt ? dt(x.decidedAt) : "", 30, 61]]);
     y += 8;
+    if (extra.proof || x.type === "Sick") {
+      var pl = x.type === "Sick" ? "Certificate" : "Documents";
+      cell(doc, M, y, 30, 8, true); cell(doc, M + 30, y, 152, 8, false);
+      doc.setFontSize(9.5); doc.setFont("helvetica", "normal"); doc.text(pl, M + 2, y + 5.2);
+      doc.setFont("helvetica", "bold"); doc.text(extra.proof ? "Attached to this report: " + extra.proof : "Not attached yet", M + 32, y + 5.2);
+      doc.setFont("helvetica", "normal");
+      y += 8;
+    }
+    (extra.bad || []).forEach(function (nm) { doc.setFontSize(8.5); doc.text(doc.splitTextToSize("Not included (locked or damaged PDF, sent separately): " + nm, W - 4)[0], M + 1, y + 5); y += 5; });
     if (x.decisionNote) { doc.setFontSize(9.5); doc.text(doc.splitTextToSize("Note: " + x.decisionNote, W - 4), M + 1, y + 6); y += 10; }
     y += 18;
     doc.setFontSize(9.5);
@@ -2256,7 +2265,15 @@
       }
       if (i === 2) coStamp(doc, xx + 30, y + 7, 22);
     });
-    footer(doc, { claimNo: "Leave · " + (x.ownerName || "") + " · " + d(x.from) });
+    (extra.docs || []).forEach(function (p) {
+      doc.addPage();
+      section(doc, p.cap.replace(/–/g, "-").toUpperCase(), 16);
+      try {
+        var q = doc.getImageProperties(p.img), k = Math.min(W / q.width, 258 / q.height);
+        doc.addImage(p.img, q.fileType || "JPEG", M + (W - q.width * k) / 2, 21, q.width * k, q.height * k);
+      } catch (er) { doc.setFontSize(10); doc.text("This photo could not be shown.", M, 30); }
+    });
+    footer(doc, { more: extra.more, claimNo: "Leave · " + (x.ownerName || "") + " · " + d(x.from) });
     return doc;
   }
 
