@@ -185,8 +185,8 @@
     if (window.EZLocs && EZLocs.all().some(function (l) { var x = EZWh.pidFmt(l); return x && x.pre === f.pre; })) return "This looks like our shelf codes – choose another, so a pallet and a shelf never mix";
     return "";
   }
-  function pfSave(l, msg) {
-    return A.S.db().collection("settings").doc("appcfg").set({ pidFmts: l, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true }).then(function () { A.toast(msg); });
+  function pfSave(l, msg, old) {
+    return A.S.db().collection("settings").doc("appcfg").set(Object.assign({ pidFmts: l, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, old ? { pidOld: (K.cfg.pidOld || []).filter(function (x) { return x !== old; }).concat([old]) } : {}), { merge: true }).then(function () { A.toast(msg); });
   }
   function pfAdd(wid) {
     var w = whs().filter(function (x) { return x.id === wid; })[0], ws = w ? String(w.name).toUpperCase().replace(/[^A-Z ]/g, "").trim().split(/ +/) : [];
@@ -243,7 +243,7 @@
     if (el.getAttribute("data-as") === "pfdel") {
       var px = pfs().filter(function (x) { return x.id === v; })[0]; if (!px) return;
       A.sheet('<h2 style="margin:0 0 4px">Remove ' + e(px.name) + "?</h2><p>" + e(px.first) + ' – pallets that already have these numbers keep them. If you add the same letters again, the numbers continue.</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn danger" id="pf-del">Remove</button></div>', function (box, close) {
-        box.querySelector("#pf-del").onclick = function () { pfSave(pfs().filter(function (x) { return x.id !== v; }), "Removed").then(close, function (x) { A.toast(x.message); }); };
+        box.querySelector("#pf-del").onclick = function () { pfSave(pfs().filter(function (x) { return x.id !== v; }), "Removed", px.first).then(close, function (x) { A.toast(x.message); }); };
       });
       return;
     }

@@ -30,7 +30,7 @@
     var have = ((L.docs[wh] || {}).codes) || {}, u = A.st.user || {}, now = Date.now(), put = {}, n = 0;
     (codes || []).forEach(function (c) {
       c = norm(c);
-      if (!c || have[c] || put[c] || c.length > 40 || /[|]/.test(c)) return;
+      if (!c || have[c] || put[c] || c.length > 40 || /[|]/.test(c) || (window.EZWh && EZWh.looksPid(c))) return; // a pallet number is never a shelf
       put[c] = { at: now, by: u.name || u.email || "", byUid: u.uid || "", src: src || "auto" }; n++;
     });
     if (!n) return Promise.resolve(0);
@@ -117,6 +117,7 @@
     EZScan.open({ title: "Scan the location labels · " + whName(wh), multi: true, raw: true, onCode: function (c) {
       var code = c.code || EZScan.parse(c.text);
       if (!code || code.kind !== "loc" || !code.loc) throw new Error("Not a location label");
+      if (EZWh.looksPid(code.loc)) throw new Error(code.loc + " is a Pallet ID, not a shelf");
       var w = code.wh || wh, cd = norm(code.loc);
       if (codesOf(w).indexOf(cd) >= 0) return "Already in the list: " + cd + (w !== wh ? " (" + whName(w) + ")" : "");
       return add(w, [cd], "scan").then(function (k) { n += k; A.refresh(); return "✓ Added " + cd + (w !== wh ? " to " + whName(w) : "") + " · " + n + " this time"; });

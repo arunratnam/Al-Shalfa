@@ -332,7 +332,7 @@
     if (code.kind === "pid") return EZWh.palletByPid(code).then(viaNote, function (x) { if (x && x.moved) return { cust: x.moved.cust, wh: x.moved.wh, loc: x.moved.loc, key: x.moved.key, pid: x.moved.pid }; throw x; });
     if (code.kind === "loc") {
       if (code.wh) return Promise.resolve({ wh: code.wh, loc: code.loc });
-      return EZWh.palletByCode(code.loc).catch(function () { return null; }).then(function (pc) { return pc ? (pc.kind === "b" ? { cust: pc.cust, wh: pc.wh, loc: pc.loc, key: pc.key, pid: pc.pid } : viaNote(pc)) : { wh: "", loc: code.loc }; });
+      return EZWh.palletByCode(code.loc).catch(function () { return null; }).then(function (pc) { if (!pc && EZWh.looksPid(code.loc)) throw new Error("Pallet " + code.loc + " is not on any Goods IN note yet."); return pc ? (pc.kind === "b" ? { cust: pc.cust, wh: pc.wh, loc: pc.loc, key: pc.key, pid: pc.pid } : viaNote(pc)) : { wh: "", loc: code.loc }; });
     }
     return Promise.reject(new Error("Scan a shelf (location) code or a pallet label."));
   }
@@ -365,6 +365,7 @@
     window.EZScan.open({ title: "Scan the new shelf", raw: true, onCode: function (c) {
       var code = c.code || EZScan.parse(c.text);
       if (!code || code.kind !== "loc") throw new Error("Scan a shelf (location) code.");
+      if (EZWh.looksPid(code.loc)) throw new Error(code.loc + " is a Pallet ID – scan the shelf's location code.");
       var tw = M.f.kind === "wh" ? M.f.toWh : M.f.wh;
       if (code.wh && tw && code.wh !== tw) throw new Error("This shelf is in " + whName(code.wh) + ", not " + whName(tw) + ".");
       if (code.wh && M.f.kind === "wh" && !M.f.toWh && code.wh !== M.f.wh) M.f.toWh = code.wh;

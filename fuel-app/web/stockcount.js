@@ -265,6 +265,7 @@
       var code = x.code || EZScan.parse(x.text);
       var loc = code && code.kind === "loc" ? code.loc : String(x.text || "").trim();
       if (!loc || /^https?:/i.test(loc)) throw new Error("Scan a shelf (location) label");
+      if (window.EZWh && EZWh.looksPid(loc)) throw new Error(loc + " is a Pallet ID – scan the shelf's label");
       var wh = code && code.wh || K.wh || (K.cur && K.cur.wh) || (whList()[0] || {}).id;
       loc = EZInv.locOf(loc);
       location.hash = "#/count/c/" + c.id + "/s/" + encodeURIComponent(wh) + "/" + encodeURIComponent(loc);

@@ -341,7 +341,10 @@
     if (code.kind === "n") { location.hash = "#/wh/m/" + code.note; return; }
     if (code.kind === "loc" && !code.wh && !code.notPallet && window.EZWh && EZWh.palletByCode && A.hasWh()) {
       // 8.5: a plain code may be a Pallet ID scanned onto a Goods IN line – else it is a location
-      EZWh.palletByCode(code.loc).then(function (c) { handle(c || Object.assign({}, code, { notPallet: true }), fromScan); }, function () { handle(Object.assign({}, code, { notPallet: true }), fromScan); });
+      EZWh.palletByCode(code.loc).then(function (c) {
+        if (!c && EZWh.looksPid(code.loc)) { A.toast("🏷️ Pallet " + code.loc + " is free – no goods on it yet. Scan it on a Goods IN line.", 6000); return; }
+        handle(c || Object.assign({}, code, { notPallet: true }), fromScan);
+      }, function () { handle(Object.assign({}, code, { notPallet: true }), fromScan); });
       return;
     }
     if (code.kind === "loc") { var lh = "#/scan/loc/" + encodeURIComponent(code.wh || "_") + "/" + encodeURIComponent(code.loc); if (location.hash === lh) A.route(); else location.hash = lh; return; }
@@ -395,7 +398,8 @@
       (wh ? '<div class="section-title"><h2>Warehouse</h2></div><div class="card stack">' +
         '<button class="btn primary block" data-scan="to-out">📤 Scan → Goods OUT</button>' +
         '<p class="sub" style="margin:0;font-size:12.5px">Scan a pallet or a location: the Goods OUT note opens with the customer, warehouse, date and goods filled in – you only type how many go out.</p>' +
-        '<button class="btn block" data-scan="loc-labels">📍 Print location codes (QR)</button></div>' : "") +
+        '<button class="btn block" data-scan="loc-labels">📍 Print location codes (QR)</button>' +
+        '<button class="btn block" data-scan="pre-labels">🏷️ Print pallet stickers in advance</button></div>' : "") +
       (isAdmin ? '<div class="section-title"><h2>For the office</h2></div><div class="card stack">' +
         '<p class="sub" style="margin:0;font-size:12.5px">Pallet labels: open any Goods IN note → 🏷️ Pallet labels.</p></div>' : "");
   }
@@ -609,6 +613,7 @@
       if (a === "posters-share") A.shareFile(blob, "Clock-in-QR-posters.pdf", "Clock-in QR posters"); else A.saveFile(blob, "Clock-in-QR-posters.pdf");
     } else if (a === "relabel") EZWh.noteById(b.getAttribute("data-id")).then(labels);
     else if (a === "to-out") openToOut();
+    else if (a === "pre-labels") preLabels();
     else if (a === "loc-labels") locLabels();
     else if (a === "loc-relabel") locLabels(b.getAttribute("data-wh"), b.getAttribute("data-loc"));
     else if (a === "take-b" && SC.here) {
@@ -733,6 +738,99 @@
       sum();
     });
   }
+  // ------------------------------------------------------------------ 8.9.174 pallet stickers printed before the goods come
+  // The QR / barcode is only the Pallet ID; staff stick it on the pallet and scan it on the Goods IN line. Each number is taken once.
+  function preLabels() {
+    A = window.EZApp;
+    if (!A.hasWh()) return;
+    var ops = [], seen = {}, cur = null;
+    whList().forEach(function (w) { EZWh.pidFmtsOf(w.id).forEach(function (x) { if (!x.wh) return; seen[x.id] = 1; ops.push({ wh: w.name, name: x.name, first: x.first }); }); });
+    if (whList().some(function (w) { return EZWh.pidFmtsOf(w.id).some(function (x) { return !x.wh; }); }) || !ops.length) EZWh.pidFmtsOf("").forEach(function (x) { ops.push({ wh: "", name: x.name, first: x.first }); });
+    A.sheet('<h2 style="margin:0 0 4px">🏷️ Pallet stickers in advance</h2><p class="sub" style="margin:0 0 10px">Print them before the goods come. Stick one on each pallet, then scan it on the Goods IN line.</p>' +
+      '<div id="pl-new"><div class="field"><label for="pl-f">Warehouse and storage type</label><select id="pl-f" data-nosearch>' + (ops.length > 1 ? '<option value="">Choose…</option>' : "") +
+      ops.map(function (o, i) { return '<option value="' + i + '">' + e([o.wh, o.name, EZWh.pidFmt(o.first).pre + "…"].filter(Boolean).join(" · ")) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label for="pl-n">How many stickers?</label><input id="pl-n" type="number" inputmode="numeric" min="1" max="500" step="1" value="20"></div><p class="sub" id="pl-next" style="margin:0 0 10px"></p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pl-go">Make the stickers</button></div><div id="pl-old"></div></div>' +
+      '<div id="pl-print" hidden><div class="banner" id="pl-range"></div><div class="btn-row" style="margin:10px 0"><button class="btn" data-close>Close</button>' + (A.canShare() ? '<button class="btn" id="pl-share">Share</button>' : "") +
+      '<button class="btn primary" id="pl-pdf">⬇ PDF (A4)</button></div>' + zebraBox("pre") + "</div>", function (box) {
+      var $ = function (id) { return box.querySelector("#" + id); }, op = function () { return ops[ops.length > 1 ? $("pl-f").value : 0] || null; };
+      if (ops.length === 1) $("pl-f").value = "0";
+      var ready = function (o, l, again) {
+        cur = { o: o, l: l };
+        $("pl-new").hidden = true; $("pl-print").hidden = false;
+        $("pl-range").innerHTML = "<b>" + e(l[0]) + (l.length > 1 ? " → " + e(l[l.length - 1]) : "") + "</b><br>" + l.length + " sticker" + (l.length === 1 ? "" : "s") + (again ? " – printed again. Throw away the old ones: two pallets must never carry the same number." : " – these numbers are kept for you and are never given again.");
+      };
+      var fail = function (b, t) { return function () { b.disabled = false; b.textContent = t; A.toast("No connection – try again.", 5000); }; };
+      var show = function () {
+        var o = op(); $("pl-next").textContent = ""; $("pl-old").innerHTML = "";
+        if (!o) return;
+        EZWh.pidNext(o.first).then(function (n) { if (op() === o) $("pl-next").textContent = "Starts from " + n; }, function () {});
+        EZWh.pidBatches(o.first).then(function (bs) {
+          if (op() !== o || !bs.length) return;
+          var f = EZWh.pidFmt(o.first);
+          $("pl-old").innerHTML = '<div class="eyebrow" style="margin:14px 0 6px">Printed before</div><div class="stack" style="gap:6px">' + bs.slice(0, 8).map(function (b, i) {
+            return '<div class="lb-line"><span><b>' + e(EZWh.pidNo(f, b.a)) + " → " + e(EZWh.pidNo(f, b.b)) + "</b><small>" + (b.b - b.a + 1) + " · " + e(A.fmtDate(A.dateOf(b.at))) + " · " + e(b.by || "") + '</small></span><button class="btn small" data-again="' + i + '">Print again</button></div>';
+          }).join("") + "</div>";
+          $("pl-old").querySelectorAll("[data-again]").forEach(function (g) {
+            g.onclick = function () {
+              var b = bs[Number(g.getAttribute("data-again"))];
+              g.closest(".lb-line").outerHTML = '<div class="lb-line" style="flex-wrap:wrap"><label>From <input type="number" id="pl-a" value="' + b.a + '" min="' + b.a + '" max="' + b.b + '"></label><label>To <input type="number" id="pl-b" value="' + b.b + '" min="' + b.a + '" max="' + b.b + '"></label><button class="btn small primary" id="pl-re">Continue</button></div>';
+              $("pl-re").onclick = function () {
+                var x = Number($("pl-a").value), y = Number($("pl-b").value);
+                if (!(x >= b.a && y <= b.b && y >= x && x % 1 === 0 && y % 1 === 0)) { A.toast("Use numbers from " + b.a + " to " + b.b); return; }
+                var l = []; for (var i = x; i <= y; i++) l.push(EZWh.pidNo(f, i));
+                ready(o, l, true);
+              };
+            };
+          });
+        }, function () {});
+      };
+      $("pl-f").addEventListener("change", show); show();
+      $("pl-go").onclick = function () {
+        var o = op(), n = Number($("pl-n").value), b = this;
+        if (!o) { A.toast("Choose the warehouse and storage type"); return; }
+        if (!(n >= 1 && n <= 500 && n % 1 === 0)) { A.toast("Type how many: 1 to 500"); return; }
+        b.disabled = true; b.textContent = "Please wait…";
+        EZWh.pidReserve(o.first, n).then(function (r) {
+          if (!r.free.length) { fail(b, "Make the stickers")(); A.toast("These numbers are already used – tap again for the next ones", 5000); return; }
+          ready(o, r.free);
+        }, fail(b, "Make the stickers"));
+      };
+      var name = function () { return "Pallet-stickers-" + cur.l[0] + "-" + cur.l[cur.l.length - 1]; };
+      $("pl-pdf").onclick = function () { A.saveFile(prePdf(cur.o, cur.l), name() + ".pdf"); };
+      if ($("pl-share")) $("pl-share").onclick = function () { A.shareFile(prePdf(cur.o, cur.l), name() + ".pdf", "Pallet stickers"); };
+      zebraWire(box, "pre", function () {
+        return { items: cur.l.map(function (x) {
+          var wt = [cur.o.wh, cur.o.name].filter(Boolean);
+          return { company: String(A.C.companyName || "").toUpperCase(), tag: cur.o.name.toUpperCase(), fields: [{ cap: "PALLET ID", val: x, box: true }, cur.o.wh ? { cap: "WAREHOUSE", val: cur.o.wh, big: true } : null, { cap: "STORAGE", val: cur.o.name, big: true }].filter(Boolean),
+            head: wt.join(" · ").toUpperCase(), big: x, mid: "", lines: [A.C.companyName || ""], qr: x, bar: x, row: [x, cur.o.wh, cur.o.name] };
+        }), csv: [["PalletID", "Warehouse", "Storage"]].concat(cur.l.map(function (x) { return [x, cur.o.wh, cur.o.name]; })), name: name() };
+      }, null);
+    });
+  }
+  /** 8 stickers (105 × 74 mm) on each A4 page; frozen / chilled have a blue band */
+  function prePdf(o, l) {
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), W = 105, H = 74.25, cold = /froz|chill|cold/i.test(o.name); doc.__noStamp = true;
+    doc.setProperties({ title: "Pallet stickers " + l[0], author: A.C.companyName || "" });
+    l.forEach(function (x, i) {
+      if (i && i % 8 === 0) doc.addPage();
+      var ox = (i % 2) * W, oy = (Math.floor(i / 2) % 4) * H, p = 6, w = W - 2 * p;
+      doc.setDrawColor(170, 170, 170); doc.setLineDashPattern([1.5, 1.5], 0); doc.setLineWidth(0.2);
+      if (i % 2 === 0) doc.line(W, oy, W, oy + H);
+      if (oy) doc.line(ox, oy, ox + W, oy);
+      doc.setLineDashPattern([], 0);
+      if (cold) doc.setFillColor(20, 90, 170); else doc.setFillColor(17, 17, 17);
+      doc.rect(ox + p, oy + p, w, 9, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold");
+      var hd = [o.wh, o.name].filter(Boolean).join("  ·  ").toUpperCase(); fit(doc, hd, w - 34, 11, 6); doc.text(hd, ox + p + 3, oy + p + 6.2);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(String(A.C.companyName || ""), ox + p + w - 3, oy + p + 6, { align: "right" });
+      doc.setTextColor(17, 17, 17); doc.setFont("helvetica", "bold"); fit(doc, x, w, 26, 12); doc.text(x, ox + W / 2, oy + p + 19, { align: "center" });
+      qrPdf(doc, x, ox + p, oy + p + 22, 40);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(90, 90, 90); doc.setDrawColor(120, 120, 120);
+      ["CUSTOMER", "ITEM", "DATE"].forEach(function (t, k) { var y = oy + p + 28 + k * 12; doc.text(t, ox + p + 44, y); doc.line(ox + p + 44, y + 6, ox + p + w, y + 6); });
+    });
+    return doc.output("blob");
+  }
   function locPdf(w, codes) {
     var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true }), CO = A.C.companyName || "", W = 105, H = 148.5; doc.__noStamp = true;
     doc.setProperties({ title: "Location codes " + (w.name || ""), author: CO });
@@ -764,7 +862,7 @@
   function zcfg(kind) {
     var c = {};
     try { c = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}")[kind] || {}; } catch (er) { c = {}; }
-    return { size: c.size || (kind === "veh" ? "70x40" : kind === "item" ? "65x36" : kind === "loc" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both", open: !!c.open };
+    return { size: c.size || (kind === "veh" ? "70x40" : kind === "item" ? "65x36" : kind === "loc" || kind === "pre" ? "102x51" : "102x152"), dpi: c.dpi || "203", code: c.code || "both", open: !!c.open };
   }
   function zsave(kind, c) {
     try { var all = JSON.parse(localStorage.getItem("ezstaff-zebra") || "{}"); all[kind] = c; localStorage.setItem("ezstaff-zebra", JSON.stringify(all)); } catch (er) {}

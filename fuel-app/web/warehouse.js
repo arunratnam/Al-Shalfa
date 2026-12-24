@@ -250,7 +250,7 @@
     var sumc = function (l) { return A.sum(l, function (m) { return (m.totals || {}).cbm || 0; }); };
     var h = '<div class="spread"><h1>Warehouse</h1><div class="row"><a class="btn small" href="#/wh/reports">Reports</a><a class="btn small" href="#/wh/customers">Customers</a></div></div>' +
       '<p class="sub">Goods IN and OUT notes for every warehouse.</p>' +
-      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a><button class="btn bad" data-wa="dmg-return">⚠ Damage return</button>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + (window.EZLocs ? '<a class="btn" href="#/locs">📍 Shelf codes</a>' : "") + "</div>" +
+      '<div class="btn-row" style="margin-bottom:16px"><a class="btn primary" href="#/wh/new/in">+ Goods IN</a><a class="btn primary" href="#/wh/new/out">+ Goods OUT</a><button class="btn bad" data-wa="dmg-return">⚠ Damage return</button>' + (window.EZMove && EZMove.canSee() ? '<a class="btn mvx-btn" href="#/mv">⇄ Move goods</a>' : "") + (window.EZScan ? '<button class="btn" data-scan="to-out"><i class="qi">' + A.ICON.qr + '</i>Scan → Goods OUT</button><button class="btn" data-scan="pre-labels">🏷️ Print pallet stickers in advance</button>' : "") + (window.EZMap ? '<a class="btn" href="#/map">🗺️ Warehouse map</a>' : "") + (window.EZLocs ? '<a class="btn" href="#/locs">📍 Shelf codes</a>' : "") + "</div>" +
       draftCard(allDrafts(), true) +
       dayBoard() +
       '<div class="section-title"><h2>All notes</h2></div>' +
@@ -612,7 +612,7 @@
     var step = function (k) {
       var got;
       return A.S.db().runTransaction(function (tx) {
-        return tx.get(ref).then(function (d) { var a = Math.max(f.start - 1, d.exists ? Number(d.data().n) || 0 : 0); tx.set(ref, { n: a + k }); return a; });
+        return tx.get(ref).then(function (d) { var a = Math.max(f.start - 1, d.exists ? Number(d.data().n) || 0 : 0); tx.set(ref, { n: a + k }, { merge: true }); return a; });
       }).then(function (a) {
         got = []; for (var i = 1; i <= k; i++) got.push(pidNo(f, a + i));
         return Promise.all(got.map(function (x) { return pidOnLine(x, null) ? "used" : pidInNotes(x, ""); }));
@@ -630,6 +630,33 @@
     if (!l.length) l = all.filter(function (x) { return !x.wh; });
     return l.length ? l : [{ id: "pl", wh: "", name: "General", first: "PL00000001" }];
   }
+  /** 8.9.174 stickers printed before the goods come: k numbers in one row are taken from the counter for good; the batch is kept
+      on the counter (last 30) so a sticker can be printed again. Numbers already on a note are left out. */
+  function pidReserve(first, k) {
+    var f = pidFmt(first), ref = A.S.db().collection("whcounters").doc(f.ref), u = A.st.user || {};
+    return A.S.db().runTransaction(function (tx) {
+      return tx.get(ref).then(function (d) {
+        var o = d.exists ? d.data() : {}, a = Math.max(f.start, (Number(o.n) || 0) + 1);
+        tx.set(ref, { n: a + k - 1, batches: [{ a: a, b: a + k - 1, len: f.len, at: Date.now(), by: u.name || "", byUid: u.uid || "" }].concat(o.batches || []).slice(0, 30) }, { merge: true });
+        return a;
+      });
+    }).then(function (a) { return pidFree(first, a, a + k - 1); });
+  }
+  function pidFree(first, a, b) {
+    var f = pidFmt(first), l = []; for (var i = a; i <= b; i++) l.push(pidNo(f, i));
+    return Promise.all(l.map(function (x) { return pidInNotes(x, ""); })).then(function (r) { return { all: l, free: l.filter(function (x, i) { return !r[i]; }) }; });
+  }
+  function pidBatches(first) {
+    return A.S.db().collection("whcounters").doc(pidFmt(first).ref).get().then(function (d) { return d.exists ? d.data().batches || [] : []; });
+  }
+  /** Is this code one of our own pallet numbers (used or not)? Such a code can never be a shelf. */
+  function looksPid(code) {
+    code = String(code || "").trim().toUpperCase().replace(/\s+/g, " ");
+    var c = pidFmt(code);
+    if (!code || !c || !/\d$/.test(code)) return false;
+    return (W.pidFmts || []).map(function (x) { return x.first; }).concat(W.pidOld || [], ["PL00000001"]).some(function (x) { var f = pidFmt(x); return f && f.pre === c.pre && c.len >= f.len; });
+  }
+  function notShelf(code) { if (looksPid(code)) throw new Error(code + " is a Pallet ID, not a shelf – scan the shelf's location code."); }
   function pidGive(rows) {
     var wh = (document.querySelector('#wh-form [name="warehouse"]') || {}).value || "", fm = pidFmtsOf(wh);
     var list = rows.map(function (r) {
@@ -951,7 +978,7 @@
     var f = document.getElementById("wh-form");
     if (!f || f.getAttribute("data-type") !== "out") return Promise.reject(new Error("Open a Goods OUT note first."));
     if (code.kind === "pid") return palletByPid(code).catch(function (x) { if (x && x.moved) return x.moved; throw x; }).then(scanAdd);
-    if (code.kind === "loc" && !code.wh && !code.notPallet) return palletByCode(code.loc).catch(function () { return null; }).then(function (c) { return scanAdd(c || Object.assign({}, code, { notPallet: true })); });
+    if (code.kind === "loc" && !code.wh && !code.notPallet) return palletByCode(code.loc).catch(function () { return null; }).then(function (c) { if (!c && looksPid(code.loc)) throw new Error("Pallet " + code.loc + " is not on any Goods IN note yet."); return scanAdd(c || Object.assign({}, code, { notPallet: true })); });
     var cs = f.querySelector('[name="customerId"]'), ws = f.querySelector('[name="warehouse"]');
     var target; // {cust, custName, wh, whName, ik, loc}
     if (code.kind === "l") {
@@ -1111,6 +1138,7 @@
       if (it.dmg && it.dmgQty > it.qty) bad.push("damaged quantity on line " + (i + 1) + " (not more than " + it.qty + ")");
     });
     if (f.getAttribute("data-type") === "in") {
+      if (looksPid(v.shelf)) bad.push("the shelf location (" + v.shelf + " is a Pallet ID, not a shelf)");
       var seen = {};
       items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { if (seen[x]) bad.push("a different Pallet ID on line " + (i + 1) + " (" + x + " is already on line " + seen[x] + " – one Pallet ID for one item only)"); else seen[x] = i + 1; }); });
     }
@@ -1548,6 +1576,7 @@
   function locFor(c, wh) {
     if (c.kind === "raw") c = c.code || {};
     if (c.kind !== "loc") throw new Error("That is not a location code.");
+    notShelf(c.loc);
     if (c.wh && wh && c.wh !== wh) throw new Error(c.loc + " is a location at " + whName(c.wh) + ", not " + whName(wh) + ".");
     return c.loc;
   }
@@ -2381,6 +2410,7 @@
       var inp = el.closest(".wh-item-loc").querySelector('[data-k="loc"]');
       window.EZScan.open({ title: "Scan the location code", onCode: function (c) {
         if (c.kind !== "loc") throw new Error("That is not a location code.");
+        notShelf(c.loc);
         var wsel = document.querySelector('#wh-form [name="warehouse"]');
         if (c.wh && wsel && wsel.value !== c.wh) throw new Error(c.loc + " is a location at " + whName(c.wh) + ", not " + whName(wsel.value) + ".");
         inp.value = c.loc;
@@ -2711,7 +2741,7 @@
     });
     return out;
   }
-  window.EZWh = { pidFmt: pidFmt, pidNo: pidNo, pidNext: function (x) { A = A || window.EZApp; return pidNext(x); }, aiCfg: function () { return W.aiCfg; }, addLines: addLines, custNames: custNames, custItems: custItems, nextCode: nextCode, addItems: addItems, touch: function () { updateTotals(); }, linePhotos: function (k) { return (W.lph[k] || { add: [] }).add; }, shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
+  window.EZWh = { looksPid: looksPid, pidFmtsOf: pidFmtsOf, pidReserve: function (f, k) { A = A || window.EZApp; return pidReserve(f, k); }, pidFree: pidFree, pidBatches: function (f) { A = A || window.EZApp; return pidBatches(f); }, pidFmt: pidFmt, pidNo: pidNo, pidNext: function (x) { A = A || window.EZApp; return pidNext(x); }, aiCfg: function () { return W.aiCfg; }, addLines: addLines, custNames: custNames, custItems: custItems, nextCode: nextCode, addItems: addItems, touch: function () { updateTotals(); }, linePhotos: function (k) { return (W.lph[k] || { add: [] }).add; }, shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {
@@ -2802,7 +2832,7 @@
       add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) {
         var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
         W.shelfMax = Number(d.shelfMax) > 0 ? Number(d.shelfMax) : 8; // 8.9.15 CBM limit per shelf / pallet
-        W.pidFmts = Array.isArray(d.pidFmts) ? d.pidFmts : []; W.pidMust = d.pidMust === true; // 8.9.173 every Goods IN line needs a Pallet ID
+        W.pidFmts = Array.isArray(d.pidFmts) ? d.pidFmts : []; W.pidOld = Array.isArray(d.pidOld) ? d.pidOld : []; W.pidMust = d.pidMust === true; // 8.9.173 every Goods IN line needs a Pallet ID
         var ai = JSON.stringify(d.ai || {}), aiNew = ai !== JSON.stringify(W.aiCfg || {}); // 8.9.153 AI on / off (App settings)
         W.aiCfg = d.ai || {};
         if (f !== W.fmt || im !== W.itemsMode || aiNew) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
