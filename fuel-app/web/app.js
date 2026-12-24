@@ -3840,7 +3840,8 @@
     tab = tab || "now";
     var tabs = [["now", "Who's in"], ["map", "Live map"], ["ot", "Overtime to approve"], ["entries", "Time entries"], ["otsheet", "📋 OT sheet"], ["sites", "Warehouses"]].filter(function (t) { return t[0] !== "map" || canSeeStaff(); });
     if (tab === "map" && !canSeeStaff()) tab = "now";
-    var h = '<div class="spread"><h1>Time</h1><button class="btn small primary" data-act="entry-add">+ Add attendance</button></div><p class="sub">Live attendance from all warehouses · ' + esc(fmtDate(today())) + "</p>" +
+    var h = '<div class="spread"><h1>Time</h1><button class="btn small primary" data-act="entry-add">+ Add attendance</button></div>' +
+      (canPeople() && tab === "now" ? '<button class="btn block" style="margin:0 0 10px" data-act="clock-for">👆 Clock in for a staff member (forgot)</button>' : "") + '<p class="sub">Live attendance from all warehouses · ' + esc(fmtDate(today())) + "</p>" +
       '<div class="chips" style="margin-bottom:14px">' + tabs.map(function (t) {
         var n = t[0] === "ot" ? st.allOt.filter(function (o) { return !!otStep(o); }).length : 0;
         return '<a class="chip' + (tab === t[0] ? " on" : "") + '" href="#/time/' + t[0] + '">' + t[1] + (n ? '<span class="n">' + n + "</span>" : "") + "</a>";
@@ -3869,7 +3870,7 @@
       h += '<div class="card site"><div class="spread"><h2>' + esc(w.name) + '</h2><span class="status ' + (here.length ? "good" : "muted") + '">' + plural(here.length, "person").replace("persons", "people") + "</span></div>" +
         (here.length ? here.map(function (e) {
           var ln = locNote(e.warehouse, e.inLoc);
-          return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>" + sinceTxt(e) + (e.inLoc && e.inLoc.qr ? ' · <i class="qi">' + ICON.qr + "</i>QR" : "") + (ln.warn ? ' · <em class="warnline">⚠ ' + esc(ln.text) + "</em>" : "") + "</span></div>" +
+          return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>" + sinceTxt(e) + (e.inLoc && e.inLoc.qr ? ' · <i class="qi">' + ICON.qr + "</i>QR" : "") + (e.source === "supervisor" ? " · ✍ by " + esc(e.editedBy || "office") : ln.warn ? ' · <em class="warnline">⚠ ' + esc(ln.text) + "</em>" : "") + "</span></div>" +
             (e.ownerUid !== st.user.uid ? '<div class="row" style="gap:6px;flex:none">' + (canPeople() && dateOf(e.inAt) !== today() ? '<button class="btn small" data-la="put" data-uid="' + esc(e.ownerUid) + '">🌴 Off</button>' : "") +
               '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button></div>' : "") + "</div>";
         }).join("") : '<div class="sub" style="margin:6px 0 0;font-size:13px">Nobody clocked in</div>') + "</div>";
@@ -3883,7 +3884,8 @@
     h += '<div class="section-title"><h2>Not clocked in today</h2><span class="sub" style="margin:0">' + absent.length + "</span></div>";
     h += absent.length ? '<div class="card flush list">' + absent.map(function (u) {
       return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + "</b><span>" + (offs[u.uid] ? "<b>" + esc(EZLeave.offText(offs[u.uid])) + "</b>" : esc(shiftLabel(shiftOf(u)))) + "</span></div>" +
-        (u.uid !== st.user.uid ? '<button class="btn small" data-act="entry-add" data-uid="' + esc(u.uid) + '">Add time</button>' : "") + "</div>";
+        (u.uid !== st.user.uid ? '<div class="row" style="gap:6px;flex:none">' + (canPeople() ? '<button class="btn small primary" data-act="clock-for" data-uid="' + esc(u.uid) + '">👆 Clock in</button>' : "") +
+          '<button class="btn small" data-act="entry-add" data-uid="' + esc(u.uid) + '">Add time</button></div>' : "") + "</div>";
     }).join("") + "</div>" : '<div class="card empty"><b>Everyone has clocked in today</b></div>';
     return h;
   }
@@ -4435,6 +4437,73 @@
   }
 
   /** Supervisor adds or corrects a time entry (never their own). */
+  /** 8.9.169 (owner: "who forgot to clock in – I clock in for them and set the location, then we know this person is working there"):
+   *  EZ Management opens a clock-in for someone who is at work now. The person clocks out as always (or the app / the office does). */
+  function clockForSheet(uidPreset) {
+    if (LOCAL || !canPeople()) return;
+    var staff = staffList().filter(function (u) { return u.uid !== st.user.uid && !openEntry(st.allAtt, u.uid); });
+    if (uidPreset && !staff.some(function (u) { return u.uid === uidPreset; })) { toast(userById(uidPreset).name + " is already clocked in."); return; }
+    if (!staff.length) { toast("Everyone is already clocked in."); return; }
+    var wh = "", hm2 = function (ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); };
+    sheet('<h2 style="margin:0 0 4px">👆 Clock in for a staff member</h2><p class="sub" style="margin:0 0 10px">For someone who is at work now but forgot to clock in.</p><div class="stack">' +
+      '<div class="field"><label for="cf-staff">Staff (not clocked in now)</label><select id="cf-staff"><option value="">Choose…</option>' + staff.map(function (u) { return staffOpt(u, u.uid === uidPreset); }).join("") + "</select></div>" +
+      '<div class="eyebrow">Where is this person working?</div><div class="wh-grid">' + tcfg().warehouses.map(function (w) {
+        return '<button type="button" class="wh-btn" data-cf="' + esc(w.id) + '"><b>' + esc(w.name) + "</b><span>Warehouse</span></button>"; }).join("") +
+      '<button type="button" class="wh-btn wh-other" data-cf="' + LIVE_WH + '"><b>LIVE</b><span>Outside · customer site</span></button></div>' +
+      '<div class="field" id="cf-place-f" hidden><label for="cf-place">Which place?</label><input id="cf-place" maxlength="80" placeholder="e.g. Customer site, Shuwaikh"></div>' +
+      '<div class="field"><label for="cf-in">Started work today at</label><div class="chips" id="cf-times" style="margin-bottom:6px"></div><input id="cf-in" type="time" value="' + hm2(Date.now()) + '"></div>' +
+      '<div class="field"><label for="cf-note">Reason</label><div class="chips" style="margin-bottom:6px">' + ["Forgot to clock in", "Phone repaired / no phone", "No signal / app problem"].map(function (x) {
+        return '<button type="button" class="chip" data-cfn="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + '</div><input id="cf-note" maxlength="120" value="Forgot to clock in"></div>' +
+      '<div id="cf-info"></div><div id="cf-msg" class="banner bad" hidden></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cf-go">Clock in</button></div></div>', function (el, close) {
+      var q = function (x) { return el.querySelector(x); }, say = function (t) { q("#cf-msg").hidden = !t; q("#cf-msg").textContent = t || ""; };
+      var at = function () { var t = q("#cf-in").value; return t ? new Date(today() + "T" + t + ":00").getTime() : 0; };
+      function info() {
+        var id = q("#cf-staff").value, u = id && userById(id), t = at(), h = "";
+        if (u) {
+          var off = window.EZLeave && EZLeave.offOn && EZLeave.offOn(id, today());
+          if (off) h += '<div class="banner warn">⚠ ' + esc(u.name) + ": " + esc(EZLeave.offText(off)) + "</div>";
+          var day = st.allAtt.filter(function (x) { return x.ownerUid === id && x.date === today(); }), cut = t ? autoCut(u, today(), day.concat([{ date: today(), inAt: t }])) : 0;
+          if (cut && t >= cut) h += '<div class="banner warn">⏰ After ' + ampm(cut) + ": this time counts as overtime.</div>";
+          else if (cut) h += '<div class="sub" style="margin:0;font-size:12.5px">Signed out by the app at ' + ampm(cut) + ".</div>";
+        }
+        q("#cf-info").innerHTML = h;
+      }
+      function times() {
+        var id = q("#cf-staff").value, l = [["Now", hm2(Date.now())]], sh = id ? shiftOf(userById(id)).start : "";
+        if (sh && new Date(today() + "T" + sh + ":00").getTime() < Date.now()) l.push(["Shift start " + sh, sh]);
+        q("#cf-times").innerHTML = l.map(function (x) { return '<button type="button" class="chip" data-cft="' + esc(x[1]) + '">' + esc(x[0]) + "</button>"; }).join("");
+        q("#cf-times").querySelectorAll("[data-cft]").forEach(function (b) { b.onclick = function () { q("#cf-in").value = b.getAttribute("data-cft"); info(); }; });
+      }
+      q("#cf-staff").addEventListener("change", function () { times(); info(); });
+      ["change", "input"].forEach(function (x) { q("#cf-in").addEventListener(x, info); });
+      el.querySelectorAll("[data-cfn]").forEach(function (b) { b.onclick = function () { q("#cf-note").value = b.getAttribute("data-cfn"); }; });
+      el.querySelectorAll("[data-cf]").forEach(function (b) { b.onclick = function () {
+        wh = b.getAttribute("data-cf");
+        el.querySelectorAll("[data-cf]").forEach(function (x) { x.classList.toggle("sel", x === b); });
+        q("#cf-place-f").hidden = wh !== LIVE_WH;
+      }; });
+      times(); info();
+      q("#cf-go").onclick = function () {
+        var btn = this, id = q("#cf-staff").value, u = id && userById(id), t = at(), place = q("#cf-place").value.trim(), note = q("#cf-note").value.trim();
+        if (!u) return say("Choose the staff member.");
+        if (!wh) return say("Choose where this person is working.");
+        if (wh === LIVE_WH && !place) return say("Write which place.");
+        if (!t) return say("Enter the time.");
+        if (t > Date.now() + 60000) return say("The time can't be in the future.");
+        if (openEntry(st.allAtt, id)) return say(u.name + " is already clocked in.");
+        var last = st.allAtt.filter(function (x) { return x.ownerUid === id && x.outAt > t && x.inAt < Date.now(); }).sort(function (a, b) { return b.outAt - a.outAt; })[0];
+        if (last) return say(u.name + " already has time until " + clock(last.outAt) + ". Choose a later time.");
+        say(""); btn.disabled = true;
+        S.saveAttendance({ ownerUid: id, staffName: u.name || "", date: today(), warehouse: wh, inAt: t, outAt: null, inLoc: wh === LIVE_WH ? { place: place } : null, outLoc: null, note: note }).then(function () {
+          var where = wh === LIVE_WH ? place : whName(wh);
+          close(); toast("✅ " + u.name + " is clocked in · " + where + " · " + clock(t));
+          ping([id], { title: "👆 You are clocked in at " + where, body: "Since " + ampm(t) + ", by " + (st.user.name || "EZ Management") + ". Please clock out yourself when you finish.", href: "#/" });
+        }).catch(function (x) { btn.disabled = false; say(x.message); });
+      };
+    });
+  }
+
   function entrySheet(id, uidPreset) {
     if (!isOffice()) { toast("Only supervisors and above add or change attendance."); return; }
     var e = id ? st.allAtt.filter(function (x) { return x.id === id; })[0] : null;
@@ -4448,7 +4517,7 @@
       '<div class="grid2"><div class="field"><label for="en-date">Date</label><input id="en-date" type="date" value="' + date + '" max="' + today() + '"></div>' +
       '<div class="field"><label for="en-wh">Started at</label><select id="en-wh">' + tcfg().warehouses.map(function (w) {
         return '<option value="' + esc(w.id) + '"' + (e && e.warehouse === w.id ? " selected" : "") + ">" + esc(w.name) + "</option>";
-      }).join("") + "</select></div></div>" +
+      }).join("") + (e && e.warehouse === LIVE_WH ? '<option value="' + LIVE_WH + '" selected>LIVE (not a warehouse)</option>' : "") + "</select></div></div>" +
       '<div class="field"><label for="en-owh">Finished at</label><select id="en-owh"><option value="">Same warehouse</option>' + tcfg().warehouses.map(function (w) {
         return '<option value="' + esc(w.id) + '"' + (e && e.outWarehouse === w.id ? " selected" : "") + ">" + esc(w.name) + "</option>";
       }).join("") + '<option value="other"' + (e && e.outWarehouse === "other" ? " selected" : "") + ">LIVE (not a warehouse)</option></select></div>" +
@@ -4496,8 +4565,9 @@
         if (!handOt(u, d)) {
           // 8.9.168: supervisors may close an open sign-in, but nothing they type may give more overtime than the person's own sign-ins
           var oth = st.allAtt.filter(function (x) { return x.ownerUid === u.uid && x.date === d && (!e || x.id !== e.id); });
-          var was = dayCalc(e && e.date === d ? oth.concat([Object.assign({}, e, { outAt: e.outAt || outAt })]) : oth, u, d, true).ot;
-          if (dayCalc(oth.concat([{ date: d, inAt: inAt, outAt: outAt }]), u, d, true).ot > was) { toast("This would add overtime without a sign in. Only EZ Management can do that."); return; }
+          var was = dayCalc(e && e.date === d ? oth.concat([Object.assign({}, e, { outAt: e.outAt || outAt || inAt + 7200000 })]) : oth, u, d, true).ot;
+          // left open: counted as two hours, so an open evening entry is refused too
+          if (dayCalc(oth.concat([{ date: d, inAt: inAt, outAt: outAt || inAt + 7200000 }]), u, d, true).ot > was) { toast("This would add overtime without a sign in. Only EZ Management can do that."); return; }
         }
         var entry = e ? JSON.parse(JSON.stringify(e)) : { ownerUid: u.uid, staffName: u.name, inLoc: null, outLoc: null };
         entry.id = e ? e.id : undefined;
@@ -5070,6 +5140,7 @@
       case "att-in": attIn(el.getAttribute("data-wh"), el); break;
       case "att-out": attOut(); break;
       case "att-switch": attSwitch(); break;
+      case "clock-for": clockForSheet(el.getAttribute("data-uid")); break;
       case "entry-add": entrySheet(null, el.getAttribute("data-uid")); break;
       case "ot-add": otAddSheet(el.getAttribute("data-uid"), el.getAttribute("data-date")); break;
       case "entry-edit": entrySheet(el.getAttribute("data-id")); break;
