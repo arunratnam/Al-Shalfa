@@ -2201,7 +2201,7 @@
     doc.text("LEAVE APPLICATION", M + W, 16, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setFontSize(11);
-    doc.text((x.type === "Day off" ? "DAY OFF" : (x.type || "").toUpperCase() + " LEAVE"), M + W, 23, { align: "right" });
+    doc.text((extra.kind || x.type || "").toUpperCase() + (x.extOf ? " - EXTENSION" : ""), M + W, 23, { align: "right" });
     doc.setFontSize(10);
     doc.setTextColor(x.status === "approved" ? 21 : 185, x.status === "approved" ? 128 : 28, x.status === "approved" ? 61 : 28);
     doc.text((x.status || "").toUpperCase(), M + W, 29, { align: "right" });
@@ -2220,6 +2220,9 @@
     y += 8;
     pairRow(doc, y, 8, [["Working days", String(x.days), 30, 61], ["Calendar days", String(x.calDays), 30, 61]]);
     y += 8;
+    if (x.extOf) { pairRow(doc, y, 8, [["Extension of", d(x.extFrom) + " - " + d(x.extTo), 30, 61], ["", "", 30, 61]]); y += 8; }
+    if (extra.back) { pairRow(doc, y, 8, [["Extended until", extra.until ? d(extra.until) : "-", 30, 61], ["Back to work", d(extra.back), 30, 61]]); y += 8; }
+    if (x.place || x.awayPhone) { pairRow(doc, y, 8, [["Travelling to", x.place || "-", 30, 61], ["Phone there", x.awayPhone || "-", 30, 61]]); y += 8; }
     if (x.reason) {
       var lines = doc.splitTextToSize("Reason: " + x.reason, W - 4);
       doc.setFontSize(9.5);
