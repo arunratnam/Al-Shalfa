@@ -2,7 +2,7 @@
  * EZ-STORAGES AI (Claude API, Anthropic) – 8.9.153
  *
  *  - aikeys/main {key, at, byUid}: the secret API key. NO rule opens this collection, so no phone can ever read it – only this server.
- *  - settings/appcfg.ai {who: "off" | "owner" | "wh", cap: USD per month} – written by the main owner (App settings).
+ *  - settings/appcfg.ai {who: "off" | "owner" | "some" | "wh", uids: the people chosen for "some", cap: USD per month} – written by the main owner (App settings).
  *  - aiusage/{yyyy-mm} {n, usd, byUser {uid: n}} – server only; the main owner sees the totals through op "status".
  *
  * ai (callable): status / setKey / removeKey / setCfg (main owner), item (photo of goods → short description), list (packing list → goods lines),
@@ -167,7 +167,7 @@ async function run(uid, data, mk) {
     if (!main) throw err("permission-denied", "Only EZ Management can change the AI settings.");
     if (data.op === "status") {
       const s = await useRef.get(), x = s.exists ? s.data() : {};
-      return { hasKey: !!key, who, cap, n: x.n || 0, usd: Math.round((x.usd || 0) * 1000) / 1000, month: month() };
+      return { hasKey: !!key, who, cap, n: x.n || 0, usd: Math.round((x.usd || 0) * 1000) / 1000, month: month(), byUser: x.byUser || {}, some: true };
     }
     if (data.op === "removeKey") {
       await d.doc("aikeys/main").delete();
@@ -175,11 +175,13 @@ async function run(uid, data, mk) {
       return { ok: true };
     }
     if (data.op === "setCfg") {
-      if (["off", "owner", "wh"].indexOf(data.who) < 0) throw err("invalid-argument", "Choose who uses AI.");
+      if (["off", "owner", "some", "wh"].indexOf(data.who) < 0) throw err("invalid-argument", "Choose who uses AI.");
+      const uids = (Array.isArray(data.uids) ? data.uids : []).filter((x) => typeof x === "string" && /^[\w-]{1,128}$/.test(x)).slice(0, 200);
+      if (data.who === "some" && !uids.length) throw err("invalid-argument", "Tick at least one person.");
       const c = Number(data.cap);
       if (!(c >= 1 && c <= 1000)) throw err("invalid-argument", "The monthly limit is 1 to 1000 USD.");
       if (data.who !== "off" && !key) throw err("failed-precondition", "Save the AI key first.");
-      await d.doc("settings/appcfg").set({ ai: { who: data.who, cap: c } }, { merge: true });
+      await d.doc("settings/appcfg").set({ ai: data.who === "some" ? { who: data.who, cap: c, uids } : { who: data.who, cap: c } }, { merge: true });
       return { ok: true };
     }
     const k = String(data.key || "").trim();
@@ -192,7 +194,7 @@ async function run(uid, data, mk) {
 
   // ---- reading pictures: only the people it is switched on for
   const wh = ["supervisor", "manager", "admin"].indexOf(u.role) >= 0 || u.wh === true;
-  if (!((who === "owner" && main) || (who === "wh" && wh))) throw err("permission-denied", "AI is not switched on for you.");
+  if (!((who === "owner" && main) || (who === "wh" && wh) || (who === "some" && (main || (wh && (cfg.uids || []).indexOf(uid) >= 0))))) throw err("permission-denied", "AI is not switched on for you.");
   if (!key) throw err("failed-precondition", "AI is not set up yet – EZ Management saves the key in App settings.");
   if (["item", "list", "vehcard"].indexOf(data.op) < 0) throw err("invalid-argument", "Unknown request.");
   const used = await useRef.get();

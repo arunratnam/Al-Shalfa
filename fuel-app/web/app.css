@@ -3750,3 +3750,10 @@ select.ai-guess{border-color:#d97706;box-shadow:0 0 0 2px rgba(217,119,6,.25)}
 .lbd-a, .lbd-b { display: grid; gap: 8px; } .lbd-a { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); } .lbd-b { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lbd-c { display: flex; gap: 8px; } .lbd-r { flex: 0 0 34%; } .lbd-n { flex: 1; }
 .lbw-day [hidden], .lbw-line .field[hidden] { display: none; }
 .lb-dli { display: flex; justify-content: space-between; gap: 10px; padding: 8px 14px 8px 28px; border-top: 1px dashed var(--line); font-size: 14px; } .lb-dli small { display: block; opacity: .75; }
+/* 8.9.170 Auto: people chosen by name */
+.ai-ppl{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+.ai-ppl label{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.ai-ppl input{flex:none;width:24px;height:24px;min-height:0;margin:0;accent-color:#c8102e}
+.ai-ppl b,.ai-ppl small{display:block}.ai-ppl small{color:var(--muted);font-size:13px}
+.ai-some{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.ai-some ul{margin:6px 0 10px;padding-left:20px}

@@ -1,8 +1,8 @@
 {
- "version": "10.8-e8825840",
+ "version": "10.8-06c0b50b",
  "files": {
-  "ai.js": "c1e03e1f2fb68b50001714063d7edaef911074dc289f1b8486062729b9e510e6",
-  "app.css": "308feb70dc5a37b53e86d182d2863f5d3acfb99a989a70ee9c1b02fb0dd6fd2b",
+  "ai.js": "9dc40e4020b8615c898ffa3c786ba018ea867a39fc359ccb48cb34c61cbfdf4e",
+  "app.css": "5ce07e92c45fc441f29d3d4b1a289b0e3acb05a5893edc34e6512f0e83e7b03d",
   "app.js": "3893f311fbd61dcfcf1ae90ee2931fe722fd6cfd437005e1a3259c9162ff8eed",
   "appsettings.js": "505e2e6403ab4be996c3b116f9289d6c839a9d3a5755cdadfc96bd8267fde1bf",
   "audit.js": "9a3f5472b032292a7c75af3007bb635211e391fbaa80607033c5e20b5e831696",
@@ -49,7 +49,7 @@
   "schedule.js": "88326034bb0c568b54388a788d0a7210835df34be4a082d91924ce7b6f8bb2de",
   "stockcount.js": "e3e0fb0333381600290b631633c4121cef4bd2eedc27b33d3696a35333ff3ca3",
   "store.js": "37a39539e6a1498594d9fd949e42616f6e4817c7f3cc7ffcdfb795577e4abe74",
-  "sw.js": "cabb439f59bd9101ceecbba12aded968bd4b3b9b31e10fcc446ed684232441fe",
+  "sw.js": "18f2d204e6c3215fb12835444cc078e739c4cb6efe334eb0cdfe87886c8dbc4a",
   "tasks.js": "d9d4ff2b704ec74c00edd690b1ebba0ddbc2489c93c8767add4e3f3cc27119f3",
   "transfer.js": "ad2b70a0a8a141ac90948fb28db2c6ca5e250d04ce25dc750fb5472f262fc43b",
   "vehicles.js": "84520dda5128f0603bc2104850fffc59682873ba3ea8907f39198ea5d7c3c847",

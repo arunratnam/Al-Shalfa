@@ -1,6 +1,6 @@
 /* EZ-STORAGES – AI (8.9.153, owner: "I take the photo and AI writes the description itself, very short").
    Server: functions/ai.js (callable "ai"; the secret key lives only there). Switched on in App settings (main EZ Management account):
-   settings/appcfg.ai {who: "off" | "owner" | "wh", cap}.
+   settings/appcfg.ai {who: "off" | "owner" | "some" (8.9.170: uids = the people chosen by name) | "wh", cap}.
    Goods IN: 1) "Photo of this item" → AI fills the line's empty description; quantity, package, printed size and expiry are only suggestions to tap.
              2) "Read a packing list" → a review list; ticked lines go into the form. AI never saves a note – the person checks and taps Save. */
 (function () {
@@ -9,7 +9,8 @@
   function app() { A = A || window.EZApp; return A; }
   function e(s) { return A.esc(s); }
   function cfg() { return (window.EZWh && EZWh.aiCfg && EZWh.aiCfg()) || {}; }
-  function on() { app(); var w = cfg().who; return !!(A && A.S && A.S.callFn && ((w === "owner" && A.isMainOwner()) || (w === "wh" && A.hasWh()))); }
+  function chosen() { return cfg().uids || []; }
+  function on() { app(); var w = cfg().who; return !!(A && A.S && A.S.callFn && (((w === "owner" || w === "some") && A.isMainOwner()) || (w === "wh" && A.hasWh()) || (w === "some" && A.hasWh() && chosen().indexOf(A.st.user.uid) >= 0))); }
   // 8.9.155 (owner): "Auto" tick at the top of Goods IN – ticked = AI works, unticked = manual, no AI at all. Remembered per person on this phone; starts unticked.
   function autoKey() { return "ezstaff-ai-auto-" + ((A.st.user && A.st.user.uid) || ""); }
   function auto() { try { return on() && localStorage.getItem(autoKey()) === "1"; } catch (x) { return false; } }
@@ -376,7 +377,37 @@
     Z.loading = true;
     call({ op: "status" }).then(function (r) { Z.st = r; Z.err = ""; }).catch(function (x) { Z.err = x.message; Z.st = Z.st || {}; }).then(function () { Z.loading = false; A.refresh(); });
   }
-  var WHO = [["off", "Off", "Nobody uses AI."], ["owner", "🧪 Only me", "Try it with real goods first."], ["wh", "Warehouse team", "Everyone who makes goods notes."]];
+  var WHO = [["off", "Off", "Nobody uses AI."], ["owner", "🧪 Only me", "Try it with real goods first."], ["some", "👥 People I choose", "You, and only the staff you tick by name."], ["wh", "Warehouse team", "Everyone who makes goods notes."]];
+  /** 8.9.170: who can be ticked – people who may make goods notes (without that they never see the Goods IN page). */
+  function canTick() { return (A.st.users || []).filter(function (u) { return u.pending !== true && A.hasWh(u) && u.uid !== A.st.user.uid; }).sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); }); }
+  function ppl(n) { return n === 1 ? "1 person" : n + " people"; }
+  function useOf(uid) { var n = ((Z.st && Z.st.byUser) || {})[uid] || 0; return n ? A.plural(n, "time") + " this month" : ""; }
+  function someList() {
+    var l = canTick().filter(function (u) { return chosen().indexOf(u.uid) >= 0; });
+    return '<div class="ai-some"><b>👥 ' + ppl(l.length) + " chosen</b>" + (l.length ? "<ul>" + l.map(function (u) { var c = useOf(u.uid); return "<li>" + e(u.name) + (c ? ' <span class="sub">· ' + c + "</span>" : "") + "</li>"; }).join("") + "</ul>" : "") +
+      '<button type="button" class="btn small" data-ai="pick">✏️ Change people</button></div>';
+  }
+  function pick() {
+    if (!Z.st.some) { A.toast("The server part is old – run EZ-server-update.bat once, then try again.", "error"); return; }
+    var l = canTick(), was = chosen();
+    if (!l.length) { A.toast("Nobody can make goods notes yet – tick “Warehouse IN/OUT” on People first.", "error"); return; }
+    A.sheet("<h2>✨ Who can use Auto?</h2>" + '<p class="sub">Tick the names. You always have it. Each photo they read costs a little from your monthly limit.</p><form class="stack ai-pick"><div class="ai-ppl">' + l.map(function (u) {
+      var c = useOf(u.uid);
+      return '<label><input type="checkbox" value="' + e(u.uid) + '"' + (was.indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><small>" + e(A.roleOf(u)) + (c ? " · " + c : "") + "</small></span></label>";
+    }).join("") + '</div><p class="sub">Name not here? Tick “Warehouse IN/OUT” for that person on the People page first.</p><div class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>', function (el, close) {
+      var f = el.querySelector("form"), msg = f.querySelector(".banner"), b = f.querySelector(".primary");
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var ids = Array.prototype.map.call(f.querySelectorAll("input:checked"), function (i) { return i.value; });
+        msg.hidden = true;
+        if (!ids.length) { msg.hidden = false; msg.textContent = "Tick at least one person – or choose “Only me”."; return; }
+        b.disabled = true;
+        call({ op: "setCfg", who: "some", cap: Z.st.cap, uids: ids }).then(function () {
+          close(); A.toast("Saved – " + ppl(ids.length) + " can use Auto"); load();
+        }).catch(function (x) { b.disabled = false; msg.hidden = false; msg.textContent = x.message; });
+      });
+    });
+  }
   function card() {
     app();
     var h = '<div class="section-title"><h2>✨ AI (Claude)</h2></div>';
@@ -386,7 +417,7 @@
       '<p class="sub" style="margin:0">Goods IN and Item list: AI writes the description from the photo and reads packing lists. Vehicles: AI reads the registration card. A person always checks and saves. The photos go to Anthropic (Claude) to be read.</p>' +
       (s.hasKey ? '<div class="spread"><b>Key</b><span class="chip ok">✓ Saved</span></div>' +
         '<div class="spread"><b>Used this month</b><span>' + (s.n || 0) + " times · about $" + (s.usd || 0).toFixed(2) + " of $" + s.cap + "</span></div>" +
-        '<div class="as-fmts">' + WHO.map(function (w) { return '<button type="button" class="card as-fmt' + (s.who === w[0] ? " on" : "") + '" data-ai="who" data-v="' + w[0] + '"><b class="as-tt">' + w[1] + '</b><span class="as-tx">' + w[2] + '</span><span class="as-pick">' + (s.who === w[0] ? "✓ In use" : "Use this") + "</span></button>"; }).join("") + "</div>" +
+        '<div class="as-fmts">' + WHO.map(function (w) { return '<button type="button" class="card as-fmt' + (s.who === w[0] ? " on" : "") + '" data-ai="who" data-v="' + w[0] + '"><b class="as-tt">' + w[1] + '</b><span class="as-tx">' + w[2] + '</span><span class="as-pick">' + (s.who === w[0] ? "✓ In use" : "Use this") + "</span></button>"; }).join("") + "</div>" + (s.who === "some" ? someList() : "") +
         '<div class="row" style="gap:8px;align-items:end"><label class="field" style="flex:1;margin:0"><span>Most to spend in a month (USD)</span><input id="ai-cap" type="number" inputmode="numeric" min="1" max="1000" value="' + s.cap + '"></label><button type="button" class="btn primary" data-ai="cap">Save</button></div>' : "") +
       '<div class="field"><label for="ai-key">' + (s.hasKey ? "Change the key" : "Claude API key (from platform.claude.com)") + '</label><div class="wh-cust"><input id="ai-key" name="ai-secret" type="password" autocomplete="new-password" placeholder="sk-ant-…"><button type="button" class="btn small primary" data-ai="key">Save key</button></div></div>' +
       (s.hasKey ? '<button type="button" class="link" data-ai="nokey">Remove the key (AI off)</button>' : "") + "</div>";
@@ -403,8 +434,9 @@
     if (a === "use") { useList(el); return; }
     if (a === "saveitems") { saveItems(el); return; }
     if (a === "reload") { load(); return; }
+    if (a === "pick" || (a === "who" && el.getAttribute("data-v") === "some")) { pick(); return; }
     if (a === "who") { if (Z.st.who !== el.getAttribute("data-v")) setting({ op: "setCfg", who: el.getAttribute("data-v"), cap: Z.st.cap }, "Saved", el); return; }
-    if (a === "cap") { setting({ op: "setCfg", who: Z.st.who, cap: Number(document.getElementById("ai-cap").value) }, "Monthly limit saved", el); return; }
+    if (a === "cap") { setting({ op: "setCfg", who: Z.st.who, uids: chosen(), cap: Number(document.getElementById("ai-cap").value) }, "Monthly limit saved", el); return; }
     if (a === "key") { setting({ op: "setKey", key: document.getElementById("ai-key").value.trim() }, "✓ The key works – AI is ready", el); return; }
     if (a === "nokey") { if (confirm("Remove the key? AI stops for everyone.")) setting({ op: "removeKey" }, "Key removed – AI is off", el); return; }
     if (!row) return;
