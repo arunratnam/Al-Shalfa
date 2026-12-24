@@ -200,6 +200,46 @@ public class TrackSender {
         return null;
     }
 
+    /**
+     * 10.8: was this person signed out on the server (automatic sign out after 10 hours, or by the office) while the app is closed?
+     * True only when the day's sign-ins are known, none is open, and the last one ended after tracking started. No answer / no
+     * entries (e.g. a sign-in still waiting on the phone without signal) = false, so tracking never stops by mistake.
+     */
+    public boolean signedOutSince(long since, String date) throws Exception {
+        JSONObject q = new JSONObject().put("structuredQuery", new JSONObject()
+                .put("from", new JSONArray().put(new JSONObject().put("collectionId", "attendance")))
+                .put("where", new JSONObject().put("compositeFilter", new JSONObject().put("op", "AND").put("filters", new JSONArray()
+                        .put(eq("ownerUid", uid)).put(eq("date", date))))));
+        String url = firestoreBase + "/v1/projects/" + projectId + "/databases/(default)/documents:runQuery";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection c = open(url, "POST", "application/json", token());
+            write(c, q.toString());
+            int code = c.getResponseCode();
+            String res = read(c, code);
+            if (code == 401 && attempt == 0) {
+                idToken = null;
+                continue;
+            }
+            if (code != 200) throw new Exception("query " + code + " " + res);
+            JSONArray rows = new JSONArray(res);
+            long last = 0;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject d = rows.getJSONObject(i).optJSONObject("document");
+                if (d == null) continue;
+                JSONObject f = d.getJSONObject("fields"), out = f.optJSONObject("outAt");
+                if (out == null || !(out.has("integerValue") || out.has("doubleValue"))) return false; // still signed in
+                last = Math.max(last, (long) Double.parseDouble(out.has("integerValue") ? out.getString("integerValue") : String.valueOf(out.getDouble("doubleValue"))));
+            }
+            return last > since;
+        }
+        return false;
+    }
+
+    private static JSONObject eq(String field, String value) throws Exception {
+        return new JSONObject().put("fieldFilter", new JSONObject().put("field", new JSONObject().put("fieldPath", field))
+                .put("op", "EQUAL").put("value", str(value)));
+    }
+
     private static HttpURLConnection open(String url, String method, String type, String bearer) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod(method);

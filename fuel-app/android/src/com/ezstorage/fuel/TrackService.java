@@ -46,6 +46,7 @@ public class TrackService extends Service implements LocationListener {
     private Location lastSent, best;
     private long lastSentAt, intervalMs = 120000, startedAt;
     private volatile boolean sending;
+    private long dutySlot; // 10.8: last 5-minute slot in which the sign-in was checked on the server
     // 8.5: location switched off / blocked while clocked in
     private final Handler main = new Handler(Looper.getMainLooper());
     private String locState = "ok";
@@ -253,6 +254,7 @@ public class TrackService extends Service implements LocationListener {
             stop(this);
             return;
         }
+        onDuty(now);
         String s = state(this);
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("locState", s).apply();
         if (!s.equals(locState)) {
@@ -281,6 +283,34 @@ public class TrackService extends Service implements LocationListener {
             remindedAt = now;
             showOffNote(s, true);
         }
+    }
+
+    /**
+     * 10.8: the server signs people out after 10 hours, also when the app is closed. One minute after each of its runs (every
+     * 5 minutes) ask whether this person is still signed in; if not, stop sharing the location and show the message at once.
+     */
+    private void onDuty(long now) {
+        long slot = (now - 60000) / 300000;
+        if (slot == dutySlot || worker == null || sender == null) return;
+        dutySlot = slot;
+        final long since = getSharedPreferences(PREFS, MODE_PRIVATE).getLong("since", 0);
+        if (since <= 0 || now - since < 60000) return;
+        final String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(since));
+        worker.post(new Runnable() {
+            public void run() {
+                try {
+                    if (!sender.signedOutSince(since, date)) return;
+                    // signed in again meanwhile (the app restarted tracking): leave it running
+                    if (getSharedPreferences(PREFS, MODE_PRIVATE).getLong("since", 0) != since) return;
+                    stop(TrackService.this);
+                    try { NotifyJob.now(TrackService.this); } catch (Exception ignored) { }
+                } catch (TrackSender.Stop e) {
+                    stop(TrackService.this);
+                } catch (Exception e) {
+                    // no signal: asked again in 5 minutes
+                }
+            }
+        });
     }
 
     private void status(final boolean off, final String reason, final long at, final boolean ping) {
