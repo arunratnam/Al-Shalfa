@@ -3805,16 +3805,19 @@
         (here.length ? here.map(function (e) {
           var ln = locNote(e.warehouse, e.inLoc);
           return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>" + sinceTxt(e) + (e.inLoc && e.inLoc.qr ? ' · <i class="qi">' + ICON.qr + "</i>QR" : "") + (ln.warn ? ' · <em class="warnline">⚠ ' + esc(ln.text) + "</em>" : "") + "</span></div>" +
-            (e.ownerUid !== st.user.uid ? '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button>' : "") + "</div>";
+            (e.ownerUid !== st.user.uid ? '<div class="row" style="gap:6px;flex:none">' + (canPeople() && dateOf(e.inAt) !== today() ? '<button class="btn small" data-la="put" data-uid="' + esc(e.ownerUid) + '">🌴 Off</button>' : "") +
+              '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button></div>' : "") + "</div>";
         }).join("") : '<div class="sub" style="margin:6px 0 0;font-size:13px">Nobody clocked in</div>') + "</div>";
     });
     h += "</div>";
     var seen = {};
     st.allAtt.forEach(function (e) { if (e.date === td) seen[e.ownerUid] = 1; });
     var absent = staffList().filter(function (u) { return !seen[u.uid]; });
+    var offs = {}; // 8.9.167: who is off, and until when
+    if (window.EZLeave && EZLeave.offOn) absent.forEach(function (u) { var o = EZLeave.offOn(u.uid, td); if (o) offs[u.uid] = o; });
     h += '<div class="section-title"><h2>Not clocked in today</h2><span class="sub" style="margin:0">' + absent.length + "</span></div>";
     h += absent.length ? '<div class="card flush list">' + absent.map(function (u) {
-      return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + "</b><span>" + esc(shiftLabel(shiftOf(u))) + "</span></div>" +
+      return '<div class="item">' + avatar(u) + '<div class="main"><b>' + esc(u.name) + "</b><span>" + (offs[u.uid] ? "<b>" + esc(EZLeave.offText(offs[u.uid])) + "</b>" : esc(shiftLabel(shiftOf(u)))) + "</span></div>" +
         (u.uid !== st.user.uid ? '<button class="btn small" data-act="entry-add" data-uid="' + esc(u.uid) + '">Add time</button>' : "") + "</div>";
     }).join("") + "</div>" : '<div class="card empty"><b>Everyone has clocked in today</b></div>';
     return h;
@@ -5926,7 +5929,7 @@
   /** 8.9.12 (owner): Move goods, customer stock view and warehouse reports – supervisors and above, or people EZ Management ticks (users.mvgo) */
   function canMove() { var u = st.user; return !!u && !u.pending && u.active !== false && (canPeople() || u.mvgo === true); }
   window.EZApp = {
-    searchSelects: searchSelects, canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
+    searchSelects: searchSelects, syncOtDay: syncOtDay, canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
     isMainOwner: isMainOwner, ownerUids: ownerUids, hoursRows: function (m) { return hoursRows(m); },
     photoViewer: photoViewer, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,

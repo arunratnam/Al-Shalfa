@@ -45,7 +45,15 @@
     var waiting = A.sum(L.list.filter(function (x) { return x.ownerUid === u.uid && x.status === "pending" && x.type === "Annual" && yearOf(x) === year; }), function (x) { return x.days || 0; });
     return { ent: ent, used: used, left: ent - used, waiting: waiting, sick: sum("Sick"), unpaid: sum("Unpaid"), other: A.sum(mine.filter(function (x) { return ["Annual", "Sick", "Unpaid"].indexOf(x.type) < 0; }), function (x) { return x.days || 0; }) };
   }
-  window.EZLeave = { biz: function () {
+  /** 8.9.167 "Day off" is its own word, the rest are "Annual leave", "Sick leave" … */
+  function kind(x) { return x.type === "Day off" ? "Day off" : x.type + " leave"; }
+  function shortD(s) { return parse(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
+  window.EZLeave = {
+    /** the approved leave / day off a person has on that day (null = none) – office phones know everyone's */
+    offOn: function (uid, day) { return onLeave(day).filter(function (x) { return x.ownerUid === uid; })[0] || null; },
+    offText: function (x) { return "🌴 " + kind(x) + " until " + shortD(x.to); },
+    canPut: function () { A = window.EZApp; return A.canPeople(); },
+    biz: function () {
     if (!L.loaded) return null; // 8.9.136 business dashboard
     return { today: onLeave(A.today()).length, pending: L.list.filter(function (x) { return x.status === "pending"; }).length };
   } };
@@ -57,14 +65,15 @@
   // ------------------------------------------------------------------ pages
 
   function row(x, showName) {
-    return '<a class="item" href="#/leave/x/' + e(x.id) + '"><div class="main"><b>' + (showName ? e(x.ownerName) + " · " : "") + e(x.type) + " leave</b><span>" +
+    return '<a class="item" href="#/leave/x/' + e(x.id) + '"><div class="main"><b>' + (showName ? e(x.ownerName) + " · " : "") + e(kind(x)) + "</b><span>" +
       e(range(x)) + " · " + x.days + " working day" + (x.days === 1 ? "" : "s") + "</span>" + (x.reason ? "<span>" + e(x.reason) + "</span>" : "") + "</div>" +
       '<div class="side">' + badge(x) + "</div></a>";
   }
   function viewLeave() {
     var u = user(), b = balance(u), me = u.uid;
     var mine = L.list.filter(function (x) { return x.ownerUid === me; }).sort(function (a, c) { return (c.from || "").localeCompare(a.from || ""); });
-    var h = back("#/more", "More") + '<div class="spread"><h1>Leave</h1><a class="btn small primary" href="#/leave/new">+ Request leave</a></div>';
+    var h = back("#/more", "More") + '<div class="spread"><h1>Leave</h1><a class="btn small primary" href="#/leave/new">+ Request leave</a></div>' +
+      (A.canPeople() ? '<button class="btn block" style="margin-bottom:12px" data-la="put">🌴 Put a staff member off (until a date)</button>' : "");
     var myPart = '<div class="kpis">' + A.kpi("Annual leave left", b.left, "days", "of " + b.ent + " this year" + (b.waiting ? " · " + b.waiting + " waiting" : ""), b.left < 0) +
       A.kpi("Annual used", b.used, "days", A.today().slice(0, 4)) + A.kpi("Sick leave", b.sick, "days", "this year") + A.kpi("Unpaid / other", b.unpaid + b.other, "days", "this year") + "</div>" +
       '<div class="section-title"><h2>My requests</h2></div>' + (mine.length ? '<div class="card flush list">' + mine.map(function (x) { return row(x, false); }).join("") + "</div>" :
@@ -155,7 +164,7 @@
     if (!x) return back("#/leave", "Leave") + '<div class="card empty"><b>' + (L.loaded ? "Request not found" : "Loading…") + "</b></div>";
     var own = x.ownerUid === user().uid, owner = (A.st.users || []).filter(function (u) { return u.uid === x.ownerUid; })[0] || (own ? user() : null);
     var kv = function (k, v) { return "<div><span>" + e(k) + "</span><b>" + e(v === 0 ? "0" : v || "—") + "</b></div>"; };
-    var h = back("#/leave", "Leave") + '<div class="spread"><h1>' + e(x.type) + " leave</h1>" + badge(x) + "</div>" + '<p class="sub">' + e(x.ownerName) + "</p>" +
+    var h = back("#/leave", "Leave") + '<div class="spread"><h1>' + e(kind(x)) + "</h1>" + badge(x) + "</div>" + '<p class="sub">' + e(x.ownerName) + "</p>" +
       (x.decisionNote ? '<div class="banner ' + (x.status === "rejected" ? "bad" : "info") + '">' + e(x.decidedBy || "") + ": " + e(x.decisionNote) + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("From", A.fmtDate(x.from)) + kv("To", A.fmtDate(x.to)) + kv("Working days", x.days) + kv("Calendar days", x.calDays) +
       kv("Asked on", new Date(x.createdAt).toLocaleDateString()) + kv(x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy) + "</div>" +
@@ -182,6 +191,89 @@
   }
 
   // ------------------------------------------------------------------ actions
+
+  /** 8.9.167 (owner: "he is off since three days but didn't clock out – sign him out and mark him off until this date"):
+      EZ Management puts a person off for a time, approved at once; an open clock-in is closed in the same step. */
+  function putOff(uid0) {
+    if (!A.canPeople()) return;
+    var me = user(), staff = (A.st.users || []).filter(function (u) { return u.uid !== me.uid && !u.pending && u.active !== false && u.mainOwner !== true; })
+      .sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
+    var openOf = function (uid) { return A.st.allAtt.filter(function (x) { return x.ownerUid === uid && !x.outAt; }).sort(function (a, c) { return a.inAt - c.inAt; }); };
+    var p2 = function (n) { return ("0" + n).slice(-2); }, local = function (ms) { var d = new Date(ms); return iso(d) + "T" + p2(d.getHours()) + ":" + p2(d.getMinutes()); };
+    var next = function (day) { var d = parse(day); d.setDate(d.getDate() + 1); return iso(d); };
+    A.sheet('<h2 style="margin:0 0 10px">🌴 Put a staff member off</h2><form id="off-form" class="stack" novalidate>' +
+      '<div class="field"><label for="f-offuid">Staff</label><select id="f-offuid" name="uid"><option value="">Choose…</option>' + staff.map(function (u) {
+        return '<option value="' + e(u.uid) + '"' + (u.uid === uid0 ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div id="off-open"></div>' + A.selectField("type", "What kind", ["Day off"].concat(TYPES), "Day off") +
+      '<div class="grid2">' + A.field("from", "Off from (first day)", "date", A.today(), "required") + A.field("to", "Off until (last day)", "date", A.today(), "required") + "</div>" +
+      '<div class="sub" id="off-count" style="margin:0"></div>' + A.field("reason", "Note (optional)", "text", "", 'placeholder="e.g. travel, not feeling well"') +
+      '<div id="off-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></div></form>', function (box, close) {
+      var f = box.querySelector("#off-form"), msg = box.querySelector("#off-msg"), sent = false, closed = 0;
+      var say = function (t) { msg.hidden = !t; msg.textContent = t || ""; };
+      var count = function () {
+        var c = countDays(f.from.value, f.to.value);
+        box.querySelector("#off-count").innerHTML = c.cal ? "<b>" + A.plural(c.cal, "day") + " off</b> · " + A.plural(c.work, "working day") + (f.type.value === "Annual" ? " taken from the annual leave" : "") : "";
+      };
+      var pick = function () {
+        var l = openOf(f.uid.value), day = l.length ? A.dateOf(l[l.length - 1].inAt) : "";
+        box.querySelector("#off-open").innerHTML = l.map(function (x) {
+          // suggestion: 10 hours after the clock-in (the normal working time), never in the future
+          return '<div class="banner warn" style="display:block"><b>⚠ Still clocked in</b> since ' + e(shortD(A.dateOf(x.inAt))) + " " + e(A.clock(x.inAt)) +
+            '<div class="field" style="margin-top:8px"><label for="off-out-' + e(x.id) + '">Clock out at (the time work really finished)</label><input type="datetime-local" id="off-out-' + e(x.id) + '" data-off-out="' + e(x.id) + '" value="' +
+            local(Math.min(x.inAt + 36e6, now())) + '"></div></div>'; }).join("");
+        // not at work since the day after the last clock-in
+        f.from.value = day && day < A.today() ? next(day) : A.today();
+        if (f.to.value < f.from.value) f.to.value = f.from.value;
+        count();
+      };
+      f.uid.addEventListener("change", pick);
+      f.type.addEventListener("change", count);
+      f.to.addEventListener("change", count);
+      f.from.addEventListener("change", function () { if (!f.to.value || f.to.value < f.from.value) f.to.value = f.from.value; count(); });
+      pick();
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        if (sent) return;
+        var u = staff.filter(function (x) { return x.uid === f.uid.value; })[0], from = f.from.value, to = f.to.value, c = countDays(from, to), type = f.type.value, note = f.reason.value.trim();
+        if (!u) return say("Choose the staff member.");
+        if (!c.cal) return say("The last day must be on or after the first day.");
+        var clash = L.list.filter(function (x) { return x.ownerUid === u.uid && (x.status === "pending" || x.status === "approved") && x.from <= to && x.to >= from; })[0];
+        if (clash) return say(u.name + " already has " + kind(clash).toLowerCase() + " " + range(clash) + (clash.status === "pending" ? " waiting for approval – approve that one." : "."));
+        var outs = [], bad = "";
+        openOf(u.uid).forEach(function (x) {
+          var i = box.querySelector('[data-off-out="' + x.id + '"]'), t = i && i.value ? new Date(i.value).getTime() : NaN;
+          if (!(t > x.inAt)) bad = "The clock-out must be after the clock-in.";
+          else if (t > now() + 6e4) bad = "The clock-out can't be in the future.";
+          else if (t - x.inAt > 72e6) bad = "That is more than 20 hours of work. Check the clock-out time.";
+          outs.push({ x: x, t: t });
+        });
+        if (bad) return say(bad);
+        say(""); sent = true;
+        var btn = f.querySelector("button[type=submit]");
+        btn.disabled = true;
+        outs.reduce(function (ch, o) {
+          return ch.then(function () {
+            return db().collection("attendance").doc(o.x.id).update({ outAt: o.t, note: o.x.note || "Forgot to clock out", editedBy: me.name || "", editedAt: now(), updatedAt: now() }).then(function () {
+              closed++;
+              var all = A.st.allAtt.map(function (y) { return y.id === o.x.id ? Object.assign({}, y, { outAt: o.t }) : y; });
+              return A.syncOtDay(u.uid, o.x.date, all);
+            });
+          });
+        }, Promise.resolve()).then(function () {
+          return db().collection("leaves").doc().set(A.S.clean({ ownerUid: u.uid, ownerName: u.name || "", employeeId: u.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal,
+            reason: note, photoIds: [], status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", createdAt: now(),
+            history: [{ what: "Put off by EZ Management", by: me.name || "", at: now(), note: note }] }));
+        }).then(function () {
+          if (A.ping) A.ping([u.uid], { title: "🌴 You are marked off", body: (type === "Day off" ? "Day off" : type + " leave") + " · " + A.fmtDate(from) + (to !== from ? " to " + A.fmtDate(to) : ""), href: "#/leave" });
+          close(); A.toast("✅ " + (closed ? "Clocked out and marked off" : "Marked off") + " until " + shortD(to));
+        }).catch(function (er) {
+          sent = false; btn.disabled = false;
+          var no = er && er.code === "permission-denied";
+          say((closed ? "The clock-out is saved. " : "") + (no ? "The day off is not saved: the new Firebase rules are not published yet (run EZ-server-update.bat once)." : A.S.friendly(er).message));
+        });
+      });
+    });
+  }
 
   function decide(x, d) {
     var u = user();
@@ -221,7 +313,8 @@
     var el = ev.target.closest("[data-la]");
     if (!el || !A) return;
     var a = el.getAttribute("data-la"), x = findL(el.getAttribute("data-id"));
-    if (a === "tab") { L.tab = el.getAttribute("data-v"); A.route(); }
+    if (a === "put") putOff(el.getAttribute("data-uid") || "");
+    else if (a === "tab") { L.tab = el.getAttribute("data-v"); A.route(); }
     else if (a === "ph-del") { L.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
     else if (a === "decide" && x) decide(x, el.getAttribute("data-d"));
     else if ((a === "pdf" || a === "pdf-share") && x) pdf(x, a === "pdf-share");
@@ -295,7 +388,7 @@
       if (!isOffice()) return "";
       var tod = onLeave(A.today()), todo = toDecide(), h = "";
       if (todo.length) h += '<a class="banner info banner-link" href="#/leave">📅 ' + A.plural(todo.length, "leave request") + " to approve →</a>";
-      if (tod.length) h += '<a class="banner banner-link leave-today" href="#/leave">🌴 On leave today: ' + e(tod.map(function (x) { return x.ownerName; }).join(", ")) + "</a>";
+      if (tod.length) h += '<a class="banner banner-link leave-today" href="#/leave">🌴 On leave today: ' + e(tod.map(function (x) { return x.ownerName + (x.to > A.today() ? " (until " + shortD(x.to) + ")" : ""); }).join(", ")) + "</a>";
       return h;
     },
     notify: function () {

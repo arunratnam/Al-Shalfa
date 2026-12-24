@@ -2201,7 +2201,7 @@
     doc.text("LEAVE APPLICATION", M + W, 16, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setFontSize(11);
-    doc.text((x.type || "").toUpperCase() + " LEAVE", M + W, 23, { align: "right" });
+    doc.text((x.type === "Day off" ? "DAY OFF" : (x.type || "").toUpperCase() + " LEAVE"), M + W, 23, { align: "right" });
     doc.setFontSize(10);
     doc.setTextColor(x.status === "approved" ? 21 : 185, x.status === "approved" ? 128 : 28, x.status === "approved" ? 61 : 28);
     doc.text((x.status || "").toUpperCase(), M + W, 29, { align: "right" });
