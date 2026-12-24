@@ -254,7 +254,7 @@
     "Verify": "تحقق", "Verify claim": "التحقق من المطالبة", "Approve claim": "الموافقة على المطالبة", "Reject claim": "رفض المطالبة",
     "Mark as paid": "تحديد كمدفوعة", "Marked as paid": "تم التحديد كمدفوعة", "Download PDF": "تنزيل PDF", "Share PDF": "مشاركة PDF",
     "Share on WhatsApp": "مشاركة على واتساب", "Preparing PDF…": "جارٍ تجهيز PDF…", "Monthly report": "التقرير الشهري",
-    "Monthly reports": "التقارير الشهرية", "Fuel claims": "مطالبات الوقود", "Signature": "التوقيع", "Sign here": "وقّع هنا",
+    "Monthly reports": "التقارير الشهرية", "Fuel claims": "مطالبات الوقود", "Signature": "التوقيع", "Sign here": "وقّع هنا", "✔ My saved signature": "✔ توقيعي المحفوظ", "✍️ Sign on the screen": "✍️ التوقيع على الشاشة", "🖊️ With pen on paper": "🖊️ بالقلم على الورق", "The signature line stays open. Download the PDF, print it and sign with a pen. You can add a photo of the signed paper to this leave later.": "يبقى مكان التوقيع فارغاً. حمّل ملف PDF واطبعه ووقّعه بالقلم. يمكنك إضافة صورة الورقة الموقّعة إلى هذه الإجازة لاحقاً.", "🖊️ Signed with pen on paper: print the PDF and sign it.": "🖊️ التوقيع بالقلم على الورق: اطبع ملف PDF ووقّعه.",
     "Sign here with your finger": "وقّع هنا بإصبعك", "Sign again": "التوقيع مجدداً", "Clear signature": "مسح التوقيع", "Save signature": "حفظ التوقيع",
     "Signature saved": "تم حفظ التوقيع", "Please sign first.": "يرجى التوقيع أولاً.", "Remarks": "ملاحظات", "Remarks (optional)": "ملاحظات (اختياري)",
     "Period": "الفترة", "Period from": "من", "Period to": "إلى", "Submission date": "تاريخ التقديم", "Receipts": "الإيصالات",

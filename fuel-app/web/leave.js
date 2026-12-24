@@ -75,19 +75,28 @@
   function canGive() { return A.canPeople() || (isOffice() && (A.st.users || []).some(function (u) { return canGiveTo(u) && !u.pending && u.active !== false; })); }
   function askTo(u) { var l = mgrs(u).filter(function (id) { return id !== u.uid; }); return l.length ? l.concat(["_admin"]) : u.role === "admin" || mgrs(u).length ? ["_admin"] : ["_managers"]; }
   // the approver's signature: the saved one, or by finger
+  // 8.9.179: three ways – the saved signature, signing on the screen, or "pen" = the line stays open on the PDF and is signed on paper
   function signHtml() {
-    var sg = user().signature;
-    return '<div class="eyebrow">✍️ Your signature (' + e(user().name || "") + ")</div>" + (sg ? '<label class="fuel-tog"><input type="checkbox" id="lv-mysig" checked> Use my saved signature <img class="sig-img" alt="" src="' + e(sg) + '" style="height:34px;vertical-align:middle"></label>' : "") +
-      '<div id="lv-sigwrap"' + (sg ? " hidden" : "") + '><div class="sig" id="lv-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here</div></div><button type="button" class="btn small" id="lv-sigclr">Clear</button></div>';
+    var sg = user().signature, on = sg ? "saved" : "draw";
+    return '<div class="eyebrow" style="margin-top:12px">✍️ Your signature (' + e(user().name || "") + ')</div><div class="chips lv-sgm" style="flex-wrap:wrap;margin:6px 0 10px">' +
+      (sg ? [["saved", "✔ My saved signature"]] : []).concat([["draw", "✍️ Sign on the screen"], ["pen", "🖊️ With pen on paper"]]).map(function (m) {
+        return '<button type="button" class="chip' + (m[0] === on ? " on" : "") + '" data-sgm="' + m[0] + '">' + m[1] + "</button>"; }).join("") + "</div>" +
+      (sg ? '<div data-sgp="saved"><img class="sig-img" alt="" src="' + e(sg) + '" style="height:44px"></div>' : "") +
+      '<div data-sgp="draw"' + (sg ? " hidden" : "") + '><div class="sig" id="lv-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here</div></div><button type="button" class="btn small" id="lv-sigclr">Clear</button></div>' +
+      '<div data-sgp="pen" class="banner info" hidden>The signature line stays open. Download the PDF, print it and sign with a pen. You can add a photo of the signed paper to this leave later.</div>';
   }
-  /** → function giving the signature ("" = not signed yet) */
+  /** → function giving the signature ("" = not signed yet, "pen" = signed on paper) */
   function signWire(box) {
-    var my = box.querySelector("#lv-mysig"), wrap = box.querySelector("#lv-sigwrap"), pad = null;
-    var start = function () { if (!pad && !wrap.hidden) pad = A.signaturePad(box.querySelector("#lv-sig"), true); };
-    if (my) my.addEventListener("change", function () { wrap.hidden = my.checked; start(); });
+    var pad = null, mode = user().signature ? "saved" : "draw";
+    var show = function () {
+      box.querySelectorAll("[data-sgm]").forEach(function (b) { b.classList.toggle("on", b.dataset.sgm === mode); });
+      box.querySelectorAll("[data-sgp]").forEach(function (d) { d.hidden = d.dataset.sgp !== mode; });
+      if (mode === "draw" && !pad) pad = A.signaturePad(box.querySelector("#lv-sig"), true);
+    };
+    box.querySelectorAll("[data-sgm]").forEach(function (b) { b.addEventListener("click", function () { mode = b.dataset.sgm; box.querySelectorAll(".banner.bad").forEach(function (m) { m.hidden = true; }); show(); }); });
     box.querySelector("#lv-sigclr").addEventListener("click", function () { if (pad) pad.clear(); });
-    start();
-    return function () { return my && my.checked ? user().signature : pad && !pad.isEmpty() ? pad.toDataURL() : ""; };
+    show();
+    return function () { return mode === "pen" ? "pen" : mode === "saved" ? user().signature : pad && !pad.isEmpty() ? pad.toDataURL() : ""; };
   }
   function tellAdmins(title, body, id) { if (A.ping && !A.canPeople()) A.ping(["_admin"], { title: title, body: body + " · by " + (user().name || ""), href: "#/leave/x/" + id }); }
   function nextDay(s) { var d = parse(s); d.setDate(d.getDate() + 1); return iso(d); }
@@ -332,7 +341,7 @@
       '<div class="card"><div class="kv">' + kv("From", A.fmtDate(x.from)) + kv("To", A.fmtDate(x.to)) + (whOf(x) ? kv("Warehouse", whOf(x)) : "") + (endNow > x.to ? kv("Extended until", A.fmtDate(endNow)) : "") + (x.status === "approved" ? kv("Back to work", A.fmtDate(backOn(x))) : "") +
       kv("Working days", x.days) + kv("Calendar days", x.calDays) + (x.place ? kv("Travelling to", x.place) : "") + (x.awayPhone ? kv("Phone there", x.awayPhone) : "") +
       kv("Asked on", new Date(x.createdAt).toLocaleDateString()) + kv(x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy) + "</div>" +
-      (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + (x.decidedSig ? '<div class="eyebrow" style="margin-top:12px">✍️ Final approval · ' + e(x.decidedBy || "") + '</div><img class="sig-img" alt="Signature" src="' + e(x.decidedSig) + '">' : "") + "</div>";
+      (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + (x.decidedSig ? '<div class="eyebrow" style="margin-top:12px">✍️ Final approval · ' + e(x.decidedBy || "") + "</div>" + (x.decidedSig === "pen" ? '<p style="margin:4px 0 0">🖊️ Signed with pen on paper: print the PDF and sign it.</p>' : '<img class="sig-img" alt="Signature" src="' + e(x.decidedSig) + '">') : "") + "</div>";
     if (x.status === "pending" && !canSign(owner)) h += '<div class="banner info" style="margin-top:12px">⏳ Waiting for approval and signature by: <b>' + e(signers(owner || { homeWh: x.homeWh })) + "</b></div>";
     if (canExtend(x)) h += '<button class="btn primary block" style="margin-top:12px" data-la="extend" data-id="' + e(x.id) + '">➕ ' + (own ? "Ask to extend my leave" : "Extend leave") + "</button>";
     if (wait && wait.id !== x.id) h += '<a class="banner warn banner-link" style="margin-top:12px" href="#/leave/x/' + e(wait.id) + '">➕ Extension until ' + e(A.fmtDate(wait.to)) + " is waiting for approval →</a>";
@@ -528,7 +537,7 @@
         go = true;
         var snap = whSnap(userOf(x)), more = sig ? { decidedSig: sig(), homeWh: snap.homeWh, homeWhName: snap.homeWhName } : {};
         db().collection("leaves").doc(x.id).update(Object.assign(more, { status: d, decidedBy: u.name, decidedByUid: u.uid, decidedAt: now(), decisionNote: note, updatedAt: now(),
-          history: (x.history || []).concat([{ what: d === "approved" ? "Final approval and signature" : "Rejected", by: u.name, at: now(), note: note }]) }))
+          history: (x.history || []).concat([{ what: d === "approved" ? (more.decidedSig === "pen" ? "Final approval, signature with pen on paper" : "Final approval and signature") : "Rejected", by: u.name, at: now(), note: note }]) }))
           .then(function () {
             if (A.ping) A.ping([x.ownerUid], { title: "Your " + x.type.toLowerCase() + (x.extOf ? " leave extension was " : " leave was ") + d, body: (A.fmtDate(x.from) + " to " + A.fmtDate(x.to)) + (note ? " · " + note : ""), href: "#/leave/x/" + x.id });
             close(); A.toast(d === "approved" ? "Leave approved" : "Leave rejected");

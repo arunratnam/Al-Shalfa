@@ -2260,7 +2260,7 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
-      if (i === 1 && x.decidedSig) {
+      if (i === 1 && x.decidedSig && x.decidedSig !== "pen") {
         try { var sp = doc.getImageProperties(x.decidedSig), sk = Math.min(50 / sp.width, 10 / sp.height); doc.addImage(x.decidedSig, "PNG", xx + 2, y + 11.5 - sp.height * sk, sp.width * sk, sp.height * sk); } catch (er) {}
       }
       if (i === 2) coStamp(doc, xx + 30, y + 7, 22);
