@@ -2471,8 +2471,9 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 .mt-who-note { color: #c8102e !important; font-weight: 600; }
 /* 8.9.28 MFG date on Goods IN lines */
 .wh-item-grid .wh-mfg input { min-width: 0; }
-.wh-item-grid:has(.wh-mfg) { grid-template-columns: 1.3fr .6fr 1.1fr 1.1fr 1.1fr .6fr .6fr .6fr .9fr; }
-@media (max-width: 620px) { .wh-item-grid:has(.wh-mfg) { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid label.wh-mfg { grid-column: span 2; } .wh-item-grid:has(.wh-mfg) label.wh-exp { grid-column: span 4; } }
+.wh-item-grid:has(.wh-mfg) { grid-template-columns: 1.3fr .6fr 1.2fr 1.2fr .6fr .6fr .6fr .9fr; }
+.wh-item-grid:has(.wh-rcv):has(.wh-mfg) { grid-template-columns: 1.3fr .6fr 1.1fr 1.1fr 1.1fr .6fr .6fr .6fr .9fr; }
+@media (max-width: 620px) { .wh-item-grid:has(.wh-mfg), .wh-item-grid:has(.wh-rcv):has(.wh-mfg) { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wh-item-grid label.wh-mfg, .wh-item-grid:has(.wh-mfg) label.wh-exp { grid-column: span 2; } .wh-item-grid:has(.wh-rcv):has(.wh-mfg) label.wh-exp { grid-column: span 4; } }
 
 /* 8.9.30: customer goods within 30 days of expiry – red, shown high on Home */
 .exp-soon { background: #ffd9d9 !important; color: #b00020 !important; }

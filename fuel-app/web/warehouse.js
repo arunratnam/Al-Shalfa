@@ -304,6 +304,7 @@
     it = it || {};
     if (W.dmgMode && W.formType === "out" && it.dmg === undefined) { it.dmg = true; it.dmgRet = true; } // 8.9.40 damage return: every new line is damaged + returned
     if (Number(it.cbmAdd) && !("cbmIn" in it) && !(Number(it.l) * Number(it.w) * Number(it.h) > 0) && !(Number(it.cbmEa) > 0)) it.cbmIn = Math.round(((Number(it.cbm) || 0) - Number(it.cbmAdd)) * 1000) / 1000; // 8.9.150 saved CBM includes its share
+    if (W.formType !== "out" && it.mfg === undefined && !it.key) it.mfg = A.today(); // 8.9.172 (owner): a new line starts with today, can be changed
     calc(it);
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
@@ -315,10 +316,10 @@
       '<label>Package<select data-nosearch data-k="pkg"' + (it.stk || it.sku ? " disabled" : "") + ">" + PKGS.map(function (p) { return '<option value="' + p[0] + '"' + (it.pkg === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + "</select></label>" +
       '<label><span data-qlab>' + (it.pkg === "pq" ? "Pcs" : "Qty") + '</span><input data-k="qty" type="number" inputmode="numeric" min="0" step="1" value="' + e(it.qty || "") + '"></label>' +
       // 8.7.32 (owner): expiry date per line, right beside the quantity – stock keeps each date apart, Goods OUT takes the earliest first (FEFO)
-      // 8.7.34 (owner): received date per line (empty = the note's date) – Goods IN only
-      (W.formType !== "out" ? '<label class="wh-rcv">📥 Received<input data-k="rcv" type="date" title="Date the goods came into our warehouse (empty = the note date)" value="' + e(it.rcv || "") + '"></label>' : "") +
-      // 8.9.28 (owner): manufacturing date – information only (age / FIFO keep using the received date, FEFO the expiry)
-      ((W.mfgOn && W.formType !== "out") || it.mfg ? '<label class="wh-mfg">🏭 MFG date<input data-k="mfg" type="date" title="Manufacturing date (optional, information only)" value="' + e(it.mfg || "") + '"' + (it.stk ? " readonly" : "") + "></label>" : "") +
+      // 8.9.172 (owner): Production date in place of Received (received = the note's date). Received still shows on an old line whose date differs from its note
+      (W.formType !== "out" && it.rcv && it.rcv !== W.rcvDate ? '<label class="wh-rcv">📥 Received<input data-k="rcv" type="date" title="Date the goods came into our warehouse (empty = the note date)" value="' + e(it.rcv || "") + '"></label>' : "") +
+      // 8.9.28 (owner): production date – information only (age / FIFO keep using the received date, FEFO the expiry)
+      (W.formType !== "out" || it.mfg ? '<label class="wh-mfg">🏭 Production date<input data-k="mfg" type="date" title="Production date printed on the goods (today unless changed)" value="' + e(it.mfg || "") + '"' + (it.stk ? " readonly" : "") + "></label>" : "") +
       '<label class="wh-exp">📅 Expiry' + (skuFefo(it) ? " *" : "") + '<input data-k="exp" type="date" title="Expiry date (if the goods have one)" value="' + e(it.exp || "") + '"' + (it.stk ? " readonly" : "") + "></label>" +
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"' + (Number(it.cbmStk) > 0 ? " readonly" : "") + "></label>" +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"' + (Number(it.cbmStk) > 0 ? " readonly" : "") + "></label>" +
@@ -472,6 +473,9 @@
       W.dirty = true;
     }
     W.formCust = m.customerId || W.formCust;
+    W.rcvDate = id ? (findMove(id) || m).date : m.date;
+    // saved lines without a production date stay empty – today is only for new lines
+    if (type === "in" && (id || dr)) m = Object.assign({}, m, { items: (m.items || []).map(function (it) { return it.mfg === undefined ? Object.assign({}, it, { mfg: "" }) : it; }) });
     var isIn = type === "in", u = A.st.user;
     var h = back(id ? "#/wh/m/" + e(id) : "#/wh", id ? m.no : "Warehouse") +
       "<h1>" + (id ? "Edit " + e(m.no) : isIn ? "Goods IN" : "Goods OUT") + '</h1><p class="sub">' +
@@ -1185,7 +1189,7 @@
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.mfg ? '<div class="sub" style="margin:3px 0 0">🏭 MFG ' + e(A.fmtDate(it.mfg)) + "</div>" : "") + (it.dmgRet ? '<div class="wh-expret">↩ Damaged – returned to customer</div>' : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
+        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.mfg ? '<div class="sub" style="margin:3px 0 0">🏭 Production ' + e(A.fmtDate(it.mfg)) + "</div>" : "") + (it.dmgRet ? '<div class="wh-expret">↩ Damaged – returned to customer</div>' : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +
@@ -1883,7 +1887,6 @@
       setEa(row, itemEa(x));
       var per = q("per"), pb = row.querySelector(".wh-per");
       if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
-      if (W.formType !== "out") ["rcv"].forEach(function (k) { var i = q(k); if (i && !i.readOnly && x[k] && !i.value) i.value = x[k]; });
       var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry" + (x.fefo ? " *" : "");
     } else { d.readOnly = false; if (pk) pk.disabled = false; setEa(row, ""); }
     updateTotals();
@@ -1917,7 +1920,7 @@
   function itemReceive(x) {
     var d = getDraft(dkFor("in", null, ""));
     if (d && (d.items || []).some(function (it) { return it.desc || it.qty; })) { A.toast("Finish or throw away your unsaved Goods IN note first."); location.hash = "#/wh/new/in"; return; }
-    W.prefill = { type: "in", once: true, customerId: x.customerId, lines: [{ sku: x.code, desc: x.name || "", pkg: x.pkg || "pallet", per: Number(x.per) > 1 ? x.per : "", l: x.l || "", w: x.w || "", h: x.h || "", cbmEa: itemEa(x), rcv: x.rcv || "" }] }; // 8.9.2: no expiry from the item list – each shipment types its own
+    W.prefill = { type: "in", once: true, customerId: x.customerId, lines: [{ sku: x.code, desc: x.name || "", pkg: x.pkg || "pallet", per: Number(x.per) > 1 ? x.per : "", l: x.l || "", w: x.w || "", h: x.h || "", cbmEa: itemEa(x) }] }; // 8.9.2: no expiry from the item list – each shipment types its own
     location.hash = "#/wh/new/in/" + x.customerId;
   }
   function itemRelease(x) {
@@ -2013,11 +2016,11 @@
       (window.EZAI ? EZAI.autoBox("items") + EZAI.listBox(cid) : "") +
       (W.itemsErr ? '<div class="banner bad">' + (/permission/i.test(W.itemsErr) ? "The new Firebase rules are not published yet – tell EZ Management." : e(W.itemsErr)) + "</div>" : "") +
       (list.length > 3 ? '<input class="wh-isearch" data-wa-input="iq" placeholder="Search code or name" value="' + e(W.iq || "") + '">' : "") +
-      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>Received</th><th>FEFO</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
+      (shown.length ? '<div class="card flush table-wrap"><table class="wh-items-tbl"><thead><tr><th>Code</th><th>Item</th><th>Package</th><th>Units each</th><th>Size cm</th><th>CBM each</th><th>FEFO</th><th class="r">In stock</th><th></th></tr></thead><tbody>' +
         shown.map(function (x) {
           var cb = itemCbm(x);
           return '<tr' + (x.active === false ? ' class="off"' : "") + '><td><b class="wh-code">' + e(x.code) + "</b>" + (x.barcode ? '<div class="wh-skuc">▮▮ ' + e(x.barcode) + "</div>" : "") + "</td><td>" + e(x.name || "") + (x.note ? '<div class="sub">' + e(x.note) + "</div>" : "") + (x.active === false ? ' <span class="chip">Not used</span>' : "") +
-            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (sizeCbm(x) > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? "<b>" + cbmTxt(cb) + "</b>" : "—") + "</td><td>" + (x.rcv ? e(A.fmtDate(x.rcv)) : "—") + "</td><td>" + (x.fefo ? '<span class="chip">📅 FEFO</span>' : "—") +
+            "</td><td>" + e(pkgName(x.pkg)) + "</td><td>" + (Number(x.per) > 1 ? e(x.per) : "—") + "</td><td>" + (sizeCbm(x) > 0 ? e(x.l + " × " + x.w + " × " + x.h) : "—") + "</td><td>" + (cb > 0 ? "<b>" + cbmTxt(cb) + "</b>" : "—") + "</td><td>" + (x.fefo ? '<span class="chip">📅 FEFO</span>' : "—") +
             '</td><td class="r">' + itemStockCell(x) + '</td><td><div class="row" style="flex-wrap:nowrap;gap:6px">' +
             (x.active !== false ? '<button class="btn small" data-wa="item-in" data-id="' + e(x.id) + '">📥 Receive</button>' : "") +
             (itemStock(x).qty > 1e-9 ? '<button class="btn small primary" data-wa="item-out" data-id="' + e(x.id) + '">📤 Release</button>' : "") +
@@ -2042,9 +2045,7 @@
       '<div class="field"><label for="f-barcode">Barcode / QR on the goods (optional)</label><span class="wh-locrow"><input id="f-barcode" name="barcode" autocomplete="off" placeholder="Scan or type" value="' + e(x.barcode || "") + '">' +
         (window.EZScan ? '<button type="button" class="btn small" data-iscan aria-label="Scan the barcode">' + A.ICON.qr + "</button>" : "") + "</span></div>" +
       A.field("note", "Note (optional – colour, brand)", "text", x.note || "", "") +
-      // 8.7.35 (owner): received + expiry date on the item too – they fill the Goods IN line when this item is picked (can still be changed there)
       // 8.9.2 (owner): no expiry date on the item – each shipment has its own, typed on the Goods IN line
-      A.field("rcv", "📥 Received date (optional)", "date", x.rcv || "", "") +
       '<label class="check"><input type="checkbox" name="fefo"' + (x.fefo ? " checked" : "") + "><span>📅 Has an expiry date (FEFO) – Goods IN must type it, Goods OUT takes the earliest first</span></label>" +
       (!isNew ? '<label class="check"><input type="checkbox" name="active"' + (x.active === false ? "" : " checked") + "><span>In use (untick to hide it from Goods IN / OUT)</span></label>" : "") +
       '<div id="item-msg" class="banner bad" hidden></div>' +
@@ -2085,7 +2086,7 @@
         ev.preventDefault(); ev.stopPropagation();
         var g = function (k) { var i = f.querySelector('[name="' + k + '"]'); return i ? i.value.trim() : ""; };
         var v = { customerId: cid, code: g("code").toUpperCase().replace(/\s+/g, "-"), name: g("name"), pkg: g("pkg"), per: Number(g("per")) > 1 ? Math.round(Number(g("per"))) : 0,
-          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: g("rcv"), exp: "", fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
+          l: Number(g("l")) || 0, w: Number(g("w")) || 0, h: Number(g("h")) || 0, barcode: g("barcode"), note: g("note"), rcv: "", exp: "", fefo: !!f.querySelector('[name="fefo"]').checked, active: isNew ? true : !!f.querySelector('[name="active"]').checked,
           at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid };
         v.cbm = Math.round((sizeCbm(v) || Number(g("cbm")) || 0) * 1e6) / 1e6;
         if (v.l < 0 || v.w < 0 || v.h < 0 || v.cbm < 0) { msg.hidden = false; msg.textContent = "Sizes and CBM can't be below 0."; return; }
@@ -2599,7 +2600,7 @@
     if (!box) return;
     Array.prototype.forEach.call(box.querySelectorAll(".wh-item"), function (r) {
       var d = W.lph[r.getAttribute("data-key")] || { keep: [], add: [] };
-      var used = Array.prototype.some.call(r.querySelectorAll("input[data-k], textarea[data-k]"), function (i) { return i.type === "checkbox" ? i.checked : i.type !== "hidden" && i.value.trim(); });
+      var used = Array.prototype.some.call(r.querySelectorAll("input[data-k], textarea[data-k]"), function (i) { return i.type === "checkbox" ? i.checked : i.type !== "hidden" && i.getAttribute("data-k") !== "mfg" && i.value.trim(); });
       if (!used && !d.keep.length && !d.add.length) r.remove();
     });
     box.insertAdjacentHTML("beforeend", list.map(itemRow).join(""));
@@ -2663,6 +2664,7 @@
       }
     },
     afterRender: function () {
+      if (!W.itemsUnsub && itemsOn()) watchItems(); // 8.9.172 the owner can be known only after the settings arrived
       W.live = false;
       var form = document.getElementById("wh-form");
       if (form) {
@@ -2703,7 +2705,6 @@
       add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) {
         var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
         W.shelfMax = Number(d.shelfMax) > 0 ? Number(d.shelfMax) : 8; // 8.9.15 CBM limit per shelf / pallet
-        W.mfgOn = d.mfg === true; // 8.9.29 MFG date box only when EZ Management turns it on (App settings)
         var ai = JSON.stringify(d.ai || {}), aiNew = ai !== JSON.stringify(W.aiCfg || {}); // 8.9.153 AI on / off (App settings)
         W.aiCfg = d.ai || {};
         if (f !== W.fmt || im !== W.itemsMode || aiNew) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }

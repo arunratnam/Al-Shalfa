@@ -632,7 +632,7 @@
     if (!all.length) return h + '<div class="card empty"><b>No goods with an expiry date in stock</b>Type the expiry date on the Goods IN lines (📅 Expiry date).</div>';
     var sec = function (title, list) {
       if (!list.length) return "";
-      return '<div class="section-title"><h2>' + title + '</h2><span class="sub" style="margin:0">' + list.length + '</span></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Expiry</th><th>Customer</th><th>Item</th><th>Location</th><th>Received</th><th>MFG</th>' +
+      return '<div class="section-title"><h2>' + title + '</h2><span class="sub" style="margin:0">' + list.length + '</span></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Expiry</th><th>Customer</th><th>Item</th><th>Location</th><th>Received</th><th>Production</th>' +
         (I.wh === "all" ? "<th>Warehouse</th>" : "") + '<th class="r">Qty</th><th class="r">CBM</th></tr></thead><tbody>' + list.map(function (b) {
           return '<tr data-href="#/inv/i/' + encodeURIComponent(b.key) + '" style="cursor:pointer"><td>' + expChip(b.exp) + "</td><td>" + e(b.custName) + "</td><td><b>" + e(b.desc) + '</b> <span class="sub" style="display:inline;margin:0">' + e(pkgName(b.pkg)) + "</span></td><td>" +
             (b.loc ? '<span class="inv-loc">' + e(b.loc) + "</span>" : "—") + "</td><td>" + e(A.fmtDate(b.first)) + "</td><td>" + (b.mfg ? e(A.fmtDate(b.mfg)) : "—") + "</td>" + (I.wh === "all" ? "<td>" + e(whName(b.wh)) + "</td>" : "") + '<td class="r"><b>' + e(fq(b.qty, b.per)) + '</b></td><td class="r">' + n3(b.cbm) + "</td></tr>";
@@ -703,7 +703,7 @@
     });
     return back("#/inv", "Stock") + "<h1>" + e(b.desc) + '</h1><p class="sub">' + e(b.custName) + " · " + e(whName(b.wh)) + " · " + (b.loc ? "Location " + e(b.loc) : "No location") + " · " + e(pkgName(b.pkg)) + "</p>" +
       '<div class="kpis">' + A.kpi("In stock", e(fq(b.qty, b.per)), "", e(pkgName(b.pkg)) + (b.per > 1 ? " of " + b.per + " pcs" : "") + " · " + n3(b.cbm) + " CBM") + A.kpi("Received", e(fq(b.inQ, b.per)), "", "since " + A.fmtDate(b.first)) + A.kpi("Delivered", e(fq(b.outQ, b.per)), "", b.last ? "last move " + A.fmtDate(b.last) : "") +
-      (b.mfg ? A.kpi("MFG date", e(A.fmtDate(b.mfg)), "", "manufactured") : "") + (b.exp ? A.kpi("Expiry", e(A.fmtDate(b.exp)), "", daysTo(b.exp) < 0 ? "expired" : daysTo(b.exp) + " days left") : "") + (b.l ? A.kpi("Size", e(q0(b.l) + "×" + q0(b.w) + "×" + q0(b.h)), "cm", "per piece") : "") + "</div>" +
+      (b.mfg ? A.kpi("Production date", e(A.fmtDate(b.mfg)), "", "printed on the goods") : "") + (b.exp ? A.kpi("Expiry", e(A.fmtDate(b.exp)), "", daysTo(b.exp) < 0 ? "expired" : daysTo(b.exp) + " days left") : "") + (b.l ? A.kpi("Size", e(q0(b.l) + "×" + q0(b.w) + "×" + q0(b.h)), "cm", "per piece") : "") + "</div>" +
       '<div class="section-title"><h2>Movements</h2></div><div class="card flush table-wrap"><table class="inv-t"><thead><tr><th>Date</th><th>Note</th><th></th><th class="r">IN</th><th class="r">OUT</th><th class="r">Balance</th><th class="r">CBM</th></tr></thead><tbody>' +
       rows.join("") + "</tbody></table></div>";
   }
@@ -786,7 +786,7 @@
     if (!window.EZBackup) return;
     var sheets = [];
     var rowsNow = stockRows(), sm = sums(rowsNow);
-    var stock = [["Customer", "Warehouse", "Item code", "Item", "Package", "Location", "Pallet IDs", "Qty", "CBM", "SQM", "MFG date", "Expiry date", "Days left", "First IN", "Last move"]].concat(sortB(rowsNow).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
+    var stock = [["Customer", "Warehouse", "Item code", "Item", "Package", "Location", "Pallet IDs", "Qty", "CBM", "SQM", "Production date", "Expiry date", "Days left", "First IN", "Last move"]].concat(sortB(rowsNow).sort(function (a, b) { return (a.custName || "").localeCompare(b.custName || ""); }).map(function (b) {
       return [b.custName, whName(b.wh), b.sku || "", b.desc, pkgName(b.pkg) + (b.per > 1 ? " (" + b.per + " pcs)" : ""), b.loc, (b.pids || []).join(", "), fq(b.qty, b.per), Math.round(b.cbm * 1000) / 1000, sqmB(b), b.mfg || "", b.exp || "", b.exp ? daysTo(b.exp) : "", b.first, b.last];
     }));
     var byC = [["Customer", "Items", "Qty", "CBM", "Warehouses"]].concat(sm.custs.map(function (x) { return [x.name, x.items, r3(x.qty), r3(x.cbm), Object.keys(x.whs).map(whName).join(", ")]; }));
