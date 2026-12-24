@@ -340,8 +340,8 @@
       (x.extOf ? '<div class="banner info">➕ Extension of the leave from ' + e(A.fmtDate(x.extFrom)) + " (last day was " + e(A.fmtDate(x.extTo)) + ')</div>' : "") +
       '<div class="card"><div class="kv">' + kv("From", A.fmtDate(x.from)) + kv("To", A.fmtDate(x.to)) + (whOf(x) ? kv("Warehouse", whOf(x)) : "") + (endNow > x.to ? kv("Extended until", A.fmtDate(endNow)) : "") + (x.status === "approved" ? kv("Back to work", A.fmtDate(backOn(x))) : "") +
       kv("Working days", x.days) + kv("Calendar days", x.calDays) + (x.place ? kv("Travelling to", x.place) : "") + (x.awayPhone ? kv("Phone there", x.awayPhone) : "") +
-      kv("Asked on", new Date(x.createdAt).toLocaleDateString()) + kv(x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy) + "</div>" +
-      (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + (x.decidedSig ? '<div class="eyebrow" style="margin-top:12px">✍️ Final approval · ' + e(x.decidedBy || "") + "</div>" + (x.decidedSig === "pen" ? '<p style="margin:4px 0 0">🖊️ Signed with pen on paper: print the PDF and sign it.</p>' : '<img class="sig-img" alt="Signature" src="' + e(x.decidedSig) + '">') : "") + "</div>";
+      kv("Asked on", new Date(x.createdAt).toLocaleDateString()) + kv(x.status === "rejected" ? "Rejected by" : two(x) ? "Prepared by" : "Approved by", x.decidedBy) + (two(x) ? kv("Approved by", x.hrName) : "") + "</div>" +
+      (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + (x.decidedSig ? '<div class="eyebrow" style="margin-top:12px">✍️ ' + (two(x) ? "Prepared by" : "Final approval") + ' · ' + e(x.decidedBy || "") + "</div>" + (x.decidedSig === "pen" ? '<p style="margin:4px 0 0">🖊️ Signed with pen on paper: print the PDF and sign it.</p>' : '<img class="sig-img" alt="Signature" src="' + e(x.decidedSig) + '">') : "") + "</div>";
     if (x.status === "pending" && !canSign(owner)) h += '<div class="banner info" style="margin-top:12px">⏳ Waiting for approval and signature by: <b>' + e(signers(owner || { homeWh: x.homeWh })) + "</b></div>";
     if (canExtend(x)) h += '<button class="btn primary block" style="margin-top:12px" data-la="extend" data-id="' + e(x.id) + '">➕ ' + (own ? "Ask to extend my leave" : "Extend leave") + "</button>";
     if (wait && wait.id !== x.id) h += '<a class="banner warn banner-link" style="margin-top:12px" href="#/leave/x/' + e(wait.id) + '">➕ Extension until ' + e(A.fmtDate(wait.to)) + " is waiting for approval →</a>";
@@ -419,7 +419,7 @@
           var d = { ownerUid: x.ownerUid, ownerName: x.ownerName || "", employeeId: x.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal, reason: note,
             place: f.place.value.trim(), awayPhone: f.awayPhone.value.trim(), homeWh: whSnap(who).homeWh, homeWhName: whSnap(who).homeWhName, extOf: rootId(x), extFrom: root.from, extTo: end, photoIds: o.photoIds, files: o.files, createdAt: now(), status: "pending",
             history: [{ what: own ? "Asked to extend from " + A.fmtDate(end) + " to " + A.fmtDate(to) : "Extended from " + A.fmtDate(end) + " to " + A.fmtDate(to), by: me.name || "", at: now(), note: note }] };
-          if (!own) { d.status = "approved"; d.byOffice = true; d.decidedBy = me.name || ""; d.decidedByUid = me.uid; d.decidedAt = now(); d.decisionNote = ""; d.decidedSig = sig(); if (x.hrUid) { d.hrUid = x.hrUid; d.hrName = x.hrName; d.hrRole = x.hrRole; } }
+          if (!own) { d.status = "approved"; d.byOffice = true; d.decidedBy = me.name || ""; d.decidedByUid = me.uid; d.decidedAt = now(); d.decisionNote = ""; d.decidedSig = sig(); d.decidedRole = posOf(me); if (x.hrUid) { d.hrUid = x.hrUid; d.hrName = x.hrName; d.hrRole = x.hrRole; } }
           return ref.set(A.S.clean(d));
         }).then(function () {
           if (A.ping) A.ping(own ? askTo(me) : [x.ownerUid], { title: own ? "Leave extension to approve: " + me.name : "🌴 Your leave is extended", body: (own ? type + " · " : "") + "until " + A.fmtDate(to) + " · " + A.plural(c.cal, "more day"), href: "#/leave/x/" + ref.id });
@@ -507,7 +507,7 @@
           return upload(L.ph.slice(), u.uid, function (t) { btn.textContent = t; });
         }).then(function (o) {
           return ref.set(A.S.clean({ ownerUid: u.uid, ownerName: u.name || "", employeeId: u.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal,
-            reason: note, place: away("place"), awayPhone: away("awayPhone"), photoIds: o.photoIds, files: o.files, status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", decidedSig: sig(), homeWh: whSnap(u).homeWh, homeWhName: whSnap(u).homeWhName, createdAt: now(),
+            reason: note, place: away("place"), awayPhone: away("awayPhone"), photoIds: o.photoIds, files: o.files, status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", decidedSig: sig(), decidedRole: posOf(me), homeWh: whSnap(u).homeWh, homeWhName: whSnap(u).homeWhName, createdAt: now(),
             history: [{ what: A.canPeople() ? "Leave given by EZ Management" : "Leave given", by: me.name || "", at: now(), note: note }] }));
         }).then(function () {
           if (A.ping) A.ping([u.uid], { title: "🌴 You are marked off", body: kind({ type: type }) + " · " + A.fmtDate(from) + (to !== from ? " to " + A.fmtDate(to) : ""), href: "#/leave" });
@@ -535,7 +535,7 @@
         if (sig && !sig()) { var m2 = box.querySelector("#ld-msg"); m2.hidden = false; m2.textContent = "Please sign first."; return; }
         if (go) return;
         go = true;
-        var snap = whSnap(userOf(x)), more = sig ? { decidedSig: sig(), homeWh: snap.homeWh, homeWhName: snap.homeWhName } : {};
+        var snap = whSnap(userOf(x)), more = sig ? { decidedSig: sig(), decidedRole: posOf(u), homeWh: snap.homeWh, homeWhName: snap.homeWhName } : {};
         db().collection("leaves").doc(x.id).update(Object.assign(more, { status: d, decidedBy: u.name, decidedByUid: u.uid, decidedAt: now(), decisionNote: note, updatedAt: now(),
           history: (x.history || []).concat([{ what: d === "approved" ? (more.decidedSig === "pen" ? "Final approval, signature with pen on paper" : "Final approval and signature") : "Rejected", by: u.name, at: now(), note: note }]) }))
           .then(function () {
@@ -546,6 +546,9 @@
     });
   }
   // ---- 8.9.180 who is named in the HR / Admin signature box of the report (managers and above choose; name only, never their signature)
+  // 8.9.182: with a chosen person the report reads "Prepared by <who approved it in the app>" and "Approved by <chosen person>"
+  function two(x) { return !!x.hrName && !!x.decidedBy && x.status !== "rejected"; }
+  function posOf(u) { var r = u ? A.roleOf(u) : ""; return r === "CEO" ? "" : r; } // the CEO's position is never shown
   function hrList(x) {
     return (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false && u.uid !== x.ownerUid && (u.role === "manager" || u.role === "admin"); })
       .sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
@@ -553,16 +556,16 @@
   function hrCard(x, own) {
     if (own || !A.canApprove() || (x.status !== "pending" && x.status !== "approved")) return "";
     var l = hrList(x), gone = x.hrUid && !l.some(function (u) { return u.uid === x.hrUid; });
-    return '<div class="card" style="margin-top:12px"><div class="field" style="margin:0"><label for="lv-hr">HR / Admin signature on the report</label><select id="lv-hr" data-nosearch data-lv-hr="' + e(x.id) + '"><option value="">HR / Admin (no name)</option>' +
-      (gone ? '<option value="' + e(x.hrUid) + '" selected>' + e(x.hrName) + "</option>" : "") +
-      l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.hrUid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") +
+    return '<div class="card" style="margin-top:12px"><div class="field" style="margin:0"><label for="lv-hr">Approved by (signature on the report)</label><select id="lv-hr" data-nosearch data-lv-hr="' + e(x.id) + '"><option value="">Nobody chosen</option>' +
+      (gone ? '<option value="' + e(x.hrUid) + '" selected>' + e(x.hrName + (x.hrRole && x.hrRole !== "CEO" ? " · " + x.hrRole : "")) + "</option>" : "") +
+      l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.hrUid ? " selected" : "") + ">" + e(u.name + (posOf(u) ? " · " + posOf(u) : "")) + "</option>"; }).join("") +
       '</select><span class="hint">The name goes under the signature line, with the company stamp. They sign the printed paper with a pen.</span></div></div>';
   }
   function setHr(id, uid) {
     var x = L.list.filter(function (y) { return y.id === id; })[0], u = uid ? userOf({ ownerUid: uid }) : null;
     if (!x || (uid && !u)) return;
-    db().collection("leaves").doc(id).update({ hrUid: uid, hrName: u ? u.name || "" : "", hrRole: "", updatedAt: now(),
-      history: (x.history || []).concat([{ what: "HR / Admin signature: " + (u ? u.name : "no name"), by: user().name || "", at: now() }]) })
+    db().collection("leaves").doc(id).update({ hrUid: uid, hrName: u ? u.name || "" : "", hrRole: u ? posOf(u) : "", updatedAt: now(),
+      history: (x.history || []).concat([{ what: "Approved by on the report: " + (u ? u.name : "no name"), by: user().name || "", at: now() }]) })
       .then(function () { A.toast("Saved"); }).catch(function (er) {
         A.toast(er.code === "permission-denied" ? "The new Firebase rules are not published yet – run EZ-server-update.bat" : A.S.friendly(er).message); A.route(); });
   }
@@ -628,7 +631,8 @@
     all.forEach(function (y) { (y.photoIds || []).forEach(function (id) { photos.push({ id: id, cap: cap(y) }); }); (y.files || []).forEach(function (f) { files.push({ f: f }); }); });
     var make = function (docs, bad, more) {
       var inn = files.length - bad.length;
-      return A.P.buildLeave(x, { department: owner.department, balance: balance(owner, yearOf(x)), wh: whOf(x), kind: kind(x), until: x.status === "approved" && endOf(x) > x.to ? endOf(x) : "", back: x.status === "approved" ? backOn(x) : "",
+      var by = (A.st.users || []).filter(function (u) { return u.uid === x.decidedByUid; })[0];
+      return A.P.buildLeave(x, { two: two(x), byRole: x.decidedRole || posOf(by), department: owner.department, balance: balance(owner, yearOf(x)), wh: whOf(x), kind: kind(x), until: x.status === "approved" && endOf(x) > x.to ? endOf(x) : "", back: x.status === "approved" ? backOn(x) : "",
         docs: docs, more: more, proof: [photos.length ? A.plural(photos.length, "photo") : "", inn ? A.plural(inn, "PDF file") : ""].filter(Boolean).join(" + "), bad: bad }, A.C);
     };
     if (!photos.length && !files.length) {

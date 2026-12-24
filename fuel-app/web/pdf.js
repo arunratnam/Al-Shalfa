@@ -2240,8 +2240,9 @@
     y += 16;
     section(doc, "D. DECISION", y);
     y += 2;
-    pairRow(doc, y, 8, [[x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy || "", 30, 61], ["Date", x.decidedAt ? dt(x.decidedAt) : "", 30, 61]]);
+    pairRow(doc, y, 8, [[x.status === "rejected" ? "Rejected by" : extra.two ? "Prepared by" : "Approved by", x.decidedBy || "", 30, 61], ["Date", x.decidedAt ? dt(x.decidedAt) : "", 30, 61]]);
     y += 8;
+    if (extra.two) { pairRow(doc, y, 8, [["Approved by", x.hrName, 30, 61], ["", "", 30, 61]]); y += 8; }
     if (extra.proof || x.type === "Sick") {
       var pl = x.type === "Sick" ? "Certificate" : "Documents";
       cell(doc, M, y, 30, 8, true); cell(doc, M + 30, y, 152, 8, false);
@@ -2254,16 +2255,17 @@
     if (x.decisionNote) { doc.setFontSize(9.5); doc.text(doc.splitTextToSize("Note: " + x.decisionNote, W - 4), M + 1, y + 6); y += 10; }
     y += 18;
     doc.setFontSize(9.5);
-    [["Employee", x.ownerName], ["Approved by", x.decidedBy || ""], ["HR / Admin", x.hrName || ""]].forEach(function (f, i) {
+    [["Employee", x.ownerName], [extra.two ? "Prepared by" : "Approved by", x.decidedBy || "", extra.two ? extra.byRole : ""], [extra.two ? "Approved by" : "HR / Admin", extra.two ? x.hrName : "", x.hrRole === "CEO" ? "" : x.hrRole]].forEach(function (f, i) {
       var xx = M + i * 62;
       doc.text(f[0] + ":", xx, y);
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
+      if (f[1] && f[2]) { doc.setFontSize(8.5); doc.setTextColor(110, 110, 110); doc.text(f[2], xx, y + 21.5); doc.setFontSize(9.5); doc.setTextColor(INK[0], INK[1], INK[2]); }
       if (i === 1 && x.decidedSig && x.decidedSig !== "pen") {
         try { var sp = doc.getImageProperties(x.decidedSig), sk = Math.min(50 / sp.width, 10 / sp.height); doc.addImage(x.decidedSig, "PNG", xx + 2, y + 11.5 - sp.height * sk, sp.width * sk, sp.height * sk); } catch (er) {}
       }
-      if (i === 2) coStamp(doc, xx + 30, y + 7, 22);
+      if (i === 2) coStamp(doc, xx + 34, y + 1.5, 20); // above the line, so a long name stays readable
     });
     (extra.docs || []).forEach(function (p) {
       doc.addPage();
