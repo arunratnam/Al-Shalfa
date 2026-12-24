@@ -204,13 +204,20 @@ service cloud.firestore {
       // staff record their own overtime as waiting; they can't approve it or change a decision
       // 8.6.3 (owner): managers and admins never get overtime – only staff (drivers / team leaders) and supervisors
       function otPerson() { return get(/databases/$(database)/documents/users/$(request.resource.data.ownerUid)).data.get('role', 'driver') in ['driver', 'supervisor']; }
+      // 8.9.168 strict working day: from its start date only EZ Management adds overtime by hand (the approval steps of such a day stay as they are)
+      function strictOt() { return exists(/databases/$(database)/documents/settings/appcfg)
+        && get(/databases/$(database)/documents/settings/appcfg).data.get('autoOut', {}).get('on', false) == true
+        && request.resource.data.date >= get(/databases/$(database)/documents/settings/appcfg).data.autoOut.from; }
+      function handOk() { return request.resource.data.get('manual', false) != true
+        || (resource != null && resource.data.get('manual', false) == true && resource.data.get('manualAt', 0) == request.resource.data.get('manualAt', 0) && resource.data.get('otMin', 0) == request.resource.data.get('otMin', 0))
+        || isOwner() || !strictOt(); }
       allow create: if ((mine(request.resource.data) && id == request.auth.uid + '_' + request.resource.data.date
                         && request.resource.data.status == 'pending' && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt', 'manual', 'manualBy', 'manualByUid', 'manualAt', 'manualNote']))
         || (isOffice() && request.resource.data.ownerUid != request.auth.uid
             && (request.resource.data.status in ['pending', 'checked', 'rejected']
               // 8.9.63: the CEO / HR / owner may save a by-hand day as final approved at once (straight to payment)
-              || (request.resource.data.status == 'approved' && isHR() && request.resource.data.get('direct', false) == true)))) && otPerson();
-      allow update: if (mine(resource.data) && resource.data.status == 'pending' && request.resource.data.status == 'pending'
+              || (request.resource.data.status == 'approved' && isHR() && request.resource.data.get('direct', false) == true)))) && otPerson() && handOk();
+      allow update: if handOk() && ((mine(resource.data) && resource.data.status == 'pending' && request.resource.data.status == 'pending'
                         && request.resource.data.ownerUid == request.auth.uid
                         && !request.resource.data.keys().hasAny(['approvedMin', 'decidedBy', 'decidedByUid', 'decidedAt', 'manual', 'manualBy', 'manualByUid', 'manualAt', 'manualNote'])
                         && resource.data.get('manual', false) != true)
@@ -222,7 +229,7 @@ service cloud.firestore {
             || (request.resource.data.status == 'checked' && resource.data.status in ['pending', 'checked'])
             || (request.resource.data.status == 'ceo' && isCEO() && resource.data.status in ['checked', 'ceo'])
             || (request.resource.data.status == 'approved' && isHR() && resource.data.status in ['ceo', 'approved'])
-            || (request.resource.data.status == 'approved' && isHR() && request.resource.data.get('direct', false) == true && resource.data.status != 'approved')));
+            || (request.resource.data.status == 'approved' && isHR() && request.resource.data.get('direct', false) == true && resource.data.status != 'approved'))));
       allow delete: if isAdmin();
     }
 

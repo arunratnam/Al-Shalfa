@@ -1117,6 +1117,15 @@
         if (outWarehouse) f.outWarehouse = outWarehouse;
         return db.collection("attendance").doc(id).update(f).catch(function (e) { throw clockError(e); });
       },
+      /** 8.9.168 strict working day: signed out at the end of the 10 hours (at = that moment). own = this person's phone; otherwise an
+       *  office phone does it for someone whose app is closed – in a transaction, so only the first one does it. Resolves true when done here. */
+      autoOut: function (id, at, own) {
+        var ref = db.collection("attendance").doc(id), f = { outAt: at, outServer: firebase.firestore.FieldValue.serverTimestamp(), outLoc: { auto: "end" }, updatedAt: now() };
+        if (own) return ref.update(f).then(function () { return true; });
+        return db.runTransaction(function (t) {
+          return t.get(ref).then(function (s) { if (!s.exists || s.data().outAt) return false; t.update(ref, f); return true; });
+        });
+      },
       /** Leave one warehouse and start at another in one step. */
       switchWarehouse: function (openId, warehouse, loc, date, at) {
         // 8.9.46: at = when they really arrived (auto switch after 15 min there); the rules allow up to 12 hours back

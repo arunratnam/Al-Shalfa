@@ -3251,7 +3251,68 @@
     });
     return best || own;
   }
-  function firstIn(entries, date) { return entries.reduce(function (a, e) { return e.date === date && e.inAt && (!a || e.inAt < a) ? e.inAt : a; }, 0); }
+  function firstIn(entries, date) {
+    var t = entries.filter(function (e) { return e.date === date && e.inAt; }).map(function (e) { return e.inAt; }).sort(function (a, b) { return a - b; });
+    // 8.9.168: on strict days a sign-in between midnight and 4 am is the end of last night's work, not the start of the day
+    if (strictRange(date)) { var d = t.filter(function (x) { return new Date(x).getHours() >= 4; }); if (d.length) return d[0]; }
+    return t[0] || 0;
+  }
+
+  // ---- 8.9.168 (owner: "very strict: 8 am → 6 pm automatically signed out; overtime only after they sign in again; forgot = no OT") ----
+  // settings/appcfg.autoOut {on, from, ranges: [{from, to}]} – switched on by the main owner in App settings with a start date. Days before
+  // the start date (and after switching off) keep the old calculation. The server does the same every 5 minutes (functions/autoout.js).
+  function strictRange(date) {
+    return !LOCAL && fixedOt() && ((st.autoCfg && st.autoCfg.ranges) || []).some(function (r) { return r && r.from && r.from <= date && (!r.to || date <= r.to); });
+  }
+  /** Is this day strict for this person? Only people with overtime: not managers / admins, not Regular (no-OT) shifts. */
+  function strictDay(u, date) { return strictRange(date) && clocks(u) && !noOt(u); }
+  /** The moment the app signs this person out on that day (0 = not on this day). */
+  function autoCut(u, date, entries) { var f = strictDay(u, date) ? firstIn(entries, date) : 0; return f ? otFromMs(date, shiftAt(u, f)) : 0; }
+  /** Overtime / attendance by hand that gives overtime: on strict days only EZ Management. */
+  function handOt(u, date) { return canPeople() || !strictDay(u, date); }
+  /** The day a new stay belongs to: switching warehouse after midnight stays on the day the work started. */
+  function dutyDate(open) { return open && open.date < today() && Date.now() - open.inAt < 20 * 3600000 ? open.date : today(); }
+  var autoBusy = {};
+  function autoOutTick() {
+    if (LOCAL || !st.user || !st.autoCfg || !st.setLoaded || !S.autoOut) return;
+    var t = Date.now(), me = st.user.uid;
+    var due = function (list, u, wait) {
+      return list.filter(function (e) { return e.ownerUid === u.uid && !e.outAt && e.inAt && !autoBusy[e.id]; }).map(function (e) {
+        var c = autoCut(u, e.date, list.filter(function (x) { return x.ownerUid === u.uid; }));
+        return c && e.inAt < c && t >= c + wait ? { e: e, cut: c } : null;
+      }).filter(Boolean);
+    };
+    if (st.attLoaded) due(st.att, st.user, 0).forEach(function (x) {
+      if (t - x.cut > 11.9 * 3600000) return; // too late for the person's own phone (rules: 12 hours) – the server / office does it
+      autoBusy[x.e.id] = 1;
+      S.autoOut(x.e.id, x.cut, true).then(function () {
+        syncOtDay(me, x.e.date, st.att.map(function (y) { return y.id === x.e.id ? Object.assign({}, y, { outAt: x.cut }) : y; }));
+      }).catch(function () { setTimeout(function () { delete autoBusy[x.e.id]; }, 60000); });
+      if (t - x.cut < 30 * 60000) autoOutSheet(x.cut);
+    });
+    if (!isOffice()) return;
+    (st.users || []).forEach(function (u) {
+      if (u.uid === me) return;
+      due(st.allAtt, u, 120000).forEach(function (x) { // two minutes later: the person's phone or the server normally did it already
+        autoBusy[x.e.id] = 1;
+        S.autoOut(x.e.id, x.cut, false).then(function (did) {
+          if (did) ping([u.uid], { title: "⏰ Signed out at " + ampm(x.cut), body: "Your 10 working hours are finished. Working overtime? Open the app and sign in again – overtime counts only from then.", href: "#/", prio: "high" });
+        }).catch(function () { setTimeout(function () { delete autoBusy[x.e.id]; }, 60000); });
+      });
+    });
+  }
+  setInterval(function () { try { autoOutTick(); } catch (e) {} }, 15000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { try { autoOutTick(); } catch (e) {} } });
+  function autoOutSheet(cut) {
+    sheet('<h2 style="margin:0 0 8px">⏰ Your 10 working hours are finished</h2><p style="margin:0 0 6px">You are signed out at <b>' + ampm(cut) + '</b>.</p>' +
+      '<div class="banner warn"><b>Working overtime?</b> <span>Sign in again now. Overtime counts only from the time you sign in again.</span></div>' +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn" data-close>I am finished</button><button class="btn primary" id="ao-again">Sign in again</button></div>', function (box, close) {
+      box.querySelector("#ao-again").onclick = function () {
+        close(); if (location.hash !== "#/") location.hash = "#/";
+        setTimeout(function () { var c = document.querySelector(".att-card"); if (c) c.scrollIntoView({ block: "center" }); }, 500);
+      };
+    });
+  }
 
   // ---- overtime approval in three steps: supervisor/manager checks (customer + details) → CEO approves (hours, KD) → HR/admin adds to payroll
   var OT_WAIT = ["pending", "checked", "ceo"];
@@ -3282,10 +3343,11 @@
   /** Worked minutes and overtime for one person on one day. OT = time beyond the normal working hours; on rest days and holidays all of it. */
   function dayCalc(entries, u, date, closedOnly) {
     var t = Date.now(), worked = 0, after = 0, sh0 = shiftAt(u, firstIn(entries, date));
-    var from = otFromMs(date, sh0); // this day's overtime start = shift start + 10 h (phone's local time = Kuwait)
+    var from = otFromMs(date, sh0), strict = strictDay(u, date); // this day's overtime start = shift start + 10 h (phone's local time = Kuwait)
     entries.forEach(function (e) {
       if (e.date !== date || (closedOnly && !e.outAt)) return;
       var end = e.outAt || t;
+      if (strict && e.inAt < from) end = Math.min(end, from); // 8.9.168: the normal day ends after 10 hours; overtime needs its own sign-in
       worked += Math.max(0, (end - e.inAt) / 60000);
       after += Math.max(0, (end - Math.max(e.inAt, from)) / 60000);
     });
@@ -3294,7 +3356,7 @@
       var ty = dayType(date), rt = Math.max(1, Number(tcfg().ot.roundTo) || 30), rawF = ty === "normal" ? Math.min(worked, Math.round(after)) : worked;
       if (!otDay(u, date)) rawF = 0;
       // 8.9.43: regular = worked − the time that counts for overtime (before rounding), so regular + OT time = worked
-      return { worked: worked, scheduled: 0, regular: worked - rawF, otRaw: rawF, ot: Math.floor(rawF / rt) * rt, round: rt, type: ty, shift: shiftLabel(sh0), otFrom: otFromOf(sh0) };
+      return { worked: worked, scheduled: 0, regular: worked - rawF, otRaw: rawF, ot: Math.floor(rawF / rt) * rt, round: rt, type: ty, shift: shiftLabel(sh0), otFrom: otFromOf(sh0), strict: strict };
     }
     var sh = sh0, sched = standardMin(), type = dayType(date), round = Math.max(1, tcfg().ot.roundMin);
     var raw = type === "normal" ? Math.max(0, worked - sched) : worked;
@@ -3379,7 +3441,10 @@
   function attendanceCard() {
     if (!clocks(st.user)) return ""; // 8.6.3: only the main EZ Management account doesn't clock in
     var c = tcfg(), td = today(), open = openEntry(st.att, st.user.uid), sh = shiftAt(st.user, firstIn(st.att.filter(function (e) { return e.ownerUid === st.user.uid; }), td));
-    var dc = dayCalc(st.att, st.user, td, false), type = dayType(td);
+    var dc = dayCalc(st.att, st.user, td, false), type = dayType(td), cut = autoCut(st.user, open ? open.date : td, st.att.filter(function (e) { return e.ownerUid === st.user.uid; }));
+    var autoNote = !cut ? "" : open ? (open.inAt < cut ? '<div class="banner" style="margin:0"><b>⏰ Automatic sign out at ' + ampm(cut) + '</b> <span>For overtime, sign in again after that. No sign in = no overtime.</span></div>'
+        : '<div class="banner good" style="margin:0"><b>✅ Overtime is running</b> <span>Clock out when you finish.</span></div>')
+      : Date.now() >= cut ? '<div class="banner warn" style="margin:0"><b>⏰ Your 10 working hours are finished</b> <span>Working overtime? Sign in again below. No sign in = no overtime.</span></div>' : "";
     var h = '<div class="card stack att-card' + (open ? " on" : "") + '"><div class="spread"><div><div class="eyebrow">Attendance · ' + esc(shiftLabel(sh)) + "</div>";
     if (open) {
       h += (open.warehouse === LIVE_WH ? '<div class="att-where"><b class="live-tag">● LIVE</b> outside' + (open.inLoc && open.inLoc.place ? " · " + esc(open.inLoc.place) : "") + " since " + clock(open.inAt) + "</div></div>"
@@ -3388,11 +3453,11 @@
         '<div class="mini"><div><span>Today</span><b data-tick-day="' + td + '">' + hm(dc.worked) + "</b></div>" + (!otDay(st.user, td) ? "<div><span>Overtime</span><b>" + (regShift(st.user) && !noOtRole(st.user) ? "None – Regular shift (Friday counts)" : "Not for managers / admins") + "</b></div></div>" :
         (fixedOt() ? "<div><span>Overtime from</span><b>" + esc(otFromOf(sh)) + "</b></div>" : "<div><span>Normal day</span><b>" + hm(standardMin()) + "</b></div>") +
         "<div><span>Overtime</span><b>" + (dc.ot ? hm(dc.ot) : "—") + "</b></div></div>") +
-        (type !== "normal" && otDay(st.user, td) ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") +
+        (type !== "normal" && otDay(st.user, td) ? '<div class="banner warn">' + esc(holidayName(td) || DAY_LABEL[type]) + ": all hours today count as overtime.</div>" : "") + autoNote +
         '<div class="btn-row"><button class="btn" data-act="att-switch">Switch warehouse</button><button class="btn bad" data-act="att-out">Clock out</button></div>';
     } else {
       h += '<div class="att-where">' + (dc.worked ? "Clocked out · worked " + hm(dc.worked) + " today" : "Not clocked in") + "</div></div>" +
-        '<span class="status muted">Off</span></div><div class="sub" style="margin:0;font-size:13px">Tap where you are working to clock in:</div>' +
+        '<span class="status muted">Off</span></div>' + autoNote + '<div class="sub" style="margin:0;font-size:13px">Tap where you are working to clock in:</div>' +
         '<div class="wh-grid">' + c.warehouses.map(function (w) {
           return '<button class="wh-btn" data-act="att-in" data-wh="' + esc(w.id) + '"><b>' + esc(w.name) + "</b><span>Clock in</span></button>";
         }).join("") + liveBtn("att-in") + "</div>";
@@ -3586,7 +3651,7 @@
       }).join("") + '<button class="wh-btn wh-other" data-out="other"><b>LIVE</b><span>Not at a warehouse</span></button></div>' +
       '<div class="field" id="o-place-f" hidden><label for="o-place">Where are you? (optional)</label><input id="o-place" maxlength="80" placeholder="e.g. Customer site, Shuwaikh · Ministry · Port"><span class="hint">Your phone\'s location is saved too.</span></div>' +
       '<div class="hint" id="o-hint" style="font-size:12.5px;color:var(--muted)">Checking your location…</div>' +
-      '<p class="sub" style="margin:0;font-size:12.5px">All your hours count for overtime, wherever you finish.</p>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">' + (strictDay(st.user, open.date) ? "Overtime counts only when you sign in again after your 10 hours." : "All your hours count for overtime, wherever you finish.") + '</p>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="o-go">Clock out</button></div></div>';
     sheet(h, function (el, close) {
       function pick(id) {
@@ -3639,7 +3704,7 @@
         liveAsk("Go out on LIVE", function (place) {
           return getLocation().then(function (loc) {
             if (!loc) throw new Error("LIVE needs your location: " + locHelp() + ". Then try again.");
-            return S.switchWarehouse(open.id, LIVE_WH, Object.assign({}, loc, { place: place }), today());
+            return S.switchWarehouse(open.id, LIVE_WH, Object.assign({}, loc, { place: place }), dutyDate(open));
           })
             .then(function () { toast("Now on LIVE" + (place ? ": " + place : "")); });
         });
@@ -3654,7 +3719,7 @@
               b.disabled = false; close();
               return outOfRange(to, rg, loc, function (to2) { if (to2 === LIVE_WH) attSwitch(); else switchTo(open, to2); });
             }
-            return S.switchWarehouse(open.id, to, loc, today()).then(function () { close(); toast("Now at " + whName(to)); });
+            return S.switchWarehouse(open.id, to, loc, dutyDate(open)).then(function () { close(); toast("Now at " + whName(to)); });
           }).catch(function (e) { b.disabled = false; toast(e.message); });
         };
       });
@@ -3666,7 +3731,7 @@
     getLocation().then(function (l0) { return rangeCheck(to, l0); }).then(function (x) {
       var loc = x.loc, rg = x.rg;
       if (!rg.ok) return outOfRange(to, rg, loc, function (t2) { if (t2 === LIVE_WH) attSwitch(); else switchTo(open, t2); });
-      return S.switchWarehouse(open.id, to, loc, today()).then(function () { toast("Now at " + whName(to)); });
+      return S.switchWarehouse(open.id, to, loc, dutyDate(open)).then(function () { toast("Now at " + whName(to)); });
     }).catch(function (e) { toast(e.message); });
   }
 
@@ -3688,7 +3753,7 @@
           var l = Object.assign({}, loc || {}, { qr: wh });
           if (d != null) l.qrDist = d;
           if (far) l.qrFar = true;
-          var go = open ? S.switchWarehouse(open.id, wh, l, today()) : S.clockIn(wh, l, today());
+          var go = open ? S.switchWarehouse(open.id, wh, l, dutyDate(open)) : S.clockIn(wh, l, today());
           return go.then(function () { ok({ kind: open ? "switch" : "in", wh: w, dist: d, far: far, from: open ? whName(open.warehouse) : "" }); });
         }).catch(bad);
       });
@@ -3737,7 +3802,7 @@
       '<span class="ots-meta">' + (regShift(st.user) ? esc(shiftLabel(shiftOf(st.user))) : "Normal day = 10 hours") + "</span></div>" +
       '<div class="ots-stats mtm-stats"><div><b>' + Object.keys(days).length + "</b><span>Days</span></div><div><b>" + hm(regular) + "</b><span>Regular</span></div>" +
       (noOtMe ? "<div><b>—</b><span>No overtime</span></div>" : '<div class="ots-kd"><b>' + hm(appr) + "</b><span>OT approved</span></div>" + (wait ? "<div><b>" + hm(wait) + "</b><span>OT waiting</span></div>" : "")) + "</div></div>" +
-      (fixedOt() && !noOtMe && !regShift(st.user) ? '<div class="mtm-rule"><span>🕕 Start 6 am → OT from <b>4 pm</b></span><span>🕗 Start 8 am → OT from <b>6 pm</b></span><span>🗓️ Friday / holiday → <b>all hours OT</b></span></div>' : "");
+      (fixedOt() && !noOtMe && !regShift(st.user) ? '<div class="mtm-rule"><span>🕕 Start 6 am → OT from <b>4 pm</b></span><span>🕗 Start 8 am → OT from <b>6 pm</b></span><span>🗓️ Friday / holiday → <b>all hours OT</b></span>' + (strictDay(st.user, today()) ? '<span>⏰ Signed out after 10 hours · <b>sign in again for OT</b></span>' : "") + '</div>' : "");
     var list = Object.keys(days).sort().reverse();
     h += '<div class="section-title"><h2>My days</h2></div>';
     if (!list.length) return h + '<div class="card empty"><b>No time recorded this month</b>Clock in on the Home screen when you start work.</div>';
@@ -3752,7 +3817,7 @@
       var otMin = o ? otMinOf(o) || 0 : c.ot, cls = o ? (o.status === "approved" ? " ok" : o.status === "rejected" ? " bad" : " wait") : "";
       var rows = days[d].sort(function (a, b) { return a.inAt - b.inAt; }).map(function (e) {
         return '<div class="mtm-in"><span class="mtm-wh">' + (e.inLoc && e.inLoc.auto ? "🔄 " : "") + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + "</span>" +
-          '<span class="mtm-t">' + ampm(e.inAt) + " → " + (e.outAt ? ampm(e.outAt) : '<b class="mtm-now">● now</b>') + "</span></div>" +
+          '<span class="mtm-t">' + ampm(e.inAt) + " → " + (e.outAt ? ampm(e.outAt) + (e.outLoc && e.outLoc.auto === "end" ? " ⏰" : "") : '<b class="mtm-now">● now</b>') + "</span></div>" +
           (e.source === "supervisor" || e.editedBy ? '<div class="mtm-by">✍ added by ' + esc(e.editedBy || "supervisor") + "</div>" : "");
       }).join("");
       return '<div class="mtm-day' + (sp ? " fri" : "") + (open ? " live" : "") + '"><div class="mtm-date"><b>' + dt.getDate() + "</b><span>" + WD[dt.getDay()] + "</span></div>" +
@@ -4008,6 +4073,7 @@
       r.entries.forEach(function (e) {
         var li = locNote(e.warehouse, e.inLoc);
         if (li.warn && e.source !== "supervisor") flags.push("In: " + li.text);
+        if (e.outLoc && e.outLoc.auto === "end") { if (lateSync(e, "in")) flags.push("Sent late (no signal?)"); return; }
         if (e.outAt && e.source !== "supervisor" && e.outWarehouse === "other") flags.push("Out at LIVE" + (nearestText(e.outLoc) ? " (" + nearestText(e.outLoc) + ")" : e.outLoc && e.outLoc.lat ? "" : " – no location"));
         else if (e.outAt && e.source !== "supervisor") { var lo = locNote(e.outWarehouse || e.warehouse, e.outLoc); if (lo.warn) flags.push("Out: " + lo.text); }
         if (lateSync(e, "in") || lateSync(e, "out")) flags.push("Sent late (no signal?)");
@@ -4017,7 +4083,7 @@
         r.entries.map(function (e) {
           return '<span class="te-ent">' + esc(whName(e.warehouse)) + (e.outWarehouse ? " → " + esc(outName(e)) : "") + " · <b>" + clock(e.inAt) + " – " + (e.outAt ? clock(e.outAt) : '<em class="good">in</em>') + "</b>" +
             (e.source === "supervisor" ? ' <i class="te-tag">✍ added by ' + esc(e.editedBy || "office") + "</i>" : e.editedBy ? ' <i class="te-tag">edited by ' + esc(e.editedBy) + "</i>" : "") +
-            (e.note ? ' <i class="te-tag">' + esc(e.note) + "</i>" : "") + (e.inLoc && e.inLoc.auto ? ' <i class="te-tag">🔄 switched by itself</i>' : "") + (e.inLoc && e.inLoc.qr ? ' <span class="qr-chip"><i class="qi">' + ICON.qr + "</i>QR</span>" : "") +
+            (e.note ? ' <i class="te-tag">' + esc(e.note) + "</i>" : "") + (e.inLoc && e.inLoc.auto ? ' <i class="te-tag">🔄 switched by itself</i>' : "") + (e.outAt && e.outLoc && e.outLoc.auto === "end" ? ' <i class="te-tag">⏰ signed out by the app</i>' : "") + (e.inLoc && e.inLoc.qr ? ' <span class="qr-chip"><i class="qi">' + ICON.qr + "</i>QR</span>" : "") +
             (e.outAt && e.outLoc && e.outLoc.lat && (e.outWarehouse === "other" || locNote(e.outWarehouse || e.warehouse, e.outLoc).warn) ? ' <a href="' + esc(mapLink(e.outLoc)) + '" target="_blank" rel="noopener">Map</a>' : "") +
             (e.ownerUid !== st.user.uid ? ' <button class="te-edit" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button>' : "") + "</span>";
         }).join("") +
@@ -4026,7 +4092,7 @@
         (flags.length ? '<span class="te-flag">⚠ ' + esc(flags.join(" · ")) + "</span>" : "") + "</div>" +
         '<div class="te-nums"><div class="te-n reg"><span>Regular</span><b>' + (r.entries.length ? hm(r.regMin) : "—") + "</b></div>" +
         '<div class="te-n ot' + (r.otMin ? " on" : "") + '"><span>Overtime</span><b>' + (r.otMin ? hm(r.otMin) : "—") + "</b>" + (kdTxt ? "<em>" + kdTxt + "</em>" : "") + "</div></div>" +
-        '<div class="te-st">' + teStatus(r) + (r.uid !== st.user.uid && otDay(r.u, r.date) && (!o || o.status === "pending" || o.status === "rejected") ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">' + (o && o.manual ? "Change OT" : "Set OT by hand") + "</button>" : "") + "</div></div>";
+        '<div class="te-st">' + teStatus(r) + (r.uid !== st.user.uid && otDay(r.u, r.date) && handOt(r.u, r.date) && (!o || o.status === "pending" || o.status === "rejected") ? '<button class="te-edit" data-act="ot-add" data-uid="' + esc(r.uid) + '" data-date="' + r.date + '">' + (o && o.manual ? "Change OT" : "Set OT by hand") + "</button>" : "") + "</div></div>";
     });
     h += "</div>";
     return h;
@@ -4051,8 +4117,9 @@
     var first = es[0].inAt, last = es.reduce(function (a, e) { return e.outAt ? Math.max(a, e.outAt) : a; }, 0), open = es.some(function (e) { return !e.outAt; });
     var start = first;
     if (r.type === "normal") {
-      var of = otFromMs(r.date, shiftAt(r.u, first));
+      var of = otFromMs(r.date, shiftAt(r.u, firstIn(es, r.date)));
       start = Math.max(first, of);
+      if (strictDay(r.u, r.date)) { var o1 = es.filter(function (e) { return e.inAt >= of; })[0]; if (o1) start = o1.inAt; } // overtime starts at its own sign-in
       if (!fixedOt() && last) start = Math.max(first, last - r.otMin * 60000);
     }
     return { from: ampm(start), to: open ? "still in" : last ? ampm(last) : "" };
@@ -4233,6 +4300,7 @@
           (es.length ? "Clock-ins that day: " + es.map(function (e) { return clock(e.inAt) + "–" + (e.outAt ? clock(e.outAt) : "open"); }).join(", ") + " · regular " + hm(cur.regular) + " · app overtime " + hm(cur.ot) + "." : "No clock-in that day. You can also add the attendance with “+ Add attendance”.") +
           (ex ? "<br>Already: " + otChip(ex) + (ex.status === "approved" && !ownAll() ? " – already final approved." : ex.status === "approved" ? " – saving with “Final approve now” replaces it." : ex.status !== "pending" && ex.status !== "rejected" && !canDirect() ? " – it is past the first step, change it in the approval steps." : " – saving replaces it.") : "");
         if (!otDay(u, d)) t += "<br><b>" + esc(u.name) + " doesn't get overtime on this day</b> (" + (noOtRole(u) ? "manager / admin" : "Regular shift – only Friday and holidays") + ").";
+        if (!handOt(u, d)) t += "<br><b>No sign in = no overtime.</b> On this day only EZ Management can add overtime by hand.";
         info.innerHTML = t;
         var v = ex && (ex.status === "pending" || ownAll()) ? otMinOf(ex) || 0 : cur.ot;
         el.querySelector("#oa-h").value = Math.floor(v / 60); el.querySelector("#oa-m").value = v % 60;
@@ -4260,6 +4328,7 @@
         var u = userById(el.querySelector("#oa-staff").value), d = el.querySelector("#oa-date").value, v = mins(), note = el.querySelector("#oa-note").value.trim();
         if (!d || d > today()) { toast("Choose the date (today or before)."); return; }
         if (!otDay(u, d)) { toast(u.name + " doesn't get overtime on this day."); return; }
+        if (!handOt(u, d)) { toast("No sign in = no overtime. Only EZ Management can add it by hand."); return; }
         if (!v) { toast("Type the overtime hours / minutes."); return; }
         if (!note) { toast("Write why it is added by hand."); return; }
         var dir = !!(el.querySelector("#oa-direct") && el.querySelector("#oa-direct").checked);
@@ -4309,7 +4378,7 @@
    *  (e.g. Friday, or they clocked out on an old app). Only creates missing ones – never changes a decision. */
   var otSweepT = null, otSwept = {};
   function otSweepSoon() {
-    if (LOCAL || !isOffice() || !st.allAttRaw || !st.allOtRaw || !(st.users || []).length) return;
+    if (LOCAL || !isOffice() || !st.allAttRaw || !st.allOtRaw || !(st.users || []).length || !st.autoCfg || !st.setLoaded) return; // 8.9.168: never work out days before the rules are known
     clearTimeout(otSweepT);
     otSweepT = setTimeout(otSweep, 8000);
   }
@@ -4321,24 +4390,25 @@
     st.allAtt.forEach(function (e) { if (e.date >= from && e.date <= td) (g[e.ownerUid + "_" + e.date] = g[e.ownerUid + "_" + e.date] || []).push(e); });
     Object.keys(g).forEach(function (k) {
       var ex = has[k];
-      if (otSwept[k] || (ex && (ex.manual || ex.direct || ex.status === "rejected"))) return;
+      if ((ex && (ex.manual || ex.direct || ex.status === "rejected"))) return;
       var es = g[k], e0 = es[0], u = userById(e0.ownerUid);
       if (u.uid === st.user.uid || !u.name || !otDay(u, e0.date) || es.some(function (e) { return !e.outAt; })) return;
-      var c = dayCalc(es, u, e0.date, true);
+      var c = dayCalc(es, u, e0.date, true), sig = c.ot + "|" + c.worked; // once per result: overtime signed in later the same day is worked out again
+      if (otSwept[k] === sig) return;
       if (ex && ex.status !== "pending") {
         // 8.9.74: a day already checked / CEO approved / final approved is corrected in place (status kept) by EZ Management's / CEO's app,
         // only when nobody changed the hours by hand on the way (every step kept the app's hours)
         if (!boss || ex.otMin === c.ot) return;
         var steps = ["checkedMin", "ceoMin", "approvedMin"].filter(function (f) { return ex[f] !== undefined && ex[f] !== null; });
         if (steps.some(function (f) { return Number(ex[f]) !== Number(ex.otMin); })) return;
-        otSwept[k] = 1;
+        otSwept[k] = sig;
         var f = { otMin: c.ot, workedMin: c.worked, shift: c.shift, dayType: c.type, recalc: { at: Date.now(), by: st.user.name || "", old: ex.otMin || 0, rule: "10 hours from the first clock-in" } };
         steps.forEach(function (x) { f[x] = c.ot; });
         S.decideOt(k, f, true).catch(function () { otSwept[k] = 0; });
         return;
       }
       if (ex ? ex.otMin === c.ot && ex.workedMin === c.worked && ex.shift === c.shift : c.ot <= 0) return;
-      otSwept[k] = 1;
+      otSwept[k] = sig;
       S.saveOtDay({ ownerUid: u.uid, staffName: u.name || "", date: e0.date, workedMin: c.worked, scheduledMin: c.scheduled, otMin: c.ot, dayType: c.type, shift: c.shift, status: "pending" });
     });
   }
@@ -4383,7 +4453,7 @@
         return '<option value="' + esc(w.id) + '"' + (e && e.outWarehouse === w.id ? " selected" : "") + ">" + esc(w.name) + "</option>";
       }).join("") + '<option value="other"' + (e && e.outWarehouse === "other" ? " selected" : "") + ">LIVE (not a warehouse)</option></select></div>" +
       '<div class="grid2"><div class="field"><label for="en-in">Clock in</label><input id="en-in" type="time" value="' + (e ? clock(e.inAt) : shiftOf(userById(uid)).start) + '"></div>' +
-      '<div class="field"><label for="en-out">Clock out</label><input id="en-out" type="time" value="' + (e && e.outAt ? clock(e.outAt) : e ? clock(Date.now()) : shiftOf(userById(uid)).end) + '"><span class="hint">Leave empty if still working.</span></div></div>' +
+      '<div class="field"><label for="en-out">Clock out</label><input id="en-out" type="time" value="' + (e && e.outAt ? clock(e.outAt) : e ? clock((function () { var c0 = autoCut(userById(e.ownerUid), e.date, st.allAtt.filter(function (x) { return x.ownerUid === e.ownerUid; })); return c0 && e.inAt < c0 ? Math.min(c0, Date.now()) : Date.now(); })()) : shiftOf(userById(uid)).end) + '"><span class="hint">Leave empty if still working.</span></div></div>' +
       '<div id="en-calc" class="te-prev"></div>' +
       '<div class="field"><label for="en-note">Reason / note</label><div class="chips" style="margin-bottom:6px">' + ["Forgot to clock in", "Forgot to clock out", "Phone repaired / no phone", "No signal / app problem"].map(function (x) {
         return '<button type="button" class="chip" data-enr="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") + '</div><input id="en-note" value="' + esc(e && e.note || "") + '" placeholder="e.g. forgot to clock out"></div>' +
@@ -4400,7 +4470,9 @@
         var c = dayCalc(others.concat([{ date: d, inAt: inAt, outAt: outAt }]), u, d, true), ty = dayType(d);
         var dw = el.querySelector("#en-dirw"), exo = (st.allOtRaw || st.allOt).filter(function (o) { return o.id === u.uid + "_" + d; })[0];
         if (dw) dw.style.display = otDay(u, d) && c.ot > 0 && !(exo && exo.status === "approved" && !ownAll()) ? "" : "none";
-        box.innerHTML = (ty !== "normal" ? '<div class="te-prev-fri">' + esc(holidayName(d) || "Friday") + ": all hours are overtime</div>" : "") +
+        var cutE = autoCut(u, d, others.concat([{ date: d, inAt: inAt }]));
+        box.innerHTML = (cutE && inAt < cutE && outAt > cutE ? '<div class="banner warn" style="font-size:13px;margin-bottom:6px">⏰ This time counts only until ' + ampm(cutE) + ". Overtime needs its own sign in" + (canPeople() ? " – add a second entry, or use “+ Add overtime”." : ".") + "</div>" : "") +
+          (ty !== "normal" ? '<div class="te-prev-fri">' + esc(holidayName(d) || "Friday") + ": all hours are overtime</div>" : "") +
           '<div class="te-nums"><div class="te-n reg"><span>Regular</span><b>' + hm(c.regular) + '</b></div><div class="te-n ot' + (c.ot ? " on" : "") + '"><span>Overtime</span><b>' + (c.ot ? hm(c.ot) : "—") + "</b>" +
           ((isCEO() || isHR()) && fixedOt() && c.ot ? "<em>" + kd(otKD(c.ot)) + " KD</em>" : "") + "</div></div>" +
           (!otDay(u, d) ? '<div class="sub" style="margin:4px 0 0;font-size:12.5px">' + esc(u.name) + ": no overtime (" + (noOtRole(u) ? "manager / admin" : "Regular shift") + ")</div>" : others.length ? '<div class="sub" style="margin:4px 0 0;font-size:12.5px">Whole day, with the other ' + plural(others.length, "clock-in") + "</div>" : "");
@@ -4421,6 +4493,12 @@
         var inAt = new Date(d + "T" + tin + ":00").getTime(), outAt = tout ? new Date(d + "T" + tout + ":00").getTime() : null;
         if (outAt && outAt <= inAt) outAt += 86400000; // past midnight
         if (outAt && outAt - inAt > 20 * 3600000) { toast("That is more than 20 hours. Check the times."); return; }
+        if (!handOt(u, d)) {
+          // 8.9.168: supervisors may close an open sign-in, but nothing they type may give more overtime than the person's own sign-ins
+          var oth = st.allAtt.filter(function (x) { return x.ownerUid === u.uid && x.date === d && (!e || x.id !== e.id); });
+          var was = dayCalc(e && e.date === d ? oth.concat([Object.assign({}, e, { outAt: e.outAt || outAt })]) : oth, u, d, true).ot;
+          if (dayCalc(oth.concat([{ date: d, inAt: inAt, outAt: outAt }]), u, d, true).ot > was) { toast("This would add overtime without a sign in. Only EZ Management can do that."); return; }
+        }
         var entry = e ? JSON.parse(JSON.stringify(e)) : { ownerUid: u.uid, staffName: u.name, inLoc: null, outLoc: null };
         entry.id = e ? e.id : undefined;
         if (e && e.inServer) entry.inServer = e.inServer; // keep Google's original timestamps
@@ -5843,6 +5921,7 @@
     st.allOt = []; st.allOtRaw = null;
     st.live = [];
     st.attLoaded = false;
+    st.autoCfg = null; st.setLoaded = false;
     st.pay = {};
     st.payOn = false;
     st.all = [];
@@ -5874,7 +5953,12 @@
     st.unsub.push(S.watchClaims("mine", function (list) { st.mine = list; refresh(); }));
     st.unsub.push(S.watchBills(function (list) { st.bills = list; refresh(); }));
     if (!LOCAL) {
-      st.unsub.push(S.watchSettings(function (x) { st.settings = x; refresh(); }));
+      st.unsub.push(S.watchSettings(function (x) { st.settings = x; st.setLoaded = true; if (isOffice()) otSweepSoon(); refresh(); }));
+      // 8.9.168 strict working day (App settings → Automatic sign out)
+      st.unsub.push(S.db().collection("settings").doc("appcfg").onSnapshot(function (d) {
+        var was = JSON.stringify(st.autoCfg || null); st.autoCfg = (d.exists && d.data().autoOut) || {};
+        if (was !== JSON.stringify(st.autoCfg)) { if (isOffice()) otSweepSoon(); refresh(); setTimeout(autoOutTick, 1500); }
+      }, function () {}));
       if (S.watchFuelPrices) st.unsub.push(S.watchFuelPrices(function (x) { st.fuelPrices = x || {}; refresh(); }));
       // 9.0: company stamp (settings/stamp, set by the main EZ Management account) on the signature section of every report PDF
       st.unsub.push(S.db().collection("settings").doc("stamp").onSnapshot(function (d) {

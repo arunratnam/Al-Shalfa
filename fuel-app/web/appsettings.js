@@ -36,7 +36,7 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      (window.EZAI ? EZAI.card() : "") + shelfCard() + mfgCard() + itemsCard() + qmCard() +
+      (window.EZAI ? EZAI.card() : "") + autoCard() + shelfCard() + mfgCard() + itemsCard() + qmCard() +
       '<div class="section-title"><h2>💬 WhatsApp connection</h2></div><a class="card item" href="#/wa/set"><div class="main"><b>Company WhatsApp inside the app</b><span>Connect Meta\'s WhatsApp Business Platform: chats, auto-reply, goods notes to customers</span></div><div class="side">›</div></a>';
   }
   // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main EZ Management account only; server: functions/quickmove.js)
@@ -131,6 +131,24 @@
     { id: "owner", title: "🧪 Only me (demo)", text: "Only you see the Item list on customers and pick items on Goods IN / OUT. Try it first." },
     { id: "all", title: "Everyone", text: "Warehouse staff pick items from each customer's list. Stock is counted by item code." }
   ];
+  /** 8.9.168 strict working day: signed out after 10 hours, overtime only with a new sign in. From a start date, so earlier days never change. */
+  function dayAdd(d, n) { var p = d.split("-"), x = new Date(+p[0], +p[1] - 1, +p[2] + n, 12); return A.dateOf(x.getTime()); }
+  function autoCard() {
+    var c = K.cfg.autoOut || {}, on = c.on === true, t = A.today();
+    return '<div class="section-title"><h2>⏰ Automatic sign out after 10 hours</h2></div><div class="card stack">' +
+      '<div class="spread"><b>Status</b><span class="chip ' + (on ? "ok" : "warn") + '">' + (on ? (c.from > t ? "Starts " : "On since ") + e(A.fmtDate(c.from)) : "Off") + "</span></div>" +
+      '<ul class="sub" style="margin:0;padding-left:18px"><li>8 am staff are signed out at <b>6:00 pm</b>, 6 am staff at <b>4:00 pm</b> – every day, Fridays and LIVE too.</li>' +
+      "<li>Overtime counts only from the time they <b>sign in again</b>. No sign in = no overtime.</li><li>Only EZ Management can add missed overtime by hand.</li>" +
+      "<li>Not for managers, admins and Regular (no overtime) shifts.</li><li>Days before the start date do not change.</li></ul>" +
+      (on ? '<button class="btn bad" data-as="autoff">Switch off</button>' :
+        '<div class="row" style="gap:8px;align-items:end"><label class="field" style="flex:1;margin:0"><span>Start from</span><input id="as-auto" type="date" min="' + t + '" value="' + dayAdd(t, 1) + '"></label>' +
+        '<button class="btn primary" data-as="auton">Switch on</button></div>') + "</div>";
+  }
+  function saveAuto(o, msg) {
+    A.S.db().collection("settings").doc("appcfg").update({ autoOut: o, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid })
+      .catch(function (x) { if (x.code !== "not-found") throw x; return A.S.db().collection("settings").doc("appcfg").set({ autoOut: o }); })
+      .then(function () { A.toast(msg); }).catch(function (x) { A.toast(x.message); });
+  }
   /** 8.9.15 (owner: "all our shelves are 8 CBM maximum"): the limit per shelf */
   function shelfCard() {
     var cur = Number(K.cfg.shelfMax) > 0 ? Number(K.cfg.shelfMax) : 8;
@@ -170,6 +188,20 @@
         .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); });
       return;
     }
+    if (el.getAttribute("data-as") === "auton" || el.getAttribute("data-as") === "autoff") {
+      var t0 = A.today(), rs = (((K.cfg || {}).autoOut || {}).ranges || []).map(function (r) { return { from: r.from, to: r.to || "" }; });
+      if (el.getAttribute("data-as") === "auton") {
+        var f0 = (document.getElementById("as-auto") || {}).value || "";
+        if (!f0 || f0 < t0) { A.toast("Choose today or a later day"); return; }
+        rs.push({ from: f0, to: "" });
+        saveAuto({ on: true, from: f0, ranges: rs }, "⏰ Automatic sign out starts " + A.fmtDate(f0));
+      } else if (confirm("Switch off the automatic sign out? From tomorrow overtime counts again without a new sign in.")) {
+        // today stays strict, so hours already worked today don't change
+        rs = rs.filter(function (r) { return r.to || r.from <= t0; }); rs.forEach(function (r) { if (!r.to) r.to = t0; });
+        saveAuto({ on: false, from: "", ranges: rs }, "Automatic sign out is off from tomorrow");
+      }
+      return;
+    }
     if (el.getAttribute("data-as") === "mfg") {
       var mv = v === "1";
       if (((K.cfg || {}).mfg === true) === mv) return;
@@ -195,7 +227,7 @@
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · AI · shelf limit · MFG date · goods note format · item list · QuickMove" }] : [];
+      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · automatic sign out · AI · shelf limit · MFG date · goods note format · item list · QuickMove" }] : [];
     },
     holdRefresh: function () { return false; }
   });

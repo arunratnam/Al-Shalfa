@@ -133,3 +133,6 @@ exports.whatsapp = wa.whatsapp;
 
 // 8.9.153 AI (Claude API): reads photos of goods and packing lists for the Goods IN form; key only on the server
 exports.ai = require("./ai").ai;
+
+// 8.9.168 strict working day: every 5 minutes, sign out whoever finished their 10 hours (overtime needs a new sign in)
+exports.autoOut = require("./autoout").autoOut;

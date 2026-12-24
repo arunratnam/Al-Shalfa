@@ -88,6 +88,13 @@
     "No location: choose where you are now.": "لا يوجد موقع: اختر مكانك الآن.", "Same place": "نفس المكان", "Finishing here": "أنهي العمل هنا",
     "Same warehouse": "نفس المستودع", "Move here": "انتقل إلى هنا", "Now at": "الآن في", "Leaving": "مغادرة",
     "Your location shows you at": "موقعك يظهر أنك في", ". Where are you now?": ". أين أنت الآن؟",
+    "⏰ Your 10 working hours are finished": "⏰ انتهت ساعات عملك العشر", "Working overtime?": "هل تعمل وقتاً إضافياً؟", "I am finished": "انتهيت", "Sign in again": "سجّل الحضور مرة أخرى",
+    "Sign in again now. Overtime counts only from the time you sign in again.": "سجّل الحضور مرة أخرى الآن. يُحتسب العمل الإضافي فقط من وقت تسجيلك مرة أخرى.",
+    "You are signed out at": "تم تسجيل انصرافك الساعة", "For overtime, sign in again after that. No sign in = no overtime.": "للعمل الإضافي سجّل الحضور مرة أخرى بعد ذلك. بدون تسجيل = بدون عمل إضافي.",
+    "Working overtime? Sign in again below. No sign in = no overtime.": "هل تعمل وقتاً إضافياً؟ سجّل الحضور مرة أخرى أدناه. بدون تسجيل = بدون عمل إضافي.",
+    "✅ Overtime is running": "✅ العمل الإضافي محتسب الآن", "Clock out when you finish.": "سجّل الانصراف عند الانتهاء.",
+    "Overtime counts only when you sign in again after your 10 hours.": "يُحتسب العمل الإضافي فقط عند تسجيل الحضور مرة أخرى بعد ساعات عملك العشر.",
+    "⏰ Signed out after 10 hours ·": "⏰ انصراف تلقائي بعد 10 ساعات ·", "sign in again for OT": "سجّل مرة أخرى للإضافي",
     "All your hours count for overtime, wherever you finish.": "كل ساعاتك تُحتسب للعمل الإضافي، أينما أنهيت عملك.",
     "Clock in on the Home screen when you start work.": "سجّل حضورك من الشاشة الرئيسية عند بدء العمل.",
     "Location is blocked for EZ Staff: allow it in the phone's Settings → Apps → EZ Staff → Permissions → Location":
@@ -665,6 +672,7 @@
   };
 
   var PATTERNS = [
+    [/^⏰ Automatic sign out at (.+)$/, "⏰ انصراف تلقائي الساعة $1"],
     [/^Location access for (.+) is turned off\. Allow it \(Permissions → Location → Allow\) – it must stay on during working hours\.$/, "تم إيقاف وصول $1 إلى الموقع. اسمح به (الأذونات ← الموقع ← سماح) – يجب أن يبقى مُشغّلاً خلال ساعات العمل."],
     [/^⚠ Location OFF since (\d\d:\d\d) \(app access removed\)$/, "⚠ الموقع مُطفأ منذ $1 (تم إيقاف وصول التطبيق)"], [/^⚠ Location OFF since (\d\d:\d\d)$/, "⚠ الموقع مُطفأ منذ $1"],
     [/^⚠ Location OFF$/, "⚠ الموقع مُطفأ"],
