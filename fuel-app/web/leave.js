@@ -1,6 +1,7 @@
 /*
  * Leave requests. leaves/{id}: ownerUid, ownerName, employeeId, type, from, to, days (working days: without the weekly rest day
- * and public holidays), calDays, reason, photoIds (medical certificate, in vphotos), status pending|approved|rejected|cancelled,
+ * and public holidays), calDays, reason, photoIds (medical certificate, in vphotos), files (8.9.171: PDFs [{name, size, ids}] – ids = the parts
+ * of the file in vphotos, in order), status pending|approved|rejected|cancelled,
  * decidedBy/Uid/At, decisionNote, history, createdAt.
  * Annual entitlement per person: users/{uid}.leaveDays (default 30, set by the admin). Approved by supervisors and above, never their own.
  */
@@ -108,6 +109,106 @@
       (all.length ? '<div class="btn-row" style="margin-top:14px"><button class="btn" data-la="csv">Excel (CSV)</button></div>' : "");
   }
 
+  // ---- 8.9.171 documents: photos and PDFs. L.ph = the ones not saved yet: a photo (data URL) or {name, size, data} (a PDF)
+  var MAX_DOCS = 6, PDF_MAX = 5 * 1024 * 1024, PART = 900000; // one Firestore document holds < 1 MB, so a bigger PDF is saved in parts
+  function docPick() {
+    return '<div class="wh-photos" id="l-photos"></div><div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-l-file="1" hidden></label>' +
+      '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" multiple data-l-file="1" hidden></label></div>';
+  }
+  function isPdf(f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""); }
+  function readPdf(f) {
+    if (f.size > PDF_MAX) return Promise.reject(new Error(f.name + " is too big (" + (f.size / 1048576).toFixed(1) + " MB). Up to 5 MB."));
+    return new Promise(function (ok, no) {
+      var r = new FileReader(), bad = function () { no(new Error("Couldn't read " + f.name + ".")); };
+      r.onload = function () { var b = String(r.result).split(",")[1] || ""; if (b.slice(0, 5) === "JVBER") ok({ name: f.name, size: f.size, data: b }); else no(new Error(f.name + " is not a PDF file.")); };
+      r.onerror = bad;
+      r.readAsDataURL(f);
+    });
+  }
+  function sizeTxt(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  /** saves the chosen documents → {photoIds, files}; `forUid` = the staff member, who may open them too */
+  function upload(list, forUid, step) {
+    var out = { photoIds: [], files: [] }, me = user().uid;
+    var put = function (data) { var ref = db().collection("vphotos").doc(); return ref.set({ data: data, ownerUid: me, forUid: forUid, createdAt: now() }).then(function () { return ref.id; }); };
+    return list.reduce(function (ch, d, i) {
+      return ch.then(function () {
+        if (step) step("Uploading " + (i + 1) + " of " + list.length + "…");
+        if (typeof d === "string") return put(d).then(function (id) { L.photoCache[id] = d; out.photoIds.push(id); });
+        var ids = [], parts = [];
+        for (var k = 0; k < d.data.length; k += PART) parts.push(d.data.slice(k, k + PART));
+        return parts.reduce(function (c2, t) { return c2.then(function () { return put(t); }).then(function (id) { ids.push(id); }); }, Promise.resolve())
+          .then(function () { out.files.push({ name: d.name, size: d.size, ids: ids }); });
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  }
+  function openPdf(f) {
+    A.toast("Opening…");
+    Promise.all(f.ids.map(function (id) { return db().collection("vphotos").doc(id).get(); })).then(function (ds) {
+      if (ds.some(function (d) { return !d.exists; })) { A.toast("File not found"); return; }
+      var bin = atob(ds.map(function (d) { return d.data().data; }).join("")), a = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      var b = new Blob([a], { type: "application/pdf" });
+      if (!A.canShare()) { A.saveFile(b, f.name); return; }
+      A.sheet('<h2 style="margin:0 0 10px;overflow-wrap:anywhere">📄 ' + e(f.name) + '</h2><div class="btn-row"><button class="btn" id="lf-dl">Download</button><button class="btn primary" id="lf-sh">Open / share</button></div>', function (el, close) {
+        el.querySelector("#lf-dl").onclick = function () { A.saveFile(b, f.name); close(); };
+        el.querySelector("#lf-sh").onclick = function () { A.shareFile(b, f.name, f.name); close(); };
+      });
+    }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+  }
+  function hasDocs(x) { return (x.photoIds || []).length + (x.files || []).length; }
+  /** supervisors and above, never on their own leave (rules: the same) */
+  function canAdd(x) { return isOffice() && x.ownerUid !== user().uid && (x.status === "approved" || x.status === "pending"); }
+  function docsCard(x) {
+    var n = hasDocs(x), add = canAdd(x), del = add && A.canPeople(), need = x.type === "Sick" && !n;
+    if (!n && !add) return "";
+    var X = function (id) { return del ? '<button type="button" class="wh-ph-x" title="Remove" data-la="doc-del" data-id="' + e(x.id) + '" data-doc="' + e(id) + '">×</button>' : ""; };
+    return '<div class="section-title"><h2>' + (x.type === "Sick" ? "Medical certificate" : "Documents") + '</h2></div><div class="card stack">' +
+      (need ? '<div class="banner warn" style="margin:0">No medical certificate yet</div>' : "") +
+      ((x.photoIds || []).length ? '<div class="wh-photos view">' + x.photoIds.map(function (p) { return '<div class="wh-ph"><img alt="Document" data-lph="' + e(p) + '">' + X(p) + "</div>"; }).join("") + "</div>" : "") +
+      (x.files || []).map(function (f, i) { return '<div class="lv-pdf"><button type="button" class="btn lv-pdfb" data-la="doc-open" data-id="' + e(x.id) + '" data-i="' + i + '">📄 <span>' + e(f.name) + "</span><small>" + sizeTxt(f.size) + "</small></button>" + X(f.ids[0]) + "</div>"; }).join("") +
+      (add ? '<button type="button" class="btn' + (need ? " primary" : "") + '" data-la="doc-add" data-id="' + e(x.id) + '">📎 ' + (need ? "Add medical certificate" : "Add photo / PDF") + "</button>" : "") + "</div>";
+  }
+  function docErr(er) { return er && er.code === "permission-denied" ? "Not saved: the new Firebase rules are not published yet (run EZ-server-update.bat once)." : A.S.friendly(er).message; }
+  function addDocs(x) {
+    if (!canAdd(x)) return;
+    L.ph = [];
+    A.sheet('<h2 style="margin:0 0 6px">📎 ' + (x.type === "Sick" ? "Medical certificate" : "Documents") + '</h2><p class="sub">' + e(x.ownerName) + " · " + e(kind(x)) + " · " + e(range(x)) + "</p>" + docPick() +
+      '<div id="ldoc-msg" class="banner bad" hidden></div><div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="ldoc-go">Save</button></div>', function (box, close) {
+      var go = box.querySelector("#ldoc-go"), msg = box.querySelector("#ldoc-msg"), FV = window.firebase.firestore.FieldValue;
+      go.addEventListener("click", function () {
+        if (!L.ph.length) { msg.hidden = false; msg.textContent = "Take a photo or choose a photo / PDF first."; return; }
+        msg.hidden = true; go.disabled = true;
+        var n = L.ph.length;
+        upload(L.ph.slice(), x.ownerUid, function (t) { go.textContent = t; }).then(function (o) {
+          var d = { updatedAt: now(), history: FV.arrayUnion({ what: "Added " + A.plural(n, "document"), by: user().name || "", at: now() }) };
+          if (o.photoIds.length) d.photoIds = FV.arrayUnion.apply(FV, o.photoIds);
+          if (o.files.length) d.files = FV.arrayUnion.apply(FV, o.files);
+          return db().collection("leaves").doc(x.id).update(d).catch(function (er) {
+            // nothing points to them, so don't leave a medical paper behind
+            o.photoIds.concat.apply(o.photoIds, o.files.map(function (f) { return f.ids; })).forEach(function (id) { db().collection("vphotos").doc(id).delete().catch(function () {}); });
+            throw er;
+          });
+        }).then(function () { L.ph = []; close(); A.toast("✅ Saved"); })
+          .catch(function (er) { go.disabled = false; go.textContent = "Save"; msg.hidden = false; msg.textContent = docErr(er); });
+      });
+    });
+  }
+  function delDoc(x, id) {
+    if (!canAdd(x) || !A.canPeople()) return;
+    var f = (x.files || []).filter(function (y) { return y.ids[0] === id; })[0], ids = f ? f.ids : [id], FV = window.firebase.firestore.FieldValue;
+    A.sheet('<h2 style="margin:0 0 10px">Remove this ' + (f ? "PDF" : "photo") + "?</h2>" + '<p class="sub">It is deleted for good.</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn bad" id="ldd">Remove</button></div>', function (box, close) {
+      box.querySelector("#ldd").addEventListener("click", function () {
+        this.disabled = true;
+        var d = { updatedAt: now(), history: FV.arrayUnion({ what: "Removed a document", by: user().name || "", at: now() }) };
+        if (f) d.files = FV.arrayRemove(f); else d.photoIds = FV.arrayRemove(id);
+        db().collection("leaves").doc(x.id).update(d).then(function () {
+          ids.forEach(function (i) { db().collection("vphotos").doc(i).delete().catch(function () {}); });
+          close(); A.toast("Removed");
+        }).catch(function (er) { close(); A.toast(docErr(er)); });
+      });
+    });
+  }
+
   function viewForm() {
     var b = balance(user());
     return back("#/leave", "Leave") + "<h1>Request leave</h1>" +
@@ -116,9 +217,8 @@
       '<div class="grid2">' + A.field("from", "From (first day off)", "date", "", "required") + A.field("to", "To (last day off)", "date", "", "required") + "</div>" +
       '<div class="leave-count sub" id="l-count" style="margin:0"></div>' +
       '<div class="field"><label for="f-lreason">Reason / details</label><textarea id="f-lreason" name="reason" placeholder="e.g. Travel to home country, return on the 20th"></textarea></div></div>' +
-      '<div class="card stack" id="l-ph-card"><div class="eyebrow" id="l-ph-title">Document (optional)</div><p class="sub" style="margin:0;font-size:12.5px" id="l-ph-hint">For sick leave, add a photo of the medical certificate.</p>' +
-      '<div class="wh-photos" id="l-photos"></div><div class="row"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-l-file="1" hidden></label>' +
-      '<label class="btn small">Choose<input type="file" accept="image/*" multiple data-l-file="1" hidden></label></div></div>' +
+      '<div class="card stack" id="l-ph-card"><div class="eyebrow" id="l-ph-title">Document (optional)</div><p class="sub" style="margin:0;font-size:12.5px" id="l-ph-hint">For sick leave, add a photo or PDF of the medical certificate.</p>' +
+      docPick() + "</div>" +
       '<div id="l-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="#/leave">Cancel</a><button class="btn primary" type="submit">Send request</button></div></form>';
   }
   function updateCount() {
@@ -130,29 +230,23 @@
   }
   function drawPhotos() {
     var box = document.getElementById("l-photos");
-    if (box) box.innerHTML = L.ph.map(function (d, i) { return '<div class="wh-ph"><img alt="Document" src="' + d + '"><button type="button" class="wh-ph-x" data-la="ph-del" data-i="' + i + '">×</button></div>'; }).join("");
+    if (box) box.innerHTML = L.ph.map(function (d, i) { return '<div class="wh-ph">' + (typeof d === "string" ? '<img alt="Document" src="' + d + '">' : '<div class="lv-pdft">📄<span>' + e(d.name) + "</span></div>") + '<button type="button" class="wh-ph-x" data-la="ph-del" data-i="' + i + '">×</button></div>'; }).join("");
   }
   function saveForm(f) {
     var v = { type: f.type.value, from: f.from.value, to: f.to.value, reason: f.reason.value.trim() }, msg = document.getElementById("l-msg"), u = user();
     var c = countDays(v.from, v.to), bad = [];
     if (!v.from || !v.to) bad.push("the dates");
     else if (!c.cal) bad.push("a last day on or after the first day");
-    if (v.type === "Sick" && !L.ph.length) bad.push("a photo of the medical certificate");
+    if (v.type === "Sick" && !L.ph.length) bad.push("a photo or PDF of the medical certificate");
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(", ") + "."; return; }
     var clash = L.list.filter(function (x) { return x.ownerUid === u.uid && (x.status === "pending" || x.status === "approved") && x.from <= v.to && x.to >= v.from; })[0];
     if (clash) { msg.hidden = false; msg.textContent = "You already have " + clash.type.toLowerCase() + " leave " + range(clash) + " in these dates."; return; }
-    var btn = f.querySelector("button[type=submit]"), ids = [];
+    var btn = f.querySelector("button[type=submit]");
     btn.disabled = true;
-    L.ph.reduce(function (ch, d, i) {
-      return ch.then(function () {
-        btn.textContent = "Uploading photo " + (i + 1) + " of " + L.ph.length + "…";
-        var ref = db().collection("vphotos").doc();
-        return ref.set({ data: d, ownerUid: u.uid, createdAt: now() }).then(function () { L.photoCache[ref.id] = d; ids.push(ref.id); });
-      });
-    }, Promise.resolve()).then(function () {
+    upload(L.ph.slice(), u.uid, function (t) { btn.textContent = t; }).then(function (o) {
       var ref = db().collection("leaves").doc();
       return ref.set(A.S.clean({ ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", type: v.type, from: v.from, to: v.to, days: c.work, calDays: c.cal,
-        reason: v.reason, photoIds: ids, status: "pending", createdAt: now(), history: [{ what: "Requested", by: u.name, at: now() }] })).then(function () { return ref.id; });
+        reason: v.reason, photoIds: o.photoIds, files: o.files, status: "pending", createdAt: now(), history: [{ what: "Requested", by: u.name, at: now() }] })).then(function () { return ref.id; });
     }).then(function (id) {
       if (A.ping) A.ping(["_office"], { title: "Leave to approve: " + u.name, body: v.type + " · " + A.fmtDate(v.from) + " to " + A.fmtDate(v.to) + " · " + c.work + " days", href: "#/leave/x/" + id });
       L.ph = []; A.toast("Leave request sent"); location.hash = "#/leave/x/" + id; })
@@ -169,7 +263,7 @@
       '<div class="card"><div class="kv">' + kv("From", A.fmtDate(x.from)) + kv("To", A.fmtDate(x.to)) + kv("Working days", x.days) + kv("Calendar days", x.calDays) +
       kv("Asked on", new Date(x.createdAt).toLocaleDateString()) + kv(x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy) + "</div>" +
       (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + "</div>";
-    if ((x.photoIds || []).length) h += '<div class="section-title"><h2>Documents</h2></div><div class="card"><div class="wh-photos view">' + x.photoIds.map(function (p) { return '<div class="wh-ph"><img alt="Document" data-lph="' + e(p) + '"></div>'; }).join("") + "</div></div>";
+    h += docsCard(x);
     if (isOffice() && !own && owner) {
       var b = balance(owner, yearOf(x));
       h += '<div class="card" style="margin-top:12px"><div class="eyebrow">' + e(x.ownerName) + "'s annual leave " + e(yearOf(x)) + '</div><div class="kv">' + kv("Per year", b.ent) + kv("Used", b.used) + kv("Left", b.left) + kv("Sick days", b.sick) + "</div></div>";
@@ -196,6 +290,7 @@
       EZ Management puts a person off for a time, approved at once; an open clock-in is closed in the same step. */
   function putOff(uid0) {
     if (!A.canPeople()) return;
+    L.ph = [];
     var me = user(), staff = (A.st.users || []).filter(function (u) { return u.uid !== me.uid && !u.pending && u.active !== false && u.mainOwner !== true; })
       .sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
     var openOf = function (uid) { return A.st.allAtt.filter(function (x) { return x.ownerUid === uid && !x.outAt; }).sort(function (a, c) { return a.inAt - c.inAt; }); };
@@ -207,12 +302,14 @@
       '<div id="off-open"></div>' + A.selectField("type", "What kind", ["Day off"].concat(TYPES), "Day off") +
       '<div class="grid2">' + A.field("from", "Off from (first day)", "date", A.today(), "required") + A.field("to", "Off until (last day)", "date", A.today(), "required") + "</div>" +
       '<div class="sub" id="off-count" style="margin:0"></div>' + A.field("reason", "Note (optional)", "text", "", 'placeholder="e.g. travel, not feeling well"') +
+      '<div class="field"><label id="off-doct">Document (optional)</label>' + docPick() + "</div>" +
       '<div id="off-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></div></form>', function (box, close) {
       var f = box.querySelector("#off-form"), msg = box.querySelector("#off-msg"), sent = false, closed = 0;
       var say = function (t) { msg.hidden = !t; msg.textContent = t || ""; };
       var count = function () {
         var c = countDays(f.from.value, f.to.value);
         box.querySelector("#off-count").innerHTML = c.cal ? "<b>" + A.plural(c.cal, "day") + " off</b> · " + A.plural(c.work, "working day") + (f.type.value === "Annual" ? " taken from the annual leave" : "") : "";
+        box.querySelector("#off-doct").textContent = f.type.value === "Sick" ? "Medical certificate (you can also add it later)" : "Document (optional)";
       };
       var pick = function () {
         var l = openOf(f.uid.value), day = l.length ? A.dateOf(l[l.length - 1].inAt) : "";
@@ -260,14 +357,16 @@
             });
           });
         }, Promise.resolve()).then(function () {
+          return upload(L.ph.slice(), u.uid, function (t) { btn.textContent = t; });
+        }).then(function (o) {
           return db().collection("leaves").doc().set(A.S.clean({ ownerUid: u.uid, ownerName: u.name || "", employeeId: u.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal,
-            reason: note, photoIds: [], status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", createdAt: now(),
+            reason: note, photoIds: o.photoIds, files: o.files, status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", createdAt: now(),
             history: [{ what: "Put off by EZ Management", by: me.name || "", at: now(), note: note }] }));
         }).then(function () {
           if (A.ping) A.ping([u.uid], { title: "🌴 You are marked off", body: (type === "Day off" ? "Day off" : type + " leave") + " · " + A.fmtDate(from) + (to !== from ? " to " + A.fmtDate(to) : ""), href: "#/leave" });
-          close(); A.toast("✅ " + (closed ? "Clocked out and marked off" : "Marked off") + " until " + shortD(to));
+          L.ph = []; close(); A.toast("✅ " + (closed ? "Clocked out and marked off" : "Marked off") + " until " + shortD(to));
         }).catch(function (er) {
-          sent = false; btn.disabled = false;
+          sent = false; btn.disabled = false; btn.textContent = "Save";
           var no = er && er.code === "permission-denied";
           say((closed ? "The clock-out is saved. " : "") + (no ? "The day off is not saved: the new Firebase rules are not published yet (run EZ-server-update.bat once)." : A.S.friendly(er).message));
         });
@@ -316,6 +415,9 @@
     if (a === "put") putOff(el.getAttribute("data-uid") || "");
     else if (a === "tab") { L.tab = el.getAttribute("data-v"); A.route(); }
     else if (a === "ph-del") { L.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
+    else if (a === "doc-add" && x) addDocs(x);
+    else if (a === "doc-del" && x) delDoc(x, el.getAttribute("data-doc"));
+    else if (a === "doc-open" && x) { var pf = (x.files || [])[Number(el.getAttribute("data-i"))]; if (pf) openPdf(pf); }
     else if (a === "decide" && x) decide(x, el.getAttribute("data-d"));
     else if ((a === "pdf" || a === "pdf-share") && x) pdf(x, a === "pdf-share");
     else if (a === "csv") csv();
@@ -339,7 +441,7 @@
   });
   document.addEventListener("click", function (ev) {
     var img = ev.target.closest && ev.target.closest(".wh-photos.view img[data-lph][src]");
-    if (img && A) A.sheet('<img class="wh-ph-big" alt="Document" src="' + img.src + '"><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>');
+    if (img && A) A.photoViewer(img.src, "Document");
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
@@ -348,8 +450,9 @@
       updateCount();
     }
     if (t.getAttribute && t.getAttribute("data-l-file") && t.files && t.files.length) {
-      Array.prototype.slice.call(t.files).slice(0, Math.max(0, 4 - L.ph.length)).reduce(function (ch, f) {
-        return ch.then(function () { return A.compressImage(f, 1600, 450000).then(function (d) { L.ph.push(d); drawPhotos(); }); });
+      if (L.ph.length + t.files.length > MAX_DOCS) A.toast("Up to " + MAX_DOCS + " documents");
+      Array.prototype.slice.call(t.files).slice(0, Math.max(0, MAX_DOCS - L.ph.length)).reduce(function (ch, f) {
+        return ch.then(function () { return (isPdf(f) ? readPdf(f) : A.compressImage(f, 1600, 450000)).then(function (d) { L.ph.push(d); drawPhotos(); }); });
       }, Promise.resolve()).catch(function (x) { A.toast(x.message); });
       t.value = "";
     }

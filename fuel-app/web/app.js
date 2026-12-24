@@ -2007,7 +2007,7 @@
       var b = document.createElement("button");
       b.type = "button"; b.className = "ss-btn"; b.title = "Search the list"; b.setAttribute("aria-label", "Search the list");
       b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>';
-      var par = sel.parentNode, flex = par && getComputedStyle(par).display.indexOf("flex") >= 0 && par.children.length > 1;
+      var par = sel.parentNode, cs = par && getComputedStyle(par), flex = cs && cs.display.indexOf("flex") >= 0 && cs.flexDirection.indexOf("column") < 0 && par.children.length > 1; // 8.9.171 beside the list, not under it
       if (flex) par.insertBefore(b, sel.nextSibling);
       else { var w = document.createElement("span"); w.className = "ss-wrap"; par.insertBefore(w, sel); w.appendChild(sel); w.appendChild(b); }
       b.addEventListener("click", function () { if (!sel.disabled) selectSearch(sel); });

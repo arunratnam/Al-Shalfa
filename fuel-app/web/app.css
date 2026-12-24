@@ -2165,6 +2165,15 @@ table.wh-items-tbl tr.off td { opacity: .55; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wh-expret { background: #4a1717; color: #ffb4b4; } }
 :root[data-theme="dark"] .wh-expret { background: #4a1717; color: #ffb4b4; }
 
+/* 8.9.171 PDFs on a leave request */
+.lv-pdft { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 6px; font-size: 26px; text-align: center; }
+.lv-pdft span { font-size: 11px; line-height: 1.2; max-height: 2.4em; overflow: hidden; overflow-wrap: anywhere; }
+.lv-pdf { position: relative; }
+.lv-pdfb { width: 100%; justify-content: flex-start; text-align: left; gap: 8px; padding-right: 40px; }
+.lv-pdfb span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lv-pdfb small { opacity: .65; white-space: nowrap; }
+.lv-pdf .wh-ph-x { top: 50%; margin-top: -13px; right: 8px; }
+
 /* 8.9.3 / 8.9.4 search in long drop-down lists (modern icon button) */
 .ss-wrap { display: flex; gap: 8px; align-items: stretch; width: 100%; }
 .ss-wrap select { flex: 1; min-width: 0; }

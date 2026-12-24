@@ -400,7 +400,7 @@
     "Next 30 days": "الـ 30 يوماً القادمة", "No leave planned": "لا توجد إجازات مخططة", "Per year": "في السنة", "Used": "المستخدم", "Left": "المتبقي", "Sick": "مرضية",
     "Unpaid": "بدون راتب", "Set": "تحديد", "Type of leave": "نوع الإجازة", "Annual": "سنوية", "Emergency": "طارئة", "Hajj": "حج", "Maternity": "أمومة",
     "From (first day off)": "من (أول يوم إجازة)", "To (last day off)": "إلى (آخر يوم إجازة)", "Reason / details": "السبب / التفاصيل", "Document (optional)": "مستند (اختياري)",
-    "Medical certificate (required)": "الشهادة الطبية (مطلوبة)", "For sick leave, add a photo of the medical certificate.": "للإجازة المرضية، أضف صورة الشهادة الطبية.",
+    "Medical certificate": "الشهادة الطبية", "Choose photo / PDF": "اختر صورة / PDF", "No medical certificate yet": "لا توجد شهادة طبية بعد", "Medical certificate (required)": "الشهادة الطبية (مطلوبة)", "For sick leave, add a photo or PDF of the medical certificate.": "للإجازة المرضية، أضف صورة أو ملف PDF للشهادة الطبية.",
     "Send request": "إرسال الطلب", "Leave request sent": "تم إرسال طلب الإجازة", "From": "من", "To": "إلى", "Working days": "أيام العمل", "Calendar days": "الأيام التقويمية",
     "Asked on": "تاريخ الطلب", "Approved by": "وافق عليها", "Rejected by": "رفضها", "Documents": "المستندات", "Reject": "رفض", "Cancel request": "إلغاء الطلب",
     "Cancel approved leave": "إلغاء الإجازة المعتمدة", "Leave PDF": "الإجازة PDF", "Delete request": "حذف الطلب", "Leave approved": "تمت الموافقة على الإجازة",
