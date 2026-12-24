@@ -467,7 +467,7 @@
       '<div class="lb-seg"><button class="' + (each ? "on" : "") + '" data-lb="each">One per ' + (pallets ? "pallet" : "package") + '</button><button class="' + (each ? "" : "on") + '" data-lb="line">One per line</button></div>' +
       '<div class="stack lb-lines">' + items.map(function (x) {
         return '<label class="lb-line"><span><b>' + e(x.it.desc || "Line " + (x.i + 1)) + '</b><small>' + e(fq(x.it.qty, x.it.per)) + " " + e(pkgName(x.it.pkg)) + (EZInv.parts(x.it).filter(function (p) { return p.loc; }).length ? " · " + e(EZInv.parts(x.it).map(function (p) { return p.loc; }).filter(Boolean).join(", ")) : "") + "</small></span>" +
-          '<input type="number" min="0" max="500" step="1" inputmode="numeric" data-i="' + x.i + '" data-q="' + (Number(x.it.qty) || 0) + '" value="' + (each ? Math.min(Number(x.it.qty) || 1, 500) : 1) + '" aria-label="Labels for this line"></label>';
+          '<input type="number" min="0" max="500" step="1" inputmode="numeric" data-i="' + x.i + '" data-q="' + (Number(x.it.qty) || 0) + '" data-p="' + Math.max(1, EZInv.pidList(x.it.pid).length) + '" value="' + (each ? Math.min(Number(x.it.qty) || 1, 500) : Math.max(1, EZInv.pidList(x.it.pid).length)) + '" aria-label="Labels for this line"></label>';
       }).join("") + '</div><p class="sub lb-sum" style="font-size:12.5px"></p>' +
       '<div class="btn-row" style="margin-top:10px"><button class="btn" data-close>Cancel</button>' + (A.canShare() ? '<button class="btn" data-lb="share">Share</button>' : "") + '<button class="btn primary" data-lb="pdf">⬇ Labels PDF</button></div>' + zebraBox("pal"), function (box, closeSheet) {
       var sum = function () {
@@ -496,7 +496,7 @@
         var a = b.getAttribute("data-lb");
         if (a === "each" || a === "line") {
           box.querySelectorAll(".lb-seg [data-lb]").forEach(function (x) { x.classList.toggle("on", x === b); });
-          box.querySelectorAll("[data-i]").forEach(function (i) { i.value = a === "each" ? Math.min(Number(i.getAttribute("data-q")) || 1, 500) : 1; });
+          box.querySelectorAll("[data-i]").forEach(function (i) { i.value = a === "each" ? Math.min(Number(i.getAttribute("data-q")) || 1, 500) : Number(i.getAttribute("data-p")) || 1; }); // 8.9.173 one for each Pallet ID of the line
           sum();
           return;
         }

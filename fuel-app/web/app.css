@@ -1120,6 +1120,7 @@ body.scan-on { overflow: hidden; }
 .lb-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 10px; }
 .lb-line span { display: grid; } .lb-line small { color: var(--muted); font-size: 12.5px; }
 .lb-line input { width: 74px; text-align: center; }
+.lb-line + select[data-pf] { width: 100%; min-height: 44px; margin-top: -4px; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 10px; background: var(--surface, var(--card, #fff)); color: inherit; font: inherit; font-size: 16px; }
 /* EZ Scan 7.14.1: locations, "how many?" */
 .wh-locrow { display: flex; gap: 6px; align-items: center; }
 .wh-locrow input { flex: 1; min-width: 0; }

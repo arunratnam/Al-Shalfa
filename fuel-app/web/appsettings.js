@@ -36,7 +36,7 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      (window.EZAI ? EZAI.card() : "") + autoCard() + shelfCard() + itemsCard() + qmCard() +
+      (window.EZAI ? EZAI.card() : "") + autoCard() + pidCard() + shelfCard() + itemsCard() + qmCard() +
       '<div class="section-title"><h2>💬 WhatsApp connection</h2></div><a class="card item" href="#/wa/set"><div class="main"><b>Company WhatsApp inside the app</b><span>Connect Meta\'s WhatsApp Business Platform: chats, auto-reply, goods notes to customers</span></div><div class="side">›</div></a>';
   }
   // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main EZ Management account only; server: functions/quickmove.js)
@@ -150,6 +150,74 @@
       .then(function () { A.toast(msg); }).catch(function (x) { A.toast(x.message); });
   }
   /** 8.9.15 (owner: "all our shelves are 8 CBM maximum"): the limit per shelf */
+  /** 8.9.173 (owner: one pallet = one number, step 1): every new Goods IN line needs a Pallet ID */
+  function pidCard() {
+    var on = K.cfg.pidMust === true;
+    return '<div class="section-title"><h2>🏷️ Pallet ID on every Goods IN line</h2></div><div class="card stack"><b>' + (on ? "✅ On – a note can't be saved without Pallet IDs" : "Off – the Pallet ID is optional") + "</b>" +
+      '<p class="sub" style="margin:0">Pallets need one ID for each pallet; other packages need at least one ID for each line. Staff scan the sticker or tap “＋ New ID” and the app gives the next number. Notes already saved are not touched.</p>' +
+      '<button class="btn' + (on ? "" : " primary") + '" data-as="pidmust" data-v="' + (on ? "0" : "1") + '">' + (on ? "Switch off" : "Switch on") + "</button>" +
+      pidList() + "</div>";
+  }
+  var PTY = [["Dry", "DRY"], ["Frozen", "FRZ"], ["Chilled", "CHL"], ["General", "GEN"]];
+  function whs() { return (A.tcfg().warehouses || []); }
+  function pfs() { return Array.isArray(K.cfg.pidFmts) ? K.cfg.pidFmts : []; }
+  /** Our own number formats: one line for each warehouse + storage type, each with its own running number. */
+  function pidList() {
+    var row = function (x) {
+      return '<div class="lb-line"><span><b>' + e(x.name) + '</b><small data-pnx="' + e(x.first) + '">' + e(x.first) + '</small></span><button class="btn small" data-as="pfdel" data-v="' + e(x.id) + '" aria-label="Remove">×</button></div>';
+    };
+    return '<div class="eyebrow">Our number formats</div><p class="sub" style="margin:0">One for each warehouse and storage type. The last digits go up by one for each new pallet. A pallet keeps its number when it moves to another warehouse.</p>' +
+      whs().concat([{ id: "", name: "Other warehouses" }]).map(function (w) {
+        var l = pfs().filter(function (x) { return (x.wh || "") === w.id; });
+        return "<div class=\"stack\" style=\"gap:6px\"><div class=\"row\" style=\"justify-content:space-between;align-items:center\"><b>" + e(w.name) + '</b><button class="btn small" data-as="pfadd" data-v="' + e(w.id) + '">+ Add</button></div>' +
+          (l.length ? l.map(row).join("") : w.id ? '<p class="sub" style="margin:0;font-size:12.5px">Not set – uses “Other warehouses”.</p>' : row({ id: "", name: "General (standard)", first: "PL00000001" }).replace(/<button.*?<\/button>/, "")) + "</div>";
+      }).join("");
+  }
+  /** Is this first number usable? "" = yes, else why not */
+  function pidBad(t) {
+    var f = t && EZWh.pidFmt(t);
+    if (!f) return "The number must end with digits, like ARD-DRY-00001";
+    if (!/^[A-Z0-9][A-Z0-9 \-._]*$/.test(t) || t.length > 24) return "Use only English letters, digits, - . _ (up to 24)";
+    if (!f.pre) return "Start with letters, like ARD-DRY-00001";
+    if (/\d$/.test(f.pre)) return "Too many digits at the end";
+    if (window.EZScan && (EZScan.parse(t) || {}).kind !== "loc") return "This format is already used by the app's own labels – choose another";
+    if (pfs().some(function (x) { var y = EZWh.pidFmt(x.first); return y && y.pre === f.pre; })) return "Another line already uses " + f.pre + "… – each one needs its own letters";
+    if (window.EZLocs && EZLocs.all().some(function (l) { var x = EZWh.pidFmt(l); return x && x.pre === f.pre; })) return "This looks like our shelf codes – choose another, so a pallet and a shelf never mix";
+    return "";
+  }
+  function pfSave(l, msg) {
+    return A.S.db().collection("settings").doc("appcfg").set({ pidFmts: l, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true }).then(function () { A.toast(msg); });
+  }
+  function pfAdd(wid) {
+    var w = whs().filter(function (x) { return x.id === wid; })[0], ws = w ? String(w.name).toUpperCase().replace(/[^A-Z ]/g, "").trim().split(/ +/) : [];
+    var code = !w ? "EZ" : ws.length > 1 ? ws.map(function (x) { return x[0]; }).join("") : (ws[0] || "WH").slice(0, 3);
+    A.sheet('<h2 style="margin:0 0 4px">🏷️ Number format · ' + e(w ? w.name : "Other warehouses") + '</h2><div class="field"><label>Storage type</label><div class="chips">' +
+      PTY.map(function (p) { return '<button type="button" class="btn small" data-pt="' + p[1] + '">' + p[0] + "</button>"; }).join("") + '</div><input id="pf-name" autocomplete="off" maxlength="30" placeholder="e.g. Frozen" style="margin-top:8px"></div>' +
+      '<div class="field"><label for="pf-first">First number</label><input id="pf-first" autocomplete="off" autocapitalize="characters" maxlength="24" placeholder="' + code + '-DRY-00001"></div><p class="sub" id="pf-next" style="margin:0 0 10px">You can change it to any format you like.</p>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pf-ok">Save</button></div>', function (box, close) {
+      var nm = box.querySelector("#pf-name"), fi = box.querySelector("#pf-first"), nx = box.querySelector("#pf-next");
+      var val = function () { return fi.value.trim().toUpperCase().replace(/\s+/g, " "); };
+      var show = function () {
+        var t = val(), bad = pidBad(t); if (!t) return;
+        if (bad) { nx.textContent = "⚠ " + bad; return; }
+        var f = EZWh.pidFmt(t);
+        EZWh.pidNext(t).then(function (n) { if (val() !== t) return; var k = Number(n.slice(f.pre.length)); nx.textContent = "Will give: " + n + ", " + EZWh.pidNo(f, k + 1) + ", " + EZWh.pidNo(f, k + 2) + " …"; }, function () {});
+      };
+      box.querySelectorAll("[data-pt]").forEach(function (b) { b.onclick = function () { nm.value = b.textContent; fi.value = code + "-" + b.getAttribute("data-pt") + "-00001"; show(); }; });
+      fi.addEventListener("input", show);
+      box.querySelector("#pf-ok").onclick = function () {
+        var t = val(), n = nm.value.trim(), bad = !n ? "Type the storage type" : pidBad(t);
+        if (bad) { nx.textContent = "⚠ " + bad; return; }
+        pfSave(pfs().concat([{ id: "f" + Date.now().toString(36), wh: wid, name: n, first: t }]), "🏷️ " + n + ": " + t).then(close, function (x) { nx.textContent = "⚠ " + x.message; });
+      };
+    });
+  }
+  /** after drawing: show the number that comes next on every line */
+  function pfNext() {
+    document.querySelectorAll("[data-pnx]").forEach(function (s) {
+      EZWh.pidNext(s.getAttribute("data-pnx")).then(function (n) { s.textContent = "Next: " + n; }, function () {});
+    });
+  }
   function shelfCard() {
     var cur = Number(K.cfg.shelfMax) > 0 ? Number(K.cfg.shelfMax) : 8;
     return '<div class="section-title"><h2>📍 Shelf limit</h2></div><div class="card stack">' +
@@ -171,6 +239,21 @@
     var el = ev.target.closest && ev.target.closest("[data-as]");
     if (!el || !A || !can()) return;
     var v = el.getAttribute("data-v");
+    if (el.getAttribute("data-as") === "pfadd") { pfAdd(v); return; }
+    if (el.getAttribute("data-as") === "pfdel") {
+      var px = pfs().filter(function (x) { return x.id === v; })[0]; if (!px) return;
+      A.sheet('<h2 style="margin:0 0 4px">Remove ' + e(px.name) + "?</h2><p>" + e(px.first) + ' – pallets that already have these numbers keep them. If you add the same letters again, the numbers continue.</p><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn danger" id="pf-del">Remove</button></div>', function (box, close) {
+        box.querySelector("#pf-del").onclick = function () { pfSave(pfs().filter(function (x) { return x.id !== v; }), "Removed").then(close, function (x) { A.toast(x.message); }); };
+      });
+      return;
+    }
+    if (el.getAttribute("data-as") === "pidmust") {
+      var pm = el.getAttribute("data-v") === "1"; el.disabled = true;
+      A.S.db().collection("settings").doc("appcfg").set({ pidMust: pm, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+        .then(function () { A.toast(pm ? "🏷️ On – every Goods IN line needs a Pallet ID" : "Pallet ID is optional again"); })
+        .catch(function (x) { el.disabled = false; A.toast(x.message); });
+      return;
+    }
     if (el.getAttribute("data-as") === "shelf") {
       var n = Math.round((Number((document.getElementById("as-shelf") || {}).value) || 0) * 1000) / 1000;
       if (!(n > 0)) { A.toast("Type the CBM per shelf"); return; }
@@ -207,6 +290,7 @@
   });
   (window.EZModules = window.EZModules || []).push({
     under: "more",
+    afterRender: function () { if (A && document.querySelector("[data-pnx]") && window.EZWh) pfNext(); },
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
