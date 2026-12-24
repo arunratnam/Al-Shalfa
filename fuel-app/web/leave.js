@@ -554,14 +554,14 @@
     if (own || !A.canApprove() || (x.status !== "pending" && x.status !== "approved")) return "";
     var l = hrList(x), gone = x.hrUid && !l.some(function (u) { return u.uid === x.hrUid; });
     return '<div class="card" style="margin-top:12px"><div class="field" style="margin:0"><label for="lv-hr">HR / Admin signature on the report</label><select id="lv-hr" data-nosearch data-lv-hr="' + e(x.id) + '"><option value="">HR / Admin (no name)</option>' +
-      (gone ? '<option value="' + e(x.hrUid) + '" selected>' + e(x.hrName + " · " + x.hrRole) + "</option>" : "") +
-      l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.hrUid ? " selected" : "") + ">" + e(u.name + " · " + A.roleOf(u)) + "</option>"; }).join("") +
+      (gone ? '<option value="' + e(x.hrUid) + '" selected>' + e(x.hrName) + "</option>" : "") +
+      l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.hrUid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") +
       '</select><span class="hint">The name goes under the signature line, with the company stamp. They sign the printed paper with a pen.</span></div></div>';
   }
   function setHr(id, uid) {
     var x = L.list.filter(function (y) { return y.id === id; })[0], u = uid ? userOf({ ownerUid: uid }) : null;
     if (!x || (uid && !u)) return;
-    db().collection("leaves").doc(id).update({ hrUid: uid, hrName: u ? u.name || "" : "", hrRole: u ? A.roleOf(u) : "", updatedAt: now(),
+    db().collection("leaves").doc(id).update({ hrUid: uid, hrName: u ? u.name || "" : "", hrRole: "", updatedAt: now(),
       history: (x.history || []).concat([{ what: "HR / Admin signature: " + (u ? u.name : "no name"), by: user().name || "", at: now() }]) })
       .then(function () { A.toast("Saved"); }).catch(function (er) {
         A.toast(er.code === "permission-denied" ? "The new Firebase rules are not published yet – run EZ-server-update.bat" : A.S.friendly(er).message); A.route(); });
