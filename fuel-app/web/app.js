@@ -3871,7 +3871,7 @@
         (here.length ? here.map(function (e) {
           var ln = locNote(e.warehouse, e.inLoc);
           return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>" + sinceTxt(e) + (e.inLoc && e.inLoc.qr ? ' · <i class="qi">' + ICON.qr + "</i>QR" : "") + (e.source === "supervisor" ? " · ✍ by " + esc(e.editedBy || "office") : ln.warn ? ' · <em class="warnline">⚠ ' + esc(ln.text) + "</em>" : "") + "</span></div>" +
-            (e.ownerUid !== st.user.uid ? '<div class="row" style="gap:6px;flex:none">' + (canPeople() && dateOf(e.inAt) !== today() ? '<button class="btn small" data-la="put" data-uid="' + esc(e.ownerUid) + '">🌴 Off</button>' : "") +
+            (e.ownerUid !== st.user.uid ? '<div class="row" style="gap:6px;flex:none">' + (window.EZLeave && EZLeave.canPut() && dateOf(e.inAt) !== today() ? '<button class="btn small" data-la="put" data-uid="' + esc(e.ownerUid) + '">🌴 Off</button>' : "") +
               '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button></div>' : "") + "</div>";
         }).join("") : '<div class="sub" style="margin:6px 0 0;font-size:13px">Nobody clocked in</div>') + "</div>";
     });

@@ -502,7 +502,8 @@ service cloud.firestore {
         && request.resource.data.from is string && request.resource.data.to is string && request.resource.data.from <= request.resource.data.to
         && !request.resource.data.keys().hasAny(['decidedBy', 'decidedByUid', 'decidedAt']);
       // 8.9.167: EZ Management puts someone else off for a time – approved at once, in their own name
-      allow create: if isOwner() && request.resource.data.ownerUid is string && request.resource.data.ownerUid != request.auth.uid
+      // 8.9.176: managers and admins too, but never for an admin (that stays with EZ Management)
+      allow create: if (isOwner() || (canApprove() && get(/databases/$(database)/documents/users/$(request.resource.data.ownerUid)).data.get('role', 'driver') != 'admin')) && request.resource.data.ownerUid is string && request.resource.data.ownerUid != request.auth.uid
         && request.resource.data.status == 'approved' && request.resource.data.byOffice == true && request.resource.data.decidedByUid == request.auth.uid
         && request.resource.data.from is string && request.resource.data.to is string && request.resource.data.from <= request.resource.data.to;
       // the person cancels while it waits; the office decides (not on their own), and managers / the admin can cancel approved leave

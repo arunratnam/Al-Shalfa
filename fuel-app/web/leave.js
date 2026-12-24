@@ -49,6 +49,10 @@
   }
   /** 8.9.167 "Day off" is its own word, the rest are "Annual leave", "Sick leave" … */
   function kind(x) { return x.type === "Day off" ? "Day off" : x.type === "Annual" ? "Annual leave (vacation)" : x.type + " leave"; }
+  /** 8.9.176 who gives and extends leave: EZ Management, managers and admins – never their own; only EZ Management for admins (rules: the same) */
+  function canGive() { return A.canPeople() || A.canApprove(); }
+  function canGiveTo(u) { return !!u && u.uid !== user().uid && u.mainOwner !== true && (A.canPeople() || (canGive() && u.role !== "admin")); }
+  function tellAdmins(title, body, id) { if (A.ping && !A.canPeople()) A.ping(["_admin"], { title: title, body: body + " · by " + (user().name || ""), href: "#/leave/x/" + id }); }
   function nextDay(s) { var d = parse(s); d.setDate(d.getDate() + 1); return iso(d); }
   // ---- 8.9.175 extensions: the first leave stays as it was approved, every extension is a leave of its own that starts the day after
   function rootId(x) { return x.extOf || x.id; }
@@ -77,7 +81,7 @@
     /** the approved leave / day off a person has on that day (null = none) – office phones know everyone's */
     offOn: function (uid, day) { return onLeave(day).filter(function (x) { return x.ownerUid === uid; })[0] || null; },
     offText: function (x) { return "🌴 " + kind(x) + " until " + shortD(endOf(x)); },
-    canPut: function () { A = window.EZApp; return A.canPeople(); },
+    canPut: function () { A = window.EZApp; return canGive(); },
     biz: function () {
     if (!L.loaded) return null; // 8.9.136 business dashboard
     return { today: onLeave(A.today()).length, pending: L.list.filter(function (x) { return x.status === "pending"; }).length };
@@ -99,7 +103,7 @@
     var u = user(), b = balance(u), me = u.uid;
     var mine = L.list.filter(function (x) { return x.ownerUid === me; }).sort(function (a, c) { return (c.from || "").localeCompare(a.from || ""); });
     var h = back("#/more", "More") + '<div class="spread"><h1>Leave</h1><a class="btn small primary" href="#/leave/new">+ Request leave</a></div>' +
-      (A.canPeople() ? '<button class="btn block" style="margin-bottom:12px" data-la="put">🌴 Give leave or vacation to staff</button>' : "");
+      (canGive() ? '<button class="btn block" style="margin-bottom:12px" data-la="put">🌴 Give leave or vacation to staff</button>' : "");
     var myPart = '<div class="kpis">' + A.kpi("Annual leave left", b.left, "days", "of " + b.ent + " this year" + (b.waiting ? " · " + b.waiting + " waiting" : ""), b.left < 0) +
       A.kpi("Annual used", b.used, "days", A.today().slice(0, 4)) + A.kpi("Sick leave", b.sick, "days", "this year") + A.kpi("Unpaid / other", b.unpaid + b.other, "days", "this year") + "</div>" +
       '<div class="section-title"><h2>My requests</h2></div>' + (mine.length ? '<div class="card flush list">' + mine.map(function (x) { return row(x, false); }).join("") + "</div>" :
@@ -328,7 +332,7 @@
   /** 8.9.175 (owner: "he went for a family emergency, we fixed a date, now he calls and wants to extend"): EZ Management extends at once; the
       person can ask for it himself and the office approves it like any leave. The first leave is never changed (no rules change needed). */
   function canExtend(x) {
-    return x.status === "approved" && !extWaiting(x) && (x.ownerUid === user().uid ? !A.canPeople() : A.canPeople());
+    return x.status === "approved" && !extWaiting(x) && (x.ownerUid === user().uid ? !A.canPeople() : canGiveTo((A.st.users || []).filter(function (u) { return u.uid === x.ownerUid; })[0]));
   }
   function extend(x) {
     if (!canExtend(x)) return;
@@ -370,6 +374,7 @@
           return ref.set(A.S.clean(d));
         }).then(function () {
           if (A.ping) A.ping(own ? ["_office"] : [x.ownerUid], { title: own ? "Leave extension to approve: " + me.name : "🌴 Your leave is extended", body: (own ? type + " · " : "") + "until " + A.fmtDate(to) + " · " + A.plural(c.cal, "more day"), href: "#/leave/x/" + ref.id });
+          if (!own) tellAdmins("➕ Leave extended: " + (x.ownerName || ""), type + " · until " + A.fmtDate(to), ref.id);
           L.ph = []; close(); A.toast(own ? "Leave request sent" : "✅ Extended until " + shortD(to));
         }).catch(function (er) { sent = false; btn.disabled = false; btn.textContent = own ? "Send request" : "Extend"; say(docErr(er)); });
       });
@@ -379,9 +384,9 @@
   /** 8.9.167 (owner: "he is off since three days but didn't clock out – sign him out and mark him off until this date"):
       EZ Management puts a person off for a time, approved at once; an open clock-in is closed in the same step. */
   function putOff(uid0) {
-    if (!A.canPeople()) return;
+    if (!canGive()) return;
     L.ph = [];
-    var me = user(), staff = (A.st.users || []).filter(function (u) { return u.uid !== me.uid && !u.pending && u.active !== false && u.mainOwner !== true; })
+    var me = user(), staff = (A.st.users || []).filter(function (u) { return canGiveTo(u) && !u.pending && u.active !== false; })
       .sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
     var openOf = function (uid) { return A.st.allAtt.filter(function (x) { return x.ownerUid === uid && !x.outAt; }).sort(function (a, c) { return a.inAt - c.inAt; }); };
     var p2 = function (n) { return ("0" + n).slice(-2); }, local = function (ms) { var d = new Date(ms); return iso(d) + "T" + p2(d.getHours()) + ":" + p2(d.getMinutes()); };
@@ -438,7 +443,7 @@
         });
         if (bad) return say(bad);
         say(""); sent = true;
-        var btn = f.querySelector("button[type=submit]");
+        var btn = f.querySelector("button[type=submit]"), ref = db().collection("leaves").doc();
         btn.disabled = true;
         outs.reduce(function (ch, o) {
           return ch.then(function () {
@@ -451,11 +456,12 @@
         }, Promise.resolve()).then(function () {
           return upload(L.ph.slice(), u.uid, function (t) { btn.textContent = t; });
         }).then(function (o) {
-          return db().collection("leaves").doc().set(A.S.clean({ ownerUid: u.uid, ownerName: u.name || "", employeeId: u.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal,
+          return ref.set(A.S.clean({ ownerUid: u.uid, ownerName: u.name || "", employeeId: u.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal,
             reason: note, place: away("place"), awayPhone: away("awayPhone"), photoIds: o.photoIds, files: o.files, status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", createdAt: now(),
-            history: [{ what: "Put off by EZ Management", by: me.name || "", at: now(), note: note }] }));
+            history: [{ what: A.canPeople() ? "Leave given by EZ Management" : "Leave given", by: me.name || "", at: now(), note: note }] }));
         }).then(function () {
           if (A.ping) A.ping([u.uid], { title: "🌴 You are marked off", body: kind({ type: type }) + " · " + A.fmtDate(from) + (to !== from ? " to " + A.fmtDate(to) : ""), href: "#/leave" });
+          tellAdmins("🌴 Leave given: " + (u.name || ""), kind({ type: type }) + " · " + A.fmtDate(from) + " to " + A.fmtDate(to), ref.id);
           L.ph = []; close(); A.toast("✅ " + (closed ? "Clocked out and marked off" : "Marked off") + " until " + shortD(to));
         }).catch(function (er) {
           sent = false; btn.disabled = false; btn.textContent = "Save";
