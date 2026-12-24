@@ -346,7 +346,7 @@
     if (canExtend(x)) h += '<button class="btn primary block" style="margin-top:12px" data-la="extend" data-id="' + e(x.id) + '">➕ ' + (own ? "Ask to extend my leave" : "Extend leave") + "</button>";
     if (wait && wait.id !== x.id) h += '<a class="banner warn banner-link" style="margin-top:12px" href="#/leave/x/' + e(wait.id) + '">➕ Extension until ' + e(A.fmtDate(wait.to)) + " is waiting for approval →</a>";
     if (fam.length > 1) h += '<div class="section-title"><h2>This leave and its extensions</h2><span class="sub" style="margin:0">' + A.plural(A.sum(fam.filter(function (y) { return y.status === "approved"; }), function (y) { return y.calDays || 0; }), "day") + '</span></div><div class="card flush list">' + fam.map(function (y) { return row(y, false); }).join("") + "</div>";
-    h += docsCard(x);
+    h += hrCard(x, own) + docsCard(x);
     if (isOffice() && !own && owner) {
       var b = balance(owner, yearOf(x));
       h += '<div class="card" style="margin-top:12px"><div class="eyebrow">' + e(x.ownerName) + "'s annual leave " + e(yearOf(x)) + '</div><div class="kv">' + kv("Per year", b.ent) + kv("Used", b.used) + kv("Left", b.left) + kv("Sick days", b.sick) + "</div></div>";
@@ -419,7 +419,7 @@
           var d = { ownerUid: x.ownerUid, ownerName: x.ownerName || "", employeeId: x.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal, reason: note,
             place: f.place.value.trim(), awayPhone: f.awayPhone.value.trim(), homeWh: whSnap(who).homeWh, homeWhName: whSnap(who).homeWhName, extOf: rootId(x), extFrom: root.from, extTo: end, photoIds: o.photoIds, files: o.files, createdAt: now(), status: "pending",
             history: [{ what: own ? "Asked to extend from " + A.fmtDate(end) + " to " + A.fmtDate(to) : "Extended from " + A.fmtDate(end) + " to " + A.fmtDate(to), by: me.name || "", at: now(), note: note }] };
-          if (!own) { d.status = "approved"; d.byOffice = true; d.decidedBy = me.name || ""; d.decidedByUid = me.uid; d.decidedAt = now(); d.decisionNote = ""; d.decidedSig = sig(); }
+          if (!own) { d.status = "approved"; d.byOffice = true; d.decidedBy = me.name || ""; d.decidedByUid = me.uid; d.decidedAt = now(); d.decisionNote = ""; d.decidedSig = sig(); if (x.hrUid) { d.hrUid = x.hrUid; d.hrName = x.hrName; d.hrRole = x.hrRole; } }
           return ref.set(A.S.clean(d));
         }).then(function () {
           if (A.ping) A.ping(own ? askTo(me) : [x.ownerUid], { title: own ? "Leave extension to approve: " + me.name : "🌴 Your leave is extended", body: (own ? type + " · " : "") + "until " + A.fmtDate(to) + " · " + A.plural(c.cal, "more day"), href: "#/leave/x/" + ref.id });
@@ -544,6 +544,27 @@
           }).catch(function (er) { go = false; A.toast(A.S.friendly(er).message); });
       });
     });
+  }
+  // ---- 8.9.180 who is named in the HR / Admin signature box of the report (managers and above choose; name only, never their signature)
+  function hrList(x) {
+    return (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false && u.uid !== x.ownerUid && (u.role === "manager" || u.role === "admin"); })
+      .sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
+  }
+  function hrCard(x, own) {
+    if (own || !A.canApprove() || (x.status !== "pending" && x.status !== "approved")) return "";
+    var l = hrList(x), gone = x.hrUid && !l.some(function (u) { return u.uid === x.hrUid; });
+    return '<div class="card" style="margin-top:12px"><div class="field" style="margin:0"><label for="lv-hr">HR / Admin signature on the report</label><select id="lv-hr" data-nosearch data-lv-hr="' + e(x.id) + '"><option value="">HR / Admin (no name)</option>' +
+      (gone ? '<option value="' + e(x.hrUid) + '" selected>' + e(x.hrName + " · " + x.hrRole) + "</option>" : "") +
+      l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.hrUid ? " selected" : "") + ">" + e(u.name + " · " + A.roleOf(u)) + "</option>"; }).join("") +
+      '</select><span class="hint">The name goes under the signature line, with the company stamp. They sign the printed paper with a pen.</span></div></div>';
+  }
+  function setHr(id, uid) {
+    var x = L.list.filter(function (y) { return y.id === id; })[0], u = uid ? userOf({ ownerUid: uid }) : null;
+    if (!x || (uid && !u)) return;
+    db().collection("leaves").doc(id).update({ hrUid: uid, hrName: u ? u.name || "" : "", hrRole: u ? A.roleOf(u) : "", updatedAt: now(),
+      history: (x.history || []).concat([{ what: "HR / Admin signature: " + (u ? u.name : "no name"), by: user().name || "", at: now() }]) })
+      .then(function () { A.toast("Saved"); }).catch(function (er) {
+        A.toast(er.code === "permission-denied" ? "The new Firebase rules are not published yet – run EZ-server-update.bat" : A.S.friendly(er).message); A.route(); });
   }
   // ---- 8.9.177 #/leave/wh (EZ Management): who signs in each warehouse, and each person's fixed warehouse
   function people() { return (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); }); }
@@ -699,6 +720,7 @@
       if (t.name === "from") { var to = t.form.to; if (!to.value || to.value < t.value) to.value = t.value; }
       updateCount();
     }
+    if (A && t.getAttribute && t.getAttribute("data-lv-hr")) return setHr(t.getAttribute("data-lv-hr"), t.value);
     if (A && t.getAttribute && t.getAttribute("data-lv-wh")) {
       A.S.setUser(t.getAttribute("data-lv-wh"), { homeWh: t.value }).then(function () { A.toast("Saved"); }).catch(function (er) { A.toast(er.message); A.route(); });
     }

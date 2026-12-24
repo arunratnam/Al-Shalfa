@@ -509,7 +509,7 @@ service cloud.firestore {
       allow read: if mine(resource.data) || isOffice();
       allow create: if mine(request.resource.data) && request.resource.data.status == 'pending'
         && request.resource.data.from is string && request.resource.data.to is string && request.resource.data.from <= request.resource.data.to
-        && !request.resource.data.keys().hasAny(['decidedBy', 'decidedByUid', 'decidedAt', 'decidedSig']);
+        && !request.resource.data.keys().hasAny(['decidedBy', 'decidedByUid', 'decidedAt', 'decidedSig', 'hrUid', 'hrName', 'hrRole']);
       // 8.9.167: EZ Management puts someone else off for a time – approved at once, in their own name
       // 8.9.177: and whoever signs for the person's warehouse (lvOk), always with a signature
       allow create: if lvOk(request.resource.data.ownerUid) && lvSig() && request.resource.data.ownerUid is string && request.resource.data.ownerUid != request.auth.uid
@@ -520,6 +520,9 @@ service cloud.firestore {
         || (lvOk(resource.data.ownerUid)
           && !changes().hasAny(['ownerUid', 'from', 'to', 'days', 'type'])
           && ((was('pending') && ((now('approved') && lvSig() && request.resource.data.decidedByUid == request.auth.uid) || now('rejected'))) || (was('approved') && now('cancelled'))))
+        // 8.9.180: managers and above choose who is named in the HR / Admin box of the report (never on their own leave)
+        || (canApprove() && resource.data.ownerUid != request.auth.uid && (was('pending') || was('approved'))
+          && changes().hasOnly(['hrUid', 'hrName', 'hrRole', 'history', 'updatedAt']))
         // 8.9.171: a certificate added later (photos / PDFs); only EZ Management can take one away
         || (isOffice() && resource.data.ownerUid != request.auth.uid && (was('pending') || was('approved'))
           && changes().hasOnly(['photoIds', 'files', 'history', 'updatedAt'])

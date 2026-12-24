@@ -2254,7 +2254,7 @@
     if (x.decisionNote) { doc.setFontSize(9.5); doc.text(doc.splitTextToSize("Note: " + x.decisionNote, W - 4), M + 1, y + 6); y += 10; }
     y += 18;
     doc.setFontSize(9.5);
-    [["Employee", x.ownerName], ["Approved by", x.decidedBy || ""], ["HR / Admin", ""]].forEach(function (f, i) {
+    [["Employee", x.ownerName], ["Approved by", x.decidedBy || ""], [x.hrName && x.hrRole ? x.hrRole : "HR / Admin", x.hrName || ""]].forEach(function (f, i) {
       var xx = M + i * 62;
       doc.text(f[0] + ":", xx, y);
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
