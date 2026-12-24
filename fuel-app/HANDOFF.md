@@ -154,6 +154,13 @@ Takeover plan for a new person / AI: `fuel-app/TAKEOVER.md`. Read this first in 
   note n1 IN-2026-0020 at Shuaiba (Table 10, Chair 5, Cabinet 3) – scripts in the scratchpad may be gone in a new session; rebuild from section 5.
 
 ### Earlier (2026-12-09)
+- **QuickMove (2026-12-24, ON HOLD, waiting for their answers):** the owner spoke with them; they thought our app is "only an APK" – it is server to server
+  (HTTPS POST, JSON), the coding language does not matter. A 4-page "System Integration Plan" PDF was given to the owner to send: who does what, job order
+  format in (`parseJob`), GRN / DO format out (`outPayload`), matching rules, steps, 8 questions for them to fill in; no key, address or customer names in it.
+  The live `qmWebhook` address answers (GET → 405 "Use POST"); no real job order has gone through yet. Next: the owner shares their reply (API documents, sample job order /
+  GRN / DO, customer + item lists with codes, test account) → compare fields, adapt `functions/quickmove.js`. Still open: does the office also type GRN / DO in
+  QuickMove? (the plan says only in our app, else the stock counts twice). Match customer names first (a different spelling makes a second customer). If they have no
+  webhook and no API: Excel export from QuickMove uploaded in our app (not built).
 - **QuickMove API (2026-12-10, WAITING on QuickMove):** the owner sent QuickMove a 1-page request PDF (signed "EZ Management", no personal name)
   asking for: API key (privately), API documentation, API address, test account, technical contact; use = read job orders (customer + item lines) and
   create Goods IN (GRN) / Goods OUT (DO). The owner will share their reply here. Then: read their docs, adapt `functions/quickmove.js` (`postOut` /
