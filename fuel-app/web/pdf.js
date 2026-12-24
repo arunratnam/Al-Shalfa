@@ -2213,6 +2213,8 @@
     pairRow(doc, y, 8, [["Name", x.ownerName, 30, 61], ["Employee ID", x.employeeId, 30, 61]]);
     y += 8;
     pairRow(doc, y, 8, [["Department", extra.department || "", 30, 61], ["Requested on", dt(x.createdAt), 30, 61]]);
+    y += 8;
+    pairRow(doc, y, 8, [["Warehouse", extra.wh || "Not fixed", 30, 61], ["", "", 30, 61]]);
     y += 16;
     section(doc, "B. LEAVE", y);
     y += 2;
@@ -2249,6 +2251,9 @@
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
       doc.line(xx, y + 12, xx + 54, y + 12);
       if (f[1]) doc.text(f[1], xx, y + 17);
+      if (i === 1 && x.decidedSig) {
+        try { var sp = doc.getImageProperties(x.decidedSig), sk = Math.min(50 / sp.width, 10 / sp.height); doc.addImage(x.decidedSig, "PNG", xx + 2, y + 11.5 - sp.height * sk, sp.width * sk, sp.height * sk); } catch (er) {}
+      }
       if (i === 2) coStamp(doc, xx + 30, y + 7, 22);
     });
     footer(doc, { claimNo: "Leave · " + (x.ownerName || "") + " · " + d(x.from) });

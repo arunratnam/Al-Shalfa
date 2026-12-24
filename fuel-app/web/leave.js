@@ -10,7 +10,7 @@
   "use strict";
 
   var A;
-  var L = { list: [], loaded: false, tab: "todo", ph: [], photoCache: {} };
+  var L = { list: [], cfg: {}, loaded: false, tab: "todo", ph: [], photoCache: {} };
   var TYPES = ["Annual", "Sick", "Emergency", "Unpaid", "Hajj", "Maternity", "Other"];
   var DEFAULT_DAYS = 30;
 
@@ -49,9 +49,46 @@
   }
   /** 8.9.167 "Day off" is its own word, the rest are "Annual leave", "Sick leave" … */
   function kind(x) { return x.type === "Day off" ? "Day off" : x.type === "Annual" ? "Annual leave (vacation)" : x.type + " leave"; }
-  /** 8.9.176 who gives and extends leave: EZ Management, managers and admins – never their own; only EZ Management for admins (rules: the same) */
-  function canGive() { return A.canPeople() || A.canApprove(); }
-  function canGiveTo(u) { return !!u && u.uid !== user().uid && u.mainOwner !== true && (A.canPeople() || (canGive() && u.role !== "admin")); }
+  // ---- 8.9.177 (owner: "final approval and signature by whoever manages that warehouse; some staff are fixed to a warehouse"):
+  // users.homeWh = the fixed warehouse ("" = not fixed), settings/leavecfg.mgr {warehouse: [uid]} = who signs there; both set by EZ Management
+  function userOf(x) { return (A.st.users || []).filter(function (u) { return u.uid === x.ownerUid; })[0] || (x.ownerUid === user().uid ? user() : null); }
+  function whList() { return A.tcfg().warehouses || []; }
+  function whNm(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
+  /** the warehouse of a leave: as it was when decided, while it waits as it is now */
+  function whOf(x) { var u = userOf(x); return x.status !== "pending" && x.homeWhName ? x.homeWhName : u && u.homeWh ? whNm(u.homeWh) : x.homeWhName || ""; }
+  function whSnap(u) { return { homeWh: u && u.homeWh || "", homeWhName: u && u.homeWh ? whNm(u.homeWh) : "" }; }
+  function mgrs(u) { return u && u.homeWh && (L.cfg.mgr || {})[u.homeWh] || []; }
+  function mgrName(id) { var u = (A.st.users || []).filter(function (x) { return x.uid === id; })[0]; return u && u.name || (L.cfg.names || {})[id] || ""; }
+  /** who approves this person's leave, in words */
+  function signers(u) { var l = mgrs(u).filter(function (id) { return id !== u.uid; }).map(mgrName).filter(Boolean); return l.length ? l.join(" / ") : mgrs(u).length || (u && u.role === "admin") ? "EZ Management" : "any manager"; }
+  /** may I approve, give, extend and cancel this person's leave? (rules: lvOk) – EZ Management: everyone; the managers chosen for the person's
+      warehouse; not fixed, or nobody chosen there: any manager / admin. Never my own, and for admins only EZ Management. */
+  function canSign(u) {
+    var me = user();
+    if (!u || u.uid === me.uid || !isOffice()) return false;
+    if (A.canPeople()) return true;
+    if (u.role === "admin") return false;
+    var l = mgrs(u);
+    return l.length ? l.indexOf(me.uid) >= 0 : A.canApprove();
+  }
+  function canGiveTo(u) { return canSign(u) && u.mainOwner !== true; }
+  function canGive() { return A.canPeople() || (isOffice() && (A.st.users || []).some(function (u) { return canGiveTo(u) && !u.pending && u.active !== false; })); }
+  function askTo(u) { var l = mgrs(u).filter(function (id) { return id !== u.uid; }); return l.length ? l.concat(["_admin"]) : u.role === "admin" || mgrs(u).length ? ["_admin"] : ["_managers"]; }
+  // the approver's signature: the saved one, or by finger
+  function signHtml() {
+    var sg = user().signature;
+    return '<div class="eyebrow">✍️ Your signature (' + e(user().name || "") + ")</div>" + (sg ? '<label class="fuel-tog"><input type="checkbox" id="lv-mysig" checked> Use my saved signature <img class="sig-img" alt="" src="' + e(sg) + '" style="height:34px;vertical-align:middle"></label>' : "") +
+      '<div id="lv-sigwrap"' + (sg ? " hidden" : "") + '><div class="sig" id="lv-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here</div></div><button type="button" class="btn small" id="lv-sigclr">Clear</button></div>';
+  }
+  /** → function giving the signature ("" = not signed yet) */
+  function signWire(box) {
+    var my = box.querySelector("#lv-mysig"), wrap = box.querySelector("#lv-sigwrap"), pad = null;
+    var start = function () { if (!pad && !wrap.hidden) pad = A.signaturePad(box.querySelector("#lv-sig"), true); };
+    if (my) my.addEventListener("change", function () { wrap.hidden = my.checked; start(); });
+    box.querySelector("#lv-sigclr").addEventListener("click", function () { if (pad) pad.clear(); });
+    start();
+    return function () { return my && my.checked ? user().signature : pad && !pad.isEmpty() ? pad.toDataURL() : ""; };
+  }
   function tellAdmins(title, body, id) { if (A.ping && !A.canPeople()) A.ping(["_admin"], { title: title, body: body + " · by " + (user().name || ""), href: "#/leave/x/" + id }); }
   function nextDay(s) { var d = parse(s); d.setDate(d.getDate() + 1); return iso(d); }
   // ---- 8.9.175 extensions: the first leave stays as it was approved, every extension is a leave of its own that starts the day after
@@ -81,7 +118,7 @@
     /** the approved leave / day off a person has on that day (null = none) – office phones know everyone's */
     offOn: function (uid, day) { return onLeave(day).filter(function (x) { return x.ownerUid === uid; })[0] || null; },
     offText: function (x) { return "🌴 " + kind(x) + " until " + shortD(endOf(x)); },
-    canPut: function () { A = window.EZApp; return canGive(); },
+    canPut: function (uid) { A = window.EZApp; return canGiveTo((A.st.users || []).filter(function (u) { return u.uid === uid; })[0]); },
     biz: function () {
     if (!L.loaded) return null; // 8.9.136 business dashboard
     return { today: onLeave(A.today()).length, pending: L.list.filter(function (x) { return x.status === "pending"; }).length };
@@ -89,26 +126,27 @@
   function onLeave(day) {
     return L.list.filter(function (x) { return x.status === "approved" && x.from <= day && x.to >= day; });
   }
-  function toDecide() { var me = user().uid; return L.list.filter(function (x) { return x.status === "pending" && x.ownerUid !== me; }); }
+  function toDecide() { var me = user().uid; return L.list.filter(function (x) { return x.status === "pending" && x.ownerUid !== me && canSign(userOf(x)); }); }
 
   // ------------------------------------------------------------------ pages
 
   function row(x, showName) {
     return '<a class="item" href="#/leave/x/' + e(x.id) + '"><div class="main"><b>' + (showName ? e(x.ownerName) + " · " : "") + e(kind(x)) + "</b><span>" +
       e(range(x)) + " · " + x.days + " working day" + (x.days === 1 ? "" : "s") + "</span>" +
-      (x.extOf ? "<span>➕ Extension</span>" : "") + (x.status === "approved" && endOf(x) > x.to ? "<span><b>➕ Extended until " + e(A.fmtDate(endOf(x))) + "</b></span>" : "") + (x.place ? "<span>✈️ " + e(x.place) + "</span>" : "") + (x.reason ? "<span>" + e(x.reason) + "</span>" : "") + "</div>" +
+      (showName && whOf(x) ? "<span>🏢 " + e(whOf(x)) + "</span>" : "") + (x.extOf ? "<span>➕ Extension</span>" : "") + (x.status === "approved" && endOf(x) > x.to ? "<span><b>➕ Extended until " + e(A.fmtDate(endOf(x))) + "</b></span>" : "") + (x.place ? "<span>✈️ " + e(x.place) + "</span>" : "") + (x.reason ? "<span>" + e(x.reason) + "</span>" : "") + "</div>" +
       '<div class="side">' + badge(x) + "</div></a>";
   }
   function viewLeave() {
     var u = user(), b = balance(u), me = u.uid;
     var mine = L.list.filter(function (x) { return x.ownerUid === me; }).sort(function (a, c) { return (c.from || "").localeCompare(a.from || ""); });
     var h = back("#/more", "More") + '<div class="spread"><h1>Leave</h1><a class="btn small primary" href="#/leave/new">+ Request leave</a></div>' +
-      (canGive() ? '<button class="btn block" style="margin-bottom:12px" data-la="put">🌴 Give leave or vacation to staff</button>' : "");
+      (canGive() ? '<button class="btn block" style="margin-bottom:12px" data-la="put">🌴 Give leave or vacation to staff</button>' : "") +
+      (A.canPeople() ? '<a class="btn block" style="margin-bottom:12px" href="#/leave/wh">🏢 Staff warehouses and who signs</a>' : "");
     var myPart = '<div class="kpis">' + A.kpi("Annual leave left", b.left, "days", "of " + b.ent + " this year" + (b.waiting ? " · " + b.waiting + " waiting" : ""), b.left < 0) +
       A.kpi("Annual used", b.used, "days", A.today().slice(0, 4)) + A.kpi("Sick leave", b.sick, "days", "this year") + A.kpi("Unpaid / other", b.unpaid + b.other, "days", "this year") + "</div>" +
       '<div class="section-title"><h2>My requests</h2></div>' + (mine.length ? '<div class="card flush list">' + mine.map(function (x) { return row(x, false); }).join("") + "</div>" :
         '<div class="card empty"><b>' + (L.loaded ? "No leave requests yet" : "Loading…") + "</b></div>");
-    if (!isOffice()) return h + '<p class="sub">Ask for leave here. Your supervisor or manager approves it, and you see the answer in the bell.</p>' + myPart;
+    if (!isOffice()) return h + '<p class="sub">Ask for leave here. You see the answer in the bell.</p><p class="sub">' + (u.homeWh ? "🏢 " + e(whNm(u.homeWh)) + " · " : "") + 'Approved and signed by: <b>' + e(signers(u)) + '</b></p>' + myPart;
     var todo = toDecide(), today = A.today(), soon = iso(new Date(Date.now() + 30 * 864e5));
     var upcoming = L.list.filter(function (x) { return x.status === "approved" && x.to >= today && x.from <= soon; }).sort(function (a, c) { return a.from.localeCompare(c.from); });
     h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To approve" + (todo.length ? " (" + todo.length + ")" : "")], ["away", "On leave"], ["bal", "Balances"], ["all", "All requests"], ["mine", "Mine"]].map(function (t) {
@@ -275,9 +313,9 @@
     upload(L.ph.slice(), u.uid, function (t) { btn.textContent = t; }).then(function (o) {
       var ref = db().collection("leaves").doc();
       return ref.set(A.S.clean({ ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", type: v.type, from: v.from, to: v.to, days: c.work, calDays: c.cal,
-        reason: v.reason, place: v.place, awayPhone: v.awayPhone, photoIds: o.photoIds, files: o.files, status: "pending", createdAt: now(), history: [{ what: "Requested", by: u.name, at: now() }] })).then(function () { return ref.id; });
+        reason: v.reason, place: v.place, awayPhone: v.awayPhone, homeWh: whSnap(u).homeWh, homeWhName: whSnap(u).homeWhName, photoIds: o.photoIds, files: o.files, status: "pending", createdAt: now(), history: [{ what: "Requested", by: u.name, at: now() }] })).then(function () { return ref.id; });
     }).then(function (id) {
-      if (A.ping) A.ping(["_office"], { title: "Leave to approve: " + u.name, body: v.type + " · " + A.fmtDate(v.from) + " to " + A.fmtDate(v.to) + " · " + c.work + " days", href: "#/leave/x/" + id });
+      if (A.ping) A.ping(askTo(u), { title: "Leave to approve: " + u.name, body: v.type + " · " + A.fmtDate(v.from) + " to " + A.fmtDate(v.to) + " · " + c.work + " days", href: "#/leave/x/" + id });
       L.ph = []; A.toast("Leave request sent"); location.hash = "#/leave/x/" + id; })
       .catch(function (x) { btn.disabled = false; btn.textContent = "Send request"; msg.hidden = false; msg.textContent = A.S.friendly(x).message; });
   }
@@ -291,10 +329,11 @@
     var h = back("#/leave", "Leave") + '<div class="spread"><h1>' + e(kind(x)) + "</h1>" + badge(x) + "</div>" + '<p class="sub">' + e(x.ownerName) + "</p>" +
       (x.decisionNote ? '<div class="banner ' + (x.status === "rejected" ? "bad" : "info") + '">' + e(x.decidedBy || "") + ": " + e(x.decisionNote) + "</div>" : "") +
       (x.extOf ? '<div class="banner info">➕ Extension of the leave from ' + e(A.fmtDate(x.extFrom)) + " (last day was " + e(A.fmtDate(x.extTo)) + ')</div>' : "") +
-      '<div class="card"><div class="kv">' + kv("From", A.fmtDate(x.from)) + kv("To", A.fmtDate(x.to)) + (endNow > x.to ? kv("Extended until", A.fmtDate(endNow)) : "") + (x.status === "approved" ? kv("Back to work", A.fmtDate(backOn(x))) : "") +
+      '<div class="card"><div class="kv">' + kv("From", A.fmtDate(x.from)) + kv("To", A.fmtDate(x.to)) + (whOf(x) ? kv("Warehouse", whOf(x)) : "") + (endNow > x.to ? kv("Extended until", A.fmtDate(endNow)) : "") + (x.status === "approved" ? kv("Back to work", A.fmtDate(backOn(x))) : "") +
       kv("Working days", x.days) + kv("Calendar days", x.calDays) + (x.place ? kv("Travelling to", x.place) : "") + (x.awayPhone ? kv("Phone there", x.awayPhone) : "") +
       kv("Asked on", new Date(x.createdAt).toLocaleDateString()) + kv(x.status === "rejected" ? "Rejected by" : "Approved by", x.decidedBy) + "</div>" +
-      (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + "</div>";
+      (x.reason ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.reason) + "</p>" : "") + (x.decidedSig ? '<div class="eyebrow" style="margin-top:12px">✍️ Final approval · ' + e(x.decidedBy || "") + '</div><img class="sig-img" alt="Signature" src="' + e(x.decidedSig) + '">' : "") + "</div>";
+    if (x.status === "pending" && !canSign(owner)) h += '<div class="banner info" style="margin-top:12px">⏳ Waiting for approval and signature by: <b>' + e(signers(owner || { homeWh: x.homeWh })) + "</b></div>";
     if (canExtend(x)) h += '<button class="btn primary block" style="margin-top:12px" data-la="extend" data-id="' + e(x.id) + '">➕ ' + (own ? "Ask to extend my leave" : "Extend leave") + "</button>";
     if (wait && wait.id !== x.id) h += '<a class="banner warn banner-link" style="margin-top:12px" href="#/leave/x/' + e(wait.id) + '">➕ Extension until ' + e(A.fmtDate(wait.to)) + " is waiting for approval →</a>";
     if (fam.length > 1) h += '<div class="section-title"><h2>This leave and its extensions</h2><span class="sub" style="margin:0">' + A.plural(A.sum(fam.filter(function (y) { return y.status === "approved"; }), function (y) { return y.calDays || 0; }), "day") + '</span></div><div class="card flush list">' + fam.map(function (y) { return row(y, false); }).join("") + "</div>";
@@ -306,9 +345,9 @@
       if (away.length) h += '<div class="banner warn" style="margin-top:12px">Also on leave in these dates: ' + e(away.map(function (o) { return o.ownerName + " (" + range(o) + ")"; }).join(", ")) + "</div>";
     }
     var btns = [];
-    if (isOffice() && !own && x.status === "pending") btns.push('<button class="btn primary" data-la="decide" data-d="approved" data-id="' + e(x.id) + '">Approve</button>', '<button class="btn bad" data-la="decide" data-d="rejected" data-id="' + e(x.id) + '">Reject</button>');
+    if (canSign(owner) && x.status === "pending") btns.push('<button class="btn primary" data-la="decide" data-d="approved" data-id="' + e(x.id) + '">Approve and sign</button>', '<button class="btn bad" data-la="decide" data-d="rejected" data-id="' + e(x.id) + '">Reject</button>');
     if (own && x.status === "pending") btns.push('<button class="btn" data-la="cancel" data-id="' + e(x.id) + '">Cancel request</button>');
-    if (isOffice() && !own && x.status === "approved" && ["manager", "admin"].indexOf(user().role) >= 0) btns.push('<button class="btn" data-la="cancel" data-id="' + e(x.id) + '">Cancel approved leave</button>');
+    if (canSign(owner) && x.status === "approved") btns.push('<button class="btn" data-la="cancel" data-id="' + e(x.id) + '">Cancel approved leave</button>');
     if (x.status === "approved") btns.push((A.canShare() ? '<button class="btn" data-la="pdf-share" data-id="' + e(x.id) + '">Share PDF</button>' : "") + '<button class="btn" data-la="pdf" data-id="' + e(x.id) + '">Leave PDF</button>');
     if (btns.length) h += '<div class="btn-row" style="margin-top:14px">' + btns.join("") + "</div>";
     if (own && isOffice() && x.status === "pending") h += '<p class="sub" style="margin-top:10px">This is your own request, so someone else must approve it.</p>';
@@ -343,9 +382,9 @@
       '<form id="ext-form" class="stack" novalidate><div class="banner info" style="margin:0">Last day now: ' + e(A.fmtDate(end)) + "</div>" +
       A.field("to", "New last day", "date", "", 'required min="' + from + '"') + typeField(types, x.type) + '<p class="sub" style="margin:0;font-size:12.5px">This is the kind for the extra days only.</p>' +
       '<div class="sub" id="ext-count" style="margin:0"></div>' + A.field("reason", own ? "Reason" : "Reason (optional)", "text", "", 'placeholder="e.g. family emergency, flight changed"') + awayFields(x) +
-      '<div class="field"><label>Document (optional)</label>' + docPick() + "</div>" +
+      '<div class="field"><label>Document (optional)</label>' + docPick() + "</div>" + (own ? "" : signHtml()) +
       '<div id="ext-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">' + (own ? "Send request" : "Extend") + "</button></div></form>", function (box, close) {
-      var f = box.querySelector("#ext-form"), msg = box.querySelector("#ext-msg"), btn = f.querySelector("button[type=submit]"), sent = false;
+      var f = box.querySelector("#ext-form"), msg = box.querySelector("#ext-msg"), btn = f.querySelector("button[type=submit]"), sent = false, sig = own ? null : signWire(box);
       var say = function (t) { msg.hidden = !t; msg.textContent = t || ""; };
       var count = function () {
         var c = countDays(from, f.to.value);
@@ -361,6 +400,7 @@
         if (!type) return say("Choose the kind of leave.");
         if (own && !note) return say("Please write the reason.");
         if (own && type === "Sick" && !L.ph.length) return say("Please add a photo or PDF of the medical certificate.");
+        if (sig && !sig()) return say("Please sign first.");
         // someone else may have extended it while this was open
         var clash = L.list.filter(function (y) { return y.ownerUid === x.ownerUid && (y.status === "pending" || y.status === "approved") && y.from <= to && y.to >= from; })[0];
         if (clash) return say((own ? "You already have " : x.ownerName + " already has ") + kind(clash).toLowerCase() + " " + range(clash) + (clash.status === "pending" ? " waiting for approval." : "."));
@@ -368,12 +408,12 @@
         var ref = db().collection("leaves").doc();
         upload(L.ph.slice(), x.ownerUid, function (t) { btn.textContent = t; }).then(function (o) {
           var d = { ownerUid: x.ownerUid, ownerName: x.ownerName || "", employeeId: x.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal, reason: note,
-            place: f.place.value.trim(), awayPhone: f.awayPhone.value.trim(), extOf: rootId(x), extFrom: root.from, extTo: end, photoIds: o.photoIds, files: o.files, createdAt: now(), status: "pending",
+            place: f.place.value.trim(), awayPhone: f.awayPhone.value.trim(), homeWh: whSnap(who).homeWh, homeWhName: whSnap(who).homeWhName, extOf: rootId(x), extFrom: root.from, extTo: end, photoIds: o.photoIds, files: o.files, createdAt: now(), status: "pending",
             history: [{ what: own ? "Asked to extend from " + A.fmtDate(end) + " to " + A.fmtDate(to) : "Extended from " + A.fmtDate(end) + " to " + A.fmtDate(to), by: me.name || "", at: now(), note: note }] };
-          if (!own) { d.status = "approved"; d.byOffice = true; d.decidedBy = me.name || ""; d.decidedByUid = me.uid; d.decidedAt = now(); d.decisionNote = ""; }
+          if (!own) { d.status = "approved"; d.byOffice = true; d.decidedBy = me.name || ""; d.decidedByUid = me.uid; d.decidedAt = now(); d.decisionNote = ""; d.decidedSig = sig(); }
           return ref.set(A.S.clean(d));
         }).then(function () {
-          if (A.ping) A.ping(own ? ["_office"] : [x.ownerUid], { title: own ? "Leave extension to approve: " + me.name : "🌴 Your leave is extended", body: (own ? type + " · " : "") + "until " + A.fmtDate(to) + " · " + A.plural(c.cal, "more day"), href: "#/leave/x/" + ref.id });
+          if (A.ping) A.ping(own ? askTo(me) : [x.ownerUid], { title: own ? "Leave extension to approve: " + me.name : "🌴 Your leave is extended", body: (own ? type + " · " : "") + "until " + A.fmtDate(to) + " · " + A.plural(c.cal, "more day"), href: "#/leave/x/" + ref.id });
           if (!own) tellAdmins("➕ Leave extended: " + (x.ownerName || ""), type + " · until " + A.fmtDate(to), ref.id);
           L.ph = []; close(); A.toast(own ? "Leave request sent" : "✅ Extended until " + shortD(to));
         }).catch(function (er) { sent = false; btn.disabled = false; btn.textContent = own ? "Send request" : "Extend"; say(docErr(er)); });
@@ -393,13 +433,13 @@
     var next = function (day) { var d = parse(day); d.setDate(d.getDate() + 1); return iso(d); };
     A.sheet('<h2 style="margin:0 0 10px">🌴 Give leave to a staff member</h2><form id="off-form" class="stack" novalidate>' +
       '<div class="field"><label for="f-offuid">Staff</label><select id="f-offuid" name="uid"><option value="">Choose…</option>' + staff.map(function (u) {
-        return '<option value="' + e(u.uid) + '"' + (u.uid === uid0 ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
+        return '<option value="' + e(u.uid) + '"' + (u.uid === uid0 ? " selected" : "") + ">" + e(u.name + (u.homeWh ? " · " + whNm(u.homeWh) : "")) + "</option>"; }).join("") + "</select></div>" +
       '<div id="off-open"></div>' + typeField(["Day off"].concat(TYPES), "Day off") +
       '<div class="grid2">' + A.field("from", "Off from (first day)", "date", A.today(), "required") + A.field("to", "Off until (last day)", "date", A.today(), "required") + "</div>" +
       '<div class="sub" id="off-count" style="margin:0"></div>' + A.field("reason", "Note (optional)", "text", "", 'placeholder="e.g. travel, not feeling well"') + '<div id="off-away" hidden>' + awayFields() + "</div>" +
-      '<div class="field"><label id="off-doct">Document (optional)</label>' + docPick() + "</div>" +
+      '<div class="field"><label id="off-doct">Document (optional)</label>' + docPick() + "</div>" + signHtml() +
       '<div id="off-msg" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></div></form>', function (box, close) {
-      var f = box.querySelector("#off-form"), msg = box.querySelector("#off-msg"), sent = false, closed = 0;
+      var f = box.querySelector("#off-form"), msg = box.querySelector("#off-msg"), sent = false, closed = 0, sig = signWire(box);
       var say = function (t) { msg.hidden = !t; msg.textContent = t || ""; };
       var count = function () {
         var c = countDays(f.from.value, f.to.value);
@@ -442,6 +482,7 @@
           outs.push({ x: x, t: t });
         });
         if (bad) return say(bad);
+        if (!sig()) return say("Please sign first.");
         say(""); sent = true;
         var btn = f.querySelector("button[type=submit]"), ref = db().collection("leaves").doc();
         btn.disabled = true;
@@ -457,7 +498,7 @@
           return upload(L.ph.slice(), u.uid, function (t) { btn.textContent = t; });
         }).then(function (o) {
           return ref.set(A.S.clean({ ownerUid: u.uid, ownerName: u.name || "", employeeId: u.employeeId || "", type: type, from: from, to: to, days: c.work, calDays: c.cal,
-            reason: note, place: away("place"), awayPhone: away("awayPhone"), photoIds: o.photoIds, files: o.files, status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", createdAt: now(),
+            reason: note, place: away("place"), awayPhone: away("awayPhone"), photoIds: o.photoIds, files: o.files, status: "approved", byOffice: true, decidedBy: me.name || "", decidedByUid: me.uid, decidedAt: now(), decisionNote: "", decidedSig: sig(), homeWh: whSnap(u).homeWh, homeWhName: whSnap(u).homeWhName, createdAt: now(),
             history: [{ what: A.canPeople() ? "Leave given by EZ Management" : "Leave given", by: me.name || "", at: now(), note: note }] }));
         }).then(function () {
           if (A.ping) A.ping([u.uid], { title: "🌴 You are marked off", body: kind({ type: type }) + " · " + A.fmtDate(from) + (to !== from ? " to " + A.fmtDate(to) : ""), href: "#/leave" });
@@ -476,32 +517,69 @@
     var u = user();
     A.sheet('<h2 style="margin:0 0 10px">' + (d === "approved" ? "Approve" : "Reject") + " " + e(x.ownerName) + "'s " + e(x.type.toLowerCase()) + (x.extOf ? " leave extension</h2>" : " leave</h2>") +
       '<p class="sub">' + e(range(x)) + " · " + x.days + " working days</p>" +
-      '<div class="field"><label for="f-lnote">' + (d === "rejected" ? "Reason (the staff member sees this)" : "Note (optional)") + '</label><textarea id="f-lnote"></textarea></div>' +
-      '<div id="ld-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (d === "approved" ? "primary" : "bad") + '" id="ld-go">' + (d === "approved" ? "Approve" : "Reject") + "</button></div>", function (box, close) {
+      '<div class="field"><label for="f-lnote">' + (d === "rejected" ? "Reason (the staff member sees this)" : "Note (optional)") + '</label><textarea id="f-lnote"></textarea></div>' + (d === "approved" ? signHtml() : "") +
+      '<div id="ld-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (d === "approved" ? "primary" : "bad") + '" id="ld-go">' + (d === "approved" ? "Approve and sign" : "Reject") + "</button></div>", function (box, close) {
+      var sig = d === "approved" ? signWire(box) : null, go = false;
       box.querySelector("#ld-go").addEventListener("click", function () {
         var note = box.querySelector("#f-lnote").value.trim();
         if (d === "rejected" && !note) { var m = box.querySelector("#ld-msg"); m.hidden = false; m.textContent = "Please write the reason."; return; }
-        db().collection("leaves").doc(x.id).update({ status: d, decidedBy: u.name, decidedByUid: u.uid, decidedAt: now(), decisionNote: note, updatedAt: now(),
-          history: (x.history || []).concat([{ what: d === "approved" ? "Approved" : "Rejected", by: u.name, at: now(), note: note }]) })
+        if (sig && !sig()) { var m2 = box.querySelector("#ld-msg"); m2.hidden = false; m2.textContent = "Please sign first."; return; }
+        if (go) return;
+        go = true;
+        var snap = whSnap(userOf(x)), more = sig ? { decidedSig: sig(), homeWh: snap.homeWh, homeWhName: snap.homeWhName } : {};
+        db().collection("leaves").doc(x.id).update(Object.assign(more, { status: d, decidedBy: u.name, decidedByUid: u.uid, decidedAt: now(), decisionNote: note, updatedAt: now(),
+          history: (x.history || []).concat([{ what: d === "approved" ? "Final approval and signature" : "Rejected", by: u.name, at: now(), note: note }]) }))
           .then(function () {
             if (A.ping) A.ping([x.ownerUid], { title: "Your " + x.type.toLowerCase() + (x.extOf ? " leave extension was " : " leave was ") + d, body: (A.fmtDate(x.from) + " to " + A.fmtDate(x.to)) + (note ? " · " + note : ""), href: "#/leave/x/" + x.id });
             close(); A.toast(d === "approved" ? "Leave approved" : "Leave rejected");
-          }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+          }).catch(function (er) { go = false; A.toast(A.S.friendly(er).message); });
       });
     });
   }
+  // ---- 8.9.177 #/leave/wh (EZ Management): who signs in each warehouse, and each person's fixed warehouse
+  function people() { return (A.st.users || []).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); }); }
+  function viewWh() {
+    if (!A.canPeople()) return back("#/leave", "Leave") + '<div class="card empty"><b>Only EZ Management</b></div>';
+    var staff = people().filter(function (u) { return u.mainOwner !== true; });
+    return back("#/leave", "Leave") + "<h1>🏢 Staff warehouses and who signs</h1>" +
+      '<p class="sub">The people you choose for a warehouse give the final approval and sign the leave of the staff fixed there. You can always sign too.</p>' +
+      '<div class="section-title"><h2>1. Who signs</h2></div><div class="card flush list">' + whList().map(function (w) {
+        var l = ((L.cfg.mgr || {})[w.id] || []).map(mgrName).filter(Boolean);
+        return '<div class="item"><div class="main"><b>' + e(w.name) + "</b><span>" + (l.length ? "✍️ " + e(l.join(", ")) : "Nobody chosen: any manager can sign") + '</span></div><div class="side"><button class="btn small" data-la="mgr" data-wh="' + e(w.id) + '">Choose</button></div></div>';
+      }).join("") + '</div><div class="section-title"><h2>2. Staff and their warehouse</h2></div><p class="sub" style="font-size:13px">Not fixed: any manager can approve and sign.</p><div class="card flush list">' + staff.map(function (u) {
+        return '<div class="item"><div class="main"><b>' + e(u.name) + "</b><span>Signed by: " + e(signers(u)) + '</span></div><div class="side"><select data-nosearch data-lv-wh="' + e(u.uid) + '" aria-label="Warehouse of ' + e(u.name) + '" style="max-width:150px"><option value="">Not fixed</option>' +
+          whList().map(function (w) { return '<option value="' + e(w.id) + '"' + (u.homeWh === w.id ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("") + "</select></div></div>";
+      }).join("") + "</div>";
+  }
+  function pickMgrs(wh) {
+    if (!A.canPeople()) return;
+    var on = (L.cfg.mgr || {})[wh] || [], list = people().filter(function (u) { return !A.isOwnerUid(u.uid) && u.mainOwner !== true && ["supervisor", "manager", "admin"].indexOf(u.role) >= 0; });
+    A.sheet('<h2 style="margin:0 0 6px">✍️ Who signs for ' + e(whNm(wh)) + '?</h2><p class="sub">Supervisors, managers and admins. Choose one or more.</p><div class="stack" style="gap:8px">' + list.map(function (u) {
+      return '<label class="fuel-tog"><input type="checkbox" value="' + e(u.uid) + '"' + (on.indexOf(u.uid) >= 0 ? " checked" : "") + "> " + e(u.name) + " · " + e(u.role) + "</label>"; }).join("") +
+      '</div><div class="btn-row" style="margin-top:14px"><button class="btn" data-close>Cancel</button><button class="btn primary" id="lm-go">Save</button></div>', function (box, close) {
+      box.querySelector("#lm-go").addEventListener("click", function () {
+        var b = this, ids = Array.prototype.map.call(box.querySelectorAll("input:checked"), function (i) { return i.value; }), mgr = {}, names = {};
+        mgr[wh] = ids;
+        ids.forEach(function (id) { names[id] = mgrName(id); });
+        b.disabled = true;
+        db().collection("settings").doc("leavecfg").set({ mgr: mgr, names: names, at: now(), by: user().name || "", byUid: user().uid }, { merge: true })
+          .then(function () { close(); A.toast("Saved"); }).catch(function (er) { b.disabled = false; A.toast(A.S.friendly(er).message); });
+      });
+    });
+  }
+
   function pdf(x, share) {
     var owner = (A.st.users || []).filter(function (u) { return u.uid === x.ownerUid; })[0] || user();
     var b = balance(owner, yearOf(x));
     try {
-      var blob = A.P.buildLeave(x, { department: owner.department, balance: b, kind: kind(x), until: x.status === "approved" && endOf(x) > x.to ? endOf(x) : "", back: x.status === "approved" ? backOn(x) : "" }, A.C).output("blob"), name = "Leave " + x.ownerName + " " + x.from + ".pdf";
+      var blob = A.P.buildLeave(x, { department: owner.department, balance: b, wh: whOf(x), kind: kind(x), until: x.status === "approved" && endOf(x) > x.to ? endOf(x) : "", back: x.status === "approved" ? backOn(x) : "" }, A.C).output("blob"), name = "Leave " + x.ownerName + " " + x.from + ".pdf";
       if (share) A.shareFile(blob, name, "Leave · " + x.ownerName); else A.saveFile(blob, name);
     } catch (er) { A.toast("Couldn't make the PDF: " + er.message); }
   }
   function csv() {
-    var rows = [["Name", "Employee ID", "Type", "From", "To", "Working days", "Calendar days", "Status", "Decided by", "Reason", "Note", "Extension", "Travelling to", "Phone there"]];
+    var rows = [["Name", "Employee ID", "Type", "From", "To", "Working days", "Calendar days", "Status", "Decided by", "Reason", "Note", "Extension", "Travelling to", "Phone there", "Warehouse"]];
     L.list.slice().sort(function (a, c) { return a.from.localeCompare(c.from); }).forEach(function (x) {
-      rows.push([x.ownerName, x.employeeId || "", x.type, x.from, x.to, x.days, x.calDays, x.status, x.decidedBy || "", x.reason || "", x.decisionNote || "", x.extOf ? "Yes" : "", x.place || "", x.awayPhone || ""]);
+      rows.push([x.ownerName, x.employeeId || "", x.type, x.from, x.to, x.days, x.calDays, x.status, x.decidedBy || "", x.reason || "", x.decisionNote || "", x.extOf ? "Yes" : "", x.place || "", x.awayPhone || "", whOf(x)]);
     });
     A.saveFile(new Blob(["﻿" + rows.map(A.csvLine).join("\r\n")], { type: "text/csv" }), "Leave " + A.today() + ".csv");
   }
@@ -512,6 +590,7 @@
     var a = el.getAttribute("data-la"), x = findL(el.getAttribute("data-id"));
     if ((a === "cancel" || a === "del") && x && x.status === "approved" && laterExt(x)) { A.toast("This leave has an extension (" + range(laterExt(x)) + "). Cancel the extension first."); return; }
     if (a === "extend" && x) extend(x);
+    else if (a === "mgr") pickMgrs(el.getAttribute("data-wh"));
     else if (a === "put") putOff(el.getAttribute("data-uid") || "");
     else if (a === "tab") { L.tab = el.getAttribute("data-v"); A.route(); }
     else if (a === "ph-del") { L.ph.splice(Number(el.getAttribute("data-i")), 1); drawPhotos(); }
@@ -549,6 +628,9 @@
       if (t.name === "from") { var to = t.form.to; if (!to.value || to.value < t.value) to.value = t.value; }
       updateCount();
     }
+    if (A && t.getAttribute && t.getAttribute("data-lv-wh")) {
+      A.S.setUser(t.getAttribute("data-lv-wh"), { homeWh: t.value }).then(function () { A.toast("Saved"); }).catch(function (er) { A.toast(er.message); A.route(); });
+    }
     if (t.getAttribute && t.getAttribute("data-l-file") && t.files && t.files.length) {
       if (L.ph.length + t.files.length > MAX_DOCS) A.toast("Up to " + MAX_DOCS + " documents");
       Array.prototype.slice.call(t.files).slice(0, Math.max(0, MAX_DOCS - L.ph.length)).reduce(function (ch, f) {
@@ -577,6 +659,7 @@
       leave: function (parts) {
         A = window.EZApp;
         if (parts[1] === "new") return viewForm();
+        if (parts[1] === "wh") return viewWh();
         if (parts[1] === "x") return viewOne(parts[2]);
         return viewLeave();
       }
@@ -618,6 +701,7 @@
       A = window.EZApp;
       L.list = [];
       L.loaded = false;
+      add(db().collection("settings").doc("leavecfg").onSnapshot(function (d) { L.cfg = d.exists ? d.data() : {}; A.refresh(); }, function () {}));
       var q = isOffice() ? db().collection("leaves") : db().collection("leaves").where("ownerUid", "==", user().uid);
       add(q.onSnapshot(function (s) {
         L.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });

@@ -2111,7 +2111,7 @@
         row("Nationality", esc(u.nationality || "")) + row("Vehicle", esc(u.vehicle || "")) + row("Shift", u.uid ? esc(shiftLabel(shiftOf(u))) : "") +
         row("Leave days a year", u.leaveDays != null ? esc(String(u.leaveDays)) : "") + row("Access", esc(ticks)) +
         row("Joined", u.createdAt ? esc(fmtDate(dateOf(u.createdAt))) : "") + row("Allowed by", esc(u.allowedBy || "")) +
-        (u.mgmt ? row("Signed up as", "Management / CEO") : "") + row("Job title", esc(u.jobTitle || "")) + (u.joinedOn ? row("Joining date", esc(fmtDate(u.joinedOn))) : "") + "</div>" +
+        (u.mgmt ? row("Signed up as", "Management / CEO") : "") + row("Job title", esc(u.jobTitle || "")) + (u.homeWh ? row("Fixed warehouse", esc(whName(u.homeWh))) : "") + (u.joinedOn ? row("Joining date", esc(fmtDate(u.joinedOn))) : "") + "</div>" +
         (st.staffNotes && st.staffNotes[uid] ? '<p style="margin:12px 0 0;white-space:pre-wrap"><span class="sub" style="margin:0">Office notes: </span>' + esc(st.staffNotes[uid]) + "</p>" : "") + "</div>" +
       '<div class="section-title"><h2>Emergency contact</h2></div><div class="card">' +
         (u.emergencyPhone || u.emergencyName ? '<div class="staff-phone"><b>' + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone || "") + "</b>" + contactBtns(u.emergencyPhone) + "</div>" : '<span class="sub">Not added yet</span>') + "</div>" +
@@ -3871,7 +3871,7 @@
         (here.length ? here.map(function (e) {
           var ln = locNote(e.warehouse, e.inLoc);
           return '<div class="who"><div><b>' + esc(e.staffName) + "</b><span>" + sinceTxt(e) + (e.inLoc && e.inLoc.qr ? ' · <i class="qi">' + ICON.qr + "</i>QR" : "") + (e.source === "supervisor" ? " · ✍ by " + esc(e.editedBy || "office") : ln.warn ? ' · <em class="warnline">⚠ ' + esc(ln.text) + "</em>" : "") + "</span></div>" +
-            (e.ownerUid !== st.user.uid ? '<div class="row" style="gap:6px;flex:none">' + (window.EZLeave && EZLeave.canPut() && dateOf(e.inAt) !== today() ? '<button class="btn small" data-la="put" data-uid="' + esc(e.ownerUid) + '">🌴 Off</button>' : "") +
+            (e.ownerUid !== st.user.uid ? '<div class="row" style="gap:6px;flex:none">' + (window.EZLeave && EZLeave.canPut(e.ownerUid) && dateOf(e.inAt) !== today() ? '<button class="btn small" data-la="put" data-uid="' + esc(e.ownerUid) + '">🌴 Off</button>' : "") +
               '<button class="btn small" data-act="entry-edit" data-id="' + esc(e.id) + '">Edit</button></div>' : "") + "</div>";
         }).join("") : '<div class="sub" style="margin:6px 0 0;font-size:13px">Nobody clocked in</div>') + "</div>";
     });

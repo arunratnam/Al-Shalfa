@@ -67,8 +67,8 @@ service cloud.firestore {
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo']))
-        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo']))
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo', 'homeWh']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo', 'homeWh']))
         // second owners can't change the main owner's account
         || (isOwner() && !(ownerSet() && ownerDoc().uid == uid && request.auth.uid != uid))
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
@@ -161,7 +161,8 @@ service cloud.firestore {
     match /settings/{doc} {
       allow read: if active();
       // 8.7.9: App settings (settings/appcfg) – only the main owner (8.7.10: not the second owners); 9.0 company stamp (settings/stamp) too
-      allow write: if (!(doc in ['appcfg', 'stamp']) && isAdmin()) || (doc in ['appcfg', 'stamp'] && isMainOwner());
+      // 8.9.177 settings/leavecfg = who signs leave in each warehouse: EZ Management only
+      allow write: if (!(doc in ['appcfg', 'stamp', 'leavecfg']) && isAdmin()) || (doc == 'leavecfg' && isOwner()) || (doc in ['appcfg', 'stamp'] && isMainOwner());
     }
 
     // ---- salaries: only the owner, the CEO and HR see them; HR and the owner set them (before an owner is set: every admin) ----
@@ -497,20 +498,28 @@ service cloud.firestore {
 
     // ---- leave requests: approved by supervisors and above, never their own ----
     match /leaves/{id} {
+      // 8.9.177 who gives the final approval (never your own; an admin's leave only EZ Management): the people chosen for the person's fixed
+      // warehouse (settings/leavecfg.mgr); not fixed or nobody chosen there = any manager / admin; EZ Management always
+      function lvU(u) { return get(/databases/$(database)/documents/users/$(u)).data; }
+      function lvMgr(w) { return w != '' && exists(/databases/$(database)/documents/settings/leavecfg)
+        ? get(/databases/$(database)/documents/settings/leavecfg).data.get('mgr', {}).get(w, []) : []; }
+      function lvOk(u) { return isOffice() && u != request.auth.uid && (isOwner() || (lvU(u).get('role', 'driver') != 'admin'
+        && (lvMgr(lvU(u).get('homeWh', '')).size() > 0 ? request.auth.uid in lvMgr(lvU(u).get('homeWh', '')) : canApprove()))); }
+      function lvSig() { return request.resource.data.get('decidedSig', '') is string && request.resource.data.get('decidedSig', '').size() > 100; }
       allow read: if mine(resource.data) || isOffice();
       allow create: if mine(request.resource.data) && request.resource.data.status == 'pending'
         && request.resource.data.from is string && request.resource.data.to is string && request.resource.data.from <= request.resource.data.to
-        && !request.resource.data.keys().hasAny(['decidedBy', 'decidedByUid', 'decidedAt']);
+        && !request.resource.data.keys().hasAny(['decidedBy', 'decidedByUid', 'decidedAt', 'decidedSig']);
       // 8.9.167: EZ Management puts someone else off for a time – approved at once, in their own name
-      // 8.9.176: managers and admins too, but never for an admin (that stays with EZ Management)
-      allow create: if (isOwner() || (canApprove() && get(/databases/$(database)/documents/users/$(request.resource.data.ownerUid)).data.get('role', 'driver') != 'admin')) && request.resource.data.ownerUid is string && request.resource.data.ownerUid != request.auth.uid
+      // 8.9.177: and whoever signs for the person's warehouse (lvOk), always with a signature
+      allow create: if lvOk(request.resource.data.ownerUid) && lvSig() && request.resource.data.ownerUid is string && request.resource.data.ownerUid != request.auth.uid
         && request.resource.data.status == 'approved' && request.resource.data.byOffice == true && request.resource.data.decidedByUid == request.auth.uid
         && request.resource.data.from is string && request.resource.data.to is string && request.resource.data.from <= request.resource.data.to;
       // the person cancels while it waits; the office decides (not on their own), and managers / the admin can cancel approved leave
       allow update: if (mine(resource.data) && was('pending') && now('cancelled') && changes().hasOnly(['status', 'history', 'updatedAt']))
-        || (isOffice() && resource.data.ownerUid != request.auth.uid
+        || (lvOk(resource.data.ownerUid)
           && !changes().hasAny(['ownerUid', 'from', 'to', 'days', 'type'])
-          && ((was('pending') && (now('approved') || now('rejected'))) || (canApprove() && was('approved') && now('cancelled'))))
+          && ((was('pending') && ((now('approved') && lvSig() && request.resource.data.decidedByUid == request.auth.uid) || now('rejected'))) || (was('approved') && now('cancelled'))))
         // 8.9.171: a certificate added later (photos / PDFs); only EZ Management can take one away
         || (isOffice() && resource.data.ownerUid != request.auth.uid && (was('pending') || was('approved'))
           && changes().hasOnly(['photoIds', 'files', 'history', 'updatedAt'])
