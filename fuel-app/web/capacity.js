@@ -37,7 +37,7 @@
   }
 
   /** rows per warehouse: [{cid, name, start, startDate, since, now, sqm, typed}] */
-  function compute() {
+  function compute(all) {
     var st = D().start || {}, by = {}, names = {};
     custList().forEach(function (c) { names[c.id] = c.name; });
     function row(cid, wh) {
@@ -52,6 +52,9 @@
       if (!r.name && b.custName) r.name = b.custName;
       r.app += num(b.cbm);
       r.ev = r.ev.concat(b.ev || []);
+      // 8.9.183: a batch that left completely with less (or more) CBM than it came in with is 0 in the stock – the history follows that
+      var left = (b.ev || []).reduce(function (t, v) { return t + (v.type === "in" || v.type === "mvin" ? 1 : -1) * num(v.cbm); }, 0) - num(b.cbm);
+      if (Math.abs(left) > 0.0005) (r.fix = r.fix || []).push({ date: b.last || "", c: left });
     });
     Object.keys(st).forEach(function (k) { var p = k.split("|"); var r = row(p[0], p.slice(1).join("|")); if (!r.name) r.name = st[k].name || ""; });
     var out = {};
@@ -70,7 +73,7 @@
         } else { r.now = r.app; r.sqm = 0; r.typed = false; }
         if (Math.abs(r.now) < 0.0005) r.now = 0;
         return r;
-      }).filter(function (r) { return r.typed || Math.abs(r.now) > 0.0005; })
+      }).filter(function (r) { return all || r.typed || Math.abs(r.now) > 0.0005; })
         .sort(function (a, b) { return b.now - a.now || (a.name || "").localeCompare(b.name || ""); });
     });
     return out;
@@ -398,7 +401,21 @@
   }
   window.EZCapTabs = tabs;
   // 8.9.135 business dashboard: free CBM per warehouse (null until the capacity doc and the stock are loaded)
-  window.EZCap = { summary: function () {
+  /** 8.9.183 warehouse dashboard: CBM held by all customers at the end of each date (start CBM, shipments typed by date, goods notes, moves) */
+  function heldOn(dates) {
+    var rows = compute(true);
+    return dates.map(function (d) {
+      var t = 0;
+      Object.keys(rows).forEach(function (wh) { rows[wh].forEach(function (r) {
+        var sd = r.typed ? r.s.date || "" : "";
+        if (r.typed) { if (d < sd) return; t += num(r.s.cbm); (r.s.adds || []).forEach(function (x) { if ((x.date || "") <= d) t += num(x.cbm); }); }
+        r.ev.forEach(function (v) { var y = v.date || ""; if (y <= d && (!r.typed || y > sd)) t += (v.type === "in" || v.type === "mvin" ? 1 : -1) * num(v.cbm); });
+        if (!r.typed) (r.fix || []).forEach(function (x) { if (x.date <= d) t -= x.c; });
+      }); });
+      return Math.max(0, Math.round(t * 1000) / 1000);
+    });
+  }
+  window.EZCap = { heldOn: function (d) { A = window.EZApp; return own() && K.doc && K.stock ? heldOn(d) : null; }, summary: function () {
     A = window.EZApp; if (!own()) return null; watch(); loadStock();
     if (!K.doc || !K.stock) return null;
     if (window.EZBill && EZBill.watch) { try { EZBill.watch(); } catch (x) {} if (EZBill.loaded && !EZBill.loaded()) return null; } // 8.9.147: price cards say how each customer is charged
@@ -428,6 +445,12 @@
       r.shelves = r.lkN || held;
       if (m === "sqm") { r.unit = "sqm"; if (q > 0 && one) r.sqm = q; }
       else if (m === "shelf") { r.unit = "shelf"; if (q > 0 && one) r.shelves = q; }
+      else if (m === "fix") { // 8.9.183 containers / locations / fixed space
+        var us = B.units(c), u0 = us[0] || { u: "cbm" };
+        r.unit = u0.u === "loc" ? "shelf" : u0.u;
+        if (one && u0.n) { if (r.unit === "sqm") r.sqm = u0.n; else if (r.unit === "shelf") r.shelves = u0.n; }
+        r.cont = u0.t || "";
+      }
       else if (m) r.unit = "cbm";
       else r.unit = (l && l.sqm) || r.sqm > 0 ? "sqm" : l && l.n ? "shelf" : "cbm";
       r.src = m ? "card" : l ? "lock" : "";

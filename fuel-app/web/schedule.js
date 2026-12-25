@@ -1196,7 +1196,7 @@
         if (!O.loaded) return null;
         var l = O.list.filter(function (o) { return String(o.date || "").slice(0, 7) === ym && o.status !== "cancelled"; }), k = weekKpis(l.filter(function (o) { return o.type !== "visit"; }));
         var c = function (f) { return l.filter(f).length; };
-        return { n: l.length, inN: c(function (o) { return o.type === "in"; }), outN: c(function (o) { return o.type === "out"; }), visit: c(function (o) { return o.type === "visit"; }),
+        return { n: l.length, inN: c(function (o) { return o.type === "in"; }), outN: c(function (o) { return o.type === "out"; }), visit: c(function (o) { return o.type === "visit"; }), working: c(function (o) { return (o.status === "arrived" || o.status === "working") && !late(o); }), lateM: l.filter(late).length,
           done: c(function (o) { return o.status === "done"; }), late: O.list.filter(late).length, onTime: k.onTime, avgTurn: k.avgTurn };
       } };
       A = window.EZApp;

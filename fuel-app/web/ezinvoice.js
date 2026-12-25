@@ -116,7 +116,9 @@
   function draftFrom(cid, ym, r) {
     var c = cust(cid) || {}, cd = window.EZBill.card(cid), prev = list().filter(function (v) { return v.customerId === cid && v.status !== "cancelled"; })[0] || {};
     var today = A.today(), m = cd.method;
-    var vol = m === "sqm" ? num(cd.qty) + " SQM" : m === "shelf" ? num(cd.qty) + " SHELVES" : k3(r.cbm.close) + " CBM";
+    var vol = m === "sqm" ? num(cd.qty) + " SQM" : m === "shelf" ? num(cd.qty) + " SHELVES" : m === "fix" ? "" : k3(r.cbm.close) + " CBM";
+    // 8.9.183: containers / SQM / shelves / locations of the price card
+    window.EZBill.units(cid).forEach(function (x, i) { if (x.n == null || (i === 0 && (m === "sqm" || m === "shelf"))) return; vol += (vol ? " + " : "") + (x.u === "cont" ? x.t : x.n + (x.u === "sqm" ? " SQM" : x.u === "shelf" ? " SHELVES" : " LOCATIONS")).toUpperCase().replace(/×/g, "X"); });
     return {
       customerId: cid, ym: ym, wh: prev.wh || "", toName: String(c.name || "").toUpperCase(), toAddr: String(prev.toAddr || c.address || "").toUpperCase(),
       date: today, d3: prev.d3 || "due", due: addDays(today, cd.payDays || 30), svc: prev.svc || "", orderNo: prev.orderNo || "", contact: String(prev.contact || c.contact || "").toUpperCase(),

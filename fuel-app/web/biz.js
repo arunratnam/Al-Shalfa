@@ -118,9 +118,13 @@
     // 8.9.141 space (CBM + SQM) straight from Warehouse capacity
     var sp = null;
     if (cap) {
-      sp = { total: 0, used: 0, res: 0, un: 0, free: 0, sqm: 0, sqmUsed: 0, sqmCu: 0, sqmBk: 0, cust: 0, shLocs: 0, shOcc: 0, shAv: 0, shLk: 0, nC: 0, nS: 0, nH: 0, shCu: 0 };
+      sp = { total: 0, used: 0, res: 0, un: 0, free: 0, sqm: 0, sqmUsed: 0, sqmCu: 0, sqmBk: 0, cust: 0, shLocs: 0, shOcc: 0, shAv: 0, shLk: 0, nC: 0, nS: 0, nH: 0, nK: 0, shCu: 0 };
       cap.forEach(function (c) { sp.shLocs += num(c.shLocs); sp.shOcc += num(c.shOcc); sp.shAv += num(c.shAv); sp.shLk += num(c.shLk);
-        (c.custs || []).forEach(function (x) { if (x.unit === "sqm") sp.nS++; else if (x.unit === "shelf") { sp.nH++; sp.shCu += num(x.shelves); } else sp.nC++; }); sp.used += num(c.used); sp.sqm += num(c.sqm); sp.sqmUsed += num(c.sqmUsed) + num(c.sqmBk); sp.sqmCu += num(c.sqmUsed); sp.sqmBk += num(c.sqmBk); sp.cust += num(c.cust); if (c.setup) { sp.total += num(c.total); sp.res += num(c.res); sp.un += num(c.un); sp.free += num(c.avail); } });
+        (c.custs || []).forEach(function (x) { if (x.unit === "sqm") sp.nS++; else if (x.unit === "shelf") { sp.nH++; sp.shCu += num(x.shelves); } else if (x.unit === "cont") sp.nK++; else sp.nC++; }); sp.used += num(c.used); sp.sqm += num(c.sqm); sp.sqmUsed += num(c.sqmUsed) + num(c.sqmBk); sp.sqmCu += num(c.sqmUsed); sp.sqmBk += num(c.sqmBk); sp.cust += num(c.cust); if (c.setup) { sp.total += num(c.total); sp.res += num(c.res); sp.un += num(c.un); sp.free += num(c.avail); } });
+      // 8.9.183: container customers without any goods note are not in the capacity lists
+      if (window.EZBill && EZBill.units) { var inCap = {}, act = {}; cap.forEach(function (c) { (c.custs || []).forEach(function (x) { inCap[x.cid] = 1; }); });
+        ((window.EZWh && EZWh.customers && EZWh.customers()) || []).forEach(function (c) { act[c.id] = 1; });
+        EZBill.cards().forEach(function (id) { if (!inCap[id] && act[id] && EZBill.units(id).some(function (u) { return u.u === "cont"; })) sp.nK++; }); }
       Object.keys(sp).forEach(function (k) { sp[k] = r3(sp[k]); });
       sp.pct = sp.total > 0 ? Math.round((sp.total - sp.free) / sp.total * 1000) / 10 : null;
     }
@@ -378,7 +382,7 @@
     var p = S && S.space, W = whs(), u = unit(), sq = u === "sqm", sh = u === "shelf";
     var t = function (l, v, sub, cls) { return '<div class="bz-sp' + (cls ? " " + cls : "") + '"><small>' + l + "</small><b>" + v + "</b><em>" + (sub || "&nbsp;") + "</em></div>"; };
     var h = '<div class="bz-spt"><span>📦 SPACE <i>from Warehouse capacity</i></span><span class="bz-unit"><button type="button" data-bzu="cbm" class="' + (sq || sh ? "" : "on") + '">📦 CBM</button><button type="button" data-bzu="sqm" class="' + (sq ? "on" : "") + '">⬛ SQM</button><button type="button" data-bzu="shelf" class="' + (sh ? "on" : "") + '">🗄 Shelves</button></span></div>' +
-      (p && p.nC != null ? '<div class="bz-chg">Charged by: <b>📦 CBM ' + p.nC + "</b> · <b>⬛ SQM " + p.nS + "</b> · <b>🗄 Shelves " + p.nH + "</b> customers</div>" : "") + '<div class="bz-sps">';
+      (p && p.nC != null ? '<div class="bz-chg">Charged by: <b>📦 CBM ' + p.nC + "</b> · <b>⬛ SQM " + p.nS + "</b> · <b>🗄 Shelves " + p.nH + "</b>" + (p.nK ? " · <b>🚛 Containers " + p.nK + "</b>" : "") + " customers</div>" : "") + '<div class="bz-sps">';
     if (sh) {
       var hasSh = p && num(p.shLocs) > 0;
       h += t("Total", p ? (hasSh ? k0(p.shLocs) : "–") : "…", "shelves") + t("Customers", p ? k0(p.shCu || 0) : "…", "charged", "oc") +
@@ -416,7 +420,7 @@
         .sort(function (a, b) { return sh ? num(b.shelves) - num(a.shelves) : sq ? b.sqm - a.sqm : b.cbm - a.cbm; });
       var val = function (c) {
         var main = sh ? k0(c.shelves) + " shelves" : sq ? k0(c.sqm) + " SQM" : k3(c.cbm) + " CBM", tag = "";
-        if (!sh && !sq && un(c) !== "cbm") tag = '<em class="bz-ut">' + (un(c) === "sqm" ? "⬛ " + k0(c.sqm) + " SQM" : "🗄 " + k0(c.shelves) + " shelves") + "</em>";
+        if (!sh && !sq && un(c) !== "cbm") tag = '<em class="bz-ut">' + (un(c) === "cont" ? "🚛 Containers" : un(c) === "sqm" ? "⬛ " + k0(c.sqm) + " SQM" : "🗄 " + k0(c.shelves) + " shelves") + "</em>";
         if ((sh || sq) && c.cbm > 0.0005) tag = '<em class="bz-ut">' + k3(c.cbm) + " CBM</em>";
         return "<b>" + main + "</b>" + tag;
       };

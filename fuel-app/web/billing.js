@@ -16,6 +16,9 @@
  *   on that date when goods were there before the app; then + IN − OUT after it), payDays (30), note,
  *   ex {ym: [{n, q, r}]} extra charges of a month (offloading, handling, inventory, after hours …),
  *   inv {ym: amount} the amount on our real invoice – the page shows the difference (the check),
+ *   more [{k c20|c40|c40hc|c45|sqm|shelf|loc, q, r, per month|week|day, from, to}] 8.9.183: fixed space charged next to (or, method "fix",
+ *   instead of) the CBM charge – containers, SQM, shelves, locations; from / to optional: only the days inside them are charged
+ *   svc "" | "2pl" | "3pl" (a label only, no effect on the amount)
  *   older fields daily / weekly (7.13 storage invoices) are read as day / week cards.
  */
 (function () {
@@ -29,8 +32,20 @@
     ["ship", "CBM per week · each shipment", "KD per CBM a week"],
     ["month", "CBM per month", "KD per CBM a month"],
     ["sqm", "SQM per month", "KD per SQM a month"],
-    ["shelf", "Shelf per month", "KD per shelf a month"]
+    ["shelf", "Shelf per month", "KD per shelf a month"],
+    ["fix", "Containers / locations / fixed space", "KD"]
   ];
+  // 8.9.183 (owner: "some by SQM, some shelves, some location, container – all categories"): fixed space lines of a price card
+  var KINDS = [["c20", "20 ft container", "cont"], ["c40", "40 ft container", "cont"], ["c40hc", "40 ft HC container", "cont"], ["c45", "45 ft container", "cont"], ["sqm", "SQM", "sqm"], ["shelf", "Shelf", "shelf"], ["loc", "Location", "loc"]];
+  var PERS = [["month", "a month"], ["week", "a week"], ["day", "a day"]];
+  var SVC = { "2pl": "2PL", "3pl": "3PL" };
+  function kindOf(k) { return KINDS.filter(function (x) { return x[0] === k; })[0] || ["", "Space", "loc"]; }
+  function perTxt(p) { return (PERS.filter(function (x) { return x[0] === p; })[0] || PERS[0])[1]; }
+  /** "3 × 40 ft container", "120 SQM", "12 shelves" */
+  function moreQty(x) { var n = num(x.q), k = kindOf(x.k); return k[2] === "cont" ? n + " × " + k[1] : k[2] === "sqm" ? n + " SQM" : n + " " + (k[2] === "shelf" ? (n === 1 ? "shelf" : "shelves") : n === 1 ? "location" : "locations"); }
+  function moreOf(c) { return Array.isArray(c.more) ? c.more.filter(function (x) { return x && num(x.q) > 0 && num(x.r) > 0; }) : []; }
+  function moreTxt(x) { return moreQty(x) + " × " + k3(x.r) + " KD " + perTxt(x.per) + (x.from || x.to ? " (" + (x.from ? "from " + dmy(x.from) : "") + (x.from && x.to ? " " : "") + (x.to ? "until " + dmy(x.to) : "") + ")" : ""); }
+  function daysN(a, b) { return Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5) + 1; }
   var BASIS = [["end", "Last day of the period"], ["max", "Highest day"], ["avg", "Daily average"]];
   var EXTRAS = [["Offloading 40 ft container", 55], ["Offloading 20 ft container", 35], ["Offloading half lorry", 15], ["Outbound handling", 0], ["Inventory charges", 0], ["After hours (per hour)", 25], ["Other", 0]];
 
@@ -154,6 +169,18 @@
       lines.push({ desc: "STORAGE CHARGES " + dmy(p.from) + " TO " + dmy(p.to) + " - " + qq + " " + un, qty: qq, unit: un, rate: rate, amount: storage,
         iv: "STORAGE CHARGES\n" + dmy(p.from) + " TO " + dmy(p.to) + " - " + qq + " " + un.toUpperCase(), iq: qq, ir: rate, note: qq + " " + un + " × " + k3(rate) + " KD a month" });
     }
+    // 8.9.183 fixed space: containers, SQM, shelves, locations – by month / week / day, only for the days inside from / to
+    moreOf(card).forEach(function (x) {
+      var a = x.from && x.from > p.from ? x.from : p.from, b = x.to && x.to < p.to ? x.to : p.to;
+      if (a > b) return;
+      var n = daysN(a, b), all = daysN(p.from, p.to), rt = num(x.r), u, how;
+      if (x.per === "day") { u = r3(rt * n); how = n + " days × " + k3(rt); }
+      else if (x.per === "week") { var fw = Math.floor(n / 7), rs = n % 7, dr = r3(rt / 7); u = r3(fw * rt + rs * dr); how = fw + " weeks × " + k3(rt) + (rs ? " + " + rs + " days × " + k3(dr) : ""); }
+      else { u = n >= all ? rt : r3(rt * n / all); how = n >= all ? k3(rt) + " a month" : n + " of " + all + " days of " + k3(rt); }
+      var am3 = r3(num(x.q) * u); storage = r3(storage + am3);
+      lines.push({ desc: "STORAGE CHARGES " + dmy(a) + " TO " + dmy(b) + " - " + moreQty(x), qty: num(x.q), unit: kindOf(x.k)[1], rate: u, amount: am3,
+        iv: "STORAGE CHARGES\n" + dmy(a) + " TO " + dmy(b) + " - " + moreQty(x).toUpperCase().replace("×", "X"), iq: num(x.q), ir: u, note: moreQty(x) + " × " + k3(u) + " KD each (" + how + ")" });
+    });
     var min = 0;
     if (m && num(card.min) > storage + 1e-9) { min = r3(num(card.min) - storage); lines.push({ desc: "MINIMUM MONTHLY CHARGE (" + k3(card.min) + " KD)", qty: 1, unit: "", rate: min, amount: min, iv: "MINIMUM MONTHLY CHARGE (" + k3(card.min) + " KD)", iq: "", ir: "", note: "Storage " + k3(storage) + " KD is under the minimum " + k3(card.min) + " KD", min: true }); }
     var extras = 0;
@@ -173,7 +200,26 @@
   function custList() { return (window.EZWh && window.EZWh.customers && window.EZWh.customers()) || []; }
   function custName(id) { var c = custList().filter(function (x) { return x.id === id; })[0]; return c ? c.name : "(customer removed)"; }
   function card(cid) { return norm(B.cards[cid]); }
-  function hasCard(cid) { var c = card(cid); return !!c.method && num(c.rate) > 0; }
+  function hasCard(cid) { var c = card(cid); return !!c.method && (num(c.rate) > 0 && c.method !== "fix" || moreOf(c).length > 0); }
+  /** 8.9.183 how a customer is charged, in words: "CBM per month · 14.000 KD per CBM a month + 2 × 40 ft container × 90.000 KD a month" */
+  function cardText(cd) {
+    var a = [];
+    if (cd.method && cd.method !== "fix") a.push(mName(cd.method) + " · " + k3(cd.rate) + " " + unitOf(cd.method) + (cd.method === "sqm" || cd.method === "shelf" ? " × " + num(cd.qty) + (cd.method === "sqm" ? " SQM" : " shelves") : ""));
+    return a.concat(moreOf(cd).map(moreTxt)).join(" + ");
+  }
+  /** 8.9.183 what is charged now: [{u: cbm | sqm | shelf | loc | cont, n (null = the CBM held), t: text}] ([] = no price card) */
+  function units(cid) {
+    if (!hasCard(cid)) return [];
+    var cd = card(cid), td = (A || window.EZApp).today(), o = [], m = cd.method;
+    if (m === "sqm" || m === "shelf") o.push({ u: m, n: num(cd.qty) }); else if (m !== "fix") o.push({ u: "cbm", n: null });
+    moreOf(cd).forEach(function (x) {
+      if ((x.from && x.from > td) || (x.to && x.to < td)) return;
+      var u = kindOf(x.k)[2], h = o.filter(function (y) { return y.u === u; })[0];
+      if (!h) { h = { u: u, n: 0 }; o.push(h); }
+      h.n = r3(h.n + num(x.q)); if (u === "cont") h.t = (h.t ? h.t + " + " : "") + num(x.q) + " × " + kindOf(x.k)[1].replace(" container", "");
+    });
+    return o;
+  }
   function watch() {
     if (B.unsub || !can()) return;
     B.unsub = db().collection("storagerates").onSnapshot(function (s) {
@@ -186,15 +232,18 @@
     if (B.busy[cid] || (!force && s && Date.now() - s.at < 120000) || !window.EZInv || !window.EZInv.stockCust) return;
     B.busy[cid] = true;
     window.EZInv.stockCust(cid).then(function (bs) {
-      var ev = [];
+      var ev = [], real = 0;
       bs.forEach(function (b) {
+        real += num(b.cbm);
         (b.ev || []).forEach(function (v) {
           if (v.tr && !v.adj) return; // a move: off one place, on another – the customer's total stays
           var out = v.type === "out" || v.type === "mvout";
           ev.push({ d: v.date || "", c: (out ? -1 : 1) * num(v.cbm), t: v.adj ? "adj" : out ? "out" : "in", id: v.id || "", no: v.no || "" });
         });
       });
-      B.stock[cid] = { at: Date.now(), ev: ev }; B.busy[cid] = false; A.refresh();
+      // 8.9.183: pieces that left with less / more CBM than they came in with – the stock says 0 but the CBM sum keeps the rest
+      var off = r3(ev.reduce(function (t, v) { return t + num(v.c); }, 0) - real);
+      B.stock[cid] = { at: Date.now(), ev: ev, off: Math.abs(off) > 0.01 ? off : 0, real: r3(real) }; B.busy[cid] = false; A.refresh();
     }).catch(function (er) { B.busy[cid] = false; B.stock[cid] = { at: Date.now(), ev: [], err: (er && er.message) || "Could not read" }; A.refresh(); });
   }
   function result(cid, ym) {
@@ -234,7 +283,7 @@
       var r = result(c.id, B.ym), cd = card(c.id);
       if (!r) { wait++; return '<a class="item" href="#/bill/c/' + e(c.id) + '"><div class="main"><b>' + e(c.name) + "</b><span>" + e(mName(cd.method)) + ' · reading the goods notes…</span></div></a>'; }
       tot += r.total; if (r.inv !== null) { if (Math.abs(r.diff) < 0.0005) same++; else diff++; }
-      return '<a class="item" href="#/bill/c/' + e(c.id) + '"><div class="main"><b>' + e(c.name) + "</b><span>" + e(mName(cd.method)) + " · " + k3(cd.rate) + " " + e(unitOf(cd.method)) +
+      return '<a class="item" href="#/bill/c/' + e(c.id) + '"><div class="main"><b>' + e(c.name) + "</b><span>" + (SVC[cd.svc] ? SVC[cd.svc] + " · " : "") + e(cardText(cd)) +
         (num(cd.min) ? " · min " + k3(cd.min) : "") + " · " + e(dmy(r.period.from)) + " – " + e(dmy(r.period.to)) + "</span>" + chk(r) + '</div><div class="side"><b class="bl-amt">' + k3(r.total) + '</b><span class="sub" style="margin:0;font-size:12px">KD</span></div></a>';
     }).join("");
     h += '<div class="bl-kpis"><div><b>' + withC.length + "</b><span>price cards</span></div><div><b>" + k3(tot) + "</b><span>KD worked out" + (wait ? " (" + wait + " reading…)" : "") + "</span></div><div><b>" + same + " / " + (same + diff) + "</b><span>same as invoice</span></div></div>";
@@ -251,8 +300,7 @@
     var h = '<a class="link back-link" href="#/bill">← Billing check</a><div class="page-head"><h1>' + e(custName(cid)) + "</h1></div>";
     if (!B.loaded) return h + '<div class="card"><p class="sub">Loading…</p></div>';
     var cd = card(cid);
-    h += '<div class="card bl-card"><div class="bl-ch"><div><b>💳 Price card</b><span>' + (hasCard(cid) ? e(mName(cd.method)) + " · <b>" + k3(cd.rate) + "</b> " + e(unitOf(cd.method)) +
-      (cd.method === "sqm" || cd.method === "shelf" ? " × " + num(cd.qty) + (cd.method === "sqm" ? " SQM" : " shelves") : "") +
+    h += '<div class="card bl-card"><div class="bl-ch"><div><b>💳 Price card</b><span>' + (hasCard(cid) ? (SVC[cd.svc] ? "<b>" + SVC[cd.svc] + "</b> · " : "") + e(cardText(cd)) +
       (cd.method === "month" ? " · " + e((BASIS.filter(function (b) { return b[0] === (cd.basis || "end"); })[0] || BASIS[0])[1].toLowerCase()) : "") +
       (num(cd.min) ? " · minimum " + k3(cd.min) + " KD a month" : "") + " · billing " + (cd.billDay === 1 ? "calendar month" : "from day " + cd.billDay) + " · pay in " + cd.payDays + " days" +
       (cd.startDate && hasV(cd.startCbm) ? "<br>Start: " + k3(cd.startCbm) + " CBM on " + e(dmy(cd.startDate)) + " + goods IN − OUT after it" : "<br>CBM from the goods notes") +
@@ -262,6 +310,9 @@
     var r = result(cid, B.ym);
     if (!r) return h + '<div class="card"><p class="sub">Reading the goods notes…</p></div>';
     if ((B.stock[cid] || {}).err) h += '<div class="card"><p class="sub bad-text">Could not read the goods notes: ' + e(B.stock[cid].err) + "</p></div>";
+    var off = num((B.stock[cid] || {}).off);
+    if (off && cd.method !== "sqm" && cd.method !== "shelf" && cd.method !== "fix") h += '<div class="banner bad"><b>⚠ Check the CBM before you invoice</b><br>The goods really in stock now are ' + k3(B.stock[cid].real) + " CBM, but IN − OUT on the notes gives " + k3(Math.abs(off)) + " CBM " + (off > 0 ? "more" : "less") +
+      ". Some goods went out with a different CBM than they came in with. Open this customer's older Goods OUT notes → Edit → Save changes, or correct the CBM on the invoice.</div>";
     h += '<div class="bl-hero"><span>' + e(dmy(r.period.from)) + " – " + e(dmy(r.period.to)) + "</span><b>" + k3(r.total) + ' KD</b><em>Storage ' + k3(r.storage) + (r.min ? " + minimum " + k3(r.min) : "") + (r.extras ? " + extras " + k3(r.extras) : "") + "</em>" +
       (r.period.to >= A.today() ? '<em class="bl-est">⏳ Period not finished – days after today are counted with today\'s CBM (estimate)</em>' : "") + "</div>";
     h += '<div class="card bl-inv"><div class="row"><label for="bl-inv"><b>Amount on our invoice</b> (to check)</label><input id="bl-inv" type="number" step="0.001" inputmode="decimal" value="' + (r.inv !== null ? r.inv : "") + '" placeholder="e.g. 867.273"><button class="btn small" data-bl="inv" data-v="' + e(cid) + '">Save</button></div>' + chk(r) + "</div>";
@@ -285,11 +336,21 @@
   /* ---------- sheets ---------- */
   function cardSheet(cid) {
     var c = card(cid), m0 = c.method || "month";
+    // 8.9.183 one row of fixed space
+    var mrow = function (x) {
+      x = x || {};
+      var op = function (l, v) { return l.map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === v ? " selected" : "") + ">" + e(k[1]) + "</option>"; }).join(""); };
+      return '<div class="bl-more"><div class="bl-m1"><select class="bm-k" data-nosearch aria-label="Kind">' + op(KINDS, x.k || "c40") + '</select><button type="button" class="btn small bm-x" aria-label="Remove">×</button></div>' +
+        '<div class="bl-m3"><label>How many<input class="bm-q" type="number" step="0.01" inputmode="decimal" value="' + (num(x.q) || "") + '"></label><label>KD each<input class="bm-r" type="number" step="0.001" inputmode="decimal" value="' + (num(x.r) || "") + '"></label><label>For<select class="bm-p" data-nosearch>' + op(PERS, x.per || "month") + "</select></label></div>" +
+        '<div class="bl-m2"><label>From (optional)<input class="bm-f" type="date" value="' + e(x.from || "") + '"></label><label>Until (optional)<input class="bm-t" type="date" value="' + e(x.to || "") + '"></label></div></div>';
+    };
     A.sheet("<h2>💳 Price card</h2><p class=\"sub\" style=\"margin:-4px 0 10px\"><b>" + e(custName(cid)) + '</b></p><div class="stack">' +
       '<div class="field"><label>How we charge</label><select id="bl-m" data-nosearch>' + METHODS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === m0 ? " selected" : "") + ">" + e(x[1]) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field"><label id="bl-rl">Rate (' + e(unitOf(m0)) + ')</label><input id="bl-r" type="number" step="0.001" inputmode="decimal" value="' + (num(c.rate) || "") + '"></div>' +
+      '<div class="field bl-rw"><label id="bl-rl">Rate (' + e(unitOf(m0)) + ')</label><input id="bl-r" type="number" step="0.001" inputmode="decimal" value="' + (num(c.rate) || "") + '"></div>' +
       '<div class="field bl-q"><label id="bl-ql">How many</label><input id="bl-q" type="number" step="0.01" inputmode="decimal" value="' + (num(c.qty) || "") + '"></div>' +
       '<div class="field bl-b"><label>Which CBM of the month</label><select id="bl-b" data-nosearch>' + BASIS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (c.basis || "end") ? " selected" : "") + ">" + e(x[1]) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label>Containers, SQM, shelves, locations <span class="bl-opt">(optional, added to the charge above)</span></label><div id="bl-mores">' + moreOf(c).map(mrow).join("") + '</div><button type="button" class="btn small" id="bl-madd">+ Add container / SQM / shelf / location</button></div>' +
+      '<div class="field"><label>Service type (optional)</label><select id="bl-svc" data-nosearch><option value="">Not set</option><option value="2pl"' + (c.svc === "2pl" ? " selected" : "") + '>2PL</option><option value="3pl"' + (c.svc === "3pl" ? " selected" : "") + ">3PL</option></select></div>" +
       '<div class="field"><label>Minimum KD a month (optional)</label><input id="bl-min" type="number" step="0.001" inputmode="decimal" value="' + (num(c.min) || "") + '"></div>' +
       '<div class="field"><label>Billing period starts on day</label><select id="bl-bd" data-nosearch>' + Array.apply(null, Array(28)).map(function (_, i) { var d = i + 1; return '<option value="' + d + '"' + (d === c.billDay ? " selected" : "") + ">" + (d === 1 ? "1 – calendar month" : d + " (to day " + (d - 1) + " next month)") + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label>Payment days</label><input id="bl-pd" type="number" step="1" inputmode="numeric" value="' + c.payDays + '"></div>' +
@@ -303,18 +364,32 @@
         el.querySelector(".bl-q").style.display = m === "sqm" || m === "shelf" ? "" : "none";
         el.querySelector("#bl-ql").textContent = m === "sqm" ? "SQM rented" : "Number of shelves";
         el.querySelector(".bl-b").style.display = m === "month" ? "" : "none";
+        el.querySelector(".bl-rw").style.display = m === "fix" ? "none" : "";
+        el.querySelector(".bl-opt").style.display = m === "fix" ? "none" : "";
+        if (m === "fix" && !el.querySelector(".bl-more")) el.querySelector("#bl-mores").insertAdjacentHTML("beforeend", mrow());
       };
+      el.querySelector("#bl-madd").onclick = function () { el.querySelector("#bl-mores").insertAdjacentHTML("beforeend", mrow()); };
+      el.querySelector("#bl-mores").addEventListener("click", function (ev) { var x = ev.target.closest(".bm-x"); if (x) x.closest(".bl-more").remove(); });
       el.querySelector("#bl-m").onchange = function () { el.querySelector("#bl-r2").checked = this.value === "week" || this.value === "ship"; sync(); };
       sync();
       el.querySelector("#bl-save").onclick = function () {
         var m = el.querySelector("#bl-m").value, r = num(el.querySelector("#bl-r").value), q = num(el.querySelector("#bl-q").value);
         var sc = el.querySelector("#bl-sc").value.trim(), sd = el.querySelector("#bl-sd").value, pd = Math.floor(num(el.querySelector("#bl-pd").value));
-        if (!(r > 0)) { A.toast("Type the rate"); return; }
+        if (m !== "fix" && !(r > 0)) { A.toast("Type the rate"); return; }
+        var more = [], bad = "";
+        [].forEach.call(el.querySelectorAll(".bl-more"), function (d) {
+          var g = function (s) { return d.querySelector(s).value; }, x = { k: g(".bm-k"), q: num(g(".bm-q")), r: num(g(".bm-r")), per: g(".bm-p"), from: g(".bm-f"), to: g(".bm-t") };
+          if (!(x.q > 0) || !(x.r > 0)) bad = "Type how many and the KD for " + kindOf(x.k)[1] + ", or remove it (×)";
+          else if (x.from && x.to && x.to < x.from) bad = kindOf(x.k)[1] + ": “Until” is before “From”";
+          more.push(x);
+        });
+        if (bad) { A.toast(bad); return; }
+        if (m === "fix" && !more.length) { A.toast("Add a container, SQM, shelf or location"); return; }
         if ((m === "sqm" || m === "shelf") && !(q > 0)) { A.toast(m === "sqm" ? "Type the SQM" : "Type the number of shelves"); return; }
         if ((sc !== "") !== !!sd) { A.toast("Start CBM needs both the CBM and the date"); return; }
         if (sd && sd > A.today()) { A.toast("The start date can't be in the future"); return; }
         if (!(pd > 0)) { A.toast("Type the payment days"); return; }
-        var data = { method: m, rate: r, qty: m === "sqm" || m === "shelf" ? q : 0, basis: el.querySelector("#bl-b").value, min: num(el.querySelector("#bl-min").value),
+        var data = { more: more, svc: el.querySelector("#bl-svc").value, method: m, rate: m === "fix" ? 0 : r, qty: m === "sqm" || m === "shelf" ? q : 0, basis: el.querySelector("#bl-b").value, min: num(el.querySelector("#bl-min").value),
           billDay: Number(el.querySelector("#bl-bd").value), payDays: pd, r2: el.querySelector("#bl-r2").checked, startCbm: sc === "" ? "" : num(sc), startDate: sd,
           note: el.querySelector("#bl-n").value.trim(), customerName: custName(cid) };
         this.disabled = true;
@@ -346,7 +421,7 @@
     if (r.inv !== null) { lines.push(["", "Our invoice", "", r.inv]); lines.push(["", "Difference (app − invoice)", "", r.diff]); }
     var days = [["Date", "In CBM", "Out CBM", "Closing CBM"].concat(r.method === "day" ? ["KD"] : [])].concat(r.days.map(function (x) { return [dmy(x.date), x.inC, x.outC, x.close].concat(r.method === "day" ? [r3(x.amount)] : []); }));
     try {
-      A.saveFile(window.EZBackup.xlsx([{ name: "Billing", rows: lines, title: nm + " · " + monName(B.ym), sub: mName(cd.method) + " · " + k3(cd.rate) + " " + unitOf(cd.method) + " · " + dmy(r.period.from) + " – " + dmy(r.period.to) },
+      A.saveFile(window.EZBackup.xlsx([{ name: "Billing", rows: lines, title: nm + " · " + monName(B.ym), sub: cardText(cd) + " · " + dmy(r.period.from) + " – " + dmy(r.period.to) },
         { name: "Day by day", rows: days, title: nm + " · CBM day by day" }]), "Billing " + nm + " " + B.ym + ".xlsx");
     } catch (x) { A.toast("Could not make the Excel file"); }
   }
@@ -374,7 +449,7 @@
     }
   });
 
-  window.EZBill = { calc: calc, norm: norm, periodOf: periodOf, up2: up2, card: card, hasCard: hasCard, result: result, watch: watch, loaded: function () { return B.loaded; },
+  window.EZBill = { units: units, cardText: cardText, cards: function () { return Object.keys(B.cards); }, svc: function (cid) { return SVC[card(cid).svc] || ""; }, calc: calc, norm: norm, periodOf: periodOf, up2: up2, card: card, hasCard: hasCard, result: result, watch: watch, loaded: function () { return B.loaded; },
     reload: function (cid) { delete B.stock[cid]; loadEv(cid, true); } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
