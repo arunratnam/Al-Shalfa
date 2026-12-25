@@ -22,9 +22,10 @@
   var METHODS = ["Cash", "Link paid", "WAMD transfer", "Bank transfer"];
   // 8.9.192 one list of what petty cash can pay (same names as company expenses, so the audit adds them up together)
   var TYPES = ["Outside labour", "Contractor", "Supplier bill", "Container / forklift / crane hire", "Electricity / water", "Water / drinks", "Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill",
-    "Pantry: tea, coffee, sugar", "Food for overtime staff", "Meals / dinner", "Taxi / transport", "Office supplies", "Cleaning supplies", "Cleaning / security", "Insurance / government fees",
+    "Pantry: tea, coffee, sugar", "Food for overtime staff", "Meals / dinner", "Taxi / transport", "Cleaning supplies", "Cleaning / security", "Insurance / government fees",
+    "Truck / lorry hire, delivery", "Packing materials", "Office supplies", "Equipment / computers / furniture", "Uniforms / safety items", "Pest control / fire safety", "Traffic fines", "Customs / port charges",
     "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
-  var FOR_STAFF = ["Mobile bill", "Internet", "Diesel / fuel"], ELSEWHERE = TYPES.slice(0, 5).concat(["Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill", "Cleaning / security", "Insurance / government fees"]);
+  var FOR_STAFF = ["Mobile bill", "Internet", "Diesel / fuel", "Taxi / transport", "Uniforms / safety items", "Traffic fines", "Equipment / computers / furniture"], ELSEWHERE = TYPES.slice(0, 5).concat(["Truck / lorry hire, delivery", "Customs / port charges", "Pest control / fire safety", "Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill", "Cleaning / security", "Insurance / government fees"]);
   var STAT = { submitted: ["warn", "⏳ Waiting for approval"], verified: ["warn", "👀 Verified · accounts next"], approved: ["good", "✔ Approved · to pay"],
     paid: ["good", "💵 Paid"], returned: ["bad", "↩ Returned"], rejected: ["bad", "❌ Rejected"] };
 
@@ -277,7 +278,7 @@
     var bal = balance(f) + (isNew ? 0 : num(x.amount));
     A.sheet('<h2 style="margin:0 0 6px">' + (isNew ? "＋ Petty cash bill" : "Edit bill") + "</h2><p class=\"sub\">🏭 " + e(f.whName) + " · cash on hand " + kd3(bal) + ' KD</p><form id="pc-bf" class="stack" novalidate>' +
       '<div class="grid2">' + A.field("date", "Date", "date", x.date || A.today(), 'required max="' + A.today() + '"') + A.field("vno", "Voucher / bill no.", "text", x.vno || "", 'autocomplete="off"') + "</div>" +
-      '<div class="field"><label for="f-account">Type</label><select id="f-account" name="account" data-nosearch required>' + typeOpts(x.account) + "</select></div>" + typeExtra(x) + names() +
+      '<div class="field"><label for="f-account">Type</label><select id="f-account" name="account" data-ssbar required>' + typeOpts(x.account) + "</select></div>" + typeExtra(x) + names() +
       A.field("payee", "Paid to (company / shop / person)", "text", x.payee || "", 'autocomplete="off" list="pc-names"') + A.field("purpose", "What for", "text", x.purpose || "", 'required autocomplete="off" placeholder="e.g. 3 workers, 1 day, unloading a container"') +
       A.field("amount", "Amount (KD)", "number", x.amount || "", 'required inputmode="decimal" step="0.001" min="0.001"') +
       '<div id="pc-low" class="banner bad" hidden></div>' +

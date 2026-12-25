@@ -2012,6 +2012,8 @@
       if (flex) par.insertBefore(b, sel.nextSibling);
       else { var w = document.createElement("span"); w.className = "ss-wrap"; par.insertBefore(w, sel); w.appendChild(sel); w.appendChild(b); }
       b.addEventListener("click", function () { if (!sel.disabled) selectSearch(sel); });
+      // 8.9.193 tapping the box itself opens the search list too (long type lists)
+      if (sel.hasAttribute("data-ssbar") && !flex) { sel.style.pointerEvents = "none"; sel.tabIndex = -1; w.style.cursor = "pointer"; w.addEventListener("click", function (ev) { if (!b.contains(ev.target) && !sel.disabled) selectSearch(sel); }); }
     });
   }
   function selectSearch(sel) {

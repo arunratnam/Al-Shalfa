@@ -637,7 +637,7 @@
     return back(id ? "#/exp/x/" + e(id) : "#/exp", id ? x.no : "Expenses") + "<h1>" + (id ? "Edit expense" : "New expense") + "</h1>" +
       (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
       '<form id="exp-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
-      '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" + fcNote(x.category) + (!id && window.EZPetty && window.EZPetty.myFunds().length ? window.EZPetty.typeExtra() + window.EZPetty.names() : "") +
+      '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "").replace("<select ", "<select data-ssbar ") + "</div>" + fcNote(x.category) + (!id && window.EZPetty && window.EZPetty.myFunds().length ? window.EZPetty.typeExtra() + window.EZPetty.names() : "") +
       '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
       vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
       A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id, from) +

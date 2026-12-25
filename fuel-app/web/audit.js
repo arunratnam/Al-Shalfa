@@ -31,14 +31,30 @@
     ["mobile", "📱 Mobile bill"],
     ["phone", "📞 Phone / internet", false, true], // 8.9.191 only older entries; new ones use Internet or Mobile bill
     ["pantry", "☕ Pantry: tea, coffee, sugar"],
+    ["taxi", "🚕 Taxi / transport"],
+    ["truck", "🚚 Truck / lorry hire, delivery"],
     ["supplier", "🏭 Supplier bill (pallets, materials, repairs …)"],
     ["hire", "🏗️ Container / forklift / crane hire"],
     ["food", "🍽️ Food for overtime staff"],
     ["clean", "🧹 Cleaning / security"],
     ["gov", "🏛️ Insurance / government fees"],
+    ["pack", "📦 Packing materials (stretch film, labels, boxes)"],
+    ["office", "🖨️ Office supplies (stationery, printing)"],
+    ["equip", "🖥️ Equipment / computers / furniture"],
+    ["soft", "💻 Software / subscriptions"],
+    ["uniform", "🦺 Uniforms / safety items"],
+    ["pest", "🧯 Pest control / fire safety"],
+    ["fine", "🚦 Traffic fines"],
+    ["park", "🅿️ Tolls / parking"],
+    ["customs", "🛃 Customs / port charges"],
+    ["comp", "🤝 Customer compensation (damaged goods)"],
+    ["legal", "⚖️ Lawyer / auditor / consultant"],
+    ["bank", "🏦 Bank charges"],
+    ["ads", "📣 Marketing / advertising"],
+    ["whrent", "🏢 Warehouse / office rent (not staff accommodation)"],
     ["other", "✏️ Other"]
   ];
-  var FOR_STAFF = ["mobile", "net", "diesel"]; // 8.9.191 bills that can be for one staff member
+  var FOR_STAFF = ["mobile", "net", "diesel", "taxi", "uniform", "fine", "equip"]; // 8.9.191 bills that can be for one staff member
   var STAFF_SUB = ["Visa", "Residency", "Medical / insurance", "Air ticket", "End of service", "Other"];
   var METHODS = ["Bank transfer", "Cash", "Cheque", "WAMD", "Link", "Petty cash"];
   var ST = { submitted: ["⏳ Waiting for manager check", "warn"], checked: ["👀 Checked – waiting for EZ Management", "warn"], approved: ["✔ Approved – to pay", "good"],
@@ -270,7 +286,7 @@
       (x.status === "returned" && x.note ? '<div class="banner warn">Returned: ' + e(x.note) + "</div>" : "") +
       (!id && window.EZPetty && window.EZPetty.myFunds().length ? '<a class="banner warn" style="display:block" href="#/exp/new/_pc">💵 Paid from the petty cash you hold? Add it there instead →</a>' : "") +
       '<form id="au-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
-      '<div class="field"><label for="f-cat">What is it for?</label>' + sel("cat", cats, x.cat, id && x.priv ? "disabled" : "") + "</div>" +
+      '<div class="field"><label for="f-cat">What is it for?</label>' + sel("cat", cats, x.cat, id && x.priv ? "disabled" : "").replace("data-nosearch", "data-ssbar") + "</div>" +
       '<div class="field"><label for="f-wh">🏢 For which warehouse?</label>' + sel("wh", places(), normWh(x.wh)) + "</div>" +
       '<div class="au-priv stack"' + (isPriv(x.cat) ? "" : " hidden") + '><div class="field"><label for="f-staffUid">Staff member</label>' + sel("staffUid", staff, x.staffUid || "") + "</div>" +
         '<div class="field au-sub"' + (x.cat === "staff" ? "" : " hidden") + '><label for="f-sub">Which cost?</label>' + sel("sub", STAFF_SUB.map(function (s) { return [s, s]; }), x.sub || "") + "</div>" +
