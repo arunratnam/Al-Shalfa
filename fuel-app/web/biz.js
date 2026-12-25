@@ -102,6 +102,11 @@
       if (isW) siteCost[r.wh] = (siteCost[r.wh] || 0) + num(r.amount); else shared += num(r.amount);
       if (!r.paid) unpaid += num(r.amount);
     });
+    // 8.9.188 expenses by type for the round chart. Salaries, staff costs and agent commission are private: they stay inside "Company costs", never by name
+    var kb = {}, costBy;
+    rep.rows.forEach(function (r) { var n = !r.kind || r.co || /company expenses|commission/i.test(r.kind) ? "Company costs" : r.kind; kb[n] = (kb[n] || 0) + num(r.amount); });
+    costBy = Object.keys(kb).map(function (n) { return { n: n, v: r3(kb[n]) }; }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.v - a.v; });
+    if (costBy.length > 5) costBy = costBy.slice(0, 4).concat([{ n: "Other", v: r3(costBy.slice(4).reduce(function (t, x) { return t + x.v; }, 0)) }]);
     var capBy = {}; (cap || []).forEach(function (c) { capBy[c.id] = c; });
     var sites = W.map(function (w) {
       var rv = R.by[w.id], c = r3(siteCost[w.id] || 0), cb = capBy[w.id];
@@ -165,7 +170,7 @@
     if (OP.people && OP.people.otWait) actions.push({ t: "Overtime waiting for approval (hours)", n: OP.people.otWait, kd: 0, href: "#/time" });
     if (OP.docs && OP.docs.expired) actions.push({ t: "Documents already expired (staff / vehicles)", n: OP.docs.expired, kd: 0, href: "#/expiry" });
     return {
-      ym: ym, rev: siteRevT, revN: R.n, noWh: r3(R.noWh), cost: r3(rep.total), siteCost: r3(siteC), shared: r3(shared), unpaidCost: r3(unpaid),
+      ym: ym, rev: siteRevT, revN: R.n, noWh: r3(R.noWh), cost: r3(rep.total), costBy: costBy, siteCost: r3(siteC), shared: r3(shared), unpaidCost: r3(unpaid),
       contrib: contrib, margin: siteRev ? Math.round(contrib / siteRev * 1000) / 10 : null, result: r3(siteRevT - rep.total),
       out: r3(out), overdue: r3(od), overdueN: odN, avail: cap ? r3(cap.reduce(function (t, c) { return t + (c.setup ? c.avail : 0); }, 0)) : null,
       total: cap ? r3(cap.reduce(function (t, c) { return t + (c.setup ? c.total : 0); }, 0)) : null, capOk: !!cap, space: sp,
@@ -247,57 +252,85 @@
   }
 
   /* ---------- page ---------- */
-  function card(label, val, sub, cls) { return '<div class="bz-k' + (cls ? " " + cls : "") + '"><small>' + e(label) + "</small><b>" + val + "</b>" + (sub ? "<em>" + sub + "</em>" : "") + "</div>"; }
   function kd(v) { return v == null ? '<span class="bz-na">No data</span>' : k3(v); }
+  /* 8.9.188 (owner's dashboard picture: "this way, with our standard"): same look as the Warehouse dashboard (.whd-*) – coloured boxes, line graph, round chart, bars */
+  function svg(p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>"; }
+  var IC = { rev: svg('<path d="M4 19h16M6 15l4-5 4 3 5-7M15 6h4v4"/>'), exp: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'), con: svg('<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l3 3 5-6.5"/>'), out: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>') };
+  /** revenue and expenses, 6 months; a month without data is a gap, never 0 */
+  function graph(T) {
+    var W = 720, H = 280, L = 62, R = 30, TP = 36, B = 30, all = []; T.forEach(function (t) { if (t.rev != null) all.push(t.rev); if (t.cost != null) all.push(t.cost); });
+    if (!all.length) return '<div class="empty">No figures in these 6 months yet.</div>';
+    var top = Math.max.apply(null, all.concat([1])), st = Math.pow(10, Math.floor(Math.log(top) / Math.LN10)); st = top / st > 5 ? st * 2 : top / st > 2 ? st : st / 2;
+    var mx = Math.ceil(top / st) * st, n = T.length, X = function (i) { return L + (W - L - R) * i / (n - 1); }, Y = function (v) { return TP + (H - TP - B) * (1 - Math.max(0, v) / mx); }, s = "";
+    for (var a = 0; a <= mx + 1e-9; a += st) s += '<path class="gl" d="M' + L + " " + Y(a).toFixed(1) + "H" + (W - R) + '"/><text x="' + (L - 9) + '" y="' + (Y(a) + 5).toFixed(1) + '" text-anchor="end">' + (st < 1 ? a.toFixed(1) : k0(a)) + "</text>";
+    [["cost", "xc"], ["rev", "rv"]].forEach(function (q) {
+      var run = [], end = function () {
+        if (run.length > 1) { var p = run.map(function (i) { return X(i).toFixed(1) + "," + Y(T[i][q[0]]).toFixed(1); }).join(" "); if (q[0] === "rev") s += '<polygon class="ar" points="' + X(run[0]).toFixed(1) + "," + Y(0) + " " + p + " " + X(run[run.length - 1]).toFixed(1) + "," + Y(0) + '"/>'; s += '<polyline class="ln ' + q[1] + '" points="' + p + '"/>'; }
+        run = [];
+      };
+      T.forEach(function (t, i) { if (t[q[0]] == null) end(); else run.push(i); }); end();
+      T.forEach(function (t, i) { if (t[q[0]] != null) s += '<circle class="dt ' + q[1] + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(t[q[0]]).toFixed(1) + '" r="5"/>'; });
+    });
+    var w = (W - L - R) / (n - 1);
+    T.forEach(function (t, i) {
+      s += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + e(MON[+t.ym.slice(5, 7) - 1]) + '</text><g class="pt' + (i === n - 1 ? " on" : "") + '" data-bz="pt"><rect x="' + (X(i) - w / 2).toFixed(1) + '" y="0" width="' + w.toFixed(1) + '" height="' + H + '" fill="transparent"/><path class="cu v" d="M' + X(i).toFixed(1) + " " + TP + "V" + Y(0) + '"/>' +
+        '<text class="v" x="' + (W - R) + '" y="18" text-anchor="end">' + e(monShort(t.ym)) + ": " + (t.rev == null ? "–" : k0(t.rev)) + " / " + (t.cost == null ? "–" : k0(t.cost)) + "</text></g>";
+    });
+    return '<svg class="whd-line bzg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Revenue and expenses in KD, last 6 months">' + s + "</svg>";
+  }
+  function round(l) {
+    var n = l.reduce(function (t, x) { return t + x.v; }, 0), C = 2 * Math.PI * 60, o = 0, s = "", big = k0(n);
+    l.forEach(function (x, i) { var q = C * x.v / n, g = q < C - 0.01 ? 2.5 : 0; s += '<circle class="c' + i + '" cx="80" cy="80" r="60" stroke-dasharray="' + Math.max(q - g, 1).toFixed(2) + " " + (C - Math.max(q - g, 1)).toFixed(2) + '" stroke-dashoffset="' + (-o).toFixed(2) + '" transform="rotate(-90 80 80)"/>'; o += q; });
+    return '<div class="whd-do bzr"><svg class="whd-dn" viewBox="0 0 160 160" aria-hidden="true"><circle class="bg" cx="80" cy="80" r="60"/>' + s + '<text class="dv" x="80" y="84" text-anchor="middle"' + (big.length > 5 ? ' style="font-size:' + (big.length > 7 ? 17 : 22) + 'px"' : "") + ">" + big + '</text><text x="80" y="102" text-anchor="middle">KD</text></svg><div class="lg">' +
+      l.map(function (x, i) { var p = x.v / n * 100; return '<div><i class="c' + i + '"></i><span>' + e(x.n) + "<small>" + k3(x.v) + " KD</small></span><b>" + (p < 1 ? "<1" : Math.round(p)) + "%</b></div>"; }).join("") + "</div></div>";
+  }
   function render(S, live) {
-    var h = "", ym = S.ym;
-    h += '<div class="bz-hero"><div class="bz-tag">EXECUTIVE VIEW · ALL SITES · ' + e(monName(ym).toUpperCase()) + " · KWD</div><h1>Business dashboard</h1>" +
-      '<div class="bz-upd">' + (live ? "● Live – worked out now from invoices, costs and capacity" : "Updated " + e(ago(num(S.at))) + " · " + e(A.fmtDate(A.dateOf(num(S.at)))) + (S.by ? " by " + e(S.by) : "")) + "</div>" +
-      '<div class="bz-ks">' +
-      card("Revenue", S.hasRev ? k3(S.rev) : '<span class="bz-na">No data</span>', S.revN + " invoice" + (S.revN === 1 ? "" : "s") + " · by service month") +
-      card("Direct costs (sites)", k3(S.siteCost), "+ " + k3(S.shared) + " shared") +
-      card("Site contribution", S.hasRev ? k3(S.contrib) : '<span class="bz-na">No data</span>', "revenue − direct costs") +
-      card("Contribution margin", S.margin == null ? '<span class="bz-na">—</span>' : S.margin.toFixed(1) + "%", "contribution ÷ revenue") +
-      card("Outstanding invoices", k3(S.out), S.overdue > 0 ? '<span class="bz-red">' + k3(S.overdue) + " overdue</span>" : "nothing overdue", S.overdue > 0 ? "warn" : "") +
-      card("Available storage", S.avail == null ? '<span class="bz-na">Not set</span>' : k0(S.avail) + " CBM", S.total ? "of " + k0(S.total) + " CBM" : "Warehouse capacity") +
-      "</div></div>";
-    h += '<div class="bz-spc">' + space(S) + "</div>";
+    var ym = S.ym, mainU = isMain(), T = S.trend || [], pv = T.length > 1 ? T[T.length - 2] : null, cur = ym === ymNow();
+    // change against the month before: % only for a finished month (this month is not complete, so its % would mislead)
+    var vs = function (v, o) { if (!pv || o == null) return ""; if (cur || !(o > 0) || v == null) return monShort(pv.ym) + ": " + k0(o) + " KD"; var p = (v - o) / o * 100; return (p >= 0 ? "▲ +" : "▼ ") + p.toFixed(1) + "% than " + monShort(pv.ym); };
+    var box = function (cls, ic, l, v, u, p, hr) { return "<a" + (hr && mainU ? ' href="' + hr + '"' : "") + ' class="' + cls + '"><em>' + IC[ic] + "</em><span>" + l + "</span><b>" + v + (u ? " <small>" + u + "</small>" : "") + "</b><p>" + (p || "&nbsp;") + "</p></a>"; };
+    var nd = '<span class="bz-na">No data</span>', vR = pv ? vs(S.hasRev ? S.rev : null, pv.rev) : "", vC = pv ? vs(S.cost, pv.cost) : "";
+    var h = '<p class="bz-upd2">' + (live ? "● Live – worked out now from invoices, costs and capacity" : "Updated " + e(ago(num(S.at))) + " · " + e(A.fmtDate(A.dateOf(num(S.at)))) + (S.by ? " by " + e(S.by) : "")) + "</p>";
+    h += '<div class="whd-k bzk">' +
+      box("b", "rev", "Revenue", S.hasRev ? k3(S.rev) : nd, S.hasRev ? "KD" : "", S.revN + " invoice" + (S.revN === 1 ? "" : "s") + (vR ? "<br>" + vR : ""), "#/binv") +
+      box("r", "exp", "Expenses", k3(S.cost), "KD", (S.unpaidCost > 0 ? k3(S.unpaidCost) + " not paid yet" : "all paid") + (vC ? "<br>" + vC : ""), "#/au") +
+      box("g", "con", "Site contribution", S.hasRev ? k3(S.contrib) : nd, S.hasRev ? "KD" : "", (S.margin == null ? "" : S.margin.toFixed(1) + "% margin<br>") + "revenue − site costs " + k3(S.siteCost)) +
+      box("a", "out", "Outstanding invoices", k3(S.out), "KD", S.overdue > 0 ? k3(S.overdue) + " overdue" : "nothing overdue", "#/binv") + "</div>";
     // company result line
-    h += '<div class="bz-res"><span>Company result before finance check</span><b class="' + (S.result < 0 ? "neg" : "") + '">' + k3(S.result) + ' KD</b><em>All revenue ' + k3(S.rev) + " − all costs " + k3(S.cost) + (S.unpaidCost > 0 ? " (" + k3(S.unpaidCost) + " not paid yet)" : "") + "</em></div>";
+    h += '<div class="bz-res bz-res2"><span>Company result before finance check</span><b class="' + (S.result < 0 ? "neg" : "") + '">' + k3(S.result) + ' KD</b><em>All revenue ' + k3(S.rev) + " − all costs " + k3(S.cost) + (S.unpaidCost > 0 ? " (" + k3(S.unpaidCost) + " not paid yet)" : "") + "</em></div>";
+    h += '<div class="whd-gr"><section class="card s7"><h2>Revenue and expenses</h2><p class="sub bz-leg2"><i class="rv"></i>Revenue <i class="xc"></i>Expenses · KD, last 6 months · tap a month</p>' + graph(T) + "</section>" +
+      '<section class="card s5"><h2>Expenses by type</h2><p class="sub">' + e(monName(ym)) + " · all costs</p>" + (S.costBy && S.costBy.length ? round(S.costBy) : '<div class="empty">' + (S.costBy ? "No expenses this month yet." : "Not saved yet – shows after EZ Management opens the app.") + "</div>") + "</section>";
+    // ageing + who owes
+    var a = S.aging, at = Math.max(1, a.cur + a.a30 + a.a60 + a.a90 + a.a91);
+    h += '<div class="s7 whd-col"><section class="card"><h2>Outstanding and overdue</h2><p class="sub">Customer invoices not paid, as of today</p><div class="bz-ag">' +
+      [["Not due yet", a.cur, "ok"], ["1–30 days", a.a30, "w1"], ["31–60 days", a.a60, "w2"], ["61–90 days", a.a90, "w3"], ["Over 90 days", a.a91, "w4"]].map(function (x) {
+        return '<div class="bz-agc ' + x[2] + '"><small>' + x[0] + "</small><b>" + k3(x[1]) + '</b><i style="width:' + Math.round(x[1] / at * 100) + '%"></i></div>';
+      }).join("") + "</div>" + (S.debtors.length ? S.debtors.map(function (d) {
+        return '<div class="whd-c"><span class="l"><b>' + e(d.name) + "</b>" + (d.od > 0 ? '<i class="bz-late">' + d.days + " day" + (d.days === 1 ? "" : "s") + " late</i>" : "") + '</span><span class="v">' + k3(d.bal) + " KD" + (d.od > 0 ? "<small>" + k3(d.od) + " overdue</small>" : "") + "</span></div>";
+      }).join("") : '<div class="empty">No money owed.</div>') + "</section>";
+    h += '<section class="card"><h2>What needs attention</h2>' + (S.actions.length ? S.actions.map(function (x) {
+      var inner = '<span>' + e(x.t) + "</span><b>" + (x.n > 1 || x.kd ? x.n + (x.kd ? " · " + k3(x.kd) + " KD" : "") : "") + "</b>";
+      return x.href && mainU ? '<a class="bz-act" href="' + x.href + '">' + inner + "</a>" : '<div class="bz-act">' + inner + "</div>";
+    }).join("") : '<div class="empty">Nothing waiting.</div>') + "</section></div>";
+    // revenue by warehouse
+    var revT = S.sites.reduce(function (t, s) { return t + (s.rev || 0); }, 0) + num(S.noWh);
+    h += '<section class="card s5"><h2>Revenue by warehouse</h2><p class="sub">Share of ' + e(monName(ym)) + "</p>" + S.sites.map(function (s) {
+      var p = s.rev != null && revT > 0 ? s.rev / revT * 100 : 0;
+      return '<div class="whd-w bzw"><span><b>' + e(s.name) + "</b><small>" + (s.rev == null ? "No revenue data" : k3(s.rev) + " KD · contribution " + k3(s.contrib)) + "</small></span><b>" + (s.rev == null ? "–" : Math.round(p) + "%") + '</b><span class="tr"><i style="width:' + p.toFixed(1) + '%"></i></span></div>';
+    }).join("") + (S.noWh > 0 ? '<div class="whd-w bzw"><span><b>No warehouse chosen</b><small>' + k3(S.noWh) + ' KD · open the invoice and choose it</small></span><b>' + Math.round(S.noWh / revT * 100) + '%</b><span class="tr"><i style="width:' + (S.noWh / revT * 100).toFixed(1) + '%"></i></span></div>' : "") + "</section></div>";
+    h += '<div class="bz-spc">' + space(S) + "</div>";
     // sites
     var best = S.sites.filter(function (s) { return s.contrib != null; }).sort(function (a, b) { return b.contrib - a.contrib; })[0];
     var bestM = S.sites.filter(function (s) { return s.margin != null; }).sort(function (a, b) { return b.margin - a.margin; })[0];
-    var mx = Math.max.apply(null, S.sites.map(function (s) { return Math.max(s.rev || 0, s.cost); }).concat([1]));
-    h += '<div class="section-title"><h2>🏢 Which facility contributes the most?</h2></div><div class="card flush table-wrap"><table class="bz-t"><thead><tr><th>Site</th><th>Revenue</th><th>Costs</th><th>Contribution</th><th>Margin</th><th>Free CBM</th><th>Goods held CBM</th><th>IN / OUT notes</th></tr></thead><tbody>' +
+    h += '<div class="section-title"><h2>Which facility contributes the most?</h2></div><div class="card flush table-wrap"><table class="bz-t"><thead><tr><th>Site</th><th>Revenue</th><th>Costs</th><th>Contribution</th><th>Margin</th><th>Free CBM</th><th>Goods held CBM</th><th>IN / OUT notes</th></tr></thead><tbody>' +
       S.sites.map(function (s) {
-        return "<tr><td><b>" + e(s.name) + "</b>" + (s.src === "typed" ? ' <i class="bz-src">typed</i>' : "") + '<div class="bz-bar"><i class="r" style="width:' + Math.round((s.rev || 0) / mx * 100) + '%"></i><i class="c" style="width:' + Math.round(s.cost / mx * 100) + '%"></i></div></td><td>' + kd(s.rev) + "</td><td>" + k3(s.cost) + '</td><td class="' + (s.contrib < 0 ? "neg" : "") + '">' + kd(s.contrib) + "</td><td>" + (s.margin == null ? "—" : s.margin.toFixed(1) + "%") + "</td><td>" + (s.avail == null ? "—" : k0(s.avail) + (s.pct != null ? '<small> · ' + s.pct.toFixed(0) + "% full</small>" : "")) + "</td><td>" + (s.stock == null ? "—" : k0(s.stock)) + "</td><td>" + (s.inN == null ? "—" : s.inN + " / " + s.outN) + "</td></tr>";
+        return "<tr><td><b>" + e(s.name) + "</b>" + (s.src === "typed" ? ' <i class="bz-src">typed</i>' : "") + "</td><td>" + kd(s.rev) + "</td><td>" + k3(s.cost) + '</td><td class="' + (s.contrib < 0 ? "neg" : "") + '">' + kd(s.contrib) + "</td><td>" + (s.margin == null ? "—" : s.margin.toFixed(1) + "%") + "</td><td>" + (s.avail == null ? "—" : k0(s.avail) + (s.pct != null ? '<small> · ' + s.pct.toFixed(0) + "% full</small>" : "")) + "</td><td>" + (s.stock == null ? "—" : k0(s.stock)) + "</td><td>" + (s.inN == null ? "—" : s.inN + " / " + s.outN) + "</td></tr>";
       }).join("") +
       (S.noWh ? '<tr class="bz-warn"><td>Invoices without a site</td><td>' + k3(S.noWh) + "</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>" : "") +
       '<tr class="bz-sh"><td>Shared costs <small>(office, accommodation, vehicles, no warehouse)</small></td><td>–</td><td>' + k3(S.shared) + "</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>" +
       "</tbody></table></div>" +
       (best ? '<p class="bz-note">In ' + e(monName(ym)) + ", <b>" + e(best.name) + "</b> gives the most contribution (" + k3(best.contrib) + " KD)" + (bestM && bestM !== best ? "; <b>" + e(bestM.name) + "</b> keeps the highest share of its revenue (" + bestM.margin.toFixed(1) + "%)" : "") + ". Check free space and demand before deciding where to grow.</p>" : '<p class="bz-note">No revenue for ' + e(monName(ym)) + " yet – make the invoices (Billing check → Make invoice) and choose each invoice's warehouse.</p>");
-    h += renderOps(S);
-    // trend
-    var tm = Math.max.apply(null, S.trend.map(function (t) { return Math.max(t.rev || 0, t.cost || 0); }).concat([1]));
-    h += '<div class="section-title"><h2>📈 Last 6 months</h2><span class="bz-leg"><i class="r"></i>Revenue <i class="c"></i>Costs</span></div><div class="card bz-tr">' +
-      S.trend.map(function (t) {
-        return '<div class="bz-tm"><div class="bz-cols"><i class="r" style="height:' + (t.rev == null ? 0 : Math.max(2, Math.round(t.rev / tm * 100))) + '%" title="' + (t.rev == null ? "" : k3(t.rev)) + '"></i><i class="c" style="height:' + (t.cost == null ? 0 : Math.max(2, Math.round(t.cost / tm * 100))) + '%" title="' + (t.cost == null ? "" : k3(t.cost)) + '"></i></div><b>' + e(monShort(t.ym)) + "</b><small>" + (t.rev == null ? "–" : k0(t.rev)) + " / " + (t.cost == null ? "–" : k0(t.cost)) + "</small></div>";
-      }).join("") + "</div>";
-    // ageing
-    var a = S.aging, at = Math.max(1, a.cur + a.a30 + a.a60 + a.a90 + a.a91);
-    h += '<div class="section-title"><h2>💰 Outstanding and overdue (today)</h2></div><div class="card"><div class="bz-ag">' +
-      [["Not due yet", a.cur, "ok"], ["1–30 days", a.a30, "w1"], ["31–60 days", a.a60, "w2"], ["61–90 days", a.a90, "w3"], ["Over 90 days", a.a91, "w4"]].map(function (x) {
-        return '<div class="bz-agc ' + x[2] + '"><small>' + x[0] + "</small><b>" + k3(x[1]) + '</b><i style="width:' + Math.round(x[1] / at * 100) + '%"></i></div>';
-      }).join("") + "</div>" +
-      (S.debtors.length ? '<table class="bz-t bz-deb"><thead><tr><th>Customer</th><th>Balance</th><th>Overdue</th><th>Days</th></tr></thead><tbody>' + S.debtors.map(function (d) {
-        return "<tr><td>" + e(d.name) + "</td><td>" + k3(d.bal) + '</td><td class="' + (d.od > 0 ? "neg" : "") + '">' + (d.od > 0 ? k3(d.od) : "–") + "</td><td>" + (d.days || "–") + "</td></tr>";
-      }).join("") + "</tbody></table>" : '<p class="sub" style="margin:8px 0 0">No money owed. 👍</p>') + "</div>";
-    // actions
-    h += '<div class="section-title"><h2>✅ What needs attention</h2></div><div class="card">' + (S.actions.length ? S.actions.map(function (x) {
-      var inner = '<span>' + e(x.t) + "</span><b>" + (x.n > 1 || x.kd ? x.n + (x.kd ? " · " + k3(x.kd) + " KD" : "") : "") + "</b>";
-      return x.href && isMain() ? '<a class="bz-act" href="' + x.href + '">' + inner + "</a>" : '<div class="bz-act">' + inner + "</div>";
-    }).join("") : '<p class="sub" style="margin:0">Nothing waiting. 👍</p>') + "</div>";
-    return h;
+    return h + renderOps(S);
   }
   /* 8.9.136 operations blocks (warehouse, schedule, people, fleet, maintenance, sales, documents) */
   function na() { return '<span class="bz-na">No data</span>'; }
@@ -431,8 +464,9 @@
     }).join("") + "</div>";
     return h;
   }
-  function chips(list, cur) {
-    return '<div class="bz-mons">' + list.map(function (m) { return '<button class="chip' + (m === cur ? " on" : "") + '" data-bz="ym" data-v="' + m + '">' + e(monShort(m)) + "</button>"; }).join("") + "</div>";
+  function head(list, cur) { // newest month first in the list
+    var i = list.indexOf(cur), b = function (m, t, l) { return '<button type="button" data-bz="ym" data-v="' + (m || "") + '" aria-label="' + l + '"' + (m ? "" : " disabled") + ">" + t + "</button>"; };
+    return '<div class="whd-top"><div><h1>Business dashboard</h1><p class="sub">All warehouses · KWD</p></div><div class="whd-mon">' + b(list[i + 1], "‹", "Month before") + "<b>" + e(monName(cur)) + "</b>" + b(i > 0 ? list[i - 1] : "", "›", "Next month") + "</div></div>";
   }
   function view() {
     watch();
@@ -445,7 +479,7 @@
     var h = (main ? '<div class="bz-tabs"><button class="' + (Z.tab !== "acc" ? "on" : "") + '" data-bz="tab" data-v="dash">📊 Dashboard</button><button class="' + (Z.tab === "acc" ? "on" : "") + '" data-bz="tab" data-v="acc">🔒 Access</button></div>' : "");
     if (Z.err) h += '<div class="banner bad">' + e(Z.err) + "</div>";
     if (main && Z.tab === "acc") return h + accView();
-    h += chips(months, Z.ym);
+    h += head(months, Z.ym);
     if (main) {
       var S = compute(Z.ym);
       if (S.wait) return h + '<div class="card empty"><b>' + e(S.wait) + "</b></div>";
@@ -521,7 +555,8 @@
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-bz]"); if (!b || !/^#\/biz/.test(location.hash)) return;
     var k = b.getAttribute("data-bz"), v = b.getAttribute("data-v");
-    if (k === "ym") { Z.ym = v; A.refresh(); }
+    if (k === "ym") { if (v) { Z.ym = v; A.refresh(); } }
+    else if (k === "pt") { [].forEach.call(b.parentNode.querySelectorAll(".pt.on"), function (x) { x.classList.remove("on"); }); b.classList.add("on"); }
     else if (k === "tab") { Z.tab = v; A.refresh(); }
     else if (k === "add") addSheet();
     else if (k === "past") pastSheet();
