@@ -506,7 +506,7 @@
     var nPh = L.keep.work.length + L.ph.work.length + (hasQ ? L.keep.quote.length + L.ph.quote.length : 0);
     if (!nPh) return fail("Add at least one photo – the work, the bill / invoice, a timesheet or the quotation.");
     if (old && paidOf(old) > total + 0.0005) return fail("The total can't be less than what was already paid (" + kd3(paidOf(old)) + " KD).");
-    var info0 = info(); if (!id && info0.locked && info0.locked(v.date.slice(0, 7))) return fail(monName(v.date.slice(0, 7)) + " is closed in Company expenses & audit. Ask EZ Management to reopen it, or use the right date.");
+    var info0 = info(); if (!id && info0.locked && info0.locked(v.date.slice(0, 7))) return fail(monName(v.date.slice(0, 7)) + " is closed in Expenses → Company expenses. Ask EZ Management to reopen it, or use the right date.");
     var btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Saving…";
     var qIds = L.keep.quote.slice(), wIds = L.keep.work.slice();
     uploadPh(hasQ ? L.ph.quote : []).then(function (ids) { qIds = hasQ ? qIds.concat(ids) : []; return uploadPh(L.ph.work); }).then(function (ids) {

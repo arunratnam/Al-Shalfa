@@ -1,6 +1,6 @@
 /*
  * 8.9.118 Company expenses & audit (owner: "from Jan we need to build a complete audit – every single expense covered, warehouse wise").
- * More → "Company expenses & audit" (#/au). Who: the main EZ Management account and the people he lists on the 🔒 Access tab
+ * More → Expenses → "Company expenses" (#/au; 8.9.190: no More tile of its own, the audit report is also a tab on Expenses). Who: the main EZ Management account and the people he lists on the 🔒 Access tab
  * (auditcfg/main.uids); managers / admins see and check the non-private ones (salaries and staff costs stay private).
  * 8.9.119 (owner): supervisors add bills (non-private, see only their own) → manager checks & approves → EZ Management approves →
  * the accountant (Muhasiba) pays and settles: only people on Access ticked "💵 Pays and settles" (auditcfg/main.pay) and the main owner.
@@ -145,9 +145,17 @@
   function hero() {
     var t = todo().length, ym = ymNow(), mon = U.list.filter(function (x) { return x.ym === ym && x.status !== "rejected"; });
     var paid = mon.filter(function (x) { return x.status === "paid"; }), wait = U.list.filter(function (x) { return ["submitted", "checked", "approved"].indexOf(x.status) >= 0; });
-    return '<div class="au-hero"><div class="au-h1"><span>🧾 Company expenses &amp; audit</span><em>' + (aOk() ? "🔒 EZ Management + people allowed" : mgr() ? "Manager check & approval" : "Your bills") + "</em></div>" +
+    return '<div class="au-hero"><div class="au-h1"><span>🏢 Company expenses</span><em>' + (aOk() ? "🔒 EZ Management + people allowed" : mgr() ? "Manager check & approval" : "Your bills") + "</em></div>" +
       '<div class="au-k"><div><small>For you</small><b>' + t + "</b></div><div><small>" + e(monName(ym)) + " paid</small><b>" + kd3(A.sum(paid, function (x) { return num(x.amount); })) + "</b></div>" +
       "<div><small>Waiting</small><b>" + wait.length + "</b></div></div></div>";
+  }
+  /** 8.9.190: the entry card on the Expenses page */
+  function card() {
+    A = window.EZApp; if (!can()) return "";
+    start(); U.newOpen = false;
+    var t = todo().length, wait = U.list.filter(function (x) { return ["submitted", "checked", "approved"].indexOf(x.status) >= 0; }).length;
+    return '<a class="card rn-exp" href="#/au"><span class="rn-exp-i">🏢</span><span class="rn-exp-t"><b>Company expenses</b><small>' + (!U.loaded ? "Loading…" : (aOk() ? "Salaries, bills, suppliers, crane hire" : "Bills, suppliers, crane hire") + (wait ? " · " + wait + " not paid yet" : "")) + "</small>" +
+      (t ? "<em>📝 " + t + " to do</em>" : "") + '</span><span class="rn-exp-a">' + (aOk() ? "🔒 " : "") + "›</span></a>";
   }
   function tabsHtml() {
     var t = [["todo", "📥 To do" + (todo().length ? " (" + todo().length + ")" : "")], ["list", "📋 Expenses"]];
@@ -172,8 +180,8 @@
     }).join("") + "</div>";
   }
   function view() {
-    if (!can()) return back("#/more", "More") + '<div class="card empty"><b>Only supervisors, managers, EZ Management and the people he allows</b></div>';
-    var h = back("#/more", "More") + hero() + tabsHtml() +
+    if (!can()) return back("#/exp", "Expenses") + '<div class="card empty"><b>Only supervisors, managers, EZ Management and the people he allows</b></div>';
+    var h = back("#/exp", "Expenses") + hero() + tabsHtml() +
       '<div class="row au-acts"><a class="btn small primary" href="#/au/new">+ New expense</a>' + (aOk() ? '<a class="btn small" href="#/au/sal/' + e(ymNow()) + '">💼 Salaries for a month</a>' : "") + "</div>";
     if (U.err) h += '<div class="banner bad">' + e(U.err) + "</div>";
     if (U.tab === "acc" && isMain()) return h + viewAccess();
@@ -438,7 +446,7 @@
   /* ---------- access ---------- */
   function viewAccess() {
     var cf = U.cfg || {}, uids = cf.uids || [], names = cf.names || {};
-    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can use Company expenses &amp; audit</h3><p class="sub" style="margin:0 0 10px">You, and the people you add here (e.g. the accountant). They see everything incl. salaries and the audit report. Tick <b>💵 Pays and settles</b> for the accountant (Muhasiba) – only they (and you) mark bills paid. Steps: supervisor adds → manager checks &amp; approves → you approve → accountant pays and settles.</p>' +
+    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can use Company expenses and the audit report</h3><p class="sub" style="margin:0 0 10px">You, and the people you add here (e.g. the accountant). They see everything incl. salaries and the audit report. Tick <b>💵 Pays and settles</b> for the accountant (Muhasiba) – only they (and you) mark bills paid. Steps: supervisor adds → manager checks &amp; approves → you approve → accountant pays and settles.</p>' +
       (uids.length ? uids.map(function (u) { var p = (cf.pay || []).indexOf(u) >= 0; return '<div class="cm-acc"><span>👤 ' + e(names[u] || userName(u) || u) + '</span><span class="row" style="gap:6px"><button class="btn small' + (p ? " good" : "") + '" data-au="accpay" data-v="' + e(u) + '">' + (p ? "✓ 💵 Pays and settles" : "💵 Pays and settles") + '</button><button class="btn small bad" data-au="accdel" data-v="' + e(u) + '">Remove</button></span></div>'; }).join("") : '<p class="sub">Only you for now.</p>') +
       '<button class="btn small primary" data-au="accadd" style="margin-top:10px">+ Allow a person</button></div>' +
       ((cf.log || []).length ? '<details class="card au-log"><summary>🗂 Record (' + cf.log.length + ")</summary>" + cf.log.slice().reverse().map(function (r) { return "<div><b>" + e(A.fmtDate(A.dateOf(r.at))) + "</b> · " + e(r.by || "") + " – " + e(r.text || "") + "</div>"; }).join("") + "</details>" : "");
@@ -672,7 +680,7 @@
     else if (f.id === "au-salf") { ev.preventDefault(); saveSal(f); }
   });
 
-  window.EZAudit = { report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; },
+  window.EZAudit = { card: card, fresh: function () { U.newOpen = false; }, reportHtml: function () { A = window.EZApp; if (!can() || !aOk()) return ""; start(); return viewReport(); }, report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; },
     // 8.9.138 outside labour & contractors use the same access list, accountants and month locks
     info: function () { A = window.EZApp; if (!A || !live()) return { ok: false, payer: false, pay: [], names: {}, main: "" }; start(); return { ok: aOk(), payer: payer(), pay: payUids(), names: (U.cfg && U.cfg.names) || {}, main: U.mainUid || ((A.ownerUids && A.ownerUids()[0]) || ""), locked: function (ym) { return !!lockOf(ym); } }; } };
   (window.EZModules = window.EZModules || []).push({
@@ -696,10 +704,6 @@
         var x = item(box.getAttribute("data-au-ph"));
         (x && x.photoIds || []).forEach(function (id, i) { photo(id).then(function (d) { var im = box.querySelector('img[data-i="' + i + '"]'); if (im && d) { im.src = d; im.onclick = function () { if (A.photoViewer) A.photoViewer(d, x.no + " · bill " + (i + 1)); }; } }); });
       }
-    },
-    menu: function () {
-      A = window.EZApp;
-      return can() ? [{ href: "#/au", label: "Company expenses & audit", icon: A.ICON.receipt || A.ICON.money, note: (aOk() ? "🔒 " : "") + "Salaries, bills, suppliers, crane · warehouse wise" + (todo().length ? " · " + todo().length + " for you" : "") }] : [];
     },
     banners: function () {
       A = window.EZApp; if (!can()) return "";

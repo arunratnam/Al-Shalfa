@@ -428,18 +428,49 @@
     if (canApprove()) return x.status === "submitted" || x.status === "verified" || x.status === "approved";
     return false;
   }
+  /** 8.9.190 (owner: "two Expenses tiles, confusing – where do I add?"): one tile; "+ Add expense" asks who paid and opens the right form */
+  function addOpts() {
+    var o = [], pc = window.EZPetty && window.EZPetty.myFunds ? window.EZPetty.myFunds() : [], au = window.EZAudit && window.EZAudit.can() ? window.EZAudit.info() : null;
+    o.push(["🙋", "I paid from my own money", "You get it back after approval: taxi, meals, parking, small purchases", "#/exp/new/_own"]);
+    if (pc.length) o.push(["💵", "Paid from petty cash", "The warehouse cash you hold", "#/exp/new/_pc"]);
+    if (au) o.push(["🏢", "The company pays", "Electricity, phone, supplier bill, crane hire, cleaning, government fees" + (au.ok ? ", visa and staff costs" : ""), "#/au/new"]);
+    if (au && au.ok) o.push(["💼", "Salaries for a month", "One line for each staff member", "#/au/sal/" + A.today().slice(0, 7)]);
+    if (window.EZLabour && window.EZLabour.can()) {
+      o.push(["👷", "Outside labour", "Workers paid by the hour, the day or a fixed amount", "#/lb/new/labour"]);
+      o.push(["🏗️", "Contractor job", "Electrical, concrete, welding, carpentry, with or without a quotation", "#/lb/new/contract"]);
+    }
+    if (window.EZRent && window.EZRent.can()) o.push(["🏠", "Accommodation rent", "Monthly rent and extra payments", "#/rent"]);
+    return o;
+  }
+  function viewAdd() {
+    if (window.EZAudit && window.EZAudit.fresh) window.EZAudit.fresh();
+    return back("#/exp", "Expenses") + '<h1>Add expense</h1><p class="sub">Who paid, or who will pay?</p>' + addOpts().map(function (x) {
+      return '<a class="card rn-exp" href="' + x[3] + '"><span class="rn-exp-i">' + x[0] + '</span><span class="rn-exp-t"><b>' + e(x[1]) + "</b><small>" + e(x[2]) + '</small></span><span class="rn-exp-a">›</span></a>';
+    }).join("") + (isOffice() ? '<div class="banner info"><b>Add each cost only once.</b> These are counted by themselves, so don’t add them here again: fuel bills, “+ Recharge” on the Fuel cards page, repairs saved under Vehicles, costs saved under Maintenance, generator diesel.</div>' : "");
+  }
+  /** what waits for me in every part of Expenses (the tile's number) */
+  function allTodo() {
+    var n = V.exps.filter(toAct).length;
+    ["EZAudit", "EZPetty", "EZLabour"].forEach(function (k) { try { if (window[k] && window[k].todo) n += Number(window[k].todo()) || 0; } catch (x) {} });
+    return n;
+  }
   function viewExpenses() {
     var me = user().uid, months = A.lastMonths(3);
     if (!V.month || months.indexOf(V.month) < 0) V.month = months[0];
     var mine = V.exps.filter(function (x) { return x.ownerUid === me; });
-    var h = (isOffice() ? back("#/more", "More") : back("#/more", "More")) + '<div class="spread"><h1>Expenses</h1><a class="btn small primary" href="#/exp/new">+ New expense</a></div>' +
-      '<p class="sub">Money you paid yourself for work: tea, sugar and pantry items, meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>';
+    var h = (isOffice() ? back("#/more", "More") : back("#/more", "More")) + '<div class="spread"><h1>Expenses</h1>' + (addOpts().length > 1 ? '<a class="btn small primary" href="#/exp/add">+ Add expense</a>' : '<a class="btn small primary" href="#/exp/new">+ New expense</a>') + "</div>" +
+      (addOpts().length > 1 ? '<p class="sub">Every cost in one place. Tap “+ Add expense” and choose who paid; the app opens the right form.</p>' :
+      '<p class="sub">Money you paid yourself for work: tea, sugar and pantry items, meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>');
+    if (window.EZAudit && window.EZAudit.can()) h += window.EZAudit.card();
     if (window.EZRent && window.EZRent.can()) h += window.EZRent.card();
     if (window.EZPetty && window.EZPetty.can()) h += window.EZPetty.card();
     if (window.EZLabour && window.EZLabour.can()) h += window.EZLabour.card();
     if (isOffice()) {
+      var full = !!(window.EZAudit && window.EZAudit.can() && window.EZAudit.info().ok);
+      if (V.tab === "audit" && !full) V.tab = "todo";
+      h += '<div class="section-title"><h2>' + (V.tab === "audit" || V.tab === "report" ? "Reports" : "Staff expenses") + "</h2></div>";
       var todo = V.exps.filter(toAct), inMonth = V.exps.filter(function (x) { return A.monthOf(x.date) === V.month; });
-      h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To do" + (todo.length ? " (" + todo.length + ")" : "")], ["all", "All"], ["report", "📊 Report"], ["mine", "Mine"]].map(function (t) {
+      h += '<div class="chips" style="margin-bottom:12px">' + [["todo", "To do" + (todo.length ? " (" + todo.length + ")" : "")], ["all", "All"], ["mine", "Mine"]].concat(full ? [["audit", "📒 Audit report"], ["report", "📊 Without salaries & company bills"]] : [["report", "📊 Report"]]).map(function (t) {
         return '<button class="chip' + (V.tab === t[0] ? " on" : "") + '" data-va="tab" data-v="' + t[0] + '">' + e(t[1]) + "</button>";
       }).join("") + (V.tab === "all" ? months.map(function (k) { return '<button class="chip' + (V.month === k ? " on" : "") + '" data-va="month" data-v="' + k + '">' + e(A.monthLabel(k)) + "</button>"; }).join("") : "") + "</div>";
       if (V.tab === "all") {
@@ -448,6 +479,7 @@
           A.kpi("To pay", kd(A.sum(V.exps.filter(function (x) { return x.status === "approved"; }), function (x) { return Number(x.amount) || 0; })), "KD", "approved, all months") + "</div>";
       }
       if (V.tab === "report") return h + expReport();
+      if (V.tab === "audit") return h + window.EZAudit.reportHtml();
       var list = V.tab === "todo" ? todo : V.tab === "mine" ? mine : inMonth;
       return h + expList(list, V.tab === "todo" ? "Nothing waiting for you" : "No expenses");
     }
@@ -577,6 +609,8 @@
     return '<div class="banner warn" id="exp-fcnote"' + (c === "Fuel card" ? "" : " hidden") + '>💳 Already saved with “+ Recharge” on the Fuel cards page? Then don’t add it here – it would count twice.</div>';
   }
   function viewExpForm(vid, id) {
+    var from = vid === "_own" || vid === "_pc" ? vid : ""; // 8.9.190 chosen on "Add expense"
+    if (from) vid = "";
     var x = id ? findX(id) : null;
     if (id && !x) return '<div class="card empty"><b>Expense not found</b></div>';
     if (x && (x.ownerUid !== user().uid || ["submitted", "returned"].indexOf(x.status) < 0)) return '<div class="card empty"><b>This expense can no longer be changed.</b></div>';
@@ -589,7 +623,7 @@
       '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" + fcNote(x.category) +
       '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
       vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
-      A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id) +
+      A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id, from) +
       '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", "") + "</div>" + whField(x.wh || "") +
       '<div class="field" data-f="desc"><label for="f-desc">What happened / what was bought</label><textarea id="f-desc" name="desc" placeholder="e.g. Front tyre puncture on the 6th Ring Road, repaired at the roadside">' + e(x.desc || "") + "</textarea></div></div>" +
       photoBox(true) + '<div id="v-msg" class="banner bad" hidden></div>' +
@@ -604,12 +638,12 @@
       whOpts().map(function (o) { return '<option value="' + e(o[0]) + '"' + (o[0] === v ? " selected" : "") + ">" + e(o[1]) + "</option>"; }).join("") + "</select></div>";
   }
   /** 8.9.104 petty cash holders choose where the money came from; petty cash = a bill of that fund (claimed from petty cash, not a staff expense) */
-  function pcFrom(id) {
+  function pcFrom(id, from) {
     var fs = !id && window.EZPetty && window.EZPetty.myFunds ? window.EZPetty.myFunds() : [];
     if (!fs.length) return "";
     return '<div class="field pc-from"><label for="f-paidFrom">💵 Paid from</label><select id="f-paidFrom" name="paidFrom" data-nosearch>' +
       fs.map(function (f) { return '<option value="pc:' + e(f.id) + '">Petty cash – ' + e(f.whName || f.id) + "</option>"; }).join("") +
-      '<option value="">My own money (staff expense)</option></select><span class="sub" style="font-size:12.5px;margin:4px 0 0">Petty cash bills go to the petty cash register and are claimed from there – not as your own expense.</span></div>';
+      '<option value=""' + (from === "_own" ? " selected" : "") + '>My own money (staff expense)</option></select><span class="sub" style="font-size:12.5px;margin:4px 0 0">Petty cash bills go to the petty cash register and are claimed from there – not as your own expense.</span></div>';
   }
 
   /** After payment: the staff member signs that they received the money. */
@@ -1011,16 +1045,17 @@
         if (parts[1] === "new") return viewExpForm(parts[2], null);
         if (parts[1] === "edit") return viewExpForm(null, parts[2]);
         if (parts[1] === "x") return viewExp(parts[2]);
+        if (parts[1] === "add") return viewAdd();
         return viewExpenses();
       }
     },
     menu: function () {
       A = window.EZApp;
-      var t = [], todo = V.exps.filter(toAct).length, ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; }).length;
+      var t = [], ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; }).length;
       if (isOffice()) t.push({ href: "#/veh", label: "Vehicles", icon: A.ICON.car, note: "Service, registration, insurance, repairs", badge: needAttention().length || "" });
       else if (myVehicle()) t.push({ href: "#/veh", label: "My vehicle", icon: A.ICON.car, note: myVehicle().plate });
       if (A.hasFuel(user()) && !A.isMgmt(user())) { var mcs = myCarSvc(); t.push({ href: "#/veh/mycar", label: "My car service", icon: A.ICON.car, note: mcs ? (mcs.first ? "First service " : "Next service ") + svcLine(mcs) : "Your own car: service reminders from your fuel bills", badge: mcs && mcs.level !== "ok" ? 1 : "" }); }
-      t.push({ href: "#/exp", label: "Expenses", icon: A.ICON.receipt, note: isOffice() ? "Staff expenses to approve and pay" : "Paid for something? Claim it back", badge: (isOffice() ? todo : ret) || "" });
+      t.push({ href: "#/exp", label: "Expenses", icon: A.ICON.receipt, note: addOpts().length > 1 ? (isOffice() || window.EZAudit && window.EZAudit.can() ? "Add, approve and pay every cost" : "Your own expenses and petty cash") + (window.EZAudit && window.EZAudit.can() && window.EZAudit.info().ok ? " · audit report" : "") : "Paid for something? Claim it back", badge: (isOffice() ? 0 : ret) + allTodo() || "" });
       return t;
     },
     banners: function () {
