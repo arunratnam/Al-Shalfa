@@ -89,7 +89,8 @@
     var o = [];
     if (mode !== "rcv") { if (start <= P.to) o.push({ a: maxD(start, P.from), b: P.to, all: daysN(P.from, P.to) }); return o; }
     var a = anniv(start, ym), b = addDays(anniv(start, addYm(ym, 1)), -1);
-    // the first month of billing by job order: the days the old price card did not charge any more, up to the received day, are charged by days
+    // first = the owner said our last invoices stop at the end of the month before (card.jobPre "charge"): then the days up to the received day are charged by days.
+    // Otherwise the last invoice already covers them (e.g. 16-12 to 15-01) and charging them again would bill the customer twice.
     if (first && start < P.from && a > P.from) o.push({ a: P.from, b: addDays(a, -1), all: daysN(anniv(start, addYm(ym, -1)), addDays(a, -1)) });
     if (a >= start) o.push({ a: first && start < P.from ? maxD(a, P.from) : a, b: b, all: daysN(a, b) });
     return o;
@@ -138,7 +139,7 @@
             ship.forEach(function (s, i) {
               for (var cs = s.d; cs <= P.to; cs = addDays(cs, 7)) {
                 var ce = addDays(cs, 6), cut = cs;
-                if (ce < P.from || (cs < P.from && !(ym === from && card.method !== "ship"))) continue;
+                if (ce < P.from || (cs < P.from && !(ym === from && card.jobPre === "charge" && card.method !== "ship"))) continue;
                 if (cs < P.from) cut = P.from;
                 if (end && cut > end) break;
                 var nn = daysN(cut, ce), v = isC ? leftAt(cut, i) : q, wr = nn >= 7 ? rt : r3(dr * nn);
@@ -154,7 +155,7 @@
             }
           }
         } else {
-          segments(mode, P, ym, isC && mode === "rcv" ? recv : start, ym === from).forEach(function (s) {
+          segments(mode, P, ym, isC && mode === "rcv" ? recv : start, ym === from && card.jobPre === "charge").forEach(function (s) {
             var x1 = isC ? maxD(s.a, start) : s.a, x2 = end ? minD(end, s.b) : s.b, all = s.all;
             if (x1 > x2) return;
             var m = daysN(x1, x2), u = m >= all ? rt : r3(rt * m / all), v = q, bn = "";
@@ -424,7 +425,7 @@
   /* ---------- the owner's prices (Billing check) ---------- */
   function billCard(cid, cd) {
     var on = cd.byJob, pl = cd.plist || [];
-    var h = '<div class="card bl-card"><div class="bl-ch"><div><b>📑 Billing by job order</b><span>' + (on ? "ON from " + e(dmy((cd.jobFrom || FIRST) + "-01")) + " · " + (cd.jobMode === "rcv" ? "each job order from its received date" : "by billing period, first month by days") + " · " + (cd.jobInv === "each" ? "one invoice for each job order" : "one invoice for all") : "OFF – for customers with different job orders, services or prices") + '</span></div><button class="btn small" data-jo="price" data-v="' + e(cid) + '">' + (on ? "✏️ Change" : "Switch on") + "</button></div>";
+    var h = '<div class="card bl-card"><div class="bl-ch"><div><b>📑 Billing by job order</b><span>' + (on ? "ON from " + e(dmy((cd.jobFrom || FIRST) + "-01")) + " · " + (cd.jobMode === "rcv" ? "each job order from its received date" : "by billing period, first month by days") + " · " + (cd.jobMode === "rcv" ? (cd.jobPre === "charge" ? "first days before the received day are charged" : "first days before the received day are already invoiced") + " · " : "") + (cd.jobInv === "each" ? "one invoice for each job order" : "one invoice for all") : "OFF – for customers with different job orders, services or prices") + '</span></div><button class="btn small" data-jo="price" data-v="' + e(cid) + '">' + (on ? "✏️ Change" : "Switch on") + "</button></div>";
     if (on) h += '<div class="jo-pl">' + pl.map(function (p) { return "<div><span>" + (p.jobId ? e((jobById(p.jobId) || {}).jobNo || "?") + " · " : "") + (SVC[p.svc] || "2PL + 3PL") + " · " + e(kindOf(p.k)[1]) + "</span><b>" + k3(p.r) + " KD " + perTxt(p.per) + "</b></div>"; }).join("") + "</div><p class=\"sub\" style=\"margin:8px 0 0\">" + jobsOf(cid).filter(function (j) { return isSet(j) && j.jobStatus !== "cancelled"; }).length + ' job orders set up · <a class="link" href="#/jo">Job orders →</a> · <a class="link" href="#/jo/old/' + e(cid) + '">Goods without job order →</a></p>';
     return h + "</div>";
   }
@@ -445,6 +446,7 @@
       '<label class="fuel-tog"><input type="checkbox" id="jp-on"' + (cd.byJob || !have.length ? " checked" : "") + "> Charge this customer by job order</label>" +
       '<div class="field"><label>Start from</label><select id="jp-from" data-nosearch>' + opt(mons.map(function (m) { return [m, "1 " + new Date(m + "-01T12:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })]; }), cd.jobFrom || FIRST) + '</select><span class="sub jo-h">Months before this stay on the old price card.</span></div>' +
       '<div class="field"><label>The month of a job order starts</label><select id="jp-mode" data-nosearch>' + opt([["", "Choose…"], ["cal", "From the 1st (or the billing day) – first month by days"], ["rcv", "From its received date, e.g. 12th to 11th"]], cd.jobMode || "") + "</select></div>" +
+      '<div class="field" id="jp-prew"><label>First month: the days before the received day (e.g. 1st to 11th)</label><select id="jp-pre" data-nosearch>' + opt([["", "Choose…"], ["inv", "Already invoiced – do not charge"], ["charge", "Not invoiced – charge by days"]], cd.jobPre || "") + "</select></div>" +
       '<div class="field"><label>Invoices</label><select id="jp-inv" data-nosearch>' + opt([["", "Choose…"], ["one", "One invoice with all job orders"], ["each", "One invoice for each job order"]], cd.jobInv || "") + "</select></div>" +
       '<label class="fuel-tog"><input type="checkbox" id="jp-r2"' + (cd.jr2 === false ? "" : " checked") + "> Round the CBM up to 2 decimals (month and week prices)</label>" +
       '<div class="field"><label>Prices</label><div id="jp-rows">' + have.concat(need.length || have.length ? need : [{}]).map(row).join("") + '</div><button type="button" class="btn small" id="jp-add">+ Add price</button></div>' +
@@ -454,6 +456,7 @@
       g("#jp-add").onclick = function () { g("#jp-rows").insertAdjacentHTML("beforeend", row()); sync(); };
       g("#jp-rows").addEventListener("click", function (ev) { var x = ev.target.closest(".jp-x"); if (x) x.closest(".jo-pr").remove(); });
       g("#jp-rows").addEventListener("change", sync); sync();
+      var preS = function () { g("#jp-prew").style.display = g("#jp-mode").value === "rcv" ? "" : "none"; }; g("#jp-mode").addEventListener("change", preS); preS();
       g("#jp-save").onclick = function () {
         var msg = g("#jp-msg"), bad = function (t) { msg.hidden = false; msg.textContent = t; msg.scrollIntoView({ block: "center" }); }, on = g("#jp-on").checked, pl = [], er = "", seen = {}, btn = this;
         msg.hidden = true;
@@ -464,10 +467,10 @@
           if (!(p.r > 0)) er = er || "Type the KD for " + nm + ", or remove it (×).";
           var k = [p.svc, p.k, p.per, p.jobId].join("|"); if (seen[k]) er = er || nm + " is there twice."; seen[k] = 1; pl.push(p);
         });
-        if (on) { if (!g("#jp-mode").value) er = er || "Choose when the month of a job order starts."; if (!g("#jp-inv").value) er = er || "Choose one invoice or one for each job order."; if (!pl.length) er = er || "Add at least one price."; }
+        if (on) { if (!g("#jp-mode").value) er = er || "Choose when the month of a job order starts."; if (g("#jp-mode").value === "rcv" && !g("#jp-pre").value) er = er || "Choose if the days before the received day are already invoiced."; if (!g("#jp-inv").value) er = er || "Choose one invoice or one for each job order."; if (!pl.length) er = er || "Add at least one price."; }
         if (er) return bad(er);
         btn.disabled = true;
-        window.EZBill.save(cid, { byJob: on, jobFrom: g("#jp-from").value, jobMode: g("#jp-mode").value, jobInv: g("#jp-inv").value, jr2: g("#jp-r2").checked, plist: pl, customerName: (cust(cid) || {}).name || "" })
+        window.EZBill.save(cid, { byJob: on, jobFrom: g("#jp-from").value, jobMode: g("#jp-mode").value, jobPre: g("#jp-mode").value === "rcv" ? g("#jp-pre").value : "", jobInv: g("#jp-inv").value, jr2: g("#jp-r2").checked, plist: pl, customerName: (cust(cid) || {}).name || "" })
           .then(function () { return db().collection("customers").doc(cid).update({ byJob: on, updatedAt: Date.now() }); })
           .then(function () { close(); A.toast(on ? "Charged by job order" : "Job order billing is off"); A.refresh(); }).catch(function (x) { btn.disabled = false; bad(errText(x)); });
       };
