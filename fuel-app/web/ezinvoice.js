@@ -6,6 +6,7 @@
  *
  * Data lives in the whcap collection (rules: isMainOwner() – already there, so nothing to publish; whcap/main stays the capacity doc):
  *   whcap/ezinvcfg  {bank "Label: value" lines, terms, docs, signName, signTitle, signCo, preparedBy, p2 (print page 2 terms)}
+ * #/binv/month (8.9.187): all invoices of the month together; storagerates.billWhen "adv" | "after" (asked once per customer, no default).
  *   whcap/ezinvno   {n} the last EZ-INV number used (the first invoice asks the owner for the next number, e.g. 544)
  *   whcap/ezinv_<n> {kind "ezinv", n, no "EZ-INV-0544", customerId, ym, toName, toAddr, date, d3 "due"|"svc", due, svc, orderNo, contact, currency,
  *                    shipper, shipTo, service, location, goods, volume, mode, note, lines [{d, q, r, a}], total, preparedBy, approvedBy,
@@ -18,7 +19,7 @@
 (function () {
   "use strict";
   var A = null;
-  var V = { all: {}, cfg: null, cnt: null, loaded: false, unsub: null, err: "", draft: null, dkey: "", tab: "open" };
+  var V = { all: {}, cfg: null, cnt: null, loaded: false, unsub: null, err: "", draft: null, dkey: "", tab: "open", m: "", mt: {}, mw: {}, mrun: null };
   var METHODS_PAY = ["Cash", "Cheque", "Bank transfer", "Link paid", "WAMD transfer"];
   var DEF_TERMS = [
     "Invoices will be sent to the client every month based on the space and services utilized during the specified month. Invoices are to be settled within 14 days of receipt",
@@ -130,11 +131,16 @@
       calc: { method: "job", rate: 0, from: r.period.from, to: r.period.to, storage: r.storage, min: r.min, extras: r.extras, total: r.total, close: r.cbm.close, warn: r.warn.length }
     };
   }
+  function whName(id) { return ((A.tcfg().warehouses || []).filter(function (w) { return w.id === id; })[0] || {}).name || ""; }
   /** a new invoice from the price card + the goods notes (everything editable before saving) */
   function draftFrom(cid, ym, r) {
     var c = cust(cid) || {}, cd = window.EZBill.card(cid), prev = list().filter(function (v) { return v.customerId === cid && v.status !== "cancelled"; })[0] || {};
     var today = A.today(), m = cd.method;
     var vol = m === "sqm" ? num(cd.qty) + " SQM" : m === "shelf" ? num(cd.qty) + " SHELVES" : m === "fix" ? "" : k3(r.cbm.close) + " CBM";
+    if (r.byJob && r.only) {
+      var sj = list().filter(function (v) { return v.customerId === cid && v.jobId === r.only && v.status !== "cancelled"; })[0], jw = (window.EZJobs.job(r.only) || {}).warehouse || "";
+      if (sj) prev = sj; else { var pv = {}; for (var k in prev) pv[k] = prev[k]; pv.wh = ""; pv.shipTo = ""; pv.goods = ""; pv.mode = ""; pv.location = whName(jw).toUpperCase(); prev = pv; }
+    }
     // 8.9.183: containers / SQM / shelves / locations of the price card
     if (r.byJob) return draftJobs(cid, ym, r, c, cd, prev);
     window.EZBill.units(cid).forEach(function (x, i) { if (x.n == null || (i === 0 && (m === "sqm" || m === "shelf"))) return; vol += (vol ? " + " : "") + (x.u === "cont" ? x.t : x.n + (x.u === "sqm" ? " SQM" : x.u === "shelf" ? " SHELVES" : " LOCATIONS")).toUpperCase().replace(/×/g, "X"); });
@@ -334,7 +340,7 @@
     live.forEach(function (v) { due += balance(v); if (overdue(v)) { od += balance(v); odN++; } if (String(v.date || "").slice(0, 7) === ym) monT += num(v.total); (v.pays || []).forEach(function (p) { if (String(p.date || "").slice(0, 7) === ym) monP += num(p.amount); }); });
     h += '<div class="bl-kpis"><div><b>' + k3(monT) + "</b><span>invoiced this month</span></div><div><b>" + k3(monP) + "</b><span>received this month</span></div><div><b>" + k3(due) +
       '</b><span>still to receive</span></div><div class="' + (odN ? "ei-bad" : "") + '"><b>' + k3(od) + "</b><span>" + odN + " overdue</span></div></div>";
-    h += '<div class="row bl-acts"><button class="btn small" data-ei="cfg">⚙ Invoice settings</button><button class="btn small" data-ei="xls">⬇ Excel</button><a class="btn small" href="#/bill">+ New invoice (choose customer)</a></div>';
+    h += '<div class="row bl-acts"><a class="btn small primary" href="#/binv/month">📅 Invoices to send</a><button class="btn small" data-ei="cfg">⚙ Invoice settings</button><button class="btn small" data-ei="xls">⬇ Excel</button><a class="btn small" href="#/bill">+ New invoice (choose customer)</a></div>';
     var tabs = [["open", "To receive"], ["over", "Overdue"], ["paid", "Paid"], ["all", "All"], ["cust", "By customer"]];
     h += '<div class="chips ei-tabs">' + tabs.map(function (t) { return '<button class="chip' + (V.tab === t[0] ? " on" : "") + '" data-ei="tab" data-v="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>";
     if (V.tab === "cust") {
@@ -500,10 +506,17 @@
     var c = cfg(), start = V.cnt ? 0 : num(c.next);
     var go = function (startN) {
       btn.disabled = true;
+      store(d, startN).then(function (out) { V.draft = null; V.dkey = ""; A.toast("Saved " + out.no); location.hash = "#/binv/i/" + out.id; })
+        .catch(function (er) { btn.disabled = false; A.toast(/No connection|unavailable/i.test(String(er && er.message)) ? "No connection – try again when online" : errText(er)); });
+    };
+    if (!V.cnt && !num(c.next)) askNext().then(function (n) { if (n) go(n); }); else go(start);
+  }
+  /** saves one new invoice with the next number → {id, no} */
+  function store(d, startN) {
       var data = clean(d), u = me(), cref = db().collection("whcap").doc("ezinvno"), out = {};
       data.kind = "ezinv"; data.calc = d.calc || null; data.pays = []; data.status = "unpaid";
       data.createdAt = Date.now(); data.createdBy = u.name || ""; data.createdByUid = u.uid || "";
-      db().runTransaction(function (tx) {
+      return db().runTransaction(function (tx) {
         return tx.get(cref).then(function (cs) {
           var last = cs.exists ? num(cs.data().n) : 0, n = Math.max(last + 1, num(cfg().next), startN || 0);
           if (!(n > 0) || (!cs.exists && !startN && !num(cfg().next))) throw new Error("Type the first invoice number");
@@ -516,10 +529,138 @@
             out.id = iref.id; out.no = data.no;
           });
         });
-      }).then(function () { V.draft = null; V.dkey = ""; A.toast("Saved " + out.no); location.hash = "#/binv/i/" + out.id; })
-        .catch(function (er) { btn.disabled = false; A.toast(/No connection|unavailable/i.test(String(er && er.message)) ? "No connection – try again when online" : errText(er)); });
+      }).then(function () { return out; });
+  }
+
+  /* ---------- 8.9.187 invoices to send: every customer of the month on one page, made together (owner: "every month 1st we are able to send
+     customer invoice without delay"). The app never makes one by itself: he looks, then one tap. ---------- */
+  var WHEN = { adv: ["In advance", "on the 1st, for the month that starts"], after: ["After the month", "on the 1st, for the month that ended"] };
+  function addYm(ym, n) { var d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2); }
+  function dm(ds) { return ds ? ds.slice(8, 10) + "-" + ds.slice(5, 7) + "-" + ds.slice(0, 4) : ""; }
+  function madeFor(all, cid, ym, jid) { return all.filter(function (v) { return v.customerId === cid && v.ym === ym && v.status !== "cancelled" && (!jid || !v.jobId || v.jobId === jid); }); }
+  /** the last finished period ("after"), or the one that starts in month M ("adv") */
+  function pick(when, M, fn) {
+    if (when === "adv") return { ym: M, r: fn(M) };
+    var y = addYm(M, -1), r = fn(y);
+    if (r && r.period.to >= M + "-01") { y = addYm(M, -2); r = fn(y); }
+    return { ym: y, r: r };
+  }
+  function rowsOf(cid, M) {
+    var E = window.EZBill, cd = E.card(cid), when = cd.billWhen, o = [], info = E.info(cid), y0 = when === "adv" ? M : addYm(M, -1);
+    var add = function (jid, x) {
+      var r = x.r, w = { key: cid + "|" + x.ym + "|" + jid, cid: cid, jid: jid, ym: x.ym, why: [], st: "ready", total: r ? r.total : 0, r: r, title: jid ? (window.EZJobs.job(jid) || {}).jobNo || "Job order" : "" };
+      w.made = madeFor(list(), cid, x.ym, jid);
+      if (w.made.length) { w.st = "made"; w.total = r3(w.made.reduce(function (s, v) { return s + num(v.total); }, 0)); o.push(w); return; }
+      if (!r) { if (info) { w.st = "none"; w.why.push("Nothing finished yet for this job order"); o.push(w); } else { w.st = "wait"; o.push(w); } return; }
+      var hasCbm = r.byJob ? r.lines.some(function (l) { return l.unit === "CBM"; }) || (jid && ((window.EZJobs.job(jid) || {}).bill || []).some(function (b) { return b.k === "cbm"; })) : ["day", "week", "ship", "month"].indexOf(cd.method) >= 0;
+      (r.warn || []).forEach(function (z) { if (!jid || z.job === jid || hasCbm) w.why.push(z.t); });
+      if (info && info.err) w.why.push("Could not read the goods notes: " + info.err);
+      if (info && num(info.off) && !r.byJob && hasCbm) w.why.push("Check the CBM: IN − OUT on the notes is not the CBM really in stock (" + k3(info.real) + ")");
+      if (w.why.length) w.st = "fix";
+      if (!(r.total > 0.0005)) { if (!w.why.length) { w.st = "none"; w.why.push("Nothing to charge"); } o.push(w); return; }
+      w.d = draftFrom(cid, x.ym, r); w.noWh = !w.d.wh; if (V.mw[w.key]) w.d.wh = V.mw[w.key]; if (!w.d.location && w.d.wh) w.d.location = whName(w.d.wh).toUpperCase();
+      if (w.st === "ready") {
+        var er = check(w.d);
+        if (!w.d.wh) w.st = "wh"; else if (er) { w.st = "fix"; w.why.push(er); }
+        else if (hasCbm && r.period.to >= A.today()) { w.st = "est"; w.why.push("The period is not finished: the CBM of the days to come is only an estimate"); }
+      }
+      o.push(w);
     };
-    if (!V.cnt && !num(c.next)) askNext().then(function (n) { if (n) go(n); }); else go(start);
+    if (!(cd.byJob && cd.jobInv === "each" && E.jobYm(cid, y0))) { add("", pick(when, M, function (y) { return E.result(cid, y); })); return o; }
+    window.EZJobs.jobsOf(cid).filter(function (j) { return window.EZJobs.isSet(j) && (j.jobStatus !== "cancelled"); }).slice().sort(function (a, b) { return String(a.jobNo || "").localeCompare(String(b.jobNo || "")); })
+      .forEach(function (j) { add(j.id, pick(when, M, function (y) { return E.resultJob(cid, y, j.id); })); });
+    // what is on no job order's invoice
+    var all = E.result(cid, y0);
+    if (all) {
+      var gen = (all.warn || []).filter(function (z) { return !z.job || !o.some(function (w) { return w.jid === z.job; }); }).map(function (z) { return z.t; });
+      if (all.lines.some(function (l) { return !l.jid; })) gen.push("An extra charge has no job order, so it is on no invoice");
+      if (gen.length) o.push({ key: cid + "|" + y0 + "|?", cid: cid, jid: "", ym: y0, why: gen, st: "fix", total: 0, title: "Not on any invoice" });
+    }
+    return o;
+  }
+  function mKey() { return V.m || (V.m = A.today().slice(0, 7)); }
+  function mName(ym) { return new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" }); }
+  function mAll() {
+    var E = window.EZBill, M = mKey();
+    return E.cards().filter(function (c) { return E.hasCard(c) && cust(c); }).map(function (c) { return { cid: c, name: cust(c).name || "", when: E.card(c).billWhen || "" }; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (x) { x.rows = WHEN[x.when] ? rowsOf(x.cid, M) : []; return x; });
+  }
+  function ticked(w) { return w.st === "ready" ? V.mt[w.key] !== false : w.st === "est" ? V.mt[w.key] === true : false; }
+  function viewMonth() {
+    watch();
+    var E = window.EZBill, M = mKey(), now = A.today().slice(0, 7), fut = M > now;
+    var h = '<a class="link back-link" href="#/binv">← Invoices</a><div class="page-head"><h1>📅 Invoices to send</h1><p class="sub">On the 1st: look at the amounts, then make them all with one tap. Only you see this.</p></div>' +
+      '<div class="bl-mon"><button class="btn small" data-ei="mon" data-v="-1" aria-label="Month before">‹</button><b>1 ' + e(mName(M)) + '</b><button class="btn small" data-ei="mon" data-v="1" aria-label="Next month">›</button></div>';
+    if (!E) return h;
+    E.watch();
+    if (V.err) return h + '<div class="card"><b>Could not read.</b><p class="sub">' + e(V.err) + "</p></div>";
+    if (!V.loaded || !E.loaded()) return h + '<div class="card"><p class="sub">Loading…</p></div>';
+    if (!V.mrun) E.cards().forEach(function (c) { if (E.hasCard(c)) E.touch(c); });
+    var cs = mAll(), rows = [], ask = cs.filter(function (x) { return !WHEN[x.when]; }), n = { ready: 0, made: 0, fix: 0, wait: 0 }, sum = 0, sel = 0;
+    cs.forEach(function (x) { x.rows.forEach(function (w) { rows.push(w); if (w.st === "made") n.made++; else if (w.st === "wait") n.wait++; else if (w.st === "ready" || w.st === "est") n.ready++; else if (w.st !== "none") n.fix++; if (ticked(w)) { sel++; sum += w.total; } }); });
+    h += '<div class="bl-kpis"><div><b>' + n.ready + "</b><span>ready</span></div><div" + (n.fix + ask.length ? ' class="ei-bad"' : "") + "><b>" + (n.fix + ask.length) + "</b><span>need you</span></div><div><b>" + n.made + "</b><span>made</span></div></div>";
+    if (n.wait) h += '<p class="sub">Reading the goods notes… (' + n.wait + ")</p>";
+    if (!cs.length) return h + '<div class="card"><p class="sub">No price cards yet. <a href="#/bill">Add the first one →</a></p></div>';
+    if (ask.length) h += '<div class="section-title"><h2>When do you invoice them?</h2></div><div class="card flush">' + ask.map(function (x) {
+      return '<div class="bl-ln em-ask"><div class="bl-lm"><b>' + e(x.name) + "</b><span>" + e(E.cardText(E.card(x.cid))) + '</span></div><div class="em-w">' + ["adv", "after"].map(function (k) { return '<button class="btn small" data-ei="when" data-w="' + k + '" data-v="' + e(x.cid) + '">' + WHEN[k][0] + "</button>"; }).join("") + "</div></div>";
+    }).join("") + '</div><p class="sub">In advance = ' + WHEN.adv[1] + ". After the month = " + WHEN.after[1] + ".</p>";
+    h += cs.filter(function (x) { return x.rows.length; }).map(function (x) {
+      return '<div class="section-title em-h"><h2>' + e(x.name) + '</h2><button class="link" data-ei="whenask" data-v="' + e(x.cid) + '">' + WHEN[x.when][0] + ' ✎</button></div><div class="card flush">' + x.rows.map(function (w) {
+        var can1 = w.st === "ready" || w.st === "est", per = w.r ? dm(w.r.period.from) + " – " + dm(w.r.period.to) : mName(w.ym);
+        var link = "#/bill/c/" + e(w.cid) + "/" + e(w.ym);
+        return '<div class="bl-ln em-r em-' + w.st + '">' + (can1 ? '<input type="checkbox" data-ei="mtick" data-v="' + e(w.key) + '"' + (ticked(w) ? " checked" : "") + ' aria-label="Make this invoice">' : '<i class="em-i">' + ({ made: "✓", fix: "⚠", wh: "⚠", wait: "…", none: "–" })[w.st] + "</i>") +
+          '<div class="bl-lm"><b>' + e(w.title || per) + "</b>" + (w.title ? "<span>" + e(per) + "</span>" : "") +
+          w.why.map(function (t) { return '<span class="em-why">' + e(t) + "</span>"; }).join("") +
+          (w.noWh ? '<select data-ei-wh="' + e(w.key) + '" data-nosearch aria-label="Warehouse"><option value="">Choose the warehouse…</option>' + (A.tcfg().warehouses || []).map(function (z) { return '<option value="' + e(z.id) + '"' + (V.mw[w.key] === z.id ? " selected" : "") + ">" + e(z.name) + "</option>"; }).join("") + "</select>" : "") +
+          (w.made || []).map(function (v) { return '<span><a class="link" href="#/binv/i/' + e(v.id) + '">' + e(v.no) + '</a> · <button class="link" data-ei="' + (A.canShare() ? "share" : "pdf") + '" data-v="' + e(v.id) + '">' + (A.canShare() ? "↗ Share PDF" : "⬇ PDF") + "</button></span>"; }).join("") +
+          (w.st === "made" || w.st === "wait" || w.st === "none" ? "" : '<span><a class="link" href="' + link + '">' + (w.st === "fix" ? "Look and fix →" : "See how it is worked out →") + "</a></span>") +
+          '</div><b class="bl-lk">' + (w.st === "wait" || (w.st === "none" && !w.total) || (!w.r && !w.total) ? "" : k3(w.total)) + "</b></div>";
+      }).join("") + "</div>";
+    }).join("");
+    if (V.mrun) h += '<div class="em-bar"><b>Making ' + V.mrun.n + " of " + V.mrun.of + "…</b></div>";
+    else if (fut) h += '<div class="bl-safe">You can make these from 1 ' + e(mName(M)) + ".</div>";
+    else if (sel) h += '<div class="em-bar"><button class="btn primary" data-ei="mmake"' + (n.wait ? " disabled" : "") + ">🧾 Make " + sel + (sel === 1 ? " invoice" : " invoices") + " · " + k3(sum) + " KD</button></div>";
+    return h;
+  }
+  function makeAll() {
+    if (V.mrun || mKey() > A.today().slice(0, 7)) return;
+    var todo = []; mAll().forEach(function (x) { x.rows.forEach(function (w) { if (ticked(w)) todo.push(w); }); });
+    if (!todo.length) return;
+    var tot = r3(todo.reduce(function (s, w) { return s + w.total; }, 0));
+    if (!window.confirm("Make " + todo.length + " invoice" + (todo.length > 1 ? "s" : "") + ", total " + k3(tot) + " KD, dated " + dm(A.today()) + "?")) return;
+    var run = function (startN) {
+      var made = 0, seen = {};
+      V.mrun = { n: 1, of: todo.length }; A.refresh();
+      var step = function (i) {
+        if (i >= todo.length) return Promise.resolve();
+        var w = todo[i];
+        V.mrun.n = i + 1; A.refresh();
+        // ask the server again: another phone may have made it a moment ago
+        return (seen[w.ym] ? Promise.resolve(seen[w.ym]) : db().collection("whcap").where("ym", "==", w.ym).get({ source: "server" }).then(function (s) { return (seen[w.ym] = s.docs.map(function (d) { return d.data(); }).filter(function (x) { return x.kind === "ezinv"; })); })).then(function (all) {
+          if (madeFor(all, w.cid, w.ym, w.jid).length) return null;
+          return store(w.d, i === 0 ? startN : 0).then(function () { made++; });
+        }).then(function () { return step(i + 1); });
+      };
+      step(0).then(function () { V.mrun = null; A.toast(made + (made === 1 ? " invoice" : " invoices") + " made"); A.refresh(); })
+        .catch(function (er) { V.mrun = null; A.refresh(); window.alert(made + " of " + todo.length + " invoices made, then it stopped: " + (/connection|unavailable|offline|server/i.test(String(er && er.message)) ? "no connection" : errText(er)) + "\n\nThe others are still on the page. Tap Make again when ready – nothing is made twice."); });
+    };
+    if (!V.cnt && !num(cfg().next)) askNext().then(function (n) { if (n) run(n); }); else run(V.cnt ? 0 : num(cfg().next));
+  }
+  function whenSheet(cid) {
+    var w0 = window.EZBill.card(cid).billWhen;
+    A.sheet("<h2>When do you invoice?</h2><p class=\"sub\">" + e((cust(cid) || {}).name || "") + '</p><div class="stack">' + ["adv", "after"].map(function (k) { return '<button class="btn' + (w0 === k ? " primary" : "") + '" data-w="' + k + '">' + WHEN[k][0] + " – " + WHEN[k][1] + "</button>"; }).join("") + '<button class="btn" data-close>Cancel</button></div>', function (el, close) {
+      el.querySelectorAll("[data-w]").forEach(function (b) { b.onclick = function () { setWhen(cid, b.getAttribute("data-w")); close(); }; });
+    });
+  }
+  function setWhen(cid, k) { window.EZBill.save(cid, { billWhen: k }).then(function () { A.toast("Saved"); }).catch(function (er) { A.toast(errText(er)); }); }
+  /** the first 10 days of a month: price-card customers with no invoice dated in this month */
+  function monthBanner() {
+    var t = A.today(), E = window.EZBill;
+    if (!E || Number(t.slice(8, 10)) > 10) return "";
+    E.watch(); if (!E.loaded()) return "";
+    var has = {}; list().forEach(function (v) { if (v.status !== "cancelled" && String(v.date || "").slice(0, 7) === t.slice(0, 7)) has[v.customerId] = 1; });
+    var n = E.cards().filter(function (c) { return E.hasCard(c) && cust(c) && !has[c]; }).length;
+    return n ? '<a class="card ei-od" href="#/binv/month"><b>📅 Invoices to send · ' + e(mName(t.slice(0, 7))) + "</b><span>" + n + (n === 1 ? " customer has" : " customers have") + " no invoice yet this month →</span></a>" : "";
   }
   function saveEdit(btn) {
     var d = readForm(), err = check(d), v = V.all[d.id];
@@ -606,7 +747,12 @@
     var el = ev.target.closest && ev.target.closest("[data-ei]");
     if (!el || !can()) return;
     var a = el.getAttribute("data-ei"), v = el.getAttribute("data-v"), d = V.draft;
-    if (a === "tab") { V.tab = v; A.refresh(); }
+    if (a === "mon") { var m2 = addYm(mKey(), Number(v)); if (m2 <= addYm(A.today().slice(0, 7), 1)) V.m = m2; A.refresh(); }
+    else if (a === "when") setWhen(v, el.getAttribute("data-w"));
+    else if (a === "whenask") whenSheet(v);
+    else if (a === "mtick") { V.mt[v] = el.checked; A.refresh(); }
+    else if (a === "mmake") makeAll();
+    else if (a === "tab") { V.tab = v; A.refresh(); }
     else if (a === "cfg") cfgSheet();
     else if (a === "xls") xls();
     else if (a === "pdf" || a === "share") pdfOut(V.all[v], a === "share");
@@ -634,6 +780,7 @@
     var box = document.getElementById("ei-lines"); if (box) box.innerHTML = linesHtml(V.draft);
     var t = document.getElementById("ei-tot"); if (t) t.innerHTML = totHtml(V.draft);
   }
+  document.addEventListener("change", function (ev) { var k = ev.target.getAttribute && ev.target.getAttribute("data-ei-wh"); if (k && can()) { V.mw[k] = ev.target.value; A.refresh(); } });
   document.addEventListener("input", function (ev) {
     var x = ev.target, ln = x.closest && x.closest(".ei-ln"), d = V.draft;
     if (!d || !x.closest(".ei-form")) return;
@@ -660,9 +807,9 @@
   function banner() {
     if (!can() || !V.loaded) { if (can()) watch(); return ""; }
     var od = list().filter(overdue);
-    if (!od.length) return "";
+    if (!od.length) return monthBanner();
     var sum = od.reduce(function (s, v) { return s + balance(v); }, 0);
-    return '<a class="card ei-od" href="#/binv"><b>🧾 ' + od.length + " invoice" + (od.length > 1 ? "s" : "") + " overdue · " + k3(sum) + " KD</b><span>" + od.slice(0, 3).map(function (v) { return e(v.no) + " " + e(v.toName); }).join(" · ") + " →</span></a>";
+    return '<a class="card ei-od" href="#/binv"><b>🧾 ' + od.length + " invoice" + (od.length > 1 ? "s" : "") + " overdue · " + k3(sum) + " KD</b><span>" + od.slice(0, 3).map(function (v) { return e(v.no) + " " + e(v.toName); }).join(" · ") + " →</span></a>" + monthBanner();
   }
 
   window.EZInvoice = { clear: function () { V.draft = null; V.dkey = ""; }, words: amountWords, buildPdf: buildPdf, forPeriod: function (cid, ym) { watch(); return forPeriod(cid, ym); }, lineAmt: lineAmt,
@@ -679,6 +826,7 @@
         if (p[1] === "e" && p[2]) return viewEdit(decodeURIComponent(p[2]));
         if (p[1] === "i" && p[2]) return viewOne(decodeURIComponent(p[2]));
         V.draft = null; V.dkey = "";
+        if (p[1] === "month") return viewMonth();
         return viewList();
       }
     },

@@ -310,7 +310,7 @@
     if (!B.ym) B.ym = ymNow();
     watch();
     var h = '<div class="page-head"><h1>💰 Billing check</h1><p class="sub">Price card of each customer → what the app works out for the month from the goods notes. Only you see this. It only reads – nothing is changed.</p></div>' +
-      '<div class="bl-safe">🔒 Open a customer → check the amount → “🧾 Make invoice” (EZ-INV, our format, every box editable).</div><div class="row bl-acts"><a class="btn small primary" href="#/binv">🧾 Invoices &amp; payments</a></div>' + monBar();
+      '<div class="bl-safe">🔒 Open a customer → check the amount → “🧾 Make invoice” (EZ-INV, our format, every box editable).</div><div class="row bl-acts"><a class="btn small primary" href="#/binv/month">📅 Invoices to send</a><a class="btn small" href="#/binv">🧾 Invoices &amp; payments</a></div>' + monBar();
     if (B.err) return h + '<div class="card"><b>Could not read the price cards.</b><p class="sub">' + e(B.err) + "</p></div>";
     if (!B.loaded) return h + '<div class="card"><p class="sub">Loading…</p></div>';
     var cs = custList().filter(function (c) { return c.active !== false || hasCard(c.id); }).slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
@@ -498,7 +498,7 @@
     }
   });
 
-  window.EZBill = { units: units, cardText: cardText, cards: function () { return Object.keys(B.cards); }, svc: function (cid) { return SVC[card(cid).svc] || ""; }, calc: calc, norm: norm, periodOf: periodOf, up2: up2, card: card, hasCard: hasCard, result: result, resultJob: resultJob, jobYm: function (cid, ym) { return jobYm(card(cid), ym); }, save: save, watch: watch, loaded: function () { return B.loaded; },
+  window.EZBill = { touch: loadEv, info: function (cid) { return B.stock[cid] || null; }, units: units, cardText: cardText, cards: function () { return Object.keys(B.cards); }, svc: function (cid) { return SVC[card(cid).svc] || ""; }, calc: calc, norm: norm, periodOf: periodOf, up2: up2, card: card, hasCard: hasCard, result: result, resultJob: resultJob, jobYm: function (cid, ym) { return jobYm(card(cid), ym); }, save: save, watch: watch, loaded: function () { return B.loaded; },
     reload: function (cid) { if (!cid) { B.stock = {}; return; } delete B.stock[cid]; loadEv(cid, true); } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
