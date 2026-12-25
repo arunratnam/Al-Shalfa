@@ -93,6 +93,54 @@
   }
   function normWh(id) { return id === "other" ? "office" : id || ""; }
   function plName(id) { id = normWh(id); if (!id) return "No warehouse given"; if (id === "multi") return "Several warehouses (one total)"; var p = places().filter(function (x) { return x[0] === id; })[0]; return p ? p[1] : id; }
+  /* 8.9.194 one bill for several warehouses: whSplit [{wh, name, amount}] (2 or more, adds up to the amount; wh is then "multi"). Every amount is typed, nothing is shared equally. */
+  function splitOf(x) { return x.whSplit && x.whSplit.length ? x.whSplit : [{ wh: normWh(x.wh), name: plName(x.wh), amount: num(x.amount) }]; }
+  function whTxt(x) { return x.whSplit && x.whSplit.length > 1 ? x.whSplit.map(function (s) { return s.name + " " + kd3(s.amount); }).join(" + ") : plName(x.whSplit && x.whSplit.length ? x.whSplit[0].wh : x.wh); }
+  function shareFor(x, w) { return w === "all" ? num(x.amount) : splitOf(x).reduce(function (t, s) { return t + (normWh(s.wh) === w ? num(s.amount) : 0); }, 0); }
+  /** the picker: tap one or more places; with 2 or more each gets its own amount box. Works with the [name=amount] box of the same form. */
+  function spHtml(x) {
+    var ids = x.whSplit && x.whSplit.length ? x.whSplit.map(function (s) { return s.wh; }) : x.wh ? [normWh(x.wh)] : [], old = {};
+    (x.whSplit || []).forEach(function (s) { old[s.wh] = s.amount; });
+    return '<div class="field wsp" data-old="' + e(JSON.stringify(old)) + '"><label>🏢 For which warehouse? (tap one or more)</label><input type="hidden" name="wh" value="' + e(ids.join("|")) + '"><div class="chips wsp-c">' +
+      places().map(function (p) { return '<button type="button" class="chip' + (ids.indexOf(p[0]) >= 0 ? " on" : "") + '" data-wsp="' + e(p[0]) + '">' + e(p[1]) + "</button>"; }).join("") + '</div><div class="wsp-b" hidden></div></div>';
+  }
+  function spDraw(f) {
+    var w = f.querySelector(".wsp"); if (!w) return;
+    var ids = w.querySelector("[name=wh]").value.split("|").filter(Boolean), b = w.querySelector(".wsp-b");
+    if (!w.__v) { w.__v = JSON.parse(w.getAttribute("data-old") || "{}"); var a0 = f.querySelector("[name=amount]"); if (a0 && a0.value) a0.setAttribute("data-own", "1"); }
+    w.querySelectorAll("[data-wsp]").forEach(function (c) { c.classList.toggle("on", ids.indexOf(c.getAttribute("data-wsp")) >= 0); });
+    b.hidden = ids.length < 2;
+    b.innerHTML = ids.length < 2 ? "" : '<label><b>How much for each? (KD)</b></label><div class="grid2">' + ids.map(function (i) {
+      return '<div class="field"><label>' + e(plName(i)) + '</label><input type="number" min="0" step="0.001" inputmode="decimal" data-wsa="' + e(i) + '" value="' + e(w.__v[i] || "") + '"></div>'; }).join("") + '</div><div class="wsp-m"></div>';
+    spSum(f);
+  }
+  function spSum(f) {
+    var w = f.querySelector(".wsp"), a = f.querySelector("[name=amount]"), m = w && w.querySelector(".wsp-m"); if (!m || !a) return;
+    var sum = 0; w.querySelectorAll("[data-wsa]").forEach(function (i) { w.__v[i.getAttribute("data-wsa")] = i.value; sum = r3(sum + num(i.value)); });
+    if (!a.getAttribute("data-own")) { var nv = sum ? String(sum) : ""; if (a.value !== nv) { a.value = nv; w.__self = true; a.dispatchEvent(new Event("input", { bubbles: true })); w.__self = false; } }
+    var d = r3(num(a.value) - sum), own = !!a.getAttribute("data-own");
+    m.className = "wsp-m " + (sum && !d ? "ok" : "no");
+    m.textContent = !sum ? "Type the amount for each warehouse." : !d ? "✓ Total " + kd3(sum) + " KD" : d > 0 ? "Total " + kd3(a.value) + " KD – still " + kd3(d) + " KD to give" : "⚠ " + kd3(-d) + " KD more than the total " + kd3(a.value) + " KD";
+    m.setAttribute("data-own", own ? "1" : "");
+  }
+  function spPick(b) {
+    var w = b.closest(".wsp"), f = b.closest("form"), h = w.querySelector("[name=wh]"), id = b.getAttribute("data-wsp"), ids = h.value.split("|").filter(Boolean), k = ids.indexOf(id);
+    if (w.getAttribute("data-one")) ids = [id]; else if (k >= 0) ids.splice(k, 1); else ids.push(id);
+    h.value = ids.join("|"); spDraw(f);
+    h.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  /** what was chosen: {wh, whName, whSplit} or {err} */
+  function spRead(f, total) {
+    var w = f.querySelector(".wsp"), ids = w.querySelector("[name=wh]").value.split("|").filter(Boolean);
+    if (!ids.length) return { none: true, wh: "", whName: "", whSplit: [] };
+    if (ids.length === 1) return { wh: ids[0], whName: plName(ids[0]), whSplit: [] };
+    var sp = ids.map(function (i) { return { wh: i, name: plName(i), amount: r3(w.querySelector('[data-wsa="' + i + '"]').value) }; });
+    var zero = sp.filter(function (s) { return !(s.amount > 0); }), sum = r3(sp.reduce(function (t, s) { return t + s.amount; }, 0));
+    var out = { wh: "multi", whName: sp.map(function (s) { return s.name; }).join(" + "), whSplit: sp };
+    if (zero.length) out.err = "Type how much for " + zero.map(function (s) { return s.name; }).join(", ") + " – or tap it again to take it off.";
+    else if (sum !== r3(total)) out.err = "The warehouses come to " + kd3(sum) + " KD but the total is " + kd3(total) + " KD. They must be the same.";
+    return out;
+  }
   function locks() { return (U.cfg && U.cfg.locks) || {}; }
   function lockOf(ym) { return locks()[ym] || null; }
   function item(id) { return U.list.filter(function (x) { return x.id === id; })[0] || null; }
@@ -191,7 +239,7 @@
   function row(x) {
     var who = [x.staffName || x.payee, x.forName ? "for " + x.forName : ""].filter(Boolean).join(" · ");
     return '<a class="item" href="#/au/x/' + e(x.id) + '"><div class="main"><b>' + e(catShort(x.cat)) + (who ? " · " + e(who) : "") + (x.sub ? " · " + e(x.sub) : "") + "</b><span>" +
-      e([x.no, A.fmtDate(x.date), plName(x.wh), x.ym && x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · ")) + "</span></div>" +
+      e([x.no, A.fmtDate(x.date), whTxt(x), x.ym && x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · ")) + "</span></div>" +
       '<div class="side"><span class="amt">' + kd3(x.amount) + " KD</span>" + stChip(x) + "</div></a>";
   }
   function listHtml(l, empty) {
@@ -213,12 +261,12 @@
     if (U.tab === "list") {
       var ms = A.lastMonths(13);
       if (!U.lm || ms.indexOf(U.lm) < 0) U.lm = ms[0];
-      var l = U.list.filter(function (x) { return x.ym === U.lm && (U.wh === "all" || normWh(x.wh) === U.wh); });
+      var l = U.list.filter(function (x) { return x.ym === U.lm && (U.wh === "all" || splitOf(x).some(function (s) { return normWh(s.wh) === U.wh; })); });
       var lk = lockOf(U.lm);
       return h + '<div class="chips au-mon">' + ms.map(function (k) { return '<button class="chip' + (U.lm === k ? " on" : "") + '" data-au="lm" data-v="' + k + '">' + e(A.monthLabel(k)) + (lockOf(k) ? " 🔒" : "") + "</button>"; }).join("") + "</div>" + whChips() +
         (lk ? '<div class="banner">🔒 ' + e(monName(U.lm)) + " is closed – nothing can be added or changed." + "</div>" : "") +
-        '<div class="kpis">' + A.kpi("Total", kd3(A.sum(l.filter(function (x) { return x.status !== "rejected"; }), function (x) { return num(x.amount); })), "KD", A.plural(l.length, "entry").replace("entrys", "entries")) +
-        A.kpi("Paid", kd3(A.sum(l.filter(function (x) { return x.status === "paid"; }), function (x) { return num(x.amount); })), "KD", "") + "</div>" + listHtml(l, "No company expenses in " + monName(U.lm));
+        '<div class="kpis">' + A.kpi("Total", kd3(A.sum(l.filter(function (x) { return x.status !== "rejected"; }), function (x) { return shareFor(x, U.wh); })), "KD", A.plural(l.length, "entry").replace("entrys", "entries")) +
+        A.kpi("Paid", kd3(A.sum(l.filter(function (x) { return x.status === "paid"; }), function (x) { return shareFor(x, U.wh); })), "KD", "") + "</div>" + listHtml(l, "No company expenses in " + monName(U.lm));
     }
     var t = todo(), mine = U.list.filter(function (x) { return x.byUid === me().uid && ["submitted", "checked", "approved"].indexOf(x.status) >= 0 && !myStep(x); });
     return h + '<div class="section-title"><h2>Waiting for you</h2></div>' + listHtml(t, "Nothing waiting for you ✓") +
@@ -235,7 +283,7 @@
     var x = item(id);
     if (!x) return back("#/au", "Company expenses") + '<div class="card empty"><b>' + (U.loaded ? "Not found (or not yours to see)" : "Loading…") + "</b></div>";
     var st = myStep(x), lk = lockOf(x.ym);
-    var rows = [["No.", x.no], ["Status", null], ["Type", catShort(x.cat) + (x.sub ? " · " + x.sub : "")], ["Warehouse", plName(x.wh)], ["For month", monName(x.ym)], ["Date", A.fmtDate(x.date)],
+    var rows = [["No.", x.no], ["Status", null], ["Type", catShort(x.cat) + (x.sub ? " · " + x.sub : "")], ["Warehouse", x.whSplit && x.whSplit.length > 1 ? x.whSplit.map(function (s) { return s.name + "  " + kd3(s.amount) + " KD"; }).join("\n") : plName(x.wh)], ["For month", monName(x.ym)], ["Date", A.fmtDate(x.date)],
       [x.priv ? "Staff member" : "Paid to / supplier", x.staffName || x.payee || "—"], ["Bill / invoice no.", x.invNo || "—"]];
     if (x.forName) rows.push(["For staff member", x.forName]);
     if (x.sal) rows.push(["Salary", "Basic " + kd3(x.sal.basic) + " + allowances " + kd3(x.sal.allow) + " + overtime " + kd3(x.sal.ot) + " − deductions " + kd3(x.sal.ded)]);
@@ -284,10 +332,9 @@
     var sal = x.sal || {};
     return back(id ? "#/au/x/" + e(id) : "#/au", id ? x.no : "Company expenses") + "<h1>" + (id ? "Edit expense" : "New company expense") + "</h1>" +
       (x.status === "returned" && x.note ? '<div class="banner warn">Returned: ' + e(x.note) + "</div>" : "") +
-      (!id && window.EZPetty && window.EZPetty.myFunds().length ? '<a class="banner warn" style="display:block" href="#/exp/new/_pc">💵 Paid from the petty cash you hold? Add it there instead →</a>' : "") +
       '<form id="au-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
       '<div class="field"><label for="f-cat">What is it for?</label>' + sel("cat", cats, x.cat, id && x.priv ? "disabled" : "").replace("data-nosearch", "data-ssbar") + "</div>" +
-      '<div class="field"><label for="f-wh">🏢 For which warehouse?</label>' + sel("wh", places(), normWh(x.wh)) + "</div>" +
+      spHtml(x) + (id ? "" : pcTick()) +
       '<div class="au-priv stack"' + (isPriv(x.cat) ? "" : " hidden") + '><div class="field"><label for="f-staffUid">Staff member</label>' + sel("staffUid", staff, x.staffUid || "") + "</div>" +
         '<div class="field au-sub"' + (x.cat === "staff" ? "" : " hidden") + '><label for="f-sub">Which cost?</label>' + sel("sub", STAFF_SUB.map(function (s) { return [s, s]; }), x.sub || "") + "</div>" +
         '<div class="au-sal grid2"' + (x.cat === "salary" ? "" : " hidden") + ">" + A.field("basic", "Basic salary (KD)", "number", sal.basic || "", 'inputmode="decimal" step="0.001" data-au-sal') +
@@ -303,6 +350,23 @@
       '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-auph hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-auph hidden></label></div></div>' +
       '<div id="au-msg" class="banner bad" hidden></div>' +
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/au/x/" + e(id) : "#/au") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Send for approval") + "</button></div></form>";
+  }
+  /* 8.9.194 tick "paid from petty cash" on a new company expense: it is saved as a petty cash bill of the chosen fund (counted once, from there) */
+  function pcFunds() { return window.EZPetty && window.EZPetty.addFunds ? window.EZPetty.addFunds() : []; }
+  function pcTick() {
+    var fs = pcFunds(), mine = fs.filter(function (f) { return f.custUid === me().uid; });
+    if (!fs.length) return "";
+    var d = mine.length === 1 ? mine[0].id : fs.length === 1 ? fs[0].id : "";
+    return '<div class="au-pc"><label class="check"><input type="checkbox" name="pc" value="1"><span>💵 Paid from petty cash</span></label><div class="au-pcb" hidden><div class="field"><label>Whose petty cash paid it?</label>' +
+      sel("pcFund", fs.map(function (f) { return [f.id, (f.whName || f.id) + " · " + (f.custName || "") + " · " + kd3(f.bal) + " KD on hand"]; }), d, d ? 'data-own="1"' : "") + '</div><span class="hint">It is saved in this petty cash and claimed from there. No tick = it goes straight for approval.</span></div></div>';
+  }
+  function pcShow(f) {
+    var t = f.querySelector("[name=pc]"), box = f.querySelector(".au-pc"); if (!t) return;
+    var p = isPriv(f.querySelector("#f-cat").value); box.hidden = p; if (p) t.checked = false;
+    var on = t.checked, s = f.querySelector("[name=pcFund]"), w = f.querySelector(".wsp [name=wh]").value.split("|")[0];
+    f.querySelector(".au-pcb").hidden = !on; f.querySelector("[name=ym]").closest(".field").hidden = on;
+    if (on && !s.getAttribute("data-own")) s.value = pcFunds().some(function (x) { return x.id === w; }) ? w : "";
+    f.querySelector("button[type=submit]").textContent = on ? "Save in petty cash" : "Send for approval";
   }
   function drawPh() {
     var box = document.getElementById("au-ph");
@@ -323,6 +387,8 @@
     f.querySelector(".au-sub").hidden = c !== "staff"; f.querySelector(".au-sal").hidden = c !== "salary";
     f.querySelector("#f-amount").readOnly = c === "salary";
     f.querySelector(".au-for").hidden = FOR_STAFF.indexOf(c) < 0; f.querySelector(".au-dsl").hidden = c !== "diesel";
+    var w = f.querySelector(".wsp"), h = w.querySelector("[name=wh]"); w[p ? "setAttribute" : "removeAttribute"]("data-one", "1"); if (p && h.value.indexOf("|") > 0) { h.value = h.value.split("|")[0]; }
+    spDraw(f); pcShow(f);
     if (c === "salary") salCalc(f);
   }
   function uploadPh(priv) {
@@ -337,26 +403,30 @@
     if (old && old.priv) v.cat = old.cat;
     var priv = isPriv(v.cat), bad = [];
     if (!v.cat) bad.push("what it is for");
-    if (!v.wh) bad.push("the warehouse");
+    var pc = !old && !priv && v.pc === "1", sp = spRead(f, num(v.amount));
+    if (sp.none) bad.push("the warehouse");
+    if (pc && !v.pcFund) bad.push("whose petty cash paid it");
     if (priv && !v.staffUid) bad.push("the staff member");
     if (v.cat === "staff" && !v.sub) bad.push("which staff cost");
     if (!priv && !v.payee) bad.push("who it was paid to");
     if (!(num(v.amount) > 0)) bad.push("the amount");
     if (!v.date) bad.push("the date");
-    if (!/^\d{4}-\d{2}$/.test(v.ym || "")) bad.push("the month it is for");
+    if (!pc && !/^\d{4}-\d{2}$/.test(v.ym || "")) bad.push("the month it is for");
     if (!U.keep.length && !U.ph.length) bad.push("at least one bill / receipt photo");
     if (bad.length) return fail("Please add " + bad.join(", ") + ".");
+    if (sp.err) return fail(sp.err);
+    if (pc) return savePc(f, v, sp);
     if (lockOf(v.ym)) return fail(monName(v.ym) + " is closed – choose another month or ask EZ Management to reopen it.");
     var btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Saving…";
-    var wn = plName(v.wh), sname = priv ? (staffList().filter(function (u) { return u.uid === v.staffUid; })[0] || {}).name || userName(v.staffUid) : "";
+    var wn = sp.whName, sname = priv ? (staffList().filter(function (u) { return u.uid === v.staffUid; })[0] || {}).name || userName(v.staffUid) : "";
     var fu = FOR_STAFF.indexOf(v.cat) >= 0 ? v.forUid || "" : "", fn = fu ? (staffList().filter(function (u) { return u.uid === fu; })[0] || {}).name || userName(fu) || (old && old.forName) || "" : "";
-    var data = { cat: v.cat, catName: catShort(v.cat), sub: v.cat === "staff" ? v.sub : "", wh: v.wh, whName: wn, date: v.date, ym: v.ym, staffUid: priv ? v.staffUid : "", staffName: sname,
+    var data = { cat: v.cat, catName: catShort(v.cat), sub: v.cat === "staff" ? v.sub : "", wh: sp.wh, whName: wn, whSplit: sp.whSplit, date: v.date, ym: v.ym, staffUid: priv ? v.staffUid : "", staffName: sname,
       payee: priv ? "" : v.payee, forUid: fu, forName: fn, invNo: v.invNo || "", amount: r3(v.amount), desc: v.desc || "", priv: priv, updatedAt: Date.now() };
     if (v.cat === "salary") data.sal = { basic: r3(v.basic), allow: r3(v.allow), ot: r3(v.ot), ded: r3(v.ded) };
     uploadPh(priv).then(function (ids) {
       data.photoIds = U.keep.concat(ids);
       if (old) {
-        var L = [["Type", catShort(old.cat), catShort(data.cat)], ["Warehouse", plName(old.wh), wn], ["Staff member", old.staffName || "", sname], ["Paid to", old.payee || "", data.payee], ["For staff member", old.forName || "", fn],
+        var L = [["Type", catShort(old.cat), catShort(data.cat)], ["Warehouse", whTxt(old), whTxt(data)], ["Staff member", old.staffName || "", sname], ["Paid to", old.payee || "", data.payee], ["For staff member", old.forName || "", fn],
           ["Bill no.", old.invNo || "", data.invNo], ["Amount (KD)", kd3(old.amount), kd3(data.amount)], ["Date", old.date || "", data.date], ["Month", old.ym || "", data.ym], ["Details", old.desc || "", data.desc],
           ["Photos", String((old.photoIds || []).length), String(data.photoIds.length)], ["Cost", old.sub || "", data.sub]];
         var ch = L.filter(function (c) { return c[1] !== c[2]; });
@@ -372,8 +442,18 @@
     }).then(function (xid) { U.ph = []; U.keep = []; A.toast("Saved"); location.hash = "#/au/x/" + xid; })
       .catch(function (er) { btn.disabled = false; btn.textContent = id ? "Save" : "Send for approval"; fail(errText(er)); });
   }
+  function savePc(f, v, sp) {
+    if (v.date > A.today()) return fail("The date can't be in the future for petty cash.");
+    if (U.ph.length > 4) return fail("Petty cash takes up to 4 photos – remove " + (U.ph.length - 4) + ".");
+    var btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Saving…";
+    var fu = FOR_STAFF.indexOf(v.cat) >= 0 ? v.forUid || "" : "", s = sp.whSplit.length ? sp.whSplit : [{ wh: sp.wh, name: sp.whName, amount: r3(v.amount) }];
+    window.EZPetty.addBill(v.pcFund, { date: v.date, vno: v.invNo || "", payee: v.payee, purpose: v.desc || catShort(v.cat), account: v.cat === "water" ? "Water / drinks" : catShort(v.cat), amount: r3(v.amount), whSplit: s,
+      forUid: fu, forName: fu ? (staffList().filter(function (u) { return u.uid === fu; })[0] || {}).name || userName(fu) : "" }, U.ph.slice())
+      .then(function () { U.ph = []; U.keep = []; A.toast("🧾 Saved in petty cash"); location.hash = "#/pc/f/" + v.pcFund; })
+      .catch(function (er) { btn.disabled = false; btn.textContent = "Save in petty cash"; fail(errText(er)); });
+  }
   function notifyNew(x) {
-    var body = (x.no || "") + " · " + catShort(x.cat) + " · " + plName(x.wh) + " · " + kd3(x.amount) + " KD";
+    var body = (x.no || "") + " · " + catShort(x.cat) + " · " + whTxt(x) + " · " + kd3(x.amount) + " KD";
     if (x.priv) pingTo(mainTo(), "🧾 To approve: " + catShort(x.cat) + (x.staffName ? " – " + x.staffName : ""), body, x.id);
     else pingTo(["_managers"], "🧾 Company expense to check", body + " · by " + (me().name || ""), x.id);
   }
@@ -543,7 +623,12 @@
     });
     return out;
   }
-  function coRows(period) {
+  function coRows(period) { // 8.9.194 a bill for several warehouses = one row for each, with its own amount
+    var out = [];
+    coList(period).forEach(function (r) { var sp = splitOf(r.co); if (sp.length < 2) { out.push(r); return; } sp.forEach(function (s, i) { out.push(Object.assign({}, r, { ref: r.ref + " (" + (i + 1) + "/" + sp.length + ")", wh: s.wh, amount: num(s.amount) })); }); });
+    return out;
+  }
+  function coList(period) {
     return U.list.filter(function (x) { return (x.ym || "").indexOf(period) === 0 && x.status !== "rejected"; }).map(function (x) {
       var paid = x.status === "paid";
       return { ref: x.no || "", date: x.date, paidOn: paid ? x.paidOn || (x.paidAt ? A.dateOf(x.paidAt) : "") : "", kind: "Company expenses", category: catShort(x.cat) + (x.sub ? ": " + x.sub : ""), who: x.staffName || x.payee || "", plate: "", place: "",
@@ -654,7 +739,7 @@
     try {
       var blob;
       if (kind === "xlsx") {
-        var run = 0, cos = coRows(U.rep);
+        var run = 0, cos = coList(U.rep);
         blob = window.EZBackup.xlsx([
           { name: "Accounts", title: "Audit report · " + label, rows: [["Account", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.kinds.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; })).concat([["Total", d.rows.length, r3(d.paidTotal), r3(d.unpaid)]]) },
           { name: "By warehouse", title: "Warehouse wise · " + label, rows: [["Warehouse / cost centre", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.byWh.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; })).concat([["Total", d.rows.length, r3(d.paidTotal), r3(d.unpaid)]]) },
@@ -663,7 +748,7 @@
             .concat(d.rows.filter(function (r) { return r.paid; }).map(function (r, i) { run += r.amount; return [i + 1, r.ref, r.date, r.paidOn, r.kind, r.whName, r.category, r.who, r.plate, r.desc, r.method, r.verifiedBy || "", r.approvedBy, r.paidBy, r.receipts, r.status, r3(r.amount), r3(run)]; }))
             .concat([["Total", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", r3(d.paidTotal), ""]]) },
           { name: "Company expenses", rows: [["No.", "Type", "Cost", "Warehouse", "For month", "Date", "Staff / paid to", "For staff member", "Bill no.", "Basic", "Allowances", "Overtime", "Deductions", "KD", "Status", "Added by", "Checked by", "Approved by", "Paid by", "Paid", "Photos"]]
-            .concat(cos.map(function (r) { var x = r.co, s = x.sal || {}; return [x.no, catShort(x.cat), x.sub || "", plName(x.wh), x.ym, x.date, x.staffName || x.payee, x.forName || "", x.invNo || "", x.sal ? r3(s.basic) : "", x.sal ? r3(s.allow) : "", x.sal ? r3(s.ot) : "", x.sal ? r3(s.ded) : "", r3(x.amount), (ST[x.status] || [x.status])[0], x.byName || "", x.checkedBy || "", x.approvedBy || "", x.paidBy || "", x.status === "paid" ? (x.paidMethod || "") + " " + (x.paidRef || "") + " " + (x.paidOn || "") : "", (x.photoIds || []).length]; })) },
+            .concat(cos.map(function (r) { var x = r.co, s = x.sal || {}; return [x.no, catShort(x.cat), x.sub || "", whTxt(x), x.ym, x.date, x.staffName || x.payee, x.forName || "", x.invNo || "", x.sal ? r3(s.basic) : "", x.sal ? r3(s.allow) : "", x.sal ? r3(s.ot) : "", x.sal ? r3(s.ded) : "", r3(x.amount), (ST[x.status] || [x.status])[0], x.byName || "", x.checkedBy || "", x.approvedBy || "", x.paidBy || "", x.status === "paid" ? (x.paidMethod || "") + " " + (x.paidRef || "") + " " + (x.paidOn || "") : "", (x.photoIds || []).length]; })) },
           { name: "Not paid yet", rows: [["Reference", "Date", "Account", "Warehouse", "Person / paid to", "Type", "Status", "KD"]].concat(d.audit.waiting.map(function (r) { return [r.ref, r.date, r.kind, r.whName, r.who, r.category, r.status, r3(r.amount)]; })).concat([["Total", "", "", "", "", "", "", r3(d.unpaid)]]) },
           { name: "Audit checks", rows: [["Check", "Count", "References"]].concat([["Paid without a bill / receipt photo", d.audit.noRcpt], ["Staff payments not confirmed as received", d.audit.notConf]].concat(d.audit.extra.map(function (c) { return [c[0], c[1]]; })).concat([["Not paid yet", d.audit.waiting]]).map(function (c) {
             return [c[0], c[1].length, c[1].map(function (r) { return (r.ref || r.category || "") + (r.amount ? " (" + r3(r.amount) + ")" : ""); }).join(", ")]; })).concat(ls ? [["Month closed", "", ls.text]] : []) },
@@ -707,7 +792,16 @@
     }
     var f = t.closest && t.closest("#au-form");
     if (f && (t.id === "f-cat")) formChange(f);
+    if (f && t.name === "pcFund") t.setAttribute("data-own", "1");
+    if (f && (t.name === "pc" || (t.name === "wh" && t.type === "hidden"))) pcShow(f);
     if (t.id === "au-sym" && t.value) location.hash = "#/au/sal/" + t.value;
+  });
+  document.addEventListener("click", function (ev) { var b = ev.target.closest && ev.target.closest("[data-wsp]"); if (b) spPick(b); });
+  document.addEventListener("input", function (ev) {
+    var t = ev.target; if (!t.matches || !(t.matches("[data-wsa]") || t.name === "amount")) return;
+    var f = t.closest("form"), w = f && f.querySelector(".wsp"); if (!w || w.__self) return;
+    if (t.name === "amount") { if (t.value) t.setAttribute("data-own", "1"); else t.removeAttribute("data-own"); }
+    spSum(f);
   });
   document.addEventListener("input", function (ev) { var t = ev.target; if (t.matches && t.matches("[data-au-sal]")) { var f = t.closest("#au-form"); if (f) salCalc(f); } });
   document.addEventListener("submit", function (ev) {
@@ -716,7 +810,7 @@
     else if (f.id === "au-salf") { ev.preventDefault(); saveSal(f); }
   });
 
-  window.EZAudit = { card: card, fresh: function () { U.newOpen = false; }, reportHtml: function () { A = window.EZApp; if (!can() || !aOk()) return ""; start(); return viewReport(); }, report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; },
+  window.EZAudit = { split: { html: function (x) { A = window.EZApp; return spHtml(x); }, draw: spDraw, read: spRead, text: whTxt }, card: card, fresh: function () { U.newOpen = false; }, reportHtml: function () { A = window.EZApp; if (!can() || !aOk()) return ""; start(); return viewReport(); }, report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; },
     // 8.9.138 outside labour & contractors use the same access list, accountants and month locks
     info: function () { A = window.EZApp; if (!A || !live()) return { ok: false, payer: false, pay: [], names: {}, main: "" }; start(); return { ok: aOk(), payer: payer(), pay: payUids(), names: (U.cfg && U.cfg.names) || {}, main: U.mainUid || ((A.ownerUids && A.ownerUids()[0]) || ""), locked: function (ym) { return !!lockOf(ym); } }; } };
   (window.EZModules = window.EZModules || []).push({
@@ -735,6 +829,7 @@
     afterRender: function () {
       if (!/^#\/au\b/.test(location.hash)) return;
       if (document.getElementById("au-ph")) drawPh();
+      var af = document.getElementById("au-form"); if (af) { spDraw(af); pcShow(af); }
       var box = document.querySelector("[data-au-ph]");
       if (box) {
         var x = item(box.getAttribute("data-au-ph"));

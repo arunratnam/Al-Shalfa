@@ -26,6 +26,8 @@
     "Truck / lorry hire, delivery", "Packing materials", "Office supplies", "Equipment / computers / furniture", "Uniforms / safety items", "Pest control / fire safety", "Traffic fines", "Customs / port charges",
     "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
   var FOR_STAFF = ["Mobile bill", "Internet", "Diesel / fuel", "Taxi / transport", "Uniforms / safety items", "Traffic fines", "Equipment / computers / furniture"], ELSEWHERE = TYPES.slice(0, 5).concat(["Truck / lorry hire, delivery", "Customs / port charges", "Pest control / fire safety", "Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill", "Cleaning / security", "Insurance / government fees"]);
+  // 8.9.194 other company expense types that can come from the "Paid from petty cash" tick (not in the list above, but known names)
+  var MORE = ["Phone / internet", "Software / subscriptions", "Customer compensation", "Lawyer / auditor / consultant", "Bank charges", "Marketing / advertising", "Warehouse / office rent"];
   var STAT = { submitted: ["warn", "⏳ Waiting for approval"], verified: ["warn", "👀 Verified · accounts next"], approved: ["good", "✔ Approved · to pay"],
     paid: ["good", "💵 Paid"], returned: ["bad", "↩ Returned"], rejected: ["bad", "❌ Rejected"] };
 
@@ -57,6 +59,10 @@
   function isCust(f) { return !!f && f.custUid === me().uid; }
   function canAdd(f) { return !!f && f.active !== false && (isCust(f) || owner()); }
   function whName(id) { var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id; }
+
+  /** 8.9.194 a bill for another warehouse than the fund's, or for several: "Shuaiba 12.000 + Mina Abdulla 8.000" ("" = just the fund's own) */
+  function whText(x) { var s = x.whSplit || []; return s.length > 1 ? s.map(function (w) { return w.name + " " + kd3(w.amount); }).join(" + ") : s.length ? s[0].name : ""; }
+  function normSplit(s, fid) { return !s || !s.length || (s.length === 1 && s[0].wh === fid) ? [] : s; }
 
   /* ---------- money ---------- */
   function billsOf(fid) { return P.bills.filter(function (b) { return b.fundId === fid; }); }
@@ -201,7 +207,7 @@
       h += '<div class="card flush table-wrap"><table class="pc-reg"><thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Payee</th><th>Purpose</th><th class="r">Cash out</th><th class="r">Balance</th><th>Bill</th><th></th></tr></thead><tbody>' +
         ob.map(function (x, i) {
           run -= num(x.amount);
-          return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + (x.account || x.forName ? '<div class="sub">' + e([typeName(x.account), x.forName ? "for " + x.forName : ""].filter(Boolean).join(" · ")) + "</div>" : "") +
+          return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + (x.account || x.forName || whText(x) ? '<div class="sub">' + e([typeName(x.account), x.forName ? "for " + x.forName : "", whText(x)].filter(Boolean).join(" · ")) + "</div>" : "") +
             '</td><td class="r pc-out">' + kd3(x.amount) + '</td><td class="r' + (run < 0 ? " pc-negc" : "") + '">' + kd3(run) + '</td><td><button class="link" data-pc="ph" data-b="' + e(x.id) + '">📷 ' + (x.photoIds || []).length + "</button></td><td>" +
             ((x.byUid === me().uid || isCust(f) || owner()) ? '<button class="link" data-pc="edit" data-b="' + e(x.id) + '">Edit</button>' : "") + "</td></tr>";
         }).join("") + '<tr class="pc-tot"><td></td><td colspan="4"><b>Total</b></td><td class="r"><b>' + kd3(spent) + '</b></td><td class="r"><b>' + kd3(run) + "</b></td><td></td><td></td></tr></tbody></table></div>";
@@ -238,7 +244,7 @@
       '<tr class="pc-open"><td></td><td colspan="6">Opening balance</td><td class="r"><b>' + kd3(run) + "</b></td><td></td></tr>" +
       (c.lines || []).map(function (x, i) {
         run -= num(x.amount);
-        return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + "</td><td>" + e([typeName(x.account), x.forName ? "for " + x.forName : ""].filter(Boolean).join(" · ")) + '</td><td class="r pc-out">' + kd3(x.amount) +
+        return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + (whText(x) ? '<div class="sub">🏢 ' + e(whText(x)) + "</div>" : "") + "</td><td>" + e([typeName(x.account), x.forName ? "for " + x.forName : ""].filter(Boolean).join(" · ")) + '</td><td class="r pc-out">' + kd3(x.amount) +
           '</td><td class="r' + (run < 0 ? " pc-negc" : "") + '">' + kd3(run) + '</td><td><button class="link" data-pc="ph" data-cl="' + e(c.id) + '" data-i="' + i + '">📷 ' + (x.photoIds || []).length + "</button></td></tr>";
       }).join("") + '<tr class="pc-tot"><td></td><td colspan="5"><b>Total</b></td><td class="r"><b>' + kd3(c.total) + '</b></td><td class="r"><b>' + kd3(run) + "</b></td><td></td></tr></tbody></table></div>" +
       '<div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0"><button class="btn" data-pc="pdf" data-c="' + e(c.id) + '">⬇ PDF for accounts</button>' + (A.canShare && A.canShare() ? '<button class="btn" data-pc="pdf" data-share="1" data-c="' + e(c.id) + '">↗ Share PDF</button>' : "") + "</div>" +
@@ -281,6 +287,7 @@
       '<div class="field"><label for="f-account">Type</label><select id="f-account" name="account" data-ssbar required>' + typeOpts(x.account) + "</select></div>" + typeExtra(x) + names() +
       A.field("payee", "Paid to (company / shop / person)", "text", x.payee || "", 'autocomplete="off" list="pc-names"') + A.field("purpose", "What for", "text", x.purpose || "", 'required autocomplete="off" placeholder="e.g. 3 workers, 1 day, unloading a container"') +
       A.field("amount", "Amount (KD)", "number", x.amount || "", 'required inputmode="decimal" step="0.001" min="0.001"') +
+      (window.EZAudit && window.EZAudit.split ? window.EZAudit.split.html({ wh: f.id, whSplit: x.whSplit || [], amount: x.amount }) : "") +
       '<div id="pc-low" class="banner bad" hidden></div>' +
       '<div class="field"><label>📷 Bill photo (required, up to ' + MAXPH + ')</label><div class="rn-ph" id="pc-ph"></div><div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-pcph hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-pcph hidden></label></div></div>' +
       '<div id="pc-bm" class="banner bad" hidden></div><div class="btn-row">' + (!isNew ? '<button type="button" class="btn bad" data-pcdel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save bill</button></div></form>', function (box, close) {
@@ -288,6 +295,7 @@
       function warn() { var left = r3(bal - num(amt.value)); low.hidden = !(num(amt.value) > 0 && left < 0); low.textContent = "⚠ The petty cash goes below zero (" + kd3(left) + " KD). You can still save it – claim the bills soon so the fund is paid back."; }
       amt.addEventListener("input", warn); warn();
       var ty = fm.querySelector("[name=account]"); ty.addEventListener("change", function () { typeShow(fm, ty.value); }); typeShow(fm, ty.value);
+      if (fm.querySelector(".wsp")) window.EZAudit.split.draw(fm);
       function draw() {
         host.innerHTML = keep.map(function (id, i) { return '<span class="rn-th"><img data-k="' + i + '" alt=""><button type="button" data-xk="' + i + '">×</button></span>'; }).join("") +
           add.map(function (d, i) { return '<span class="rn-th"><img src="' + d + '" alt=""><button type="button" data-xa="' + i + '">×</button></span>'; }).join("");
@@ -323,6 +331,12 @@
         if (!v.purpose) return fail("Type what it was for.");
         Object.assign(v, forOf(v.account, g("forUid"))); if (v.forUid && !v.forName) v.forName = x.forName || "";
         if (!(v.amount > 0)) return fail("Type the amount.");
+        if (fm.querySelector(".wsp")) {
+          var sp = window.EZAudit.split.read(fm, v.amount);
+          if (sp.none) return fail("Choose the warehouse it is for.");
+          if (sp.err) return fail(sp.err);
+          v.whSplit = normSplit(sp.whSplit.length ? sp.whSplit : [{ wh: sp.wh, name: sp.whName, amount: v.amount }], f.id);
+        }
         if (!keep.length && !add.length) return fail("Add a photo of the bill – accounts need it.");
         var sb = fm.querySelector("button[type=submit]"); sb.disabled = true; sb.textContent = "Saving…";
         var ids = keep.slice(), removed = (x.photoIds || []).filter(function (id) { return keep.indexOf(id) < 0; });
@@ -354,7 +368,7 @@
       box.querySelector("#pc-go").addEventListener("click", function () {
         var bt = this; bt.disabled = true; bt.textContent = "Sending…";
         var ref = db().collection("pcclaims").doc(), yr = A.today().slice(0, 4);
-        var lines = ob.map(function (b) { return { id: b.id, date: b.date, vno: b.vno || "", payee: b.payee || "", purpose: b.purpose || "", account: b.account || "", forName: b.forName || "", amount: r3(b.amount), photoIds: b.photoIds || [] }; });
+        var lines = ob.map(function (b) { return { id: b.id, date: b.date, vno: b.vno || "", payee: b.payee || "", purpose: b.purpose || "", account: b.account || "", forName: b.forName || "", amount: r3(b.amount), whSplit: b.whSplit || [], photoIds: b.photoIds || [] }; });
         var data = { fundId: f.id, whName: f.whName || whName(f.wh), float: num(f.float), custUid: f.custUid, custName: f.custName || "", apprUid: f.approverUid || "", apprName: f.approverUid ? f.approverName || "" : "", opening: before, billIds: ob.map(function (b) { return b.id; }), lines: lines, total: total, count: ob.length,
           from: ob[0].date, to: ob[ob.length - 1].date, status: "submitted", createdAt: Date.now(), createdByUid: me().uid, createdBy: me().name || "", history: [hist("Claimed " + ob.length + " bills · " + kd3(total) + " KD")] };
         A.S.nextNo("expcounters", "pc-" + yr, "PC", yr, ref, data).then(function (no) {
@@ -430,7 +444,7 @@
     var ids = [], cap = [];
     (c.lines || []).forEach(function (x, i) { (x.photoIds || []).forEach(function (id, k) { ids.push(id); cap.push("Bill " + (i + 1) + (x.photoIds.length > 1 ? " (" + (k + 1) + ")" : "") + ": " + (x.purpose || "") + " – " + kd3(x.amount) + " KD" + (x.vno ? " · voucher " + x.vno : "")); }); });
     Promise.all(ids.map(photo)).then(function (ph) {
-      var doc = window.EZPdf.buildPettyCash(c, A.C || {}, ph.map(function (d, i) { return { data: d, cap: cap[i] }; }).filter(function (p) { return p.data; }));
+      var doc = window.EZPdf.buildPettyCash(Object.assign({}, c, { lines: (c.lines || []).map(function (x) { return whText(x) ? Object.assign({}, x, { whLines: x.whSplit.length > 1 ? x.whSplit.map(function (w) { return w.name + " " + kd3(w.amount); }) : ["For " + x.whSplit[0].name] }) : x; }) }), A.C || {}, ph.map(function (d, i) { return { data: d, cap: cap[i] }; }).filter(function (p) { return p.data; }));
       var name = (c.no || "petty-cash") + "-" + (c.whName || "").replace(/\s+/g, "-") + ".pdf", blob = doc.output("blob");
       if (share) A.shareFile(blob, name, c.no + " petty cash"); else A.saveFile(blob, name);
     }).catch(function (er) { A.toast(er.message || "Couldn't make the PDF"); });
@@ -461,9 +475,9 @@
       var sum = 0, base = { paidOn: A.dateOf(c.paidAt), kind: "Petty cash", plate: "", place: c.whName || "", method: "Petty cash" + (c.paidMethod ? " (paid back: " + c.paidMethod + ")" : ""), approvedBy: c.approvedBy || "", paidBy: c.paidBy || "",
         confirmed: c.receivedAt ? "Yes" : "No", wh: c.fundId || "", status: "paid", paid: true };
       (c.lines || []).forEach(function (x, i) {
-        var t = typeName(x.account), known = TYPES.indexOf(t) >= 0; sum = r3(sum + num(x.amount));
-        out.push(Object.assign({}, base, { ref: c.no + "-" + (i + 1), date: x.date || c.to || base.paidOn, category: known ? t : "Petty cash: other", who: x.payee || c.custName || "", staff: x.forName || "",
-          desc: [x.forName ? "for " + x.forName : "", x.purpose, known ? "" : x.account, x.vno ? "voucher " + x.vno : "", "cash held by " + (c.custName || "")].filter(Boolean).join(" · "), receipts: (x.photoIds || []).length, amount: r3(x.amount) }));
+        var t = typeName(x.account), known = TYPES.concat(MORE).indexOf(t) >= 0, sp = x.whSplit && x.whSplit.length ? x.whSplit : [{ wh: c.fundId || "", amount: x.amount }]; sum = r3(sum + num(x.amount));
+        sp.forEach(function (s, k) { out.push(Object.assign({}, base, { ref: c.no + "-" + (i + 1) + (sp.length > 1 ? " (" + (k + 1) + "/" + sp.length + ")" : ""), wh: s.wh, date: x.date || c.to || base.paidOn, category: known ? t : "Petty cash: other", who: x.payee || c.custName || "", staff: x.forName || "",
+          desc: [x.forName ? "for " + x.forName : "", x.purpose, known ? "" : x.account, x.vno ? "voucher " + x.vno : "", "cash held by " + (c.custName || "")].filter(Boolean).join(" · "), receipts: (x.photoIds || []).length, amount: r3(s.amount) })); });
       });
       var diff = r3(num(c.paidAmount || c.total) - sum);
       if (Math.abs(diff) >= 0.001) out.push(Object.assign({}, base, { ref: c.no + "-diff", date: c.to || base.paidOn, category: "Petty cash: other", who: c.custName || "", desc: "Paid back " + kd3(c.paidAmount || c.total) + " KD, bills " + kd3(sum) + " KD", receipts: 1, amount: diff }));
@@ -482,11 +496,11 @@
     var ids = [];
     return Promise.all((photos || []).slice(0, MAXPH).map(function (d) { var r = db().collection("pcphotos").doc(); ids.push(r.id); return r.set({ data: d, ownerUid: me().uid, createdAt: Date.now() }).then(function () { PH[r.id] = d; }); }))
       .then(function () {
-        return db().collection("pcbills").add({ date: v.date, vno: v.vno || "", payee: v.payee || "", purpose: v.purpose || "", account: v.account || "", amount: r3(v.amount), photoIds: ids, updatedAt: Date.now(),
+        return db().collection("pcbills").add({ date: v.date, vno: v.vno || "", payee: v.payee || "", purpose: v.purpose || "", account: v.account || "", amount: r3(v.amount), whSplit: normSplit(v.whSplit, f.id), photoIds: ids, updatedAt: Date.now(),
           fundId: f.id, whName: f.whName || whName(f.wh), custUid: f.custUid, apprUid: f.approverUid || "", byUid: me().uid, byName: me().name || "", at: Date.now(), claimId: "", claimNo: "", from: "expense", forUid: v.forUid || "", forName: v.forName || "" });
       });
   }
-  window.EZPetty = { can: function () { return can(); }, myFunds: function () { A = A || window.EZApp; return A && live() ? myFunds() : []; }, addBill: addBill, card: card, types: function () { return TYPES.slice(); }, typeOpts: typeOpts, typeExtra: typeExtra, typeShow: typeShow, forOf: forOf, names: names, missing: missing, all: function () { A = window.EZApp; return !!(A && live() && seeAll() && loaded()); }, paidRows: paidRows, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
+  window.EZPetty = { can: function () { return can(); }, myFunds: function () { A = A || window.EZApp; return A && live() ? myFunds() : []; }, addBill: addBill, addFunds: function () { A = A || window.EZApp; return A && live() ? P.funds.filter(canAdd).map(function (f) { return Object.assign({ bal: balance(f) }, f); }) : []; }, card: card, types: function () { return TYPES.slice(); }, typeOpts: typeOpts, typeExtra: typeExtra, typeShow: typeShow, forOf: forOf, names: names, missing: missing, all: function () { A = window.EZApp; return !!(A && live() && seeAll() && loaded()); }, paidRows: paidRows, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { pc: function (parts) { A = window.EZApp; watchData(); if (parts[1] === "f" && parts[2]) return viewFund(parts[2]); if (parts[1] === "c" && parts[2]) return viewClaim(parts[2]); return view(); } },

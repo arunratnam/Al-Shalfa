@@ -1597,11 +1597,11 @@
     var rows = [["", "", "", "", "Opening balance", "", "", "", sgn(run)]];
     (c.lines || []).forEach(function (x, i) {
       run -= Number(x.amount) || 0; if (run < -0.0005) neg = true;
-      rows.push([String(i + 1), d(x.date), x.vno || "", x.payee || "", x.purpose || "", (x.account || "") + (x.forName ? " (" + x.forName + ")" : ""), kd(x.amount), "", sgn(run)]);
+      rows.push([String(i + 1), d(x.date), x.vno || "", x.payee || "", String(x.purpose || "").replace(/\s*\n\s*/g, " ") + (x.whLines || []).map(function (w) { return "\n" + w; }).join(""), (x.account || "") + (x.forName ? " (" + x.forName + ")" : ""), kd(x.amount), "", sgn(run)]);
     });
     if (c.status === "paid") { var pa = Number(c.paidAmount || c.total) || 0; run += pa; rows.push(["", c.paidAt ? dt(c.paidAt) : "", "", c.paidBy || "", "Refill paid (" + (c.paidMethod || "") + ")", "", "", kd(pa), sgn(run)]); }
     rows.push(["", "", "", "", "TOTAL", "", kd(c.total), c.status === "paid" ? kd(c.paidAmount || c.total) : "", sgn(run)]);
-    y = table(doc, y, [["#", 7, "center"], ["DATE", 17, "center"], ["VOUCHER", 17, "left"], ["PAYEE", 27, "left"], ["PURPOSE", 34, "left"], ["TYPE", 34, "left"], ["CASH OUT", 16, "right"], ["CASH IN", 14, "right"], ["BALANCE", 16, "right"]], rows, { boldLast: true });
+    y = table(doc, y, [["#", 7, "center"], ["DATE", 17, "center"], ["VOUCHER", 17, "left"], ["PAYEE", 27, "left"], ["PURPOSE", 34, "left"], ["TYPE", 34, "left"], ["CASH OUT", 16, "right"], ["CASH IN", 14, "right"], ["BALANCE", 16, "right"]], rows, { boldLast: true, wrap: true });
     if (neg) { doc.setFontSize(9); doc.setTextColor(185, 40, 40); doc.text("Note: the balance went below zero - the custodian paid the difference and is refilled with this claim.", M, y + 5); doc.setTextColor(INK[0], INK[1], INK[2]); y += 6; }
     if (y > 200) { doc.addPage(); y = 10; }
     y += 8;

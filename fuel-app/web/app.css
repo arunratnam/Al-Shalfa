@@ -3392,6 +3392,13 @@ table.pc-reg tr.pc-open td { color: var(--muted); }
 .au-sln small { display: block; color: var(--muted); font-size: 12px; }
 .au-sld { grid-column: 2 / 4; color: #1f9d55; font-weight: 600; font-size: 13px; }
 .au-sym { max-width: 180px; }
+.wsp-c { flex-wrap: wrap; overflow: visible; }
+.wsp-b { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
+.wsp-b[hidden], .au-pc[hidden], .au-pcb[hidden] { display: none; }
+.wsp-b .grid2 { margin-top: 8px; }
+.wsp-m { margin-top: 8px; font-size: 13.5px; font-weight: 600; color: #b26a00; }
+.wsp-m.ok { color: #1f9d55; }
+.au-pcb { margin-top: 8px; }
 @media (max-width: 560px) { .au-sl .au-slr { grid-template-columns: 1fr 100px; } .au-sl .au-sln { grid-column: 1 / 3; } .au-sld { grid-column: 1 / 3; } }
 
 /* 8.9.122 fuel cards */
@@ -3737,7 +3744,7 @@ select.ai-guess{border-color:#d97706;box-shadow:0 0 0 2px rgba(217,119,6,.25)}
 
 /* 8.9.159 crop screen after a camera photo (crop.js) */
 .crp-s{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-.crp-s img{position:absolute;max-width:none;pointer-events:none;-webkit-touch-callout:none}
+.crp-v{position:absolute;max-width:none;pointer-events:none}
 .crp-f{position:absolute;box-sizing:border-box;outline:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.6);cursor:move;touch-action:none}
 .crp-f[hidden]{display:none}
 .crp-f>i{position:absolute;pointer-events:none}
