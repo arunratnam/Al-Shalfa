@@ -25,7 +25,12 @@ Keep these in **2 safe places** (office safe + one more), on paper or in a passw
 
 - Add a **second trusted admin** to GitHub, Google / Firebase and Namecheap (company person, not only you).
 - In the app, a **second EZ Management account** already exists (People → second owner) – keep it.
-- Turn on **Firebase automatic daily backups** (Firestore → Disaster recovery / scheduled backups).
+- ✅ **Firestore protection is on (owner, 2026-12-25)**: daily backup kept 98 days, point-in-time recovery 7 days, delete protection.
+  Google Cloud → Firestore → (default) → Disaster Recovery. A restore always goes into a NEW database, never over the live one. Login passwords
+  (Firebase Authentication) are not in these backups. Still to do: check the first backup is in the list, one test restore, second admin,
+  check that Billing no longer says "Free trial" (the trial would end about 27 Feb 2027).
+- The Claude API key (App settings → AI) was renewed 2026-12-25, no expiry; change it once a year or when anyone has seen it. It stops
+  if its linked account leaves the Claude organization. Never screenshot Firestore Studio `aikeys`, `wakeys`, `qmkeys` (secret keys).
 - Make the GitHub repository **private** (GitHub → Settings → General → Danger zone → Change visibility).
 - Write a short letter: "If I cannot work, [name] may open the Handover box and give it to [developer / IT company]."
 
