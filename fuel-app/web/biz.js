@@ -256,27 +256,26 @@
   /* 8.9.188 (owner's dashboard picture: "this way, with our standard"): same look as the Warehouse dashboard (.whd-*) – coloured boxes, line graph, round chart, bars */
   function svg(p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>"; }
   var IC = { rev: svg('<path d="M4 19h16M6 15l4-5 4 3 5-7M15 6h4v4"/>'), exp: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'), con: svg('<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l3 3 5-6.5"/>'), out: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>') };
-  /** revenue and expenses, 6 months; a month without data is a gap, never 0 */
-  function graph(T) {
-    var W = 720, H = 280, L = 62, R = 30, TP = 36, B = 30, all = []; T.forEach(function (t) { if (t.rev != null) all.push(t.rev); if (t.cost != null) all.push(t.cost); });
-    if (!all.length) return '<div class="empty">No figures in these 6 months yet.</div>';
-    var top = Math.max.apply(null, all.concat([1])), st = Math.pow(10, Math.floor(Math.log(top) / Math.LN10)); st = top / st > 5 ? st * 2 : top / st > 2 ? st : st / 2;
-    var mx = Math.ceil(top / st) * st, n = T.length, X = function (i) { return L + (W - L - R) * i / (n - 1); }, Y = function (v) { return TP + (H - TP - B) * (1 - Math.max(0, v) / mx); }, s = "";
-    for (var a = 0; a <= mx + 1e-9; a += st) s += '<path class="gl" d="M' + L + " " + Y(a).toFixed(1) + "H" + (W - R) + '"/><text x="' + (L - 9) + '" y="' + (Y(a) + 5).toFixed(1) + '" text-anchor="end">' + (st < 1 ? a.toFixed(1) : k0(a)) + "</text>";
-    [["cost", "xc"], ["rev", "rv"]].forEach(function (q) {
-      var run = [], end = function () {
-        if (run.length > 1) { var p = run.map(function (i) { return X(i).toFixed(1) + "," + Y(T[i][q[0]]).toFixed(1); }).join(" "); if (q[0] === "rev") s += '<polygon class="ar" points="' + X(run[0]).toFixed(1) + "," + Y(0) + " " + p + " " + X(run[run.length - 1]).toFixed(1) + "," + Y(0) + '"/>'; s += '<polyline class="ln ' + q[1] + '" points="' + p + '"/>'; }
-        run = [];
-      };
-      T.forEach(function (t, i) { if (t[q[0]] == null) end(); else run.push(i); }); end();
-      T.forEach(function (t, i) { if (t[q[0]] != null) s += '<circle class="dt ' + q[1] + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(t[q[0]]).toFixed(1) + '" r="5"/>'; });
-    });
-    var w = (W - L - R) / (n - 1);
-    T.forEach(function (t, i) {
-      s += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + e(MON[+t.ym.slice(5, 7) - 1]) + '</text><g class="pt' + (i === n - 1 ? " on" : "") + '" data-bz="pt"><rect x="' + (X(i) - w / 2).toFixed(1) + '" y="0" width="' + w.toFixed(1) + '" height="' + H + '" fill="transparent"/><path class="cu v" d="M' + X(i).toFixed(1) + " " + TP + "V" + Y(0) + '"/>' +
-        '<text class="v" x="' + (W - R) + '" y="18" text-anchor="end">' + e(monShort(t.ym)) + ": " + (t.rev == null ? "–" : k0(t.rev)) + " / " + (t.cost == null ? "–" : k0(t.cost)) + "</text></g>";
-    });
-    return '<svg class="whd-line bzg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Revenue and expenses in KD, last 6 months">' + s + "</svg>";
+  /* 8.9.189 (owner: "revenue overview more attractive than this and easy to understand"): one pair of bars a month, the chosen month in big
+     figures: revenue, expenses, what is left. A month without data stays empty, never 0. Tap a month = its figures (only this card is redrawn). */
+  function graph(T, play) {
+    var mx = 0; T.forEach(function (t) { mx = Math.max(mx, num(t.rev), num(t.cost)); });
+    if (!T.some(function (t) { return t.rev != null || t.cost != null; })) return '<div class="empty">No figures in these 6 months yet.</div>';
+    var i = T.map(function (t) { return t.ym; }).indexOf(Z.pt); if (i < 0) i = T.length - 1;
+    var t = T[i], o = T[i - 1], cur = t.ym === ymNow(), both = t.rev != null && t.cost != null, left = both ? r3(t.rev - t.cost) : null, pill = "";
+    if (cur) pill = '<i class="so">so far this month</i>';
+    else if (o && o.rev > 0 && t.rev != null) { var p = (t.rev - o.rev) / o.rev * 100; pill = '<i class="' + (p < 0 ? "dn" : "up") + '">' + (p < 0 ? "▼ " + (-p).toFixed(1) + "% less than " : "▲ " + p.toFixed(1) + "% more than ") + e(monShort(o.ym)) + "</i>"; }
+    var hb = function (v) { return mx > 0 && v > 0 ? Math.max(2, v / mx * 100).toFixed(1) : 0; }, nd = '<span class="na">No data</span>';
+    var say = left == null ? (t.rev == null && t.cost == null ? "Nothing recorded for this month." : t.rev == null ? "No revenue recorded for this month." : "No expenses recorded for this month.") :
+      left < 0 ? "Expenses were <b>" + k3(-left) + " KD more</b> than revenue." : t.rev > 0 ? "From every 100 KD revenue, <b>" + Math.round(t.cost / t.rev * 100) + " KD</b> went to expenses." : "";
+    return '<div class="rvt"><span>' + e(monName(t.ym)) + "</span><b>" + (t.rev == null ? nd : k3(t.rev) + " <small>KD</small>") + "</b>" + pill + "</div>" +
+      '<div class="rvb' + (play ? " play" : "") + '">' + T.map(function (x, j) {
+        var none = x.rev == null && x.cost == null;
+        return '<button type="button" class="pt' + (j === i ? " on" : "") + '" data-bz="pt" data-v="' + x.ym + '" aria-pressed="' + (j === i) + '" aria-label="' + e(monName(x.ym)) + ": revenue " + (x.rev == null ? "no data" : k0(x.rev) + " KD") + ", expenses " + (x.cost == null ? "no data" : k0(x.cost) + " KD") + '">' +
+          '<span class="pl">' + (none ? '<em class="no">No data</em>' : '<em style="bottom:' + (Math.max(+hb(x.rev), +hb(x.cost)) * 0.86).toFixed(1) + '%">' + (x.rev == null ? "–" : k0(x.rev)) + '</em><span class="c r"><i style="height:' + hb(x.rev) + '%"></i></span><span class="c x"><i style="height:' + hb(x.cost) + '%"></i></span>') + "</span><small>" + e(MON[+x.ym.slice(5, 7) - 1]) + "</small></button>";
+      }).join("") + "</div>" +
+      '<div class="rvs"><span class="r"><small><i></i>Revenue</small><b>' + (t.rev == null ? nd : k3(t.rev)) + '</b></span><span class="x"><small><i></i>Expenses</small><b>' + (t.cost == null ? nd : k3(t.cost)) + '</b></span><span class="l' + (left < 0 ? " neg" : "") + '"><small>= Left</small><b>' + (left == null ? "–" : k3(left)) + "</b></span></div>" +
+      (say ? '<p class="rvy">' + say + "</p>" : "");
   }
   function round(l) {
     var n = l.reduce(function (t, x) { return t + x.v; }, 0), C = 2 * Math.PI * 60, o = 0, s = "", big = k0(n);
@@ -285,6 +284,7 @@
       l.map(function (x, i) { var p = x.v / n * 100; return '<div><i class="c' + i + '"></i><span>' + e(x.n) + "<small>" + k3(x.v) + " KD</small></span><b>" + (p < 1 ? "<1" : Math.round(p)) + "%</b></div>"; }).join("") + "</div></div>";
   }
   function render(S, live) {
+    var play = Z.rvYm !== S.ym; if (play) { Z.rvYm = S.ym; Z.pt = S.ym; } Z.trend = S.trend || []; // bars grow only the first time a month is opened
     var ym = S.ym, mainU = isMain(), T = S.trend || [], pv = T.length > 1 ? T[T.length - 2] : null, cur = ym === ymNow();
     // change against the month before: % only for a finished month (this month is not complete, so its % would mislead)
     var vs = function (v, o) { if (!pv || o == null) return ""; if (cur || !(o > 0) || v == null) return monShort(pv.ym) + ": " + k0(o) + " KD"; var p = (v - o) / o * 100; return (p >= 0 ? "▲ +" : "▼ ") + p.toFixed(1) + "% than " + monShort(pv.ym); };
@@ -298,7 +298,7 @@
       box("a", "out", "Outstanding invoices", k3(S.out), "KD", S.overdue > 0 ? k3(S.overdue) + " overdue" : "nothing overdue", "#/binv") + "</div>";
     // company result line
     h += '<div class="bz-res bz-res2"><span>Company result before finance check</span><b class="' + (S.result < 0 ? "neg" : "") + '">' + k3(S.result) + ' KD</b><em>All revenue ' + k3(S.rev) + " − all costs " + k3(S.cost) + (S.unpaidCost > 0 ? " (" + k3(S.unpaidCost) + " not paid yet)" : "") + "</em></div>";
-    h += '<div class="whd-gr"><section class="card s7"><h2>Revenue and expenses</h2><p class="sub bz-leg2"><i class="rv"></i>Revenue <i class="xc"></i>Expenses · KD, last 6 months · tap a month</p>' + graph(T) + "</section>" +
+    h += '<div class="whd-gr"><section class="card s7 bzrv"><h2>Revenue overview</h2><p class="sub">Last 6 months in KD · tap a month</p><div id="bz-rv">' + graph(T, play) + "</div></section>" +
       '<section class="card s5"><h2>Expenses by type</h2><p class="sub">' + e(monName(ym)) + " · all costs</p>" + (S.costBy && S.costBy.length ? round(S.costBy) : '<div class="empty">' + (S.costBy ? "No expenses this month yet." : "Not saved yet – shows after EZ Management opens the app.") + "</div>") + "</section>";
     // ageing + who owes
     var a = S.aging, at = Math.max(1, a.cur + a.a30 + a.a60 + a.a90 + a.a91);
@@ -556,7 +556,7 @@
     var b = ev.target.closest("[data-bz]"); if (!b || !/^#\/biz/.test(location.hash)) return;
     var k = b.getAttribute("data-bz"), v = b.getAttribute("data-v");
     if (k === "ym") { if (v) { Z.ym = v; A.refresh(); } }
-    else if (k === "pt") { [].forEach.call(b.parentNode.querySelectorAll(".pt.on"), function (x) { x.classList.remove("on"); }); b.classList.add("on"); }
+    else if (k === "pt") { Z.pt = v; var g = document.getElementById("bz-rv"); if (g) { g.innerHTML = graph(Z.trend || []); var f = g.querySelector(".pt.on"); if (f) f.focus({ preventScroll: true }); } }
     else if (k === "tab") { Z.tab = v; A.refresh(); }
     else if (k === "add") addSheet();
     else if (k === "past") pastSheet();
