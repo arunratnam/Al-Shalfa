@@ -40,7 +40,7 @@
   ];
   var FOR_STAFF = ["mobile", "net", "diesel"]; // 8.9.191 bills that can be for one staff member
   var STAFF_SUB = ["Visa", "Residency", "Medical / insurance", "Air ticket", "End of service", "Other"];
-  var METHODS = ["Bank transfer", "Cash", "Cheque", "WAMD", "Link"];
+  var METHODS = ["Bank transfer", "Cash", "Cheque", "WAMD", "Link", "Petty cash"];
   var ST = { submitted: ["⏳ Waiting for manager check", "warn"], checked: ["👀 Checked – waiting for EZ Management", "warn"], approved: ["✔ Approved – to pay", "good"],
     paid: ["✅ Paid", "good"], returned: ["↩ Returned", "bad"], rejected: ["❌ Rejected", "bad"] };
   var MAXPH = 6;
@@ -268,6 +268,7 @@
     var sal = x.sal || {};
     return back(id ? "#/au/x/" + e(id) : "#/au", id ? x.no : "Company expenses") + "<h1>" + (id ? "Edit expense" : "New company expense") + "</h1>" +
       (x.status === "returned" && x.note ? '<div class="banner warn">Returned: ' + e(x.note) + "</div>" : "") +
+      (!id && window.EZPetty && window.EZPetty.myFunds().length ? '<a class="banner warn" style="display:block" href="#/exp/new/_pc">💵 Paid from the petty cash you hold? Add it there instead →</a>' : "") +
       '<form id="au-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
       '<div class="field"><label for="f-cat">What is it for?</label>' + sel("cat", cats, x.cat, id && x.priv ? "disabled" : "") + "</div>" +
       '<div class="field"><label for="f-wh">🏢 For which warehouse?</label>' + sel("wh", places(), normWh(x.wh)) + "</div>" +
@@ -367,12 +368,12 @@
     var L = { check: "✔ Checked & approved – send to EZ Management", approve: "✅ Approve", pay: "💵 Paid & settled", "return": "↩ Return", reject: "❌ Reject" };
     var need = a === "return" || a === "reject";
     A.sheet('<h2 style="margin:0 0 6px">' + e(L[a]) + "</h2><p class=\"sub\">" + e(x.no + " · " + catShort(x.cat) + " · " + (x.staffName || x.payee || "") + " · " + kd3(x.amount) + " KD") + "</p>" +
-      (a === "pay" ? '<div class="field"><label>How was it paid?</label><div class="chips" id="au-how">' + METHODS.map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" +
+      (a === "pay" ? '<div class="field"><label>How was it paid?</label><div class="chips" id="au-how">' + METHODS.filter(function (m) { return !x.priv || m !== "Petty cash"; }).map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" + '<div class="banner warn" id="au-ppc" hidden>💵 The person who holds the cash adds the same bill in Petty cash. The audit counts the money from there, once.</div>' +
         '<div class="grid2">' + A.field("au-pon", "Paid on", "date", A.today(), "") + A.field("au-pref", "Reference / cheque no. (optional)", "text", "", "") + "</div>" : "") +
       '<div class="field"><label for="au-note">' + (need ? "Reason (required)" : "Note (optional)") + '</label><textarea id="au-note"></textarea></div><div id="au-dm" class="banner bad" hidden></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="au-go">' + e(L[a]) + "</button></div>", function (box, close) {
       var how = METHODS[0];
-      box.querySelectorAll("#au-how [data-m]").forEach(function (b) { b.addEventListener("click", function () { how = b.getAttribute("data-m"); box.querySelectorAll("#au-how .chip").forEach(function (c) { c.classList.toggle("on", c === b); }); }); });
+      box.querySelectorAll("#au-how [data-m]").forEach(function (b) { b.addEventListener("click", function () { how = b.getAttribute("data-m"); box.querySelector("#au-ppc").hidden = how !== "Petty cash"; box.querySelectorAll("#au-how .chip").forEach(function (c) { c.classList.toggle("on", c === b); }); }); });
       box.querySelector("#au-go").addEventListener("click", function () {
         var note = box.querySelector("#au-note").value.trim(), m = box.querySelector("#au-dm");
         if (need && !note) { m.hidden = false; m.textContent = "Please write the reason."; return; }
@@ -534,9 +535,11 @@
         approvedBy: x.approvedBy || "", verifiedBy: x.checkedBy || "", paidBy: x.paidBy || "", receipts: (x.photoIds || []).length, confirmed: "", status: x.status, amount: num(x.amount), paid: paid, wh: x.wh || "", co: x };
     });
   }
+  /** 8.9.192 paid from petty cash = counted from the petty cash bill */
+  function pcPaid(x) { return x.status === "paid" && x.paidMethod === "Petty cash"; }
   function reportData(period) {
     var base = window.EZVeh && window.EZVeh.reportData ? window.EZVeh.reportData(period) : { rows: [], audit: { notConf: [] } };
-    var rows = base.rows.concat(extraRows(period), coRows(period)).map(function (r) { var w = normWh(r.wh); return Object.assign({}, r, { wh: w, whName: plName(w), staff: r.staff || (r.kind === "Staff expense" || r.category === "Fuel claims (paid)" ? r.who : "") }); })
+    var rows = base.rows.concat(extraRows(period), coRows(period).filter(function (r) { return !pcPaid(r.co); })).map(function (r) { var w = normWh(r.wh); return Object.assign({}, r, { wh: w, whName: plName(w), staff: r.staff || (r.kind === "Staff expense" || r.category === "Fuel claims (paid)" ? r.who : "") }); })
       .sort(function (a, b) { return ((a.paidOn || a.date) || "").localeCompare((b.paidOn || b.date) || ""); });
     var sum = function (l) { return l.reduce(function (a, r) { return a + r.amount; }, 0); };
     var grp = function (key, two) {
@@ -552,12 +555,15 @@
       ["Company expenses waiting for EZ Management approval", cos.filter(function (x) { return x.status === "checked"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true],
       ["Company expenses returned (to fix)", cos.filter(function (x) { return x.status === "returned"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true]
     ];
+    var pcAll = !!(window.EZPetty && window.EZPetty.all && window.EZPetty.all());
+    if (pcAll) extra.push(["Marked “Petty cash” but no petty cash bill with the same amount", window.EZPetty.missing((window.EZLabour && window.EZLabour.pettyPays ? window.EZLabour.pettyPays(period) : [])
+      .concat(cos.filter(pcPaid).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }))), true]);
     if (period.length === 7 && period <= ymNow()) {
       var has = {}; cos.forEach(function (x) { if (x.cat === "salary" && x.status !== "rejected") has[x.staffUid] = 1; });
       var miss = staffList().filter(function (u) { return !has[u.uid] && (!A.clocks || A.clocks(u)); });
       extra.push(["Staff with no salary entry for " + monName(period), miss.map(function (u) { return { ref: u.name || u.email, amount: 0 }; }), true]);
     }
-    var info = [U.src.genErr, U.src.comErr].filter(Boolean);
+    var info = [U.src.genErr, U.src.comErr, pcAll ? "" : "Petty cash not fully included (only managers and above see every fund)"].filter(Boolean);
     return { rows: rows, byCat: grp("category"), byWho: grp("who").filter(function (x) { return x.name !== "—"; }), byWh: grp("whName"), byStaff: grp("staff").filter(function (x) { return x.name !== "—"; }),
       kinds: grp("kind").map(function (k) { return { name: k.name, n: k.n, paid: k.paid, unpaid: k.unpaid }; }),
       total: sum(rows), paidTotal: sum(rows.filter(function (r) { return r.paid; })), unpaid: sum(unpaidRows), info: info,

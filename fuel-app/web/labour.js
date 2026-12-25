@@ -25,7 +25,7 @@
     "Civil / building", "Steel / racking", "Cleaning", "Maintenance", "Other"];
   var PKIND = { company: "🏢 Company", person: "👤 Individual", freelance: "🧑‍🔧 Freelancer" };
   var BASIS = { hour: "Per hour", day: "Per day", lump: "Fixed amount" };
-  var METHODS = ["Cash", "Bank transfer", "Cheque", "WAMD", "Link"];
+  var METHODS = ["Cash", "Bank transfer", "Cheque", "WAMD", "Link", "Petty cash"];
   var PTYPE = { advance: "Advance", part: "Part payment", final: "Final payment" };
   var ST = { submitted: ["⏳ Waiting for manager check", "warn"], checked: ["👀 Checked – waiting for EZ Management", "warn"], approved: ["✔ Approved – to pay", "good"],
     part: ["💵 Part paid", "warn"], paid: ["✅ Paid in full", "good"], returned: ["↩ Returned", "bad"], rejected: ["❌ Rejected", "bad"] };
@@ -371,6 +371,7 @@
     var ps = L.parties.filter(function (p) { return p.active !== false || p.id === j.partyId; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var q = j.quote || null;
     return back(id ? "#/lb/j/" + id : "#/lb", id ? j.no : "Outside labour") + "<h1>" + (id ? "Edit " + e(j.no) : j.kind === "labour" ? "👷 Outside labour" : "🏗️ Contractor job") + "</h1>" +
+      (!id && window.EZPetty && window.EZPetty.myFunds().length ? '<a class="banner warn" style="display:block" href="#/exp/new/_pc">💵 Paid from the petty cash you hold? Add it there instead →</a>' : "") +
       '<form id="lb-form" class="stack" novalidate data-id="' + e(id || "") + '">' +
       '<div class="field"><label>Type</label><div class="chips" id="lb-kind">' + [["labour", "👷 Outside labour (hours / days)"], ["contract", "🏗️ Contractor job"]].map(function (k) { return '<button type="button" class="chip' + (j.kind === k[0] ? " on" : "") + '" data-v="' + k[0] + '">' + k[1] + "</button>"; }).join("") + '</div><input type="hidden" name="kind" value="' + e(j.kind) + '"></div>' +
       '<div class="card stack"><div class="field"><label for="f-party">Contractor / labour supplier</label><div class="row" style="gap:8px"><select id="f-party" name="partyId" style="flex:1"><option value="">Choose…</option>' +
@@ -630,6 +631,7 @@
       '<div class="field"><label>Payment</label><div class="chips" id="lb-pt">' + Object.keys(PTYPE).map(function (k) { return '<button type="button" class="chip' + (k === type ? " on" : "") + '" data-v="' + k + '">' + PTYPE[k] + "</button>"; }).join("") + "</div></div>" +
       '<div class="grid2">' + A.field("lb-pa", "Amount (KD)", "number", type === "final" ? bal : "", 'step="0.001" min="0" inputmode="decimal"') + A.field("lb-pd", "Paid on", "date", A.today(), "") + "</div>" +
       '<div class="field"><label>How was it paid?</label><div class="chips" id="lb-pm">' + METHODS.map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-v="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" +
+      '<div class="banner warn" id="lb-ppc" hidden>💵 The person who holds the cash adds the same bill in Petty cash. The audit counts the money from there, once.</div>' +
       A.field("lb-pr", "Reference / cheque no. (optional)", "text", "", 'autocomplete="off"') +
       '<label><b>📷 Receipt / voucher / transfer photo (required)</b></label><div class="au-phs" id="lb-pph"></div>' +
       '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-ppick hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-ppick hidden></label></div>' +
@@ -641,7 +643,7 @@
       box.querySelector("#lb-sigc").addEventListener("click", function () { pad.clear(); });
       var amt = box.querySelector("#f-lb-pa");
       box.querySelectorAll("#lb-pt [data-v]").forEach(function (b) { b.addEventListener("click", function () { type = b.getAttribute("data-v"); box.querySelectorAll("#lb-pt .chip").forEach(function (c) { c.classList.toggle("on", c === b); }); if (type === "final") amt.value = bal; }); });
-      box.querySelectorAll("#lb-pm [data-v]").forEach(function (b) { b.addEventListener("click", function () { how = b.getAttribute("data-v"); box.querySelectorAll("#lb-pm .chip").forEach(function (c) { c.classList.toggle("on", c === b); }); }); });
+      box.querySelectorAll("#lb-pm [data-v]").forEach(function (b) { b.addEventListener("click", function () { how = b.getAttribute("data-v"); box.querySelector("#lb-ppc").hidden = how !== "Petty cash"; box.querySelectorAll("#lb-pm .chip").forEach(function (c) { c.classList.toggle("on", c === b); }); }); });
       var draw = function () { box.querySelector("#lb-pph").innerHTML = add.map(function (d, i) { return '<span class="au-pht"><img src="' + d + '" alt=""><button type="button" data-px="' + i + '">×</button></span>'; }).join(""); };
       box.addEventListener("click", function (ev) { var x = ev.target.closest("[data-px]"); if (x) { add.splice(Number(x.getAttribute("data-px")), 1); draw(); } });
       box.querySelectorAll("[data-ppick]").forEach(function (inp) {
@@ -817,7 +819,7 @@
       (j.payments || []).forEach(function (q, i) {
         cum = r3(cum + num(q.amount));
         var now = shareOut(j, cum), part = now.map(function (x, k) { return r3(x - before[k]); }); before = now;
-        if (!inP(q.date)) return;
+        if (!inP(q.date) || q.method === "Petty cash") return; // 8.9.192 counted from the petty cash bill
         sp.forEach(function (w, k) {
           if (many && Math.abs(part[k]) < 0.0005) return;
           out.push({ ref: (j.no || "LB") + "-P" + (i + 1) + tag(k), date: j.date, paidOn: q.date, kind: "Outside labour & contractors", category: cat, who: j.partyName || "", plate: "", place: w.name,
@@ -833,6 +835,14 @@
           confirmed: "", status: j.status, amount: am, paid: false, wh: w.wh });
       });
     });
+    return out;
+  }
+
+  /** payments marked "Petty cash" in the period (audit check) */
+  function pettyPays(period) {
+    A = window.EZApp; if (!can() || !loaded()) return [];
+    var out = [];
+    L.jobs.forEach(function (j) { if (j.status !== "rejected") (j.payments || []).forEach(function (q, i) { if (q.method === "Petty cash" && (q.date || "").indexOf(period) === 0) out.push({ ref: (j.no || "LB") + "-P" + (i + 1), amount: num(q.amount) }); }); });
     return out;
   }
 
@@ -913,7 +923,7 @@
   });
   document.addEventListener("submit", function (ev) { if (ev.target.id === "lb-form") { ev.preventDefault(); saveForm(ev.target); } });
 
-  window.EZLabour = { can: function () { return can(); }, card: card, paidRows: paidRows, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
+  window.EZLabour = { can: function () { return can(); }, card: card, paidRows: paidRows, pettyPays: pettyPays, names: function () { return L.parties.filter(function (p) { return p.active !== false && p.name; }).map(function (p) { return p.name; }); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     menu: function () { return []; }, // opened from the Expenses page

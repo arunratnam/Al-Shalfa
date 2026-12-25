@@ -20,6 +20,11 @@
   var P = { funds: [], bills: [], claims: [], fl: false, bl: false, cl: false, err: "", unsub: [] };
   var FLOAT = 200, MAXPH = 4;
   var METHODS = ["Cash", "Link paid", "WAMD transfer", "Bank transfer"];
+  // 8.9.192 one list of what petty cash can pay (same names as company expenses, so the audit adds them up together)
+  var TYPES = ["Outside labour", "Contractor", "Supplier bill", "Container / forklift / crane hire", "Electricity / water", "Water / drinks", "Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill",
+    "Pantry: tea, coffee, sugar", "Food for overtime staff", "Meals / dinner", "Taxi / transport", "Office supplies", "Cleaning supplies", "Cleaning / security", "Insurance / government fees",
+    "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
+  var FOR_STAFF = ["Mobile bill", "Internet", "Diesel / fuel"], ELSEWHERE = TYPES.slice(0, 5).concat(["Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill", "Cleaning / security", "Insurance / government fees"]);
   var STAT = { submitted: ["warn", "⏳ Waiting for approval"], verified: ["warn", "👀 Verified · accounts next"], approved: ["good", "✔ Approved · to pay"],
     paid: ["good", "💵 Paid"], returned: ["bad", "↩ Returned"], rejected: ["bad", "❌ Rejected"] };
 
@@ -111,6 +116,32 @@
     return db().collection("pcphotos").doc(id).get().then(function (d) { PH[id] = d.exists ? d.data().data : ""; return PH[id]; }, function () { return ""; });
   }
 
+  /* ---------- 8.9.192 parts shared with the Expenses form ---------- */
+  function typeName(a) { return a === "Tea, sugar & pantry items" ? "Pantry: tea, coffee, sugar" : a || ""; }
+  function typeOpts(v) {
+    v = typeName(v);
+    return '<option value="">Choose…</option>' + (v && TYPES.indexOf(v) < 0 ? [v] : []).concat(TYPES).map(function (t) { return '<option value="' + e(t) + '"' + (t === v ? " selected" : "") + ">" + e(t) + "</option>"; }).join("");
+  }
+  function people() {
+    var l = (A.st.users || []).filter(function (u) { return u.uid && !u.pending && u.active !== false && u.name; }).map(function (u) { return [u.uid, u.name]; });
+    if (l.length < 2) { var c = A.st.contacts || {}; l = Object.keys(c).filter(function (k) { return c[k] && c[k].name; }).map(function (k) { return [k, c[k].name]; }); }
+    return l.sort(function (a, b) { return a[1].localeCompare(b[1]); });
+  }
+  /** staff member (mobile, internet, diesel) and the "count once" note; shown by type */
+  function typeExtra(x) {
+    x = x || {};
+    var ps = people(); if (x.forUid && !ps.some(function (p) { return p[0] === x.forUid; })) ps.push([x.forUid, x.forName || "Staff"]);
+    return '<div class="field pc-for"><label>👤 For which staff member? (optional)</label><select name="forUid" data-nosearch><option value="">Nobody – for the warehouse</option>' + ps.map(function (p) { return '<option value="' + e(p[0]) + '"' + (p[0] === x.forUid ? " selected" : "") + ">" + e(p[1]) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="banner warn pc-once">Already saved under Outside labour or Company expenses? Then it must be marked there as paid by “Petty cash”. The audit then counts the money once.</div>';
+  }
+  function typeShow(root, t) {
+    var a = root.querySelector(".pc-for"), b = root.querySelector(".pc-once");
+    if (a) a.hidden = FOR_STAFF.indexOf(t) < 0;
+    if (b) b.hidden = ELSEWHERE.indexOf(t) < 0;
+  }
+  function forOf(t, uid) { if (FOR_STAFF.indexOf(t) < 0 || !uid) return { forUid: "", forName: "" }; var p = people().filter(function (x) { return x[0] === uid; })[0]; return { forUid: uid, forName: p ? p[1] : "" }; }
+  function names() { var l = window.EZLabour && window.EZLabour.names ? window.EZLabour.names() : []; return '<datalist id="pc-names">' + l.map(function (n) { return '<option value="' + e(n) + '">'; }).join("") + "</datalist>"; }
+
   /* ---------- views ---------- */
   function back(h, l) { return '<a class="link back-link" href="' + h + '">← ' + l + "</a>"; }
   function card() {
@@ -169,7 +200,7 @@
       h += '<div class="card flush table-wrap"><table class="pc-reg"><thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Payee</th><th>Purpose</th><th class="r">Cash out</th><th class="r">Balance</th><th>Bill</th><th></th></tr></thead><tbody>' +
         ob.map(function (x, i) {
           run -= num(x.amount);
-          return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + (x.account ? '<div class="sub">' + e(x.account) + "</div>" : "") +
+          return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + (x.account || x.forName ? '<div class="sub">' + e([typeName(x.account), x.forName ? "for " + x.forName : ""].filter(Boolean).join(" · ")) + "</div>" : "") +
             '</td><td class="r pc-out">' + kd3(x.amount) + '</td><td class="r' + (run < 0 ? " pc-negc" : "") + '">' + kd3(run) + '</td><td><button class="link" data-pc="ph" data-b="' + e(x.id) + '">📷 ' + (x.photoIds || []).length + "</button></td><td>" +
             ((x.byUid === me().uid || isCust(f) || owner()) ? '<button class="link" data-pc="edit" data-b="' + e(x.id) + '">Edit</button>' : "") + "</td></tr>";
         }).join("") + '<tr class="pc-tot"><td></td><td colspan="4"><b>Total</b></td><td class="r"><b>' + kd3(spent) + '</b></td><td class="r"><b>' + kd3(run) + "</b></td><td></td><td></td></tr></tbody></table></div>";
@@ -202,11 +233,11 @@
     if (!btn && (c.status === "submitted" || c.status === "verified")) h += '<div class="banner">⏳ Waiting for ' + e(apprName(c)) + " to check the bills and approve.</div>";
     if (!btn && c.status === "approved") h += '<div class="banner">✔ Approved by ' + e(c.approvedBy || "") + " – waiting for EZ Management to pay.</div>";
     if (btn) h += '<div class="row pc-acts" data-c="' + e(c.id) + '" style="gap:8px;flex-wrap:wrap;margin:10px 0">' + btn + (step !== "receive" ? '<button class="btn" data-pc="act" data-a="return">↩ Return to fix</button><button class="btn bad" data-pc="act" data-a="reject">❌ Reject</button>' : "") + "</div>";
-    h += '<div class="card flush table-wrap"><table class="pc-reg"><thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Payee</th><th>Purpose</th><th>Account</th><th class="r">Cash out</th><th class="r">Balance</th><th>Bill</th></tr></thead><tbody>' +
+    h += '<div class="card flush table-wrap"><table class="pc-reg"><thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Payee</th><th>Purpose</th><th>Type</th><th class="r">Cash out</th><th class="r">Balance</th><th>Bill</th></tr></thead><tbody>' +
       '<tr class="pc-open"><td></td><td colspan="6">Opening balance</td><td class="r"><b>' + kd3(run) + "</b></td><td></td></tr>" +
       (c.lines || []).map(function (x, i) {
         run -= num(x.amount);
-        return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + "</td><td>" + e(x.account || "") + '</td><td class="r pc-out">' + kd3(x.amount) +
+        return "<tr><td>" + (i + 1) + "</td><td>" + sd(x.date) + "</td><td>" + e(x.vno || "") + "</td><td>" + e(x.payee || "") + "</td><td>" + e(x.purpose || "") + "</td><td>" + e([typeName(x.account), x.forName ? "for " + x.forName : ""].filter(Boolean).join(" · ")) + '</td><td class="r pc-out">' + kd3(x.amount) +
           '</td><td class="r' + (run < 0 ? " pc-negc" : "") + '">' + kd3(run) + '</td><td><button class="link" data-pc="ph" data-cl="' + e(c.id) + '" data-i="' + i + '">📷 ' + (x.photoIds || []).length + "</button></td></tr>";
       }).join("") + '<tr class="pc-tot"><td></td><td colspan="5"><b>Total</b></td><td class="r"><b>' + kd3(c.total) + '</b></td><td class="r"><b>' + kd3(run) + "</b></td><td></td></tr></tbody></table></div>" +
       '<div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0"><button class="btn" data-pc="pdf" data-c="' + e(c.id) + '">⬇ PDF for accounts</button>' + (A.canShare && A.canShare() ? '<button class="btn" data-pc="pdf" data-share="1" data-c="' + e(c.id) + '">↗ Share PDF</button>' : "") + "</div>" +
@@ -246,14 +277,16 @@
     var bal = balance(f) + (isNew ? 0 : num(x.amount));
     A.sheet('<h2 style="margin:0 0 6px">' + (isNew ? "＋ Petty cash bill" : "Edit bill") + "</h2><p class=\"sub\">🏭 " + e(f.whName) + " · cash on hand " + kd3(bal) + ' KD</p><form id="pc-bf" class="stack" novalidate>' +
       '<div class="grid2">' + A.field("date", "Date", "date", x.date || A.today(), 'required max="' + A.today() + '"') + A.field("vno", "Voucher / bill no.", "text", x.vno || "", 'autocomplete="off"') + "</div>" +
-      A.field("payee", "Paid to (shop / person)", "text", x.payee || "", 'autocomplete="off"') + A.field("purpose", "What for", "text", x.purpose || "", 'required autocomplete="off" placeholder="Petrol, cleaning brush, office milk…"') +
-      '<div class="grid2">' + A.field("amount", "Amount (KD)", "number", x.amount || "", 'required inputmode="decimal" step="0.001" min="0.001"') + A.field("account", "Account (optional)", "text", x.account || "", 'autocomplete="off"') + "</div>" +
+      '<div class="field"><label for="f-account">Type</label><select id="f-account" name="account" data-nosearch required>' + typeOpts(x.account) + "</select></div>" + typeExtra(x) + names() +
+      A.field("payee", "Paid to (company / shop / person)", "text", x.payee || "", 'autocomplete="off" list="pc-names"') + A.field("purpose", "What for", "text", x.purpose || "", 'required autocomplete="off" placeholder="e.g. 3 workers, 1 day, unloading a container"') +
+      A.field("amount", "Amount (KD)", "number", x.amount || "", 'required inputmode="decimal" step="0.001" min="0.001"') +
       '<div id="pc-low" class="banner bad" hidden></div>' +
       '<div class="field"><label>📷 Bill photo (required, up to ' + MAXPH + ')</label><div class="rn-ph" id="pc-ph"></div><div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-pcph hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-pcph hidden></label></div></div>' +
       '<div id="pc-bm" class="banner bad" hidden></div><div class="btn-row">' + (!isNew ? '<button type="button" class="btn bad" data-pcdel>Delete</button>' : "") + '<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save bill</button></div></form>', function (box, close) {
       var fm = box.querySelector("#pc-bf"), msg = fm.querySelector("#pc-bm"), host = fm.querySelector("#pc-ph"), amt = fm.querySelector("[name=amount]"), low = fm.querySelector("#pc-low");
       function warn() { var left = r3(bal - num(amt.value)); low.hidden = !(num(amt.value) > 0 && left < 0); low.textContent = "⚠ The petty cash goes below zero (" + kd3(left) + " KD). You can still save it – claim the bills soon so the fund is paid back."; }
       amt.addEventListener("input", warn); warn();
+      var ty = fm.querySelector("[name=account]"); ty.addEventListener("change", function () { typeShow(fm, ty.value); }); typeShow(fm, ty.value);
       function draw() {
         host.innerHTML = keep.map(function (id, i) { return '<span class="rn-th"><img data-k="' + i + '" alt=""><button type="button" data-xk="' + i + '">×</button></span>'; }).join("") +
           add.map(function (d, i) { return '<span class="rn-th"><img src="' + d + '" alt=""><button type="button" data-xa="' + i + '">×</button></span>'; }).join("");
@@ -285,7 +318,9 @@
         var v = { date: g("date"), vno: g("vno"), payee: g("payee"), purpose: g("purpose"), account: g("account"), amount: r3(g("amount")) };
         msg.hidden = true;
         if (!v.date || v.date > A.today()) return fail("Choose the bill date (not in the future).");
+        if (!v.account) return fail("Choose the type.");
         if (!v.purpose) return fail("Type what it was for.");
+        Object.assign(v, forOf(v.account, g("forUid"))); if (v.forUid && !v.forName) v.forName = x.forName || "";
         if (!(v.amount > 0)) return fail("Type the amount.");
         if (!keep.length && !add.length) return fail("Add a photo of the bill – accounts need it.");
         var sb = fm.querySelector("button[type=submit]"); sb.disabled = true; sb.textContent = "Saving…";
@@ -318,7 +353,7 @@
       box.querySelector("#pc-go").addEventListener("click", function () {
         var bt = this; bt.disabled = true; bt.textContent = "Sending…";
         var ref = db().collection("pcclaims").doc(), yr = A.today().slice(0, 4);
-        var lines = ob.map(function (b) { return { id: b.id, date: b.date, vno: b.vno || "", payee: b.payee || "", purpose: b.purpose || "", account: b.account || "", amount: r3(b.amount), photoIds: b.photoIds || [] }; });
+        var lines = ob.map(function (b) { return { id: b.id, date: b.date, vno: b.vno || "", payee: b.payee || "", purpose: b.purpose || "", account: b.account || "", forName: b.forName || "", amount: r3(b.amount), photoIds: b.photoIds || [] }; });
         var data = { fundId: f.id, whName: f.whName || whName(f.wh), float: num(f.float), custUid: f.custUid, custName: f.custName || "", apprUid: f.approverUid || "", apprName: f.approverUid ? f.approverName || "" : "", opening: before, billIds: ob.map(function (b) { return b.id; }), lines: lines, total: total, count: ob.length,
           from: ob[0].date, to: ob[ob.length - 1].date, status: "submitted", createdAt: Date.now(), createdByUid: me().uid, createdBy: me().name || "", history: [hist("Claimed " + ob.length + " bills · " + kd3(total) + " KD")] };
         A.S.nextNo("expcounters", "pc-" + yr, "PC", yr, ref, data).then(function (no) {
@@ -419,11 +454,25 @@
   /** paid petty cash refills for the Expenses report ("YYYY-MM" or "YYYY") */
   function paidRows(period) {
     A = window.EZApp; if (!can()) return [];
-    return P.claims.filter(function (c) { return c.status === "paid" && A.dateOf(c.paidAt).indexOf(period) === 0; }).map(function (c) {
-      return { ref: c.no, date: c.to || A.dateOf(c.paidAt), paidOn: A.dateOf(c.paidAt), kind: "Petty cash", category: "Petty cash · " + (c.whName || ""), who: c.custName || "", plate: "", place: c.whName || "",
-        desc: c.count + " bills " + sd(c.from) + " – " + sd(c.to), method: c.paidMethod || "", approvedBy: c.approvedBy || "", paidBy: c.paidBy || "", receipts: (c.lines || []).reduce(function (s, x) { return s + (x.photoIds || []).length; }, 0),
-        confirmed: c.receivedAt ? "Yes" : "No", wh: c.fundId || "", status: "paid", amount: num(c.paidAmount || c.total), paid: true };
+    var out = [];
+    // 8.9.192 one row per bill (type, who was paid); if another amount was paid back, the difference is its own row so the total is the money really paid
+    P.claims.filter(function (c) { return c.status === "paid" && A.dateOf(c.paidAt).indexOf(period) === 0; }).forEach(function (c) {
+      var sum = 0, base = { paidOn: A.dateOf(c.paidAt), kind: "Petty cash", plate: "", place: c.whName || "", method: "Petty cash" + (c.paidMethod ? " (paid back: " + c.paidMethod + ")" : ""), approvedBy: c.approvedBy || "", paidBy: c.paidBy || "",
+        confirmed: c.receivedAt ? "Yes" : "No", wh: c.fundId || "", status: "paid", paid: true };
+      (c.lines || []).forEach(function (x, i) {
+        var t = typeName(x.account), known = TYPES.indexOf(t) >= 0; sum = r3(sum + num(x.amount));
+        out.push(Object.assign({}, base, { ref: c.no + "-" + (i + 1), date: x.date || c.to || base.paidOn, category: known ? t : "Petty cash: other", who: x.payee || c.custName || "", staff: x.forName || "",
+          desc: [x.forName ? "for " + x.forName : "", x.purpose, known ? "" : x.account, x.vno ? "voucher " + x.vno : "", "cash held by " + (c.custName || "")].filter(Boolean).join(" · "), receipts: (x.photoIds || []).length, amount: r3(x.amount) }));
+      });
+      var diff = r3(num(c.paidAmount || c.total) - sum);
+      if (Math.abs(diff) >= 0.001) out.push(Object.assign({}, base, { ref: c.no + "-diff", date: c.to || base.paidOn, category: "Petty cash: other", who: c.custName || "", desc: "Paid back " + kd3(c.paidAmount || c.total) + " KD, bills " + kd3(sum) + " KD", receipts: 1, amount: diff }));
     });
+    return out;
+  }
+  /** 8.9.192 payments marked "Petty cash" on a labour job / company bill with no petty cash bill of the same amount → they would be missing in the audit */
+  function missing(list) {
+    var pool = P.bills.map(function (b) { return r3(b.amount); });
+    return list.filter(function (x) { var k = pool.indexOf(r3(x.amount)); if (k < 0) return true; pool.splice(k, 1); return false; });
   }
   /** 8.9.104 Expenses form "Paid from: petty cash" – saves the expense as a bill of my fund. photos = data URLs */
   function addBill(fid, v, photos) {
@@ -433,10 +482,10 @@
     return Promise.all((photos || []).slice(0, MAXPH).map(function (d) { var r = db().collection("pcphotos").doc(); ids.push(r.id); return r.set({ data: d, ownerUid: me().uid, createdAt: Date.now() }).then(function () { PH[r.id] = d; }); }))
       .then(function () {
         return db().collection("pcbills").add({ date: v.date, vno: v.vno || "", payee: v.payee || "", purpose: v.purpose || "", account: v.account || "", amount: r3(v.amount), photoIds: ids, updatedAt: Date.now(),
-          fundId: f.id, whName: f.whName || whName(f.wh), custUid: f.custUid, apprUid: f.approverUid || "", byUid: me().uid, byName: me().name || "", at: Date.now(), claimId: "", claimNo: "", from: "expense" });
+          fundId: f.id, whName: f.whName || whName(f.wh), custUid: f.custUid, apprUid: f.approverUid || "", byUid: me().uid, byName: me().name || "", at: Date.now(), claimId: "", claimNo: "", from: "expense", forUid: v.forUid || "", forName: v.forName || "" });
       });
   }
-  window.EZPetty = { can: function () { return can(); }, myFunds: function () { A = A || window.EZApp; return A && live() ? myFunds() : []; }, addBill: addBill, card: card, paidRows: paidRows, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
+  window.EZPetty = { can: function () { return can(); }, myFunds: function () { A = A || window.EZApp; return A && live() ? myFunds() : []; }, addBill: addBill, card: card, types: function () { return TYPES.slice(); }, typeOpts: typeOpts, typeExtra: typeExtra, typeShow: typeShow, forOf: forOf, names: names, missing: missing, all: function () { A = window.EZApp; return !!(A && live() && seeAll() && loaded()); }, paidRows: paidRows, todo: function () { A = window.EZApp; return can() ? todo().length : 0; } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { pc: function (parts) { A = window.EZApp; watchData(); if (parts[1] === "f" && parts[2]) return viewFund(parts[2]); if (parts[1] === "c" && parts[2]) return viewClaim(parts[2]); return view(); } },

@@ -434,7 +434,7 @@
   function addOpts() {
     var o = [], pc = window.EZPetty && window.EZPetty.myFunds ? window.EZPetty.myFunds() : [], au = window.EZAudit && window.EZAudit.can() ? window.EZAudit.info() : null;
     o.push(["🙋", "I paid from my own money", "You get it back after approval: taxi, meals, parking, small purchases", "#/exp/new/_own"]);
-    if (pc.length) o.push(["💵", "Paid from petty cash", "The warehouse cash you hold", "#/exp/new/_pc"]);
+    if (pc.length) o.push(["💵", "Paid from petty cash", "The warehouse cash you hold: outside labour, contractor, supplier, internet, mobile, garbage, pantry …", "#/exp/new/_pc"]);
     if (au) o.push(["🏢", "The company pays", "Electricity, phone, supplier bill, crane hire, cleaning, government fees" + (au.ok ? ", visa and staff costs" : ""), "#/au/new"]);
     if (au && au.ok) o.push(["💼", "Salaries for a month", "One line for each staff member", "#/au/sal/" + A.today().slice(0, 7)]);
     if (window.EZLabour && window.EZLabour.can()) {
@@ -610,6 +610,21 @@
   function fcNote(c) {
     return '<div class="banner warn" id="exp-fcnote"' + (c === "Fuel card" ? "" : " hidden") + '>💳 Already saved with “+ Recharge” on the Fuel cards page? Then don’t add it here – it would count twice.</div>';
   }
+  /** 8.9.192 petty cash pays more kinds of cost than a staff expense: the list, the warehouse and the notes follow "Paid from" */
+  function pcForm() {
+    var f = document.getElementById("exp-form"), pf = f && f.querySelector("#f-paidFrom"), c = f && f.querySelector("#f-category");
+    if (!pf || !c || !window.EZPetty) return;
+    var on = /^pc:/.test(pf.value), v = c.value;
+    if (c.getAttribute("data-pc") !== String(on)) {
+      c.setAttribute("data-pc", String(on));
+      if (on) c.innerHTML = window.EZPetty.typeOpts(window.EZPetty.types().indexOf(v) >= 0 ? v : "");
+      else c.innerHTML = '<option value="">Choose…</option>' + CATS.map(function (k) { return "<option" + (k === v ? " selected" : "") + ">" + e(k) + "</option>"; }).join("");
+    }
+    window.EZPetty.typeShow(f, on ? c.value : "");
+    var w = f.querySelector('[data-f="wh"]'); if (w) w.hidden = on;
+    var n = document.getElementById("exp-fcnote"); if (n) n.hidden = c.value !== "Fuel card";
+    var b = f.querySelector("button[type=submit]"); if (b && !b.disabled) b.textContent = on ? "Save petty cash bill" : "Send for approval";
+  }
   function viewExpForm(vid, id) {
     var from = vid === "_own" || vid === "_pc" ? vid : ""; // 8.9.190 chosen on "Add expense"
     if (from) vid = "";
@@ -622,11 +637,11 @@
     return back(id ? "#/exp/x/" + e(id) : "#/exp", id ? x.no : "Expenses") + "<h1>" + (id ? "Edit expense" : "New expense") + "</h1>" +
       (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
       '<form id="exp-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
-      '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" + fcNote(x.category) +
+      '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "") + "</div>" + fcNote(x.category) + (!id && window.EZPetty && window.EZPetty.myFunds().length ? window.EZPetty.typeExtra() + window.EZPetty.names() : "") +
       '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
       vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
       A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id, from) +
-      '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", "") + "</div>" + whField(x.wh || "") +
+      '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", 'list="pc-names"') + "</div>" + whField(x.wh || "") +
       '<div class="field" data-f="desc"><label for="f-desc">What happened / what was bought</label><textarea id="f-desc" name="desc" placeholder="e.g. Front tyre puncture on the 6th Ring Road, repaired at the roadside">' + e(x.desc || "") + "</textarea></div></div>" +
       photoBox(true) + '<div id="v-msg" class="banner bad" hidden></div>' +
       '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/exp/x/" + e(id) : "#/exp") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save and send again" : "Send for approval") + "</button></div></form>";
@@ -768,7 +783,7 @@
     if (!(Number(v.amount) > 0)) bad.push("the amount");
     if (!v.desc) bad.push("what happened / what was bought");
     if (VEH_CATS.indexOf(v.category) >= 0 && !v.vehicleId) bad.push("the vehicle");
-    if (!v.wh && v.date >= WH_FROM) bad.push("the warehouse it is for");
+    if (!v.wh && v.date >= WH_FROM && !/^pc:/.test(v.paidFrom || "")) bad.push("the warehouse it is for");
     if (!V.keep.length && !V.ph.length) bad.push("at least one photo as proof (receipt, or the repair / damage if there is no receipt)");
     if (bad.length) return fail("Please add " + bad.join(", ") + ".");
     var veh = findV(v.vehicleId), u = user();
@@ -776,7 +791,7 @@
     if (!id && v.paidFrom && v.paidFrom.indexOf("pc:") === 0 && window.EZPetty) {
       var fid = v.paidFrom.slice(3);
       btn.textContent = "Saving…";
-      return window.EZPetty.addBill(fid, { date: v.date, payee: v.place, purpose: [v.category, v.desc].filter(Boolean).join(" – ") + (veh ? " · " + veh.plate : ""), account: v.category, amount: v.amount }, V.ph.slice())
+      return window.EZPetty.addBill(fid, { date: v.date, payee: v.place, purpose: v.desc + (veh ? " · " + veh.plate : ""), account: v.category, amount: v.amount, forUid: window.EZPetty.forOf(v.category, v.forUid).forUid, forName: window.EZPetty.forOf(v.category, v.forUid).forName }, V.ph.slice())
         .then(function () { A.toast("🧾 Added to the petty cash"); V.ph = []; location.hash = "#/pc/f/" + fid; })
         .catch(function (x) { btn.disabled = false; btn.textContent = "Send for approval"; fail(A.S.friendly ? A.S.friendly(x).message : x.message); });
     }
@@ -912,6 +927,7 @@
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
+    if ((t.id === "f-category" || t.id === "f-paidFrom") && t.closest("#exp-form")) pcForm();
     if (t.id === "f-category" && t.closest("#exp-form")) { var fcn = document.getElementById("exp-fcnote"); if (fcn) fcn.hidden = t.value !== "Fuel card"; }
     if (t.getAttribute && t.getAttribute("data-v-file") && t.files && t.files.length) {
       var files = Array.prototype.slice.call(t.files), room = MAX_PHOTOS - V.keep.length - V.ph.length;
@@ -1115,7 +1131,7 @@
         var cur = f.id === "vm-form" ? V.maint.filter(function (m) { return m.id === f.getAttribute("data-id"); })[0] : f.id === "veh-form" ? findV(f.getAttribute("data-id")) : findX(f.getAttribute("data-id"));
         V.keep = cur ? ((f.id === "veh-form" ? cur.regPhotoIds : cur.photoIds) || []).slice() : [];
         V.ph = []; V.big = {}; V.aiRead = null;
-        drawPhotos();
+        drawPhotos(); pcForm();
         if (f.id === "veh-form" && window.EZAI) V.aiRead = EZAI.cardWire(f, { isNew: !cur, id: cur ? cur.id : "", company: (window.EZ_CONFIG || {}).companyName || "", purposes: LIC_PURPOSES, hasSaved: V.keep.length > 0,
           vehicles: function () { return V.vehicles; }, fresh: function () { return V.ph.map(function (d) { return V.big[d] || d; }); }, saved: function () { return Promise.all(V.keep.slice(-3).map(photo)); } });
       }
