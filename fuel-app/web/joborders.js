@@ -3,7 +3,7 @@
  * starts 1 January 2027). #/jo job orders, #/jo/old goods without a job order.
  *
  * jobs/{id} (existing collection; read by the warehouse) gets, when opened here – NO PRICES:
- *   svc "2pl" | "3pl", per "month" | "week" | "day", bill [{k "cbm" | "c20" | "c40" | "c40hc" | "c45" | "sqm" | "shelf" | "loc", q, to}],
+ *   svc "2pl" | "3pl", per "month" | "week" | "day", bill [{k "cbm" | "c20" | "c40" | "c40hc" | "c45" | "sqm" | "shelf" | "loc" | "fix" (q = the CBM shown, one amount for the whole job order), q, to}],
  *   startDate (received / start; empty = its first Goods IN note), endDate (when finished), startCbm + startCbmDate (goods there before the app), ref, note, log
  * whmoves: jobId / jobNo (as before) + lineJobs {<line key>: {id, no}} when a note holds goods of several job orders. Stock is never touched.
  * storagerates/{customerId} (EZ Management only): byJob, jobFrom "YYYY-MM" (never before 2027-01), jobMode "cal" (billing period, first month by days) |
@@ -14,7 +14,7 @@
   "use strict";
   var A = null, FIRST = "2027-01";
   var J = { jobs: null, custs: [], notes: null, nerr: "", f: "", cust: "", done: false, old: null };
-  var KINDS = [["cbm", "CBM", "cbm"], ["sqm", "SQM", "sqm"], ["shelf", "Shelf", "shelf"], ["loc", "Location", "loc"], ["c20", "20 ft container", "cont"], ["c40", "40 ft container", "cont"], ["c40hc", "40 ft HC container", "cont"], ["c45", "45 ft container", "cont"]];
+  var KINDS = [["cbm", "CBM", "cbm"], ["sqm", "SQM", "sqm"], ["shelf", "Shelf", "shelf"], ["loc", "Location", "loc"], ["c20", "20 ft container", "cont"], ["c40", "40 ft container", "cont"], ["c40hc", "40 ft HC container", "cont"], ["c45", "45 ft container", "cont"], ["fix", "Fixed price", "fix"]];
   var PERS = [["month", "a month"], ["week", "a week"], ["day", "a day"]];
   var SVC = { "2pl": "2PL", "3pl": "3PL" };
   var BASIS = [["end", "Last day of the period"], ["max", "Highest day"], ["avg", "Daily average"]];
@@ -31,7 +31,9 @@
   function dmy(ds) { return ds ? ds.slice(8, 10) + "-" + ds.slice(5, 7) + "-" + ds.slice(0, 4) : ""; }
   function kindOf(k) { return KINDS.filter(function (x) { return x[0] === k; })[0] || ["", "Space", "loc"]; }
   function perTxt(p) { return (PERS.filter(function (x) { return x[0] === p; })[0] || PERS[0])[1]; }
-  function qtyTxt(x) { var n = num(x.q), k = kindOf(x.k); return k[2] === "cbm" ? "CBM" : k[2] === "cont" ? n + " × " + k[1] : k[2] === "sqm" ? n + " SQM" : n + " " + (k[2] === "shelf" ? (n === 1 ? "shelf" : "shelves") : n === 1 ? "location" : "locations"); }
+  function volTxt(x) { return x.k === "fix" ? num(x.q) + " CBM" : qtyTxt(x); }
+  /** 8.9.186 "fix": one fixed amount for the whole job order; its CBM is only shown, never multiplied */
+  function qtyTxt(x) { var n = num(x.q), k = kindOf(x.k); return k[2] === "fix" ? n + " CBM, fixed price" : k[2] === "cbm" ? "CBM" : k[2] === "cont" ? n + " × " + k[1] : k[2] === "sqm" ? n + " SQM" : n + " " + (k[2] === "shelf" ? (n === 1 ? "shelf" : "shelves") : n === 1 ? "location" : "locations"); }
   function maxD(a, b) { return !a ? b : !b ? a : a > b ? a : b; }
   function minD(a, b) { return !a ? b : !b ? a : a < b ? a : b; }
   function isSet(j) { return !!(j && Array.isArray(j.bill) && j.bill.length); }
@@ -78,7 +80,7 @@
   function holdOf(evs) { return function (D) { var s = 0; (evs || []).forEach(function (x) { if (x.d <= D) s += x.c; }); return Math.max(0, r3(s)); }; }
   /** the customer's price for a job order's line: a price for that job order first, then its service, then "2PL and 3PL" */
   function priceOf(plist, j, k) {
-    var l = (plist || []).filter(function (p) { return p.k === k && p.per === (j.per || "month") && num(p.r) > 0 && (!p.jobId || p.jobId === j.id) && (!p.svc || p.svc === j.svc); });
+    var l = (plist || []).filter(function (p) { return p.k === k && p.per === (j.per || "month") && num(p.r) > 0 && (k === "fix" ? p.jobId === j.id : !p.jobId || p.jobId === j.id) && (!p.svc || p.svc === j.svc); });
     l.sort(function (a, b) { return (b.jobId ? 2 : 0) + (b.svc ? 1 : 0) - (a.jobId ? 2 : 0) - (a.svc ? 1 : 0); });
     return l[0] || null;
   }
@@ -109,18 +111,19 @@
       if (!isSet(j)) { if (anyNow) warn.push({ k: "set", job: j.id, t: no + " has goods (" + k3(hold(P.to)) + " CBM) but is not set up: choose 2PL / 3PL and how it is charged" }); return; }
       if (j.jobStatus === "completed" && !j.endDate && j.bill.some(function (b) { return b.k !== "cbm" && !b.to; })) warn.push({ k: "end", job: j.id, t: no + " is finished but has no end date – it is still charged" });
       var push = function (b, a, z, what, qty, rate, amount, how) {
+        if (b.k === "fix") { qty = null; how = "Fixed price: " + String(how).replace(what + " × ", ""); }
         mine.push({ jid: j.id, a: a, z: z, jobNo: no, svc: svc, desc: no + (svc ? " · " + svc : "") + " · STORAGE CHARGES " + dmy(a) + " TO " + dmy(z) + " - " + what, qty: qty, unit: kindOf(b.k)[1], rate: rate, amount: r3(amount),
           iv: "JOB ORDER " + no + (svc ? " - " + svc : "") + "\nSTORAGE CHARGES " + dmy(a) + " TO " + dmy(z) + " - " + what.toUpperCase().replace("×", "X"), iq: qty === null ? "" : qty, ir: qty === null ? "" : rate, note: how });
         per.push(a, z);
       };
       j.bill.forEach(function (b) {
         var isC = b.k === "cbm", pr = priceOf(card.plist, j, b.k), start = isC ? fin : recv, end = isC ? "" : minD(b.to || "", j.endDate || "");
-        var what0 = qtyTxt(b);
+        var what0 = volTxt(b);
         if (!start) { if (!isC) warn.push({ k: "date", job: j.id, t: no + " (" + what0 + ") has no received date yet – not charged" }); return; }
         if (start > addDays(P.to, 0) || (end && end < P.from)) return;
         if (isC && !anyNow) return;
         if (!pr) { warn.push({ k: "price", job: j.id, t: "No price for " + (svc ? svc + " · " : "") + kindOf(b.k)[1] + " " + perTxt(j.per) + " (" + no + ") – not charged" }); return; }
-        var rt = num(pr.r), pd = j.per || "month", dr = r3(rt / 7), q = num(b.q), a, z, n;
+        var rt = num(pr.r), pd = j.per || "month", dr = r3(rt / 7), q = b.k === "fix" ? 1 : num(b.q), a, z, n;
         if (pd === "day") {
           a = maxD(start, P.from); z = end ? minD(end, P.to) : P.to; if (a > z) return;
           n = daysN(a, z);
@@ -262,7 +265,7 @@
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="jo-save">' + (id ? "Save" : "Open job order") + "</button></div></div>", function (el, close) {
       var g = function (s) { return el.querySelector(s); }, svc = j.svc || "";
       var sync = function () {
-        [].forEach.call(el.querySelectorAll(".jo-row"), function (r) { var c = r.querySelector(".jb-k").value === "cbm"; r.querySelector(".jb-q").style.display = c ? "none" : ""; r.querySelector(".jb-tl").style.display = c ? "none" : ""; });
+        [].forEach.call(el.querySelectorAll(".jo-row"), function (r) { var c = r.querySelector(".jb-k").value === "cbm"; r.querySelector(".jb-q").style.display = c ? "none" : ""; r.querySelector(".jb-tl").style.display = c ? "none" : ""; r.querySelector(".jb-q").placeholder = r.querySelector(".jb-k").value === "fix" ? "CBM" : "How many"; });
         g("#jo-rows").classList.toggle("one", el.querySelectorAll(".jo-row").length === 1);
       };
       g("#jo-svc").onclick = function (ev) { var b = ev.target.closest("[data-s]"); if (!b) return; svc = b.getAttribute("data-s"); [].forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); };
@@ -282,7 +285,8 @@
         [].forEach.call(el.querySelectorAll(".jo-row"), function (r) {
           var k = r.querySelector(".jb-k").value, q = num(r.querySelector(".jb-q").value), t = r.querySelector(".jb-t").value;
           if (k === "cbm") { if (seen.cbm) er = "CBM is there twice."; seen.cbm = 1; bill.push({ k: "cbm" }); return; }
-          if (!(q > 0)) er = "Type how many (" + kindOf(k)[1] + ").";
+          if (!(q > 0)) er = k === "fix" ? "Type the CBM of the fixed price." : "Type how many (" + kindOf(k)[1] + ").";
+          if (k === "fix") { if (seen.fix) er = "Fixed price is there twice."; seen.fix = 1; }
           bill.push({ k: k, q: q, to: t });
         });
         if (er) return bad(er);
@@ -439,7 +443,7 @@
         (js.length ? '<label>Only for<select class="jp-j" data-nosearch><option value="">Every job order</option>' + js.map(function (j) { return '<option value="' + e(j.id) + '"' + (j.id === p.jobId ? " selected" : "") + ">" + e(j.jobNo) + "</option>"; }).join("") + "</select></label>" : "") + "</div>"; };
     // one empty price for every way this customer's job orders are charged
     var need = [], have = cd.plist || [];
-    js.forEach(function (j) { if (j.jobStatus === "cancelled") return; j.bill.forEach(function (b) { if (!priceOf(have, j, b.k) && !need.some(function (x) { return x.svc === j.svc && x.k === b.k && x.per === j.per; })) need.push({ svc: j.svc, k: b.k, per: j.per }); }); });
+    js.forEach(function (j) { if (j.jobStatus === "cancelled") return; j.bill.forEach(function (b) { if (!priceOf(have, j, b.k) && !need.some(function (x) { return x.svc === j.svc && x.k === b.k && x.per === j.per && (b.k !== "fix" || x.jobId === j.id); })) need.push({ svc: j.svc, k: b.k, per: j.per, jobId: b.k === "fix" ? j.id : "" }); }); });
     var mons = []; for (var i = 0; i < 6; i++) mons.push(addYm(FIRST, i));
     if (cd.jobFrom && mons.indexOf(cd.jobFrom) < 0) mons.push(cd.jobFrom);
     A.sheet("<h2>📑 Billing by job order</h2><p class=\"sub\"><b>" + e((cust(cid) || {}).name || "") + '</b> · only you see the prices</p><div class="stack">' +
@@ -464,6 +468,7 @@
           var v = function (s) { var x = r.querySelector(s); return x ? x.value : ""; }, p = { id: r.getAttribute("data-id") || "p" + Date.now().toString(36) + i, svc: v(".jp-s"), k: v(".jp-k"), per: v(".jp-p"), r: num(v(".jp-r")), basis: "", jobId: v(".jp-j") };
           var nm = (SVC[p.svc] || "2PL and 3PL") + " · " + kindOf(p.k)[1] + " " + perTxt(p.per);
           if (p.k === "cbm" && p.per === "month") { p.basis = v(".jp-b"); if (!p.basis) er = er || "Choose which CBM of the month for " + nm + "."; }
+          if (p.k === "fix" && !p.jobId) er = er || "A fixed price belongs to one job order: choose it in “Only for”.";
           if (!(p.r > 0)) er = er || "Type the KD for " + nm + ", or remove it (×).";
           var k = [p.svc, p.k, p.per, p.jobId].join("|"); if (seen[k]) er = er || nm + " is there twice."; seen[k] = 1; pl.push(p);
         });
@@ -503,7 +508,7 @@
   });
   document.addEventListener("input", function (ev) { if (ev.target.id !== "jo-f") return; J.f = ev.target.value; clearTimeout(J.t); J.t = setTimeout(function () { var p = ev.target.selectionStart; A.route(); var n = document.getElementById("jo-f"); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (x) {} } }, 250); });
 
-  window.EZJobs = { ledger: ledger, calc: calcJobs, evOf: evOf, isSet: isSet, text: function (j) { return jobText(j); }, byJob: byJob, missing: missing, lineKey: lineKey, noteBox: noteBox, formBox: formBox, shortText: shortText, jobsOf: function (c) { A = A || window.EZApp; return jobsOf(c); }, job: jobById, billCard: billCard, qtyTxt: qtyTxt, kindOf: kindOf, can: can, FIRST: FIRST };
+  window.EZJobs = { ledger: ledger, calc: calcJobs, evOf: evOf, isSet: isSet, text: function (j) { return jobText(j); }, byJob: byJob, missing: missing, lineKey: lineKey, noteBox: noteBox, formBox: formBox, shortText: shortText, jobsOf: function (c) { A = A || window.EZApp; return jobsOf(c); }, job: jobById, billCard: billCard, qtyTxt: qtyTxt, volTxt: volTxt, kindOf: kindOf, can: can, FIRST: FIRST };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { jo: function (p) {

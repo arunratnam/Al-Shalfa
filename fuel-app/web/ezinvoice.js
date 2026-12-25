@@ -116,7 +116,7 @@
   function draftJobs(cid, ym, r, c, cd, prev) {
     var js = r.jobs.map(function (id) { return window.EZJobs.job(id) || {}; }), nos = js.map(function (j) { return j.jobNo; }).filter(Boolean), vol = [], cb = 0;
     r.lines.forEach(function (l) { if (l.unit === "CBM" && num(l.qty)) cb = 1; });
-    js.forEach(function (j) { (j.bill || []).forEach(function (b) { if (b.k !== "cbm") vol.push(window.EZJobs.qtyTxt(b).toUpperCase().replace(/×/g, "X")); else cb = 1; }); });
+    js.forEach(function (j) { (j.bill || []).forEach(function (b) { if (b.k !== "cbm") vol.push(window.EZJobs.volTxt(b).toUpperCase().replace(/×/g, "X")); else cb = 1; }); });
     if (cb) { var mx = {}; r.lines.forEach(function (l) { if (l.unit === "CBM" && num(l.qty)) mx[l.jid] = Math.max(mx[l.jid] || 0, num(l.qty)); }); var s = Object.keys(mx).reduce(function (t, k) { return t + mx[k]; }, 0); if (s > 0) vol.unshift(k3(s) + " CBM"); }
     var today = A.today(), pt = MON[Number(ym.slice(5, 7)) - 1].toUpperCase() + " " + ym.slice(0, 4), one = r.only ? js[0] || {} : {};
     return {

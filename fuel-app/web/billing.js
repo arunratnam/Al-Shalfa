@@ -222,7 +222,9 @@
         if (s0 && s0.jev) { var L0 = EZJobs.ledger(s0.jev, js); n0 = 0; js.forEach(function (j) { if (!j.bill.some(function (b) { return b.k === "cbm"; })) return; n0 += Math.max(0, (L0.by[j.id] || []).reduce(function (t, x) { return t + x.c; }, 0)); }); n0 = r3(n0); }
         o.push({ u: "cbm", n: n0 });
       }
-      more = []; js.forEach(function (j) { j.bill.forEach(function (b) { if (b.k !== "cbm") more.push({ k: b.k, q: b.q, from: j.startDate || "", to: b.to || "" }); }); });
+      var fx = 0; js.forEach(function (j) { j.bill.forEach(function (b) { if (b.k === "fix" && !(j.startDate && j.startDate > td) && !(b.to && b.to < td)) fx += num(b.q); }); }); // fixed price: the CBM it covers
+      if (fx) { if (!o.length) o.push({ u: "cbm", n: r3(fx) }); else if (o[0].n !== null) o[0].n = r3(o[0].n + fx); }
+      more = []; js.forEach(function (j) { j.bill.forEach(function (b) { if (b.k !== "cbm" && b.k !== "fix") more.push({ k: b.k, q: b.q, from: j.startDate || "", to: b.to || "" }); }); });
       m = "fix";
     }
     if (m === "sqm" || m === "shelf") o.push({ u: m, n: num(cd.qty) }); else if (m !== "fix") o.push({ u: "cbm", n: null });
