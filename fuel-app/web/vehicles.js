@@ -17,7 +17,8 @@
   var FUELS = [["petrol", "Petrol"], ["super", "Super petrol"], ["diesel", "Diesel"], ["superDiesel", "Super diesel"]];
   function fuelName(k) { var f = FUELS.filter(function (x) { return x[0] === k; })[0]; return f ? f[1] : ""; }
   var KINDS = ["Service / oil change", "Tyres", "Battery", "Brakes", "AC", "Repair", "Accident", "Registration / insurance", "Other"];
-  var CATS = ["Tea, sugar & pantry items", "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Mobile recharge", "Fuel card",
+  var PANTRY = "Pantry: tea, coffee, sugar"; // 8.9.191 one name (was "Tea, sugar & pantry items"), the same as in company expenses
+  var CATS = [PANTRY, "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Garbage / waste removal", "Internet", "Mobile recharge", "Fuel card",
     "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
   var VEH_CATS = ["Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash"];
   var STATUS = { submitted: ["Waiting", "warn"], verified: ["Verified", "info"], approved: ["Approved, to pay", "good"], paid: ["Paid", "good"],
@@ -37,6 +38,7 @@
   function daysTo(iso) { if (!iso) return null; var p = iso.split("-"); return Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - new Date(new Date().toDateString())) / 86400000); }
   function addMonths(iso, n) { var p = iso.split("-"), d = new Date(+p[0], +p[1] - 1 + n, +p[2]); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function findV(id) { return V.vehicles.filter(function (v) { return v.id === id; })[0] || null; }
+  function xname(x) { if (x.category === "Tea, sugar & pantry items") x.category = PANTRY; return x; } // older entries show the new name
   function findX(id) { return V.exps.filter(function (x) { return x.id === id; })[0] || null; }
   function myVehicle() { var u = user(); return V.vehicles.filter(function (v) { return v.active !== false && v.assignedUid === u.uid; })[0] || null; }
   function vLabel(v) { return v ? v.plate + (v.model ? " · " + v.model : "") : ""; }
@@ -460,7 +462,7 @@
     var mine = V.exps.filter(function (x) { return x.ownerUid === me; });
     var h = (isOffice() ? back("#/more", "More") : back("#/more", "More")) + '<div class="spread"><h1>Expenses</h1>' + (addOpts().length > 1 ? '<a class="btn small primary" href="#/exp/add">+ Add expense</a>' : '<a class="btn small primary" href="#/exp/new">+ New expense</a>') + "</div>" +
       (addOpts().length > 1 ? '<p class="sub">Every cost in one place. Tap “+ Add expense” and choose who paid; the app opens the right form.</p>' :
-      '<p class="sub">Money you paid yourself for work: tea, sugar and pantry items, meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>');
+      '<p class="sub">Money you paid yourself for work: pantry (tea, coffee, sugar), meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.</p>');
     if (window.EZAudit && window.EZAudit.can()) h += window.EZAudit.card();
     if (window.EZRent && window.EZRent.can()) h += window.EZRent.card();
     if (window.EZPetty && window.EZPetty.can()) h += window.EZPetty.card();
@@ -1135,10 +1137,10 @@
       add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); clearTimeout(V.remindT); V.remindT = setTimeout(remindVehDocs, 5000); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
       if (isOffice()) {
         add(db().collection("vmaint").onSnapshot(function (s) { V.maint = list(s); V.maintLoaded = true; done(); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
-        add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s); done(); }, function () { done(); }));
+        add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s).map(xname); done(); }, function () { done(); }));
       } else {
         add(db().collection("vmaint").where("driverUid", "==", user().uid).onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
-        add(db().collection("expenses").where("ownerUid", "==", user().uid).onSnapshot(function (s) { V.exps = list(s); done(); }, function () { done(); }));
+        add(db().collection("expenses").where("ownerUid", "==", user().uid).onSnapshot(function (s) { V.exps = list(s).map(xname); done(); }, function () { done(); }));
       }
     }
   });

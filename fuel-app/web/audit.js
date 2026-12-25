@@ -24,7 +24,13 @@
     ["salary", "💼 Salary", true],
     ["staff", "🪪 Staff costs – visa, residency, medical, ticket, end of service", true],
     ["elec", "💡 Electricity / water"],
-    ["phone", "📞 Phone / internet"],
+    ["water", "🚰 Water (tanker, drinking water)"],
+    ["diesel", "⛽ Diesel / fuel (forklift, machines)"],
+    ["garbage", "🗑️ Garbage / waste removal"],
+    ["net", "🌐 Internet"],
+    ["mobile", "📱 Mobile bill"],
+    ["phone", "📞 Phone / internet", false, true], // 8.9.191 only older entries; new ones use Internet or Mobile bill
+    ["pantry", "☕ Pantry: tea, coffee, sugar"],
     ["supplier", "🏭 Supplier bill (pallets, materials, repairs …)"],
     ["hire", "🏗️ Container / forklift / crane hire"],
     ["food", "🍽️ Food for overtime staff"],
@@ -32,6 +38,7 @@
     ["gov", "🏛️ Insurance / government fees"],
     ["other", "✏️ Other"]
   ];
+  var FOR_STAFF = ["mobile", "net", "diesel"]; // 8.9.191 bills that can be for one staff member
   var STAFF_SUB = ["Visa", "Residency", "Medical / insurance", "Air ticket", "End of service", "Other"];
   var METHODS = ["Bank transfer", "Cash", "Cheque", "WAMD", "Link"];
   var ST = { submitted: ["⏳ Waiting for manager check", "warn"], checked: ["👀 Checked – waiting for EZ Management", "warn"], approved: ["✔ Approved – to pay", "good"],
@@ -75,7 +82,8 @@
   function item(id) { return U.list.filter(function (x) { return x.id === id; })[0] || null; }
   function stChip(x) { var s = ST[x.status] || [x.status, ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
   function monName(ym) { return ym && ym.length === 7 ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : ym || ""; }
-  function hist(act, note, ch) { var h = { at: Date.now(), by: me().name || "", byUid: me().uid || "", act: act }; if (note) h.note = note; if (ch && ch.length) h.ch = ch; return h; }
+  function hist(act, note, ch) { var h = { at: Date.now(), by: me().name || "", byUid: me().uid || "", act: act }; if (note) h.note = note; if (ch && ch.length) h.ch = ch.map(function (c) { return { f: c[0], a: c[1], b: c[2] }; }); return h; } // 8.9.191 Firestore refuses a list inside a list
+  function chOf(r) { return (r.ch || []).map(function (c) { return Array.isArray(c) ? c : [c.f, c.a, c.b]; }); }
   function staffList() {
     return (A.st.users || []).filter(function (u) { return u.uid && !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
   }
@@ -165,7 +173,7 @@
     return '<div class="chips au-tabs">' + t.map(function (x) { return '<button class="chip' + (U.tab === x[0] ? " on" : "") + '" data-au="tab" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
   }
   function row(x) {
-    var who = x.staffName || x.payee || "";
+    var who = [x.staffName || x.payee, x.forName ? "for " + x.forName : ""].filter(Boolean).join(" · ");
     return '<a class="item" href="#/au/x/' + e(x.id) + '"><div class="main"><b>' + e(catShort(x.cat)) + (who ? " · " + e(who) : "") + (x.sub ? " · " + e(x.sub) : "") + "</b><span>" +
       e([x.no, A.fmtDate(x.date), plName(x.wh), x.ym && x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · ")) + "</span></div>" +
       '<div class="side"><span class="amt">' + kd3(x.amount) + " KD</span>" + stChip(x) + "</div></a>";
@@ -213,6 +221,7 @@
     var st = myStep(x), lk = lockOf(x.ym);
     var rows = [["No.", x.no], ["Status", null], ["Type", catShort(x.cat) + (x.sub ? " · " + x.sub : "")], ["Warehouse", plName(x.wh)], ["For month", monName(x.ym)], ["Date", A.fmtDate(x.date)],
       [x.priv ? "Staff member" : "Paid to / supplier", x.staffName || x.payee || "—"], ["Bill / invoice no.", x.invNo || "—"]];
+    if (x.forName) rows.push(["For staff member", x.forName]);
     if (x.sal) rows.push(["Salary", "Basic " + kd3(x.sal.basic) + " + allowances " + kd3(x.sal.allow) + " + overtime " + kd3(x.sal.ot) + " − deductions " + kd3(x.sal.ded)]);
     rows.push(["Amount", kd3(x.amount) + " KD"]);
     if (x.status === "paid") rows.push(["Paid", (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") + (x.paidOn ? " · " + A.fmtDate(x.paidOn) : "")]);
@@ -238,7 +247,7 @@
     var hh = x.history || [];
     h += '<details class="card au-log" open><summary>🗂 Record of changes (' + hh.length + ")</summary>" + hh.slice().reverse().map(function (r) {
       return "<div><b>" + e(new Date(r.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })) + "</b> · " + e(r.by || "") + " – " + e(r.act || "") + (r.note ? ": " + e(r.note) : "") +
-        (r.ch && r.ch.length ? "<ul>" + r.ch.map(function (c) { return "<li>" + e(c[0]) + ": <s>" + e(c[1] === "" ? "—" : c[1]) + "</s> → <b>" + e(c[2] === "" ? "—" : c[2]) + "</b></li>"; }).join("") + "</ul>" : "") + "</div>";
+        (chOf(r).length ? "<ul>" + chOf(r).map(function (c) { return "<li>" + e(c[0]) + ": <s>" + e(c[1] === "" ? "—" : c[1]) + "</s> → <b>" + e(c[2] === "" ? "—" : c[2]) + "</b></li>"; }).join("") + "</ul>" : "") + "</div>";
     }).join("") + "</details>";
     return h;
   }
@@ -254,7 +263,7 @@
     var q = (location.hash.split("?")[1] || "");
     x = x || { cat: /cat=(\w+)/.test(q) ? RegExp.$1 : "", date: A.today(), ym: ymNow(), wh: "" };
     U.keep = (x.photoIds || []).slice();
-    var cats = CATS.filter(function (c) { return (aOk() || !c[2]) && (!id || !!c[2] === !!x.priv); }).map(function (c) { return [c[0], c[1]]; });
+    var cats = CATS.filter(function (c) { return (!c[3] || c[0] === x.cat) && (aOk() || !c[2]) && (!id || !!c[2] === !!x.priv); }).map(function (c) { return [c[0], c[1]]; });
     var staff = staffList().map(function (u) { return [u.uid, u.name || u.email || u.uid]; });
     var sal = x.sal || {};
     return back(id ? "#/au/x/" + e(id) : "#/au", id ? x.no : "Company expenses") + "<h1>" + (id ? "Edit expense" : "New company expense") + "</h1>" +
@@ -267,7 +276,9 @@
         '<div class="au-sal grid2"' + (x.cat === "salary" ? "" : " hidden") + ">" + A.field("basic", "Basic salary (KD)", "number", sal.basic || "", 'inputmode="decimal" step="0.001" data-au-sal') +
         A.field("allow", "Allowances (KD)", "number", sal.allow || "", 'inputmode="decimal" step="0.001" data-au-sal') + A.field("ot", "Overtime (KD)", "number", sal.ot || "", 'inputmode="decimal" step="0.001" data-au-sal') +
         A.field("ded", "Deductions (KD)", "number", sal.ded || "", 'inputmode="decimal" step="0.001" data-au-sal') + "</div></div>" +
-      '<div class="au-pub stack"' + (isPriv(x.cat) ? " hidden" : "") + ">" + A.field("payee", "Paid to (company / shop / person)", "text", x.payee || "", 'placeholder="e.g. Ministry of Electricity, Al Ghanim crane hire"') + "</div>" +
+      '<div class="au-pub stack"' + (isPriv(x.cat) ? " hidden" : "") + ">" + A.field("payee", "Paid to (company / shop / person)", "text", x.payee || "", 'placeholder="e.g. Ministry of Electricity, Al Ghanim crane hire"') +
+        '<div class="field au-for"' + (FOR_STAFF.indexOf(x.cat) >= 0 ? "" : " hidden") + '><label for="f-forUid">👤 For which staff member? (optional)</label>' + sel("forUid", x.forUid && !staff.some(function (o) { return o[0] === x.forUid; }) ? staff.concat([[x.forUid, x.forName || "Staff"]]) : staff, x.forUid || "").replace("Choose…", "Nobody – for the warehouse") + "</div>" +
+        '<div class="banner warn au-dsl"' + (x.cat === "diesel" ? "" : " hidden") + '>⛽ Generator diesel, fuel bills and fuel cards are counted from their own pages. Don’t add them here – it would count twice.</div></div>' +
       '<div class="grid2">' + A.field("invNo", "Bill / invoice no. (optional)", "text", x.invNo || "", "") + A.field("amount", "Amount (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required' + (x.cat === "salary" ? " readonly" : "")) + "</div>" +
       '<div class="grid2">' + A.field("date", "Bill / payment date", "date", x.date || "", "required") + A.field("ym", "For which month", "month", x.ym || "", "required") + "</div>" +
       '<div class="field"><label for="f-desc">Details</label><textarea id="f-desc" name="desc" placeholder="e.g. Crane 3 hours to unload 2 containers, Shuaiba">' + e(x.desc || "") + "</textarea></div></div>" +
@@ -294,6 +305,7 @@
     f.querySelector(".au-priv").hidden = !p; f.querySelector(".au-pub").hidden = p;
     f.querySelector(".au-sub").hidden = c !== "staff"; f.querySelector(".au-sal").hidden = c !== "salary";
     f.querySelector("#f-amount").readOnly = c === "salary";
+    f.querySelector(".au-for").hidden = FOR_STAFF.indexOf(c) < 0; f.querySelector(".au-dsl").hidden = c !== "diesel";
     if (c === "salary") salCalc(f);
   }
   function uploadPh(priv) {
@@ -320,13 +332,14 @@
     if (lockOf(v.ym)) return fail(monName(v.ym) + " is closed – choose another month or ask EZ Management to reopen it.");
     var btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Saving…";
     var wn = plName(v.wh), sname = priv ? (staffList().filter(function (u) { return u.uid === v.staffUid; })[0] || {}).name || userName(v.staffUid) : "";
+    var fu = FOR_STAFF.indexOf(v.cat) >= 0 ? v.forUid || "" : "", fn = fu ? (staffList().filter(function (u) { return u.uid === fu; })[0] || {}).name || userName(fu) || (old && old.forName) || "" : "";
     var data = { cat: v.cat, catName: catShort(v.cat), sub: v.cat === "staff" ? v.sub : "", wh: v.wh, whName: wn, date: v.date, ym: v.ym, staffUid: priv ? v.staffUid : "", staffName: sname,
-      payee: priv ? "" : v.payee, invNo: v.invNo || "", amount: r3(v.amount), desc: v.desc || "", priv: priv, updatedAt: Date.now() };
+      payee: priv ? "" : v.payee, forUid: fu, forName: fn, invNo: v.invNo || "", amount: r3(v.amount), desc: v.desc || "", priv: priv, updatedAt: Date.now() };
     if (v.cat === "salary") data.sal = { basic: r3(v.basic), allow: r3(v.allow), ot: r3(v.ot), ded: r3(v.ded) };
     uploadPh(priv).then(function (ids) {
       data.photoIds = U.keep.concat(ids);
       if (old) {
-        var L = [["Type", catShort(old.cat), catShort(data.cat)], ["Warehouse", plName(old.wh), wn], ["Staff member", old.staffName || "", sname], ["Paid to", old.payee || "", data.payee],
+        var L = [["Type", catShort(old.cat), catShort(data.cat)], ["Warehouse", plName(old.wh), wn], ["Staff member", old.staffName || "", sname], ["Paid to", old.payee || "", data.payee], ["For staff member", old.forName || "", fn],
           ["Bill no.", old.invNo || "", data.invNo], ["Amount (KD)", kd3(old.amount), kd3(data.amount)], ["Date", old.date || "", data.date], ["Month", old.ym || "", data.ym], ["Details", old.desc || "", data.desc],
           ["Photos", String((old.photoIds || []).length), String(data.photoIds.length)], ["Cost", old.sub || "", data.sub]];
         var ch = L.filter(function (c) { return c[1] !== c[2]; });
@@ -517,13 +530,13 @@
     return U.list.filter(function (x) { return (x.ym || "").indexOf(period) === 0 && x.status !== "rejected"; }).map(function (x) {
       var paid = x.status === "paid";
       return { ref: x.no || "", date: x.date, paidOn: paid ? x.paidOn || (x.paidAt ? A.dateOf(x.paidAt) : "") : "", kind: "Company expenses", category: catShort(x.cat) + (x.sub ? ": " + x.sub : ""), who: x.staffName || x.payee || "", plate: "", place: "",
-        desc: [x.desc, x.invNo ? "bill " + x.invNo : "", x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · "), method: paid ? (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") : "",
+        staff: x.staffName || x.forName || "", desc: [x.forName ? "for " + x.forName : "", x.desc, x.invNo ? "bill " + x.invNo : "", x.ym !== (x.date || "").slice(0, 7) ? "for " + monName(x.ym) : ""].filter(Boolean).join(" · "), method: paid ? (x.paidMethod || "") + (x.paidRef ? " · " + x.paidRef : "") : "",
         approvedBy: x.approvedBy || "", verifiedBy: x.checkedBy || "", paidBy: x.paidBy || "", receipts: (x.photoIds || []).length, confirmed: "", status: x.status, amount: num(x.amount), paid: paid, wh: x.wh || "", co: x };
     });
   }
   function reportData(period) {
     var base = window.EZVeh && window.EZVeh.reportData ? window.EZVeh.reportData(period) : { rows: [], audit: { notConf: [] } };
-    var rows = base.rows.concat(extraRows(period), coRows(period)).map(function (r) { var w = normWh(r.wh); return Object.assign({}, r, { wh: w, whName: plName(w) }); })
+    var rows = base.rows.concat(extraRows(period), coRows(period)).map(function (r) { var w = normWh(r.wh); return Object.assign({}, r, { wh: w, whName: plName(w), staff: r.staff || (r.kind === "Staff expense" || r.category === "Fuel claims (paid)" ? r.who : "") }); })
       .sort(function (a, b) { return ((a.paidOn || a.date) || "").localeCompare((b.paidOn || b.date) || ""); });
     var sum = function (l) { return l.reduce(function (a, r) { return a + r.amount; }, 0); };
     var grp = function (key, two) {
@@ -545,7 +558,7 @@
       extra.push(["Staff with no salary entry for " + monName(period), miss.map(function (u) { return { ref: u.name || u.email, amount: 0 }; }), true]);
     }
     var info = [U.src.genErr, U.src.comErr].filter(Boolean);
-    return { rows: rows, byCat: grp("category"), byWho: grp("who").filter(function (x) { return x.name !== "—"; }), byWh: grp("whName"),
+    return { rows: rows, byCat: grp("category"), byWho: grp("who").filter(function (x) { return x.name !== "—"; }), byWh: grp("whName"), byStaff: grp("staff").filter(function (x) { return x.name !== "—"; }),
       kinds: grp("kind").map(function (k) { return { name: k.name, n: k.n, paid: k.paid, unpaid: k.unpaid }; }),
       total: sum(rows), paidTotal: sum(rows.filter(function (r) { return r.paid; })), unpaid: sum(unpaidRows), info: info,
       audit: { noRcpt: rows.filter(function (r) { return r.paid && !r.receipts && !r.noRcptOk; }), notConf: (base.audit && base.audit.notConf) || [], waiting: unpaidRows, extra: extra } };
@@ -590,7 +603,7 @@
         return '<div class="item"><div class="main"><b>' + e(g.name) + "</b><span>" + A.plural(g.n, "entry").replace("entrys", "entries") + " · " + pct + '%</span><div class="exp-bar"><i style="width:' + pct + '%"></i></div></div><div class="side"><span class="amt">' + kd3(g.total) + " KD</span></div></div>";
       }).join("") + "</div>" : "";
     };
-    return h + (d.rows.length ? tb("By type", d.byCat) + tb("By person / paid to", d.byWho.slice(0, 30)) : '<div class="card empty"><b>Nothing in ' + e(per) + "</b></div>") +
+    return h + (d.rows.length ? tb("By type", d.byCat) + tb("👤 Staff wise", d.byStaff) + tb("By person / paid to", d.byWho.slice(0, 30)) : '<div class="card empty"><b>Nothing in ' + e(per) + "</b></div>") +
       '<p class="sub">Paid out = money paid in the period (by the paid date). Company expenses count in the month they are for. Petty cash counts when the claim is paid back.</p>' + (whs ? "" : "");
   }
   function closeMonth(ym) {
@@ -623,16 +636,17 @@
         blob = window.EZBackup.xlsx([
           { name: "Accounts", title: "Audit report · " + label, rows: [["Account", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.kinds.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; })).concat([["Total", d.rows.length, r3(d.paidTotal), r3(d.unpaid)]]) },
           { name: "By warehouse", title: "Warehouse wise · " + label, rows: [["Warehouse / cost centre", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.byWh.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; })).concat([["Total", d.rows.length, r3(d.paidTotal), r3(d.unpaid)]]) },
+          { name: "By staff", title: "Staff wise · " + label, rows: [["Staff member", "Entries", "Paid out (KD)", "Not paid yet (KD)"]].concat(d.byStaff.map(function (k) { return [k.name, k.n, r3(k.paid), r3(k.unpaid)]; })) },
           { name: "Ledger", title: "Payments ledger · " + label, rows: [["No.", "Reference", "Date", "Paid on", "Account", "Warehouse", "Type", "Paid to / person", "Vehicle", "Details", "Method / ref", "Checked by", "Approved by", "Paid / recorded by", "Receipts", "Status", "KD", "Running total (KD)"]]
             .concat(d.rows.filter(function (r) { return r.paid; }).map(function (r, i) { run += r.amount; return [i + 1, r.ref, r.date, r.paidOn, r.kind, r.whName, r.category, r.who, r.plate, r.desc, r.method, r.verifiedBy || "", r.approvedBy, r.paidBy, r.receipts, r.status, r3(r.amount), r3(run)]; }))
             .concat([["Total", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", r3(d.paidTotal), ""]]) },
-          { name: "Company expenses", rows: [["No.", "Type", "Cost", "Warehouse", "For month", "Date", "Staff / paid to", "Bill no.", "Basic", "Allowances", "Overtime", "Deductions", "KD", "Status", "Added by", "Checked by", "Approved by", "Paid by", "Paid", "Photos"]]
-            .concat(cos.map(function (r) { var x = r.co, s = x.sal || {}; return [x.no, catShort(x.cat), x.sub || "", plName(x.wh), x.ym, x.date, x.staffName || x.payee, x.invNo || "", x.sal ? r3(s.basic) : "", x.sal ? r3(s.allow) : "", x.sal ? r3(s.ot) : "", x.sal ? r3(s.ded) : "", r3(x.amount), (ST[x.status] || [x.status])[0], x.byName || "", x.checkedBy || "", x.approvedBy || "", x.paidBy || "", x.status === "paid" ? (x.paidMethod || "") + " " + (x.paidRef || "") + " " + (x.paidOn || "") : "", (x.photoIds || []).length]; })) },
+          { name: "Company expenses", rows: [["No.", "Type", "Cost", "Warehouse", "For month", "Date", "Staff / paid to", "For staff member", "Bill no.", "Basic", "Allowances", "Overtime", "Deductions", "KD", "Status", "Added by", "Checked by", "Approved by", "Paid by", "Paid", "Photos"]]
+            .concat(cos.map(function (r) { var x = r.co, s = x.sal || {}; return [x.no, catShort(x.cat), x.sub || "", plName(x.wh), x.ym, x.date, x.staffName || x.payee, x.forName || "", x.invNo || "", x.sal ? r3(s.basic) : "", x.sal ? r3(s.allow) : "", x.sal ? r3(s.ot) : "", x.sal ? r3(s.ded) : "", r3(x.amount), (ST[x.status] || [x.status])[0], x.byName || "", x.checkedBy || "", x.approvedBy || "", x.paidBy || "", x.status === "paid" ? (x.paidMethod || "") + " " + (x.paidRef || "") + " " + (x.paidOn || "") : "", (x.photoIds || []).length]; })) },
           { name: "Not paid yet", rows: [["Reference", "Date", "Account", "Warehouse", "Person / paid to", "Type", "Status", "KD"]].concat(d.audit.waiting.map(function (r) { return [r.ref, r.date, r.kind, r.whName, r.who, r.category, r.status, r3(r.amount)]; })).concat([["Total", "", "", "", "", "", "", r3(d.unpaid)]]) },
           { name: "Audit checks", rows: [["Check", "Count", "References"]].concat([["Paid without a bill / receipt photo", d.audit.noRcpt], ["Staff payments not confirmed as received", d.audit.notConf]].concat(d.audit.extra.map(function (c) { return [c[0], c[1]]; })).concat([["Not paid yet", d.audit.waiting]]).map(function (c) {
             return [c[0], c[1].length, c[1].map(function (r) { return (r.ref || r.category || "") + (r.amount ? " (" + r3(r.amount) + ")" : ""); }).join(", ")]; })).concat(ls ? [["Month closed", "", ls.text]] : []) },
           { name: "Change record", rows: [["No.", "When", "Who", "What", "Note", "Changes"]].concat([].concat.apply([], cos.map(function (r) {
-            return (r.co.history || []).map(function (hh) { return [r.co.no, new Date(hh.at).toLocaleString("en-GB"), hh.by || "", hh.act || "", hh.note || "", (hh.ch || []).map(function (c) { return c[0] + ": " + c[1] + " → " + c[2]; }).join("; ")]; });
+            return (r.co.history || []).map(function (hh) { return [r.co.no, new Date(hh.at).toLocaleString("en-GB"), hh.by || "", hh.act || "", hh.note || "", chOf(hh).map(function (c) { return c[0] + ": " + c[1] + " → " + c[2]; }).join("; ")]; });
           }))) }]);
         name += ".xlsx";
       } else {
