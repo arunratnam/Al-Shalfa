@@ -1841,7 +1841,8 @@
       // 8.9.12 (owner): Move goods + warehouse reports = supervisors and above, and staff EZ Management ticks here
       // 8.9.13 (owner): only the people EZ Management ticks – any role, supervisors and above too; EZ Management always can
       var mvTog = !isOwnerUid(u.uid) ? '<label class="fuel-tog" title="Move goods between shelves / warehouses, customer stock and warehouse reports – only people you tick"><input type="checkbox" data-flag="mvgo" data-uid="' + esc(u.uid) + '"' + (u.mvgo === true ? " checked" : "") + "> ⇄ Move goods &amp; warehouse reports</label>" : "";
-      btn = empId + pick + shiftPick + clkTog + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + mvTog + schTog + updTog + btn;
+      var joTog = !isOwnerUid(u.uid) ? '<label class="fuel-tog" title="Opens job orders (2PL / 3PL, how they are charged) and adds them to goods notes – never sees prices"><input type="checkbox" data-flag="jobop" data-uid="' + esc(u.uid) + '"' + (u.jobop === true ? " checked" : "") + "> 📑 Opens job orders</label>" : "";
+      btn = empId + pick + shiftPick + clkTog + fuelTog + trackTog + whTog + salesTog + ceoTog + hrTog + monTog + invTog + sheetTog + genTog + mvTog + joTog + schTog + updTog + btn;
       var contact = [u.phone && showPhoneOf(u) ? "📞 " + esc(u.phone) + contactBtns(u.phone) : "", u.civilId ? "Civil ID " + esc(u.civilId) : "", u.nationality ? esc(u.nationality) : "",
         u.emergencyPhone ? "Emergency: " + esc(u.emergencyName || "") + " " + esc(u.emergencyPhone) : ""].filter(Boolean).join(" · ");
       return '<div class="item"><a href="#/staff/' + esc(u.uid) + '" aria-label="Staff file">' + avatar(u) + '</a><div class="main"><b><a href="#/staff/' + esc(u.uid) + '" style="color:inherit">' + esc(u.name) + "</a>" + (me ? " (you)" : "") + "</b>" + (contact ? "<span>" + contact + "</span>" : "") + "<span>" + esc(u.email || "") +
@@ -5313,6 +5314,7 @@
         if (fl === "monitor" || fl === "ceo") { var fu = userById(fuid); if (fu) { fu[fl] = t.checked; if (S.syncContact) S.syncContact(fu, isMgmt(fu)); } }
         if (fl === "clockOn") { var cu = userById(fuid); if (cu) cu.clockOn = t.checked; dropMgmt(); toast(t.checked ? "Clocks in / out now" : "Monitors only – no clock in"); return; }
         if (fl === "mvgo") { toast(t.checked ? "Move goods & warehouse reports on" : "Move goods & warehouse reports off"); return; }
+        if (fl === "jobop") { toast(t.checked ? "Can open job orders" : "Can’t open job orders any more"); return; }
         if (fl === "gen") { toast(t.checked ? "Generator log on" : "Generator log off"); return; }
         if (fl === "schedop") { toast(t.checked ? "May update the schedule" : "Schedule: view only"); return; }
         if (fl === "sheet") { toast(t.checked ? "May change the schedule sheet link" : "Schedule sheet link: EZ Management only"); return; }

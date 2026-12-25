@@ -396,8 +396,14 @@
       return custId && (j.customerId === custId || (!j.customerId && String(j.company || "").trim().toLowerCase() === low));
     }).sort(function (a, b) { return (b.jobNo || "").localeCompare(a.jobNo || ""); });
     return '<option value="">' + (list.length ? "No job order" : custId ? "No open job order for this customer" : "Choose the customer first") + "</option>" + list.map(function (j) {
-      return '<option value="' + e(j.id) + '"' + (j.id === cur ? " selected" : "") + ">" + (j.source === "quickmove" ? "QuickMove · " : "") + e(j.jobNo) + " · " + e(j.company) + (j.lineCount ? " · " + j.lineCount + " lines" : "") + "</option>";
+      return '<option value="' + e(j.id) + '"' + (j.id === cur ? " selected" : "") + ">" + (j.source === "quickmove" ? "QuickMove · " : "") + e(j.jobNo) + " · " + (window.EZJobs && EZJobs.isSet(j) ? e(EZJobs.text(j)) : e(j.company)) + (j.lineCount ? " · " + j.lineCount + " lines" : "") + "</option>";
     }).join("");
+  }
+  /** 8.9.184 the service / charging of the chosen job order, or "this customer is charged by job order" */
+  function joForm(cid, jid) { return window.EZJobs ? EZJobs.formBox(cid, jid) : ""; }
+  function joSync() {
+    var c = document.getElementById("f-customerId"), j = document.getElementById("f-jobId"), b = document.getElementById("jo-form");
+    if (c && j && b) b.innerHTML = joForm(c.value, j.value);
   }
   /** 8.9.1: a QuickMove job order with item lines → "Fill the lines from the job order" */
   function qmFillBox(jobId) {
@@ -495,7 +501,7 @@
       '<div class="field" data-f="customerId"><label for="f-customerId">Customer</label><div class="wh-cust"><select id="f-customerId" name="customerId"><option value="">Choose…</option>' +
       custList().map(function (c) { return '<option value="' + e(c.id) + '"' + (m.customerId === c.id ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") +
       '</select><button type="button" class="btn small" data-wa="cust-new-inline">+ New customer</button></div></div>' +
-      '<div class="field" data-f="jobId"><label for="f-jobId">Job order (optional)</label><select id="f-jobId" name="jobId">' + jobOptions(m.customerId, m.jobId) + '</select><div id="qm-fill">' + qmFillBox(m.jobId) + "</div></div>" +
+      '<div class="field" data-f="jobId"><label for="f-jobId">Job order</label><select id="f-jobId" name="jobId">' + jobOptions(m.customerId, m.jobId) + '</select><div id="jo-form">' + joForm(m.customerId, m.jobId) + '</div><div id="qm-fill">' + qmFillBox(m.jobId) + "</div></div>" +
       '<div class="grid2">' + A.field("vehicleNo", "Vehicle number", "text", m.vehicleNo || "", 'placeholder="e.g. KWT 12-34567"') +
       A.field("containerNo", "Container number (optional)", "text", m.containerNo || "", 'placeholder="e.g. MSCU 1234567"') + "</div>" +
       '<div class="grid2">' + A.field("customerRef", "Customer reference / DO / PO (optional)", "text", m.customerRef || "", "") +
@@ -1152,6 +1158,11 @@
         return;
       }
     }
+    // 8.9.184 charged by job order: asked once, never blocked (a truck must not wait)
+    if (window.EZJobs && EZJobs.byJob(v.customerId) && !v.jobId && !Object.keys(((f.getAttribute("data-id") && findMove(f.getAttribute("data-id"))) || {}).lineJobs || {}).length && f.getAttribute("data-jobok") !== v.customerId) {
+      if (!window.confirm("Job order missing. This customer is charged by job order.\n\nOK = save without it, the office will add it.\nCancel = go back and choose it.")) { var fj = document.getElementById("f-jobId"); if (fj) fj.scrollIntoView({ block: "center" }); return; }
+      f.setAttribute("data-jobok", v.customerId);
+    }
     if (W.cbmShare && W.cbmShare.bad) { msg.hidden = false; msg.textContent = "The Total CBM for all lines is too small – a line would go below 0 CBM. Change the total or the lines."; return; }
     if (f.getAttribute("data-type") === "in" && !f.getAttribute("data-pidok")) {
       var allP = []; items.forEach(function (it, i) { cleanPids(it.pid).forEach(function (x) { allP.push([x, i + 1]); }); });
@@ -1176,7 +1187,17 @@
       btn.disabled = true; btn.textContent = "Checking stock…";
       // 7.16.31 (owner): goods always go out – the stock only fills in details (links lines, sizes / CBM) when it is there; it never blocks the note
       var saveNow = function () { btn.disabled = false; btn.textContent = f.getAttribute("data-id") ? "Save changes" : "Save note"; f.setAttribute("data-stkok", "1"); try { submitForm(f); } finally { f.removeAttribute("data-stkok"); } };
-      checkStock(v, items, f.getAttribute("data-id")).then(saveNow, function () { W.linked = null; saveNow(); });
+      var joCheck = function () {
+        if (!v.jobId || !window.EZJobs || !EZJobs.byJob(v.customerId)) return saveNow();
+        var li = items.map(function (it, i) { return (W.linked || [])[i] || it; });
+        Promise.all([A.S.db().collection("whmoves").where("customerId", "==", v.customerId).get(), EZInv.fetchTrs(v.customerId)]).then(function (r) {
+          return EZJobs.shortText(EZInv.build(r[0].docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }), f.getAttribute("data-id"), r[1]), v.jobId, li);
+        }).catch(function () { return ""; }).then(function (t) {
+          if (t && !window.confirm("This job order does not have these goods:\n\n" + t + "\n\nIs it the right job order? OK = save anyway.")) { btn.disabled = false; btn.textContent = f.getAttribute("data-id") ? "Save changes" : "Save note"; return; }
+          saveNow();
+        });
+      };
+      checkStock(v, items, f.getAttribute("data-id")).then(joCheck, function () { W.linked = null; joCheck(); });
       return;
     }
     var w = whList().filter(function (x) { return x.id === v.warehouse; })[0] || {}, c = findCust(v.customerId) || {};
@@ -1217,6 +1238,9 @@
       data.pids = [];
       data.items.forEach(function (it) { cleanPids(it.pid).forEach(function (x) { if (data.pids.indexOf(x) < 0) data.pids.push(x); }); });
     }
+    // 8.9.184 job orders set per line: kept when the note is edited, dropped when another job order is chosen for the whole note
+    var om = f.getAttribute("data-id") ? findMove(f.getAttribute("data-id")) : null;
+    if (om && om.lineJobs && Object.keys(om.lineJobs).length) { if (v.jobId) data.lineJobs = {}; else { data.jobId = om.jobId || ""; data.jobNo = om.jobNo || ""; } }
     var schedId = f.getAttribute("data-sched");
     if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || W.draftSchedNo || ""; }
     // delivered / collected by: our staff member, the customer's person (typed), or nobody
@@ -1346,6 +1370,7 @@
       (m.jobNo ? kv("Job order", m.jobNo) : "") + (m.qmNo ? kv("QuickMove no.", m.qmNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs" + ((m.items || []).some(function (it) { return Number(it.per) > 1; }) ? " = " + A.sum(m.items, function (it) { return Number(it.per) > 1 ? pcsOf(it) : Number(it.qty) || 0; }) + " units" : "") + " · " + n3(t.cbm) + " CBM") + "</div></div>" +
+      (window.EZJobs ? EZJobs.noteBox(m) : "") +
       (isIn ? noteShelf(m) : "") +
       goodsTableHtml(m, isIn) +
       (damaged(m).length ? '<div class="section-title"><h2>⚠ Damage report</h2></div>' + damaged(m).map(function (it) {
@@ -2609,8 +2634,12 @@
   });
 
   document.addEventListener("change", function (ev) {
-    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); W.formCust = ev.target.value; skuRefresh(); var qf0 = document.getElementById("qm-fill"); if (qf0) qf0.innerHTML = ""; }
-    if (ev.target.id === "f-jobId") { var qf = document.getElementById("qm-fill"); if (qf) qf.innerHTML = qmFillBox(ev.target.value); }
+    if (ev.target.id === "f-customerId") { var js = document.getElementById("f-jobId"); if (js) js.innerHTML = jobOptions(ev.target.value, ""); W.formCust = ev.target.value; skuRefresh(); var qf0 = document.getElementById("qm-fill"); if (qf0) qf0.innerHTML = ""; joSync(); }
+    if (ev.target.id === "f-jobId") { var qf = document.getElementById("qm-fill"); if (qf) qf.innerHTML = qmFillBox(ev.target.value); joSync();
+      var jx = W.jobs.filter(function (j) { return j.id === ev.target.value; })[0], fw = document.getElementById("f-warehouse"), ff = document.getElementById("wh-form");
+      // the job order also says the warehouse (containers → Open Yard); only on a new Goods IN, and it can still be changed
+      if (jx && window.EZJobs && EZJobs.isSet(jx) && jx.warehouse && fw && ff && ff.getAttribute("data-type") === "in" && !ff.getAttribute("data-id") && fw.value !== jx.warehouse && [].some.call(fw.options, function (o) { return o.value === jx.warehouse; })) { fw.value = jx.warehouse; fw.dispatchEvent(new Event("change", { bubbles: true })); A.toast("Warehouse: " + whName(jx.warehouse)); }
+    }
     var t = ev.target;
     if (t.getAttribute && t.getAttribute("data-k") === "sku" && t.closest(".wh-item")) { skuFill(t.closest(".wh-item"), t.value); return; }
     if (t.getAttribute && t.getAttribute("data-wa-file") === "line" && t.files && t.files.length) {

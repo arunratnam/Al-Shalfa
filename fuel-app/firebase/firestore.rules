@@ -67,8 +67,8 @@ service cloud.firestore {
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
-      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo', 'homeWh']))
-        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo', 'homeWh']))
+      allow update: if (signedIn() && request.auth.uid == uid && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'email', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo', 'jobop', 'homeWh']))
+        || (isAdmin() && !changes().hasAny(['role', 'active', 'pending', 'fuel', 'track', 'wh', 'sales', 'leaveDays', 'allowedAt', 'allowedBy', 'shiftId', 'offBy', 'offAt', 'upd', 'ceo', 'hr', 'employeeId', 'monitor', 'inv', 'sheet', 'gen', 'schedop', 'tl', 'mainOwner', 'clockOn', 'mvgo', 'jobop', 'homeWh']))
         // second owners can't change the main owner's account
         || (isOwner() && !(ownerSet() && ownerDoc().uid == uid && request.auth.uid != uid))
         // managers and admins may allow a new account (it stays staff; roles and settings are the owner's)
@@ -273,6 +273,8 @@ service cloud.firestore {
       allow update: if whStaff() && (isOffice() || resource.data.createdByUid == request.auth.uid)
         && request.resource.data.no == resource.data.no && request.resource.data.type == resource.data.type
         && request.resource.data.createdByUid == resource.data.createdByUid;
+      // 8.9.184 the people who open job orders add only the job order to a note – never the goods
+      allow update: if jobOp() && changes().hasOnly(['jobId', 'jobNo', 'lineJobs', 'jobLog', 'updatedAt', 'updatedBy']);
       allow delete: if isAdmin();
     }
     // photos of the goods on IN / OUT notes
@@ -723,9 +725,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     // what the warehouse sees of a confirmed job (no prices), to link IN / OUT notes
+    // 8.9.184 billing by job order: what a job order is charged by is set only by EZ Management and the people it ticks (users.jobop); no prices here
+    function jobOp() { return isOwner() || (active() && me().get('jobop', false) == true); }
+    function jobKeys() { return ['svc', 'bill', 'per', 'endDate', 'startCbm', 'startCbmDate', 'log']; }
     match /jobs/{id} {
-      allow read: if whStaff() || salesStaff();
-      allow write: if salesStaff();
+      allow read: if whStaff() || salesStaff() || jobOp();
+      allow create: if jobOp() || (salesStaff() && !request.resource.data.keys().hasAny(jobKeys()));
+      allow update: if jobOp() || (salesStaff() && !changes().hasAny(jobKeys()));
+      allow delete: if isOwner() || (salesStaff() && !resource.data.keys().hasAny(jobKeys()));
     }
     // 8.9.1 QuickMove connection: keys / addresses only for the main owner; the queue and the log are written by the server only
     // 8.9.2 stock expiry pop-ups already sent (one doc per batch + expiry + level), written by a manager's / admin's app

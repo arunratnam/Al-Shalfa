@@ -443,9 +443,10 @@
       r.lkN = l ? l.n : 0; r.held = held;
       if (!r.sqm && l && l.sqm) r.sqm = l.sqm;
       r.shelves = r.lkN || held;
+      if (card.byJob) m = "";
       if (m === "sqm") { r.unit = "sqm"; if (q > 0 && one) r.sqm = q; }
       else if (m === "shelf") { r.unit = "shelf"; if (q > 0 && one) r.shelves = q; }
-      else if (m === "fix") { // 8.9.183 containers / locations / fixed space
+      else if (m === "fix" || (B && card.byJob && B.units(c).length)) { // 8.9.183 containers / locations / fixed space
         var us = B.units(c), u0 = us[0] || { u: "cbm" };
         r.unit = u0.u === "loc" ? "shelf" : u0.u;
         if (one && u0.n) { if (r.unit === "sqm") r.sqm = u0.n; else if (r.unit === "shelf") r.shelves = u0.n; }

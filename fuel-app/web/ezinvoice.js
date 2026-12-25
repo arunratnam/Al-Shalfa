@@ -112,12 +112,31 @@
   function hist(text) { return { at: Date.now(), by: me().name || "", byUid: me().uid || "", text: text }; }
   function forPeriod(cid, ym) { return list().filter(function (v) { return v.customerId === cid && v.ym === ym && v.status !== "cancelled"; }); }
 
+  /** 8.9.184 billed by job order: one invoice for all of them, or for one (r.only) */
+  function draftJobs(cid, ym, r, c, cd, prev) {
+    var js = r.jobs.map(function (id) { return window.EZJobs.job(id) || {}; }), nos = js.map(function (j) { return j.jobNo; }).filter(Boolean), vol = [], cb = 0;
+    r.lines.forEach(function (l) { if (l.unit === "CBM" && num(l.qty)) cb = 1; });
+    js.forEach(function (j) { (j.bill || []).forEach(function (b) { if (b.k !== "cbm") vol.push(window.EZJobs.qtyTxt(b).toUpperCase().replace(/×/g, "X")); else cb = 1; }); });
+    if (cb) { var mx = {}; r.lines.forEach(function (l) { if (l.unit === "CBM" && num(l.qty)) mx[l.jid] = Math.max(mx[l.jid] || 0, num(l.qty)); }); var s = Object.keys(mx).reduce(function (t, k) { return t + mx[k]; }, 0); if (s > 0) vol.unshift(k3(s) + " CBM"); }
+    var today = A.today(), pt = MON[Number(ym.slice(5, 7)) - 1].toUpperCase() + " " + ym.slice(0, 4), one = r.only ? js[0] || {} : {};
+    return {
+      customerId: cid, ym: ym, wh: one.warehouse || prev.wh || "", toName: String(c.name || "").toUpperCase(), toAddr: String(prev.toAddr || c.address || "").toUpperCase(),
+      date: today, d3: prev.d3 || "due", due: addDays(today, cd.payDays || 30), svc: prev.svc || "", orderNo: nos.join(", "), contact: String(prev.contact || c.contact || "").toUpperCase(),
+      currency: "KWD", shipper: String(c.name || "").toUpperCase(), shipTo: prev.shipTo || "", service: prev.service || "STORAGE", location: prev.location || "", goods: prev.goods || "General",
+      volume: vol.join(" + "), mode: prev.mode || "AC", jobId: r.only || "", jobNo: r.only ? nos[0] || "" : "",
+      note: "BILLING PERIOD - " + (cd.billDay === 1 && cd.jobMode !== "rcv" ? pt : shortDmy(r.period.from) + " TO " + shortDmy(r.period.to)),
+      lines: r.lines.filter(function (l) { return Math.abs(num(l.amount)) > 0.0005; }).map(function (l) { return { d: l.iv || l.desc, q: hasV(l.iq) ? l.iq : "", r: hasV(l.ir) ? l.ir : "", a: r3(l.amount) }; }),
+      preparedBy: cfg().preparedBy, approvedBy: "",
+      calc: { method: "job", rate: 0, from: r.period.from, to: r.period.to, storage: r.storage, min: r.min, extras: r.extras, total: r.total, close: r.cbm.close, warn: r.warn.length }
+    };
+  }
   /** a new invoice from the price card + the goods notes (everything editable before saving) */
   function draftFrom(cid, ym, r) {
     var c = cust(cid) || {}, cd = window.EZBill.card(cid), prev = list().filter(function (v) { return v.customerId === cid && v.status !== "cancelled"; })[0] || {};
     var today = A.today(), m = cd.method;
     var vol = m === "sqm" ? num(cd.qty) + " SQM" : m === "shelf" ? num(cd.qty) + " SHELVES" : m === "fix" ? "" : k3(r.cbm.close) + " CBM";
     // 8.9.183: containers / SQM / shelves / locations of the price card
+    if (r.byJob) return draftJobs(cid, ym, r, c, cd, prev);
     window.EZBill.units(cid).forEach(function (x, i) { if (x.n == null || (i === 0 && (m === "sqm" || m === "shelf"))) return; vol += (vol ? " + " : "") + (x.u === "cont" ? x.t : x.n + (x.u === "sqm" ? " SQM" : x.u === "shelf" ? " SHELVES" : " LOCATIONS")).toUpperCase().replace(/×/g, "X"); });
     return {
       customerId: cid, ym: ym, wh: prev.wh || "", toName: String(c.name || "").toUpperCase(), toAddr: String(prev.toAddr || c.address || "").toUpperCase(),
@@ -364,8 +383,9 @@
   function editor(d, title, isNew) {
     var c = cfg(), warn = "";
     if (isNew) {
-      var ex = forPeriod(d.customerId, d.ym);
-      if (ex.length) warn = '<div class="card ei-warn">⚠ Already made for this month: <b>' + ex.map(function (v) { return e(v.no) + " (" + k3(v.total) + " KD)"; }).join(", ") + "</b>. Saving makes another invoice.</div>";
+      var ex = forPeriod(d.customerId, d.ym).filter(function (v) { return !d.jobId || !v.jobId || v.jobId === d.jobId; });
+      if (d.calc && d.calc.warn) warn = '<div class="card ei-warn">⚠ Billing check has ' + d.calc.warn + ' warning(s) for this month. <a href="#/bill/c/' + e(d.customerId) + "/" + e(d.ym) + '">Look first →</a></div>';
+      if (ex.length) warn += '<div class="card ei-warn">⚠ Already made for this month: <b>' + ex.map(function (v) { return e(v.no) + " (" + k3(v.total) + " KD)"; }).join(", ") + "</b>. Saving makes another invoice.</div>";
     }
     var nextTxt = isNew ? (V.cnt ? noOf(Math.max(num(V.cnt.n) + 1, num(c.next))) : c.next ? noOf(num(c.next)) : "first invoice – you type the number") : d.no;
     return '<a class="link back-link" href="' + (isNew ? "#/bill/c/" + e(d.customerId) + "/" + e(d.ym) : "#/binv/i/" + e(d.id)) + '">← Back</a><div class="page-head"><h1>' + e(title) + '</h1><p class="sub">Invoice no.: <b>' + e(nextTxt) + "</b>. Every box can be changed. Nothing is saved until you tap Save.</p></div>" + warn +
@@ -382,15 +402,15 @@
       '<div class="card"><div class="grid2">' + inp("preparedBy", "Prepared By", d.preparedBy) + inp("approvedBy", "Approved By", d.approvedBy) + "</div></div>" +
       '<div class="btn-row"><button type="button" class="btn" data-ei="preview">👁 Preview PDF</button><button type="button" class="btn primary" data-ei="save">' + (isNew ? "✅ Save invoice" : "✅ Save changes") + "</button></div></form>";
   }
-  function viewNew(cid, ym) {
+  function viewNew(cid, ym, jid) {
     watch();
-    var key = "new|" + cid + "|" + ym;
+    var key = "new|" + cid + "|" + ym + (jid ? "|" + jid : "");
     if (V.dkey === key && V.draft) return editor(V.draft, "🧾 New invoice", true);
     if (!window.EZBill || !window.EZBill.result) return '<div class="card"><p class="sub">Billing check is not loaded.</p></div>';
     window.EZBill.watch();
     if (!V.loaded || !window.EZBill.loaded()) return '<div class="card"><p class="sub">Loading…</p></div>';
     if (!window.EZBill.hasCard(cid)) return '<div class="card"><p class="sub">This customer has no price card yet. <a href="#/bill/c/' + e(cid) + '">Add one first →</a></p></div>';
-    var r = window.EZBill.result(cid, ym);
+    var r = jid ? window.EZBill.resultJob(cid, ym, jid) : window.EZBill.result(cid, ym);
     if (!r) return '<div class="card"><p class="sub">Reading the goods notes…</p></div>';
     V.draft = draftFrom(cid, ym, r); V.dkey = key;
     return editor(V.draft, "🧾 New invoice", true);
@@ -455,7 +475,7 @@
   }
   function clean(d) {
     var o = {};
-    ["customerId", "ym", "toName", "toAddr", "date", "d3", "due", "svc", "orderNo", "contact", "currency", "shipper", "shipTo", "service", "location", "goods", "volume", "mode", "note", "preparedBy", "approvedBy", "wh"].forEach(function (k) { o[k] = d[k] === undefined ? "" : String(d[k]); });
+    ["customerId", "ym", "toName", "toAddr", "date", "d3", "due", "svc", "orderNo", "contact", "currency", "shipper", "shipTo", "service", "location", "goods", "volume", "mode", "note", "preparedBy", "approvedBy", "wh"].concat(d.jobId ? ["jobId", "jobNo"] : []).forEach(function (k) { o[k] = d[k] === undefined ? "" : String(d[k]); });
     o.lines = d.lines.map(function (l) { return { d: String(l.d || ""), q: hasV(l.q) ? num(l.q) : "", r: hasV(l.r) ? num(l.r) : "", a: lineAmt(l) }; });
     o.total = totalOf(d);
     return o;
@@ -655,7 +675,7 @@
         A = window.EZApp;
         if (!can()) return '<div class="card"><p class="sub">Only EZ Management (main account) can open this page.</p></div>';
         var p = parts || [];
-        if (p[1] === "new" && p[2]) return viewNew(decodeURIComponent(p[2]), /^\d{4}-\d{2}$/.test(p[3] || "") ? p[3] : A.today().slice(0, 7));
+        if (p[1] === "new" && p[2]) return viewNew(decodeURIComponent(p[2]), /^\d{4}-\d{2}$/.test(p[3] || "") ? p[3] : A.today().slice(0, 7), p[4] ? decodeURIComponent(p[4]) : "");
         if (p[1] === "e" && p[2]) return viewEdit(decodeURIComponent(p[2]));
         if (p[1] === "i" && p[2]) return viewOne(decodeURIComponent(p[2]));
         V.draft = null; V.dkey = "";
@@ -672,7 +692,7 @@
       // hold only while THIS page's form is on screen (another invoice's draft must not block this page from loading)
       var p = String(h || "").slice(2).split("/");
       if (!V.draft || p[0] !== "binv") return false;
-      if (p[1] === "new") return V.dkey === "new|" + decodeURIComponent(p[2] || "") + "|" + (/^\d{4}-\d{2}$/.test(p[3] || "") ? p[3] : A.today().slice(0, 7));
+      if (p[1] === "new") return V.dkey === "new|" + decodeURIComponent(p[2] || "") + "|" + (/^\d{4}-\d{2}$/.test(p[3] || "") ? p[3] : A.today().slice(0, 7)) + (p[4] ? "|" + decodeURIComponent(p[4]) : "");
       if (p[1] === "e") return V.dkey === "edit|" + decodeURIComponent(p[2] || "");
       return false;
     }

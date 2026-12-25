@@ -370,7 +370,7 @@
     if (m.status !== "won" || !m.jobNo) return Promise.resolve();
     return db().collection("jobs").doc(x.id).set(A.S.clean({ jobNo: m.jobNo, company: m.company || "", contact: m.contact || "", phone: m.phone || "",
       customerId: m.customerId || "", storageType: m.storageType || "", warehouse: m.warehouse || "", jobStatus: m.jobStatus || "confirmed",
-      startDate: m.startDate || "", updatedAt: now() })).catch(function () {});
+      startDate: m.startDate || "", updatedAt: now() }), { merge: true }).catch(function () {});
   }
   function custName(id) { var c = Q.customers.filter(function (k) { return k.id === id; })[0]; return c ? c.name : ""; }
   /** The warehouse customer for a job: an existing one, or a new one made from the inquiry ("__new"). */

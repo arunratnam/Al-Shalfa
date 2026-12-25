@@ -124,7 +124,9 @@
   function staleOff(k) { if (I.stale) delete I.stale[k]; }
   function allTrs() { return (Array.isArray(I.trs) ? I.trs : []).concat(Array.isArray(I.adj) ? I.adj : []); }
   function build(moves, exclude, trs) {
-    var B = {};
+    var B = {}, N = 0;
+    // 8.9.184 the line and its job order go with every event (information only – the stock itself never looks at it)
+    var jl = function (it, i) { return it.key || "#" + i; }, jo = function (m, it, i) { var l = (m.lineJobs || {})[jl(it, i)]; return l ? l.id || "" : m.jobId || ""; };
     function bucket(m, it, wh, ik, loc) {
       var k = m.customerId + "|" + wh + "|" + ik + "|" + loc;
       if (!B[k]) B[k] = { key: k, cust: m.customerId, custName: m.customerName || "", wh: wh, ik: ik, desc: it.desc || "", pkg: it.pkg || "", loc: loc,
@@ -137,7 +139,7 @@
       if (m.isTr) return m.kind === "adj" ? adjTr(m) : moveTr(m);
       if (!m.customerId || !m.date) return;
       var wh = m.warehouse || "";
-      (m.items || []).forEach(function (it) {
+      (m.items || []).forEach(function (it, li) {
         var q = units(it);
         if (!(q > 0)) return;
         var c = Number(it.cbm) || 0, ik = keyOf(it), loc = locOf(it.loc);
@@ -155,7 +157,7 @@
             if (!b.per && Number(it.per) > 1) b.per = Number(it.per);
             if (m.customerName) b.custName = m.customerName;
             b.pids = (b.pids || []).concat(p.pids.filter(function (x) { return (b.pids || []).indexOf(x) < 0; }));
-            b.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "in", qty: p.q, cbm: pc });
+            b.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "in", qty: p.q, cbm: pc, n: ++N, li: jl(it, li), job: jo(m, it, li) });
           });
           return;
         }
@@ -178,7 +180,7 @@
           x.qty -= take; x.cbm -= take * pp; x.outQ += take; x.outC += take * pp;
           if (Math.abs(x.qty) < 1e-9) { x.qty = 0; x.cbm = 0; }
           x.last = m.date;
-          x.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "out", qty: take, cbm: take * pp });
+          x.ev.push({ date: m.date, no: m.no || "", id: m.id, type: "out", qty: take, cbm: take * pp, n: ++N, li: jl(it, li), job: jo(m, it, li) });
           rem -= take;
         });
       });
@@ -196,7 +198,7 @@
         } else { b.qty += d; b.cbm -= c; if (Math.abs(b.qty) < 1e-9) { b.qty = 0; b.cbm = 0; } }
         b.last = t.date;
         var lbl = "stock count " + (t.no || "");
-        b.ev.push({ date: t.date, no: t.no || "", id: t.countId || t.id, tr: true, adj: true, type: d > 0 ? "mvin" : "mvout", qty: Math.abs(d), cbm: c, from: lbl, to: lbl });
+        b.ev.push({ date: t.date, no: t.no || "", id: t.countId || t.id, tr: true, adj: true, type: d > 0 ? "mvin" : "mvout", qty: Math.abs(d), cbm: c, from: lbl, to: lbl, n: ++N });
       });
     }
     function moveTr(t) {
