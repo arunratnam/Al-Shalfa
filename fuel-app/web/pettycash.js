@@ -24,7 +24,7 @@
   var TYPES = ["Outside labour", "Contractor", "Supplier bill", "Container / forklift / crane hire", "Electricity / water", "Water / drinks", "Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill",
     "Pantry: tea, coffee, sugar", "Food for overtime staff", "Meals / dinner", "Taxi / transport", "Cleaning supplies", "Cleaning / security", "Insurance / government fees",
     "Truck / lorry hire, delivery", "Packing materials", "Office supplies", "Equipment / computers / furniture", "Uniforms / safety items", "Pest control / fire safety", "Traffic fines", "Customs / port charges",
-    "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
+    "Vehicle service / oil change", "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
   var FOR_STAFF = ["Mobile bill", "Internet", "Diesel / fuel", "Taxi / transport", "Uniforms / safety items", "Traffic fines", "Equipment / computers / furniture"], ELSEWHERE = TYPES.slice(0, 5).concat(["Truck / lorry hire, delivery", "Customs / port charges", "Pest control / fire safety", "Diesel / fuel", "Garbage / waste removal", "Internet", "Mobile bill", "Cleaning / security", "Insurance / government fees"]);
   // 8.9.194 other company expense types that can come from the "Paid from petty cash" tick (not in the list above, but known names)
   var MORE = ["Phone / internet", "Software / subscriptions", "Customer compensation", "Lawyer / auditor / consultant", "Bank charges", "Marketing / advertising", "Warehouse / office rent"];

@@ -454,7 +454,7 @@
     "Service / repair record": "سجل صيانة / إصلاح", "What was done": "ما الذي تم", "Odometer (km)": "العداد (كم)", "Cost (KD)": "التكلفة (د.ك)",
     "Workshop / garage": "الورشة / الكراج", "Details": "التفاصيل", "Receipt / bill photos": "صور الإيصال / الفاتورة", "Delete record": "حذف السجل",
     "Service / oil change": "صيانة / تغيير زيت", "Tyres": "إطارات", "Battery": "بطارية", "Brakes": "فرامل", "AC": "مكيف", "Repair": "إصلاح", "Accident": "حادث",
-    "Registration / insurance": "تسجيل / تأمين", "Vehicle emergency repair": "إصلاح طارئ للمركبة", "Tyre puncture / tyre": "بنشر / إطار", "Vehicle wash": "غسيل المركبة",
+    "Registration / insurance": "تسجيل / تأمين", "Vehicle service / oil change": "صيانة المركبة / تغيير الزيت", "🔧 I paid for a service": "🔧 دفعت ثمن الصيانة", "Who paid?": "من دفع؟", "The company paid": "الشركة دفعت", "Odometer (km – needed for a service)": "العداد (كم – مطلوب للصيانة)", "The office recorded that you paid this. Check it, add a photo of the receipt and send.": "سجّل المكتب أنك دفعت هذا المبلغ. راجعه وأضف صورة الإيصال ثم أرسله.", "Vehicle emergency repair": "إصلاح طارئ للمركبة", "Tyre puncture / tyre": "بنشر / إطار", "Vehicle wash": "غسيل المركبة",
     "Tolls / parking": "رسوم / مواقف", "Small purchase": "مشتريات صغيرة", "+ New expense": "+ مصروف جديد", "New expense": "مصروف جديد", "Edit expense": "تعديل المصروف",
     "Money you paid yourself for work: pantry (tea, coffee, sugar), meals, taxi, emergency repairs, punctures, parking, small purchases. Add the receipt photo and you are paid back after approval.":
       "مبالغ دفعتها بنفسك للعمل: إصلاحات طارئة، بنشر، مواقف، مشتريات صغيرة. أضف صورة الإيصال وستُعاد إليك بعد الموافقة.",

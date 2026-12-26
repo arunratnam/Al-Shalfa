@@ -18,9 +18,10 @@
   function fuelName(k) { var f = FUELS.filter(function (x) { return x[0] === k; })[0]; return f ? f[1] : ""; }
   var KINDS = ["Service / oil change", "Tyres", "Battery", "Brakes", "AC", "Repair", "Accident", "Registration / insurance", "Other"];
   var PANTRY = "Pantry: tea, coffee, sugar"; // 8.9.191 one name (was "Tea, sugar & pantry items"), the same as in company expenses
+  var SVC_CAT = "Vehicle service / oil change"; // 8.9.196 a driver who paid the service claims it back; approved = the vehicle's service is done
   var CATS = [PANTRY, "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Garbage / waste removal", "Internet", "Mobile recharge", "Fuel card",
-    "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
-  var VEH_CATS = ["Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash"];
+    SVC_CAT, "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
+  var VEH_CATS = [SVC_CAT, "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash"];
   var STATUS = { submitted: ["Waiting", "warn"], verified: ["Verified", "info"], approved: ["Approved, to pay", "good"], paid: ["Paid", "good"],
     returned: ["Returned", "bad"], rejected: ["Rejected", "bad"] };
 
@@ -97,12 +98,19 @@
   // ------------------------------------------------------------------ vehicles: odometer, service and alerts
 
   function history(v) {
-    var list = V.maint.filter(function (m) { return m.vehicleId === v.id; }).map(function (m) { return { kind: m.kind, date: m.date, odo: m.odometer, cost: m.cost, place: m.workshop, notes: m.notes, src: "m", id: m.id, photoIds: m.photoIds }; });
-    V.exps.filter(function (x) { return x.vehicleId === v.id && (x.status === "approved" || x.status === "paid"); }).forEach(function (x) {
+    var list = V.maint.filter(function (m) { return m.vehicleId === v.id; }).map(function (m) { return { kind: m.kind, date: m.date, odo: m.odometer, cost: m.cost, place: m.workshop, notes: [m.notes, m.payerUid ? "Paid by " + m.payerName + (claimOf(m.id) ? " (claim " + claimOf(m.id).no + ")" : "") : ""].filter(Boolean).join(" · "), src: "m", id: m.id, photoIds: m.photoIds }; });
+    V.exps.filter(function (x) { return x.vehicleId === v.id && (x.status === "approved" || x.status === "paid") && !(x.maintId && V.maint.some(function (m) { return m.id === x.maintId; })); }).forEach(function (x) {
       list.push({ kind: x.category, date: x.date, odo: x.odometer, cost: x.amount, place: x.place, notes: x.desc + " (expense " + x.no + " by " + x.ownerName + ")", src: "x", id: x.id, photoIds: x.photoIds });
     });
     return list.sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
   }
+  /** 8.9.196 the live claim made from an office service record that a staff member paid */
+  function claimOf(mid) { return V.exps.filter(function (x) { return x.maintId === mid && x.status !== "rejected"; })[0] || null; }
+  /** office records this person paid and has not claimed yet */
+  function toClaim() { var me = user().uid; return V.maint.filter(function (m) { return m.payerUid && m.payerUid === me && Number(m.cost) > 0 && !V.exps.some(function (x) { return x.maintId === m.id; }); }); }
+  /** the same money twice? same vehicle and amount, at most 3 days apart */
+  function sameCost(a, b) { return !!a.vehicleId && a.vehicleId === b.vehicleId && Number(a.cost || a.amount) > 0 && Math.abs(Number(a.cost || a.amount) - Number(b.cost || b.amount)) < 0.0005 && Math.abs(new Date(a.date) - new Date(b.date)) <= 3 * 86400000; }
+
   function odometer(v) {
     var best = { km: Number(v.odometer) || 0, date: v.odoDate || "", src: v.odoBy ? "fuel bill · " + v.odoBy : "" };
     var bills = (isOffice() ? A.st.allBills : A.st.bills) || [];
@@ -123,13 +131,13 @@
     return s || f;
   }
   function histService(v) {
-    var s = history(v).filter(function (h) { return h.kind === "Service / oil change"; })[0];
+    var s = history(v).filter(function (h) { return h.kind === "Service / oil change" || (h.kind === SVC_CAT && Number(h.odo) > 0); })[0];
     return s ? { km: Number(s.odo) || 0, date: s.date || "" } : null;
   }
   /** 8.9.69 (owner: "service done today but Jeganthan's phone still shows overdue"): office apps keep vehicles.lastServiceKm / lastServiceDate
    *  equal to the newest "Service / oil change" record, so staff (who only read the vehicle) see it too. */
   function syncSvc() {
-    if (!isOffice() || !V.maintLoaded) return;
+    if (!isOffice() || !V.maintLoaded || !V.expsLoaded) return;
     V.vehicles.forEach(function (v) {
       var s = histService(v);
       if (!s || (v.lastServiceDate === s.date && Number(v.lastServiceKm || 0) === s.km)) return;
@@ -263,7 +271,7 @@
     var h = back("#/more", "More") + '<div class="spread"><h1>Vehicles</h1><a class="btn small primary" href="#/veh/new">+ Add vehicle</a></div>' +
       '<p class="sub">Service, registration and insurance reminders, and every repair and expense per vehicle.</p>' +
       '<div class="kpis">' + A.kpi("Vehicles", list.filter(function (v) { return v.active !== false; }).length, "", "") + A.kpi("Need attention", withA.length, "", "", withA.length > 0) +
-      A.kpi("Maintenance this month", kd(A.sum(V.maint.filter(function (m) { return A.monthOf(m.date) === A.monthOf(A.today()); }), function (m) { return Number(m.cost) || 0; })), "KD", "office records") + "</div>";
+      A.kpi("Maintenance this month", kd(A.sum(V.maint.filter(function (m) { return !m.payerUid && A.monthOf(m.date) === A.monthOf(A.today()); }), function (m) { return Number(m.cost) || 0; })), "KD", "office records") + "</div>";
     if (!list.length) return h + '<div class="card empty"><b>' + (V.loaded ? "No vehicles yet" : "Loading…") + "</b>Tap + Add vehicle to add your first one.</div>";
     return h + '<div class="card flush list">' + list.map(function (v) {
       var al = alerts(v), o = odometer(v);
@@ -325,7 +333,8 @@
       "</div>" + docsCard(v) +
       (v.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(v.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0">' + (isOffice() ? '<a class="btn primary" href="#/veh/m/new/' + e(v.id) + '">+ Service / repair record</a>' : "") +
-      '<a class="btn' + (isOffice() ? "" : " primary") + '" href="#/exp/new/' + e(v.id) + '">' + (isOffice() ? "+ Expense" : "I paid for something") + "</a>" +
+      (isOffice() ? "" : '<a class="btn primary" href="#/exp/new/s~' + e(v.id) + '">🔧 I paid for a service</a>') +
+      '<a class="btn" href="#/exp/new/' + e(v.id) + '">' + (isOffice() ? "+ Expense" : "I paid for something") + "</a>" +
       (isOffice() && hist.length ? '<button class="btn" data-va="veh-pdf" data-id="' + e(v.id) + '">History PDF</button>' : "") +
       '<a class="btn" href="#/vt/v/' + e(v.id) + '">🚚 ' + (v.use && v.use.uid ? "Out · " + e(v.use.name || "") : "Take / return") + "</a>" +
       (isOffice() ? '<button class="btn" data-vt="stickers">🏷️ QR sticker</button>' : "") + "</div>" +
@@ -403,6 +412,15 @@
       '<div id="v-msg" class="banner bad" hidden></div><div class="sticky-actions"><a class="btn" href="' + (id ? "#/veh/v/" + e(id) : "#/veh") + '">Cancel</a><button class="btn primary" type="submit">Save</button></div></form>';
   }
 
+  /** 8.9.196 who paid: the company, or a staff member who then claims it back as an expense */
+  function payerField(m, mid) {
+    var c = mid ? claimOf(mid) : null;
+    if (c) return '<div class="banner info">💵 Paid by ' + e(m.payerName || c.ownerName) + ' · <a class="link" href="#/exp/x/' + e(c.id) + '">claim ' + e(c.no) + "</a></div>";
+    var us = (A.st.users || []).filter(function (u) { return (u.active !== false && !u.pending) || u.uid === m.payerUid; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    return '<div class="field" data-f="payerUid"><label for="f-payerUid">Who paid?</label><select id="f-payerUid" name="payerUid"><option value="">The company paid</option>' +
+      us.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === m.payerUid ? " selected" : "") + ">" + e(u.name || u.email) + "</option>"; }).join("") +
+      '</select><span class="sub" style="font-size:12.5px;margin:4px 0 0">If a driver paid with his own money, choose his name. He gets a message to claim it back.</span></div>';
+  }
   function viewMaintForm(vid, mid) {
     if (!isOffice()) return '<div class="card empty"><b>Only supervisors and above can add service records.</b></div>';
     var m = mid ? V.maint.filter(function (x) { return x.id === mid; })[0] : { vehicleId: vid, date: A.today(), kind: "Service / oil change" };
@@ -414,7 +432,7 @@
       '<div class="grid2">' + A.field("date", "Date", "date", m.date || "", "required") + A.selectField("kind", "What was done", KINDS, m.kind || "") + "</div>" +
       '<div class="grid2">' + A.field("odometer", "Odometer (km)", "number", m.odometer || "", 'inputmode="numeric" placeholder="' + (odometer(v).km || "") + '"') +
       A.field("cost", "Cost (KD)", "number", m.cost || "", 'inputmode="decimal" step="0.001"') + "</div>" +
-      A.field("workshop", "Workshop / garage", "text", m.workshop || "", "") +
+      A.field("workshop", "Workshop / garage", "text", m.workshop || "", "") + payerField(m, mid) +
       '<div class="field"><label for="f-mnotes">Details</label><textarea id="f-mnotes" name="notes" placeholder="e.g. Oil and filter changed, front brake pads">' + e(m.notes || "") + "</textarea></div></div>" +
       photoBox() + '<div id="v-msg" class="banner bad" hidden></div>' +
       (mid && A.isAdmin() ? '<button type="button" class="btn bad block" data-va="vm-del" data-id="' + e(mid) + '">Delete record</button>' : "") +
@@ -504,7 +522,8 @@
         receipts: (x.photoIds || []).length, confirmed: paid ? (x.receivedAt ? "Yes " + A.fmtDate(day(x.receivedAt)) : "Not yet") : "", no: x.no || "", wh: x.wh || (x.vehicleId ? "veh" : ""),
         status: x.status, amount: Number(paid ? x.paidAmount || x.amount : x.amount) || 0, paid: paid };
     });
-    var maint = V.maint.filter(function (m) { return inP(m.date) && Number(m.cost) > 0; }).map(function (m) {
+    // 8.9.196 a record a staff member paid himself counts through his expense claim, never here too
+    var maint = V.maint.filter(function (m) { return inP(m.date) && Number(m.cost) > 0 && !m.payerUid; }).map(function (m) {
       return { ref: "VM-" + String(m.id || "").slice(0, 6).toUpperCase(), date: m.date, paidOn: m.date, kind: "Vehicle maintenance", category: "Vehicle: " + (m.kind || "Other"), who: m.workshop || "", plate: m.plate || "", place: m.workshop || "",
         desc: (m.notes || m.kind || "") , method: "", approvedBy: "", paidBy: m.createdBy || "", receipts: (m.photoIds || []).length, confirmed: "", no: "", status: "recorded", amount: Number(m.cost) || 0, paid: true, wh: "veh" };
     });
@@ -628,19 +647,32 @@
   function viewExpForm(vid, id) {
     var from = vid === "_own" || vid === "_pc" ? vid : ""; // 8.9.190 chosen on "Add expense"
     if (from) vid = "";
+    // 8.9.196 "s~<vehicle>" = I paid for a service, "r~<record>" = claim a record the office made for me
+    var pre = null, rec = null;
+    if (/^s~/.test(vid || "")) { vid = vid.slice(2); pre = { category: SVC_CAT }; }
+    if (/^r~/.test(vid || "")) {
+      rec = V.maint.filter(function (m) { return m.id === vid.slice(2); })[0]; vid = "";
+      if (!rec || rec.payerUid !== user().uid || !V.vehicles.length) return back("#/exp", "Expenses") + '<div class="card empty"><b>' + (V.loaded && V.maintLoaded ? "This claim is not for you, or it was changed by the office" : "Loading…") + "</b></div>";
+      var sent = claimOf(rec.id);
+      if (sent) return back("#/exp", "Expenses") + '<div class="card empty"><b>Already claimed</b><a class="link" href="#/exp/x/' + e(sent.id) + '">' + e(sent.no) + " →</a></div>";
+      pre = { date: rec.date, vehicleId: rec.vehicleId, odometer: rec.odometer, amount: rec.cost, place: rec.workshop, desc: rec.notes || rec.kind,
+        category: { "Service / oil change": SVC_CAT, "Tyres": "Tyre puncture / tyre", "Battery": "Battery" }[rec.kind] || "Vehicle emergency repair" };
+    }
     var x = id ? findX(id) : null;
     if (id && !x) return '<div class="card empty"><b>Expense not found</b></div>';
     if (x && (x.ownerUid !== user().uid || ["submitted", "returned"].indexOf(x.status) < 0)) return '<div class="card empty"><b>This expense can no longer be changed.</b></div>';
     var mv = myVehicle();
     x = x || { date: A.today(), category: vid ? "Vehicle emergency repair" : "", vehicleId: vid || (mv ? mv.id : "") };
+    if (pre) x = Object.assign(x, pre);
     var vehicles = V.vehicles.filter(function (v) { return v.active !== false; });
     return back(id ? "#/exp/x/" + e(id) : "#/exp", id ? x.no : "Expenses") + "<h1>" + (id ? "Edit expense" : "New expense") + "</h1>" +
       (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
-      '<form id="exp-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + '><div class="card stack">' +
+      '<form id="exp-form" class="stack" novalidate' + (id ? ' data-id="' + e(id) + '"' : "") + (rec ? ' data-mid="' + e(rec.id) + '"' : "") + '>' +
+      (rec ? '<div class="banner info">The office recorded that you paid this. Check it, add a photo of the receipt and send.</div>' : "") + '<div class="card stack">' +
       '<div class="grid2">' + A.field("date", "Date", "date", x.date || "", "required") + A.selectField("category", "What for", CATS, x.category || "").replace("<select ", "<select data-ssbar ") + "</div>" + fcNote(x.category) + (!id && window.EZPetty && window.EZPetty.myFunds().length ? window.EZPetty.typeExtra() + window.EZPetty.names() : "") +
       '<div class="grid2"><div class="field" data-f="vehicleId"><label for="f-vehicleId">Vehicle (if for a vehicle)</label><select id="f-vehicleId" name="vehicleId"><option value="">No vehicle</option>' +
       vehicles.map(function (v) { return '<option value="' + e(v.id) + '"' + (x.vehicleId === v.id ? " selected" : "") + ">" + e(vLabel(v)) + "</option>"; }).join("") + "</select></div>" +
-      A.field("odometer", "Odometer (km, optional)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + pcFrom(id, from) +
+      A.field("odometer", "Odometer (km – needed for a service)", "number", x.odometer || "", 'inputmode="numeric"') + "</div>" + (rec ? "" : pcFrom(id, from)) +
       '<div class="grid2">' + A.field("amount", "Amount paid (KD)", "number", x.amount || "", 'inputmode="decimal" step="0.001" required') + A.field("place", "Where (shop / garage)", "text", x.place || "", 'list="pc-names"') + "</div>" + whField(x.wh || "") +
       '<div class="field" data-f="desc"><label for="f-desc">What happened / what was bought</label><textarea id="f-desc" name="desc" placeholder="e.g. Front tyre puncture on the 6th Ring Road, repaired at the roadside">' + e(x.desc || "") + "</textarea></div></div>" +
       photoBox(true) + '<div id="v-msg" class="banner bad" hidden></div>' +
@@ -711,6 +743,8 @@
       '<button class="btn" data-va="exp-pdf" data-id="' + e(x.id) + '">Download PDF</button>' +
       (own && ["submitted", "returned"].indexOf(x.status) >= 0 ? '<a class="btn" href="#/exp/edit/' + e(x.id) + '">' + (x.status === "returned" ? "Fix and send again" : "Edit") + "</a>" : "") + "</div>";
     if (act) {
+      var tw = x.maintId ? null : V.maint.filter(function (m) { return !m.payerUid && sameCost(m, x); })[0];
+      if (tw) h += '<div class="banner warn" style="margin-top:14px">⚠ The same amount is already on this vehicle as an office record (' + e(tw.kind) + ", " + e(A.fmtDate(tw.date)) + '). If it is the same payment, <a class="link" href="#/veh/m/edit/' + e(tw.id) + '">open the record</a> and remove the cost there, so it is not counted twice.</div>';
       var btns = [];
       if (x.status === "submitted" && role() === "supervisor") btns = [["verify", "Verify", "primary"], ["return", "Return", ""]];
       else if ((x.status === "submitted" || x.status === "verified") && canApprove()) btns = [["approve", "Approve", "primary"], ["return", "Return", ""], ["reject", "Reject", "bad"]];
@@ -765,14 +799,24 @@
   function saveMaint(f) {
     var v = readForm(f), id = f.getAttribute("data-id"), vid = f.getAttribute("data-vid"), veh = findV(vid), btn = f.querySelector("button[type=submit]");
     if (!v.date) return fail("Please enter the date.");
+    var old = V.maint.filter(function (m) { return m.id === id; })[0] || {}, cl = id ? claimOf(id) : null;
+    var pu = cl ? old.payerUid || "" : v.payerUid || "", pn = !pu ? "" : pu === old.payerUid ? old.payerName : (A.userById(pu) || {}).name || "";
+    if (pu && !(Number(v.cost) > 0)) return fail("Please enter the cost that " + pn + " paid.");
+    var twin = !pu && Number(v.cost) > 0 && V.exps.filter(function (x) { return x.status !== "rejected" && !x.maintId && sameCost(x, { vehicleId: vid, cost: v.cost, date: v.date }); })[0];
+    if (twin && f.getAttribute("data-twin") !== twin.id) {
+      f.setAttribute("data-twin", twin.id);
+      return fail(twin.ownerName + " already claimed " + kd(twin.amount) + " KD for this vehicle (" + twin.no + "). Leave the cost empty so it is not counted twice, or tap Save again if this is another payment.");
+    }
     btn.disabled = true;
     uploadAll(btn).then(function (ids) {
-      var data = { vehicleId: vid, plate: veh ? veh.plate : "", driverUid: veh ? veh.assignedUid || "" : "", date: v.date, kind: v.kind, odometer: num(v.odometer), cost: num(v.cost),
+      var data = { vehicleId: vid, plate: veh ? veh.plate : "", driverUid: pu || (veh ? veh.assignedUid || "" : ""), payerUid: pu, payerName: pn, date: v.date, kind: v.kind, odometer: num(v.odometer), cost: num(v.cost),
         workshop: v.workshop, notes: v.notes, photoIds: ids, updatedAt: now(), updatedBy: user().name };
       if (id) return db().collection("vmaint").doc(id).update(A.S.clean(data));
       data.createdAt = now(); data.createdBy = user().name; data.createdByUid = user().uid;
-      return db().collection("vmaint").add(A.S.clean(data));
-    }).then(function () { A.toast("Record saved"); V.ph = []; location.hash = "#/veh/v/" + vid; })
+      return db().collection("vmaint").add(A.S.clean(data)).then(function (ref) { return ref; });
+    }).then(function (ref) {
+      if (pu && pu !== old.payerUid && pu !== user().uid && A.ping) A.ping([pu], { title: "💵 Claim back " + kd(v.cost) + " KD", body: "You paid for " + (veh ? veh.plate : "the vehicle") + " (" + v.kind + "). Tap to send your claim to the office.", href: "#/exp/new/r~" + (id || ref.id) });
+      A.toast("Record saved"); V.ph = []; location.hash = "#/veh/v/" + vid; })
       .catch(function (x) { btn.disabled = false; btn.textContent = "Save"; fail(A.S.friendly(x).message); });
   }
 
@@ -783,6 +827,7 @@
     if (!(Number(v.amount) > 0)) bad.push("the amount");
     if (!v.desc) bad.push("what happened / what was bought");
     if (VEH_CATS.indexOf(v.category) >= 0 && !v.vehicleId) bad.push("the vehicle");
+    if (v.category === SVC_CAT && !(Number(v.odometer) > 0) && !/^pc:/.test(v.paidFrom || "")) bad.push("the odometer km (the next service is counted from it)");
     if (!v.wh && v.date >= WH_FROM && !/^pc:/.test(v.paidFrom || "")) bad.push("the warehouse it is for");
     if (!V.keep.length && !V.ph.length) bad.push("at least one photo as proof (receipt, or the repair / damage if there is no receipt)");
     if (bad.length) return fail("Please add " + bad.join(", ") + ".");
@@ -806,7 +851,7 @@
         return db().collection("expenses").doc(id).update(A.S.clean(data)).then(function () { return id; });
       }
       var ref = db().collection("expenses").doc();
-      Object.assign(data, { ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", status: "submitted", createdAt: now(), history: [{ what: "Sent for approval", by: u.name, at: now() }] });
+      Object.assign(data, { ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", maintId: f.getAttribute("data-mid") || "", status: "submitted", createdAt: now(), history: [{ what: "Sent for approval", by: u.name, at: now() }] });
       return A.S.nextNo("expcounters", v.date.slice(0, 4), "EXP", v.date.slice(0, 4), ref, data).then(function () { return ref.id; });
     }).then(function (xid) {
       if (A.ping) A.ping(["_office"], { title: "Expense to verify: " + u.name, body: v.category + " · KD " + Number(v.amount).toFixed(3), href: "#/exp/x/" + xid });
@@ -1080,6 +1125,7 @@
       A = window.EZApp;
       var h = "", conf = V.exps.filter(function (x) { return x.ownerUid === user().uid && toConfirm(x); });
       if (conf.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(conf[0].id) + '">💵 You were paid ' + kd(conf[0].paidAmount || conf[0].amount) + " KD for " + e(conf[0].no) + ": confirm and sign →</a>";
+      toClaim().slice(0, 3).forEach(function (m) { h += '<a class="banner warn banner-link" href="#/exp/new/r~' + e(m.id) + '">💵 You paid ' + kd(m.cost) + " KD for " + e(m.plate) + " (" + e(m.kind) + "): claim it back →</a>"; });
       if (isOffice()) {
         // service due / overdue is in the expiry slider (8.6.10); this banner is left for "No service recorded yet"
         var na = V.vehicles.filter(function (v) { var s = svc(v); return v.active !== false && !(s && s.level !== "ok") && alerts(v, true).length; }), todo = V.exps.filter(toAct);
@@ -1108,6 +1154,7 @@
       if (act) todo.push({ n: act, text: "expense" + (act > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "verify" : "approve or pay"), href: "#/exp" });
       V.exps.filter(function (x) { return x.ownerUid === me && x.status === "returned"; }).forEach(function (x) { todo.push({ n: 1, text: "expense " + x.no + " was returned to you", href: "#/exp/x/" + x.id }); });
       V.exps.filter(function (x) { return x.ownerUid === me && toConfirm(x); }).forEach(function (x) { todo.push({ n: 1, text: "confirm you received the payment for " + x.no, href: "#/exp/x/" + x.id }); });
+      toClaim().forEach(function (m) { todo.push({ n: 1, text: "claim back " + kd(m.cost) + " KD you paid for " + m.plate, href: "#/exp/new/r~" + m.id }); });
       if (isOffice()) {
         var na = needAttention().length;
         if (na) todo.push({ n: na, text: na > 1 ? "vehicles need attention" : "vehicle needs attention", href: "#/veh" });
@@ -1143,19 +1190,19 @@
         ts.addEventListener("change", function () { fs.value = /lorry|truck|bus|forklift/i.test(ts.value) ? "diesel" : "petrol"; });
       }
     },
-    holdRefresh: function (hash) { return /^#\/(veh\/(new|edit|m)|exp\/(new|edit))\b/.test(hash); },
+    holdRefresh: function (hash) { return /^#\/(veh\/(new|edit|m)|exp\/(new|edit))\b/.test(hash) && !(/^#\/exp\/new\/r~/.test(hash) && !document.getElementById("exp-form")); },
     subscribe: function (st, add) {
       A = window.EZApp;
-      V.loaded = false; V.maintLoaded = false;
+      V.loaded = false; V.maintLoaded = false; V.expsLoaded = false;
       V.vehicles = []; V.maint = []; V.exps = [];
       var list = function (snap) { return snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
       var done = function () { V.loaded = true; A.refresh(); };
       add(db().collection("vehicles").onSnapshot(function (s) { V.vehicles = list(s); done(); clearTimeout(V.remindT); V.remindT = setTimeout(remindVehDocs, 5000); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
       if (isOffice()) {
         add(db().collection("vmaint").onSnapshot(function (s) { V.maint = list(s); V.maintLoaded = true; done(); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
-        add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s).map(xname); done(); }, function () { done(); }));
+        add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s).map(xname); V.expsLoaded = true; done(); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
       } else {
-        add(db().collection("vmaint").where("driverUid", "==", user().uid).onSnapshot(function (s) { V.maint = list(s); done(); }, function () { done(); }));
+        add(db().collection("vmaint").where("driverUid", "==", user().uid).onSnapshot(function (s) { V.maint = list(s); V.maintLoaded = true; done(); }, function () { done(); }));
         add(db().collection("expenses").where("ownerUid", "==", user().uid).onSnapshot(function (s) { V.exps = list(s).map(xname); done(); }, function () { done(); }));
       }
     }
