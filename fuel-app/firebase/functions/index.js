@@ -136,3 +136,9 @@ exports.ai = require("./ai").ai;
 
 // 8.9.168 strict working day: every 5 minutes, sign out whoever finished their 10 hours (overtime needs a new sign in)
 exports.autoOut = require("./autoout").autoOut;
+
+// 8.10 customers: portal (what a customer sees and orders), custdesk (our steps + customer logins), coSched (schedule order → customer order)
+const portal = require("./portal");
+exports.portal = portal.portal;
+exports.custdesk = portal.custdesk;
+exports.coSched = portal.coSched;

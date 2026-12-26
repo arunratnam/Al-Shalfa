@@ -1,0 +1,462 @@
+/*
+ * 8.10 Customer portal and customer orders.
+ * Customers sign in to the same app but are NOT staff: their login has the claim {cust: true} and lives in custusers/{uid} (never in users/),
+ * so every Firestore rule for staff refuses them. Everything a customer sees comes from here, made only from their own company's records and
+ * only with the parts ticked for their login (perms). A customer never changes stock: only our Goods IN / OUT notes do.
+ *
+ * custorders/{id} (written only here): ORD-YYYY-NNNN
+ *   new → (that warehouse's supervisor accepts, picks the team → schedule order SCH-…) assigned → working → (team saves the goods note) picked
+ *   → (supervisor cross-checks) checked → (manager / admin approves) approved → (receiver signs) released.   Also fix, declined, cancelled.
+ */
+const functions = require("firebase-functions/v1");
+const admin = require("firebase-admin");
+const { FieldValue } = require("firebase-admin/firestore");
+const eng = require("./stockengine");
+
+const HE = functions.https.HttpsError;
+const stop = (msg, code) => { throw new HE(code || "failed-precondition", msg); };
+const db = () => admin.firestore();
+const FV = () => FieldValue;
+const PERMS = ["stock", "notes", "photos", "expiry", "loc", "order"];
+const OPEN = ["new", "assigned", "working", "picked", "fix", "checked", "approved"];
+const BEFORE_NOTE = ["new", "assigned", "working"];
+const WHS = [{ id: "ardiya", name: "Ardiya" }, { id: "shuaiba", name: "Shuaiba" }, { id: "mina", name: "Mina Abdulla" }, { id: "yard", name: "Open Yard" }];
+const PKG = { pallet: "Pallet", box: "Box", pcs: "Pieces", pq: "Pcs / Qty", crate: "Crate", c20: "Container 20ft", c40: "Container 40ft", cs: "Carton (small)", cm: "Carton (medium)", cl: "Carton (large)", other: "Other" };
+const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
+const txt = (v, n) => String(v === undefined || v === null ? "" : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, n || 200);
+const int = (v) => Math.max(0, Math.floor(Number(v) || 0));
+const list = (s) => s.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+const kuwait = () => { const s = new Date(Date.now() + 3 * 3600000).toISOString(); return { date: s.slice(0, 10), time: s.slice(11, 16) }; };
+const addDays = (n) => new Date(Date.now() + 3 * 3600000 + n * 864e5).toISOString().slice(0, 10);
+const whenTxt = (o) => o.date.slice(8) + "/" + o.date.slice(5, 7) + "/" + o.date.slice(0, 4) + (o.time ? " " + o.time : "");
+const perOf = (x) => (Number(x.per) > 1 ? Number(x.per) : 1);
+/** packages + loose pieces → smallest units (pieces, or packages when the package holds no pieces) */
+const small = (x) => { const p = perOf(x); return p > 1 ? Math.round((Number(x.qty) || 0) * p) + int(x.loose) : Number(x.qty) || 0; };
+
+async function warehouses() {
+  const s = await db().collection("settings").doc("company").get();
+  const l = s.exists ? s.data().warehouses : null;
+  return (l && l.length ? l : WHS).map((w) => ({ id: w.id, name: w.name || w.id }));
+}
+async function ping(ids, by, item) {
+  const at = Date.now(), it = { at, byUid: by.uid, byName: txt(by.name, 80), title: txt(item.title, 150), body: txt(item.body, 300), href: txt(item.href, 100) };
+  if (item.high) it.prio = "high";
+  // a message that can't be sent never undoes the step itself
+  await Promise.all(Array.from(new Set(ids)).filter((id) => id && id !== by.uid).map((id) =>
+    db().collection("ping").doc(id).set({ items: FV().arrayUnion(it), at }, { merge: true }))).catch((e) => console.error("ping", e.message));
+}
+const href = (id) => "#/co/o/" + id;
+const hist = (what, by, note) => FV().arrayUnion({ at: Date.now(), what, by: txt(by, 80), note: txt(note, 300) });
+
+// ------------------------------------------------------------------ who is calling
+
+async function customerOf(uid) {
+  const s = await db().collection("custusers").doc(uid).get(), u = s.exists ? s.data() : null;
+  if (!u || u.active !== true || !u.customerId) stop("This login is turned off. Please contact us.", "permission-denied");
+  const c = await db().collection("customers").doc(u.customerId).get();
+  if (!c.exists) stop("Your company record was not found. Please contact us.", "permission-denied");
+  return Object.assign({}, u, { uid, perms: u.perms || {}, co: Object.assign({}, c.data(), { id: c.id }) });
+}
+async function staffOf(uid) {
+  const [s, o] = await Promise.all([db().collection("users").doc(uid).get(), db().collection("owner").doc("main").get()]);
+  const u = s.exists ? s.data() : null;
+  if (!u || u.active !== true || u.pending === true) stop("Your account is not active.", "permission-denied");
+  const owners = o.exists ? [o.data().uid].concat(o.data().co || []).filter(Boolean) : [];
+  return { uid, name: u.name || "", role: u.role || "driver", wh: u.wh === true, office: ["supervisor", "manager", "admin"].indexOf(u.role) >= 0,
+    mgr: u.role === "manager" || u.role === "admin", owner: owners.length ? owners.indexOf(uid) >= 0 : u.role === "admin" };
+}
+/** the people chosen for each warehouse (settings/custcfg.sup {whId: [uid]}); nobody chosen = any supervisor */
+async function supers(wh) {
+  const s = await db().collection("settings").doc("custcfg").get();
+  return (((s.exists && s.data().sup) || {})[wh] || []).filter(Boolean);
+}
+async function mayHandle(me, wh) {
+  if (!me.office) return false;
+  if (me.mgr || me.owner) return true;
+  const l = await supers(wh);
+  return !l.length || l.indexOf(me.uid) >= 0;
+}
+async function handlerIds(wh) { const l = await supers(wh); return l.length ? l : ["_office"]; }
+
+// ------------------------------------------------------------------ the customer's stock
+
+async function records(cid) {
+  const q = (c) => db().collection(c).where("customerId", "==", cid).get();
+  const [m, t, a, o] = await Promise.all([q("whmoves"), q("whtransfers"), q("stockadj"), q("custorders")]);
+  return { moves: list(m), trs: list(t).concat(list(a).map((x) => Object.assign(x, { kind: "adj" }))), orders: list(o) };
+}
+/** one row per warehouse + item (+ expiry); held = already asked for in open orders that have no goods note yet */
+function stockRows(rec, showLoc) {
+  const rows = {};
+  eng.build(rec.moves, null, rec.trs).forEach((b) => {
+    const k = b.wh + "|" + b.ik, r = rows[k] = rows[k] || { wh: b.wh, ik: b.ik, desc: b.desc, sku: b.sku || "", pkg: b.pkg, per: b.per || 0, exp: b.exp || "", q: 0, cbm: 0, first: "", locs: {} };
+    r.q += b.qty; r.cbm += b.cbm;
+    if (!r.per && b.per) r.per = b.per;
+    if (b.qty > 1e-9 && b.first && (!r.first || b.first < r.first)) r.first = b.first;
+    if (b.qty > 1e-9 && b.loc) r.locs[b.loc] = 1;
+  });
+  const held = {};
+  rec.orders.forEach((o) => {
+    if (o.type !== "out" || BEFORE_NOTE.indexOf(o.status) < 0 || o.moveId) return;
+    (o.job || o.items || []).forEach((it) => { const k = o.wh + "|" + it.ik; held[k] = (held[k] || 0) + small(it); });
+  });
+  const today = kuwait().date;
+  return Object.keys(rows).map((k) => {
+    const r = rows[k], p = perOf(r), tot = p > 1 ? Math.round(r.q * p) : Math.round(r.q * 100) / 100, h = held[k] || 0;
+    const av = Math.max(0, p > 1 ? tot - h : Math.floor(tot - h + 1e-6));
+    const x = { wh: r.wh, ik: r.ik, desc: r.desc, sku: r.sku, pkg: r.pkg, per: r.per, exp: r.exp, first: r.first, cbm: r3(r.cbm), small: tot, held: h, avail: av, dead: !!(r.exp && r.exp < today) };
+    if (showLoc) x.locs = Object.keys(r.locs).sort();
+    return x;
+  }).filter((x) => x.small > 1e-9).sort((a, b) => a.desc.localeCompare(b.desc) || (a.exp || "9999").localeCompare(b.exp || "9999"));
+}
+
+// ------------------------------------------------------------------ what a customer may read
+
+const waiting = (rec) => { const w = {}; rec.orders.forEach((o) => { if (o.moveId && ["picked", "fix", "checked", "approved"].indexOf(o.status) >= 0) w[o.moveId] = 1; }); return w; };
+function noteRow(m, w) {
+  const t = m.totals || {};
+  return { id: m.id, no: m.no || "", type: m.type, date: m.date || "", time: m.time || "", wh: m.warehouse || "", qty: r3(t.qty), loose: int(t.loose), cbm: r3(t.cbm), dmg: int(t.dmgQty),
+    lines: (m.items || []).length, wait: !!w[m.id] };
+}
+function photoIds(m) {
+  const out = (m.photoIds || []).slice();
+  (m.items || []).forEach((it) => out.push(...(it.photoIds || []), ...(it.dmg ? it.dmgPhotoIds || [] : [])));
+  return out;
+}
+function noteFull(m, p, w) {
+  const x = noteRow(m, w);
+  x.ref = m.customerRef || ""; x.jobNo = m.jobNo || ""; x.vehicle = m.vehicleNo || ""; x.container = m.containerNo || ""; x.driver = m.driverName || ""; x.receiver = m.otherName || "";
+  x.sig = m.otherSig || "";
+  x.items = (m.items || []).map((it) => {
+    const l = { desc: it.desc || "", sku: it.sku || "", pkg: it.pkg || "", per: Number(it.per) || 0, qty: Number(it.qty) || 0, loose: int(it.loose), l: it.l || "", w: it.w || "", h: it.h || "", cbm: r3(it.cbm),
+      dmg: !!it.dmg, dmgQty: int(it.dmgQty), dmgType: it.dmg ? it.dmgType || "" : "" };
+    if (p.expiry) l.exp = it.exp || "";
+    if (p.loc) l.loc = it.loc || "";
+    return l;
+  });
+  x.photos = p.photos ? photoIds(m) : [];
+  return x;
+}
+function orderOut(o) {
+  const x = {};
+  ["id", "no", "type", "status", "wh", "date", "time", "planDate", "planTime", "how", "address", "person", "phone", "vehicle", "ref", "note", "items", "job", "at", "byName", "reason", "moveNo", "relName", "relAt", "acceptedAt", "pickedAt", "approvedAt"]
+    .forEach((k) => { if (o[k] !== undefined) x[k] = o[k]; });
+  x.moveId = o.moveId || "";
+  return x;
+}
+
+async function cAll(me) {
+  const [rec, whs] = await Promise.all([records(me.customerId), warehouses()]), p = me.perms, w = waiting(rec), c = me.co;
+  const rows = p.stock || p.order ? stockRows(rec, p.loc === true) : [];
+  if (!p.expiry) rows.forEach((r) => { r.exp = ""; });
+  return { me: { name: me.name || "", email: me.email || "", phone: me.phone || "", mustChangePw: me.mustChangePw === true },
+    co: { name: c.name || "", contact: c.contact || "", phone: c.phone || "", email: c.email || "", crNo: c.crNo || "", address: c.address || "" },
+    perms: PERMS.reduce((a, k) => { a[k] = p[k] === true; return a; }, {}), whs, stock: rows, at: Date.now(), today: kuwait().date,
+    notes: p.notes ? rec.moves.map((m) => noteRow(m, w)).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.no.localeCompare(a.no)).slice(0, 500) : [],
+    orders: p.order ? rec.orders.map(orderOut).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
+}
+async function ownNote(me, id) {
+  if (!me.perms.notes) stop("Not switched on for your login.", "permission-denied");
+  const s = await db().collection("whmoves").doc(txt(id, 60) || "x").get();
+  if (!s.exists || s.data().customerId !== me.customerId) stop("Note not found.", "not-found");
+  return Object.assign({}, s.data(), { id: s.id });
+}
+async function cNote(me, d) {
+  const m = await ownNote(me, d.id), o = await db().collection("custorders").where("customerId", "==", me.customerId).get();
+  return noteFull(m, me.perms, waiting({ orders: list(o) }));
+}
+async function cPhoto(me, d) {
+  const m = await ownNote(me, d.id), pid = txt(d.photo, 60);
+  if (!me.perms.photos || photoIds(m).indexOf(pid) < 0) stop("Photo not found.", "not-found");
+  const s = await db().collection("whphotos").doc(pid).get();
+  return { data: s.exists ? s.data().data || "" : "" };
+}
+
+// ------------------------------------------------------------------ customer: place / cancel an order
+
+async function cOrder(me, d) {
+  if (!me.perms.order) stop("Ordering is not switched on for your login.", "permission-denied");
+  const key = String(d.key || "");
+  if (!/^[A-Za-z0-9]{16,30}$/.test(key)) stop("Please try again.", "invalid-argument");
+  const type = d.type === "in" ? "in" : "out", whs = await warehouses(), wh = whs.filter((w) => w.id === d.wh)[0], k = kuwait();
+  if (!wh) stop("Choose the warehouse.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || "") || !/^\d{2}:\d{2}$/.test(d.time || "")) stop("Choose the date and time.");
+  if (d.date < k.date || (d.date === k.date && d.time <= k.time)) stop("The date and time have already passed.");
+  if (d.date > addDays(90)) stop("Choose a date within the next 90 days.");
+  const how = d.how === "deliver" ? "deliver" : "collect", address = txt(d.address, 300);
+  if (how === "deliver" && !address) stop("Write the address.");
+  const raw = (Array.isArray(d.items) ? d.items : []).slice(0, 61);
+  if (!raw.length) stop("Choose at least one item.");
+  if (raw.length > 60) stop("Up to 60 items in one order.");
+  const ref = db().collection("custorders").doc(key), cnt = db().collection("whcounters").doc("ord-" + k.date.slice(0, 4));
+  const rec = await records(me.customerId);
+  const out = await db().runTransaction(async (tx) => {
+    // the counter is read and written by every order, so two orders at the same moment run one after the other
+    const [old, c, os] = await Promise.all([tx.get(ref), tx.get(cnt), tx.get(db().collection("custorders").where("customerId", "==", me.customerId))]);
+    if (old.exists) { if (old.data().customerId !== me.customerId) stop("Please try again."); return Object.assign({ again: true }, old.data(), { id: ref.id }); }
+    const orders = list(os);
+    if (orders.filter((o) => o.status === "new").length >= 30) stop("You already have 30 new orders waiting. Please call us.");
+    let items;
+    if (type === "out") {
+      const rows = stockRows({ moves: rec.moves, trs: rec.trs, orders }), seen = {};
+      items = raw.map((it) => {
+        const s = rows.filter((r) => r.wh === wh.id && r.ik === it.ik)[0];
+        if (!s) stop("An item is no longer in stock at " + wh.name + ". Open the stock again.");
+        if (seen[s.ik]) stop(s.desc + " is in the order twice.");
+        seen[s.ik] = 1;
+        if (s.dead) stop(s.desc + " has expired. Please call us about it.");
+        const x = { ik: s.ik, desc: s.desc, sku: s.sku, pkg: s.pkg, per: s.per || 0, exp: s.exp, qty: int(it.qty), loose: s.per > 1 ? int(it.loose) : 0 }, n = small(x);
+        if (!(n > 0)) stop("Type how many " + s.desc + ".");
+        if (n > s.avail) stop("Only " + (s.per > 1 ? eng.fq(s.avail / s.per, s.per) : s.avail) + " " + s.desc + " available now.");
+        x.cbm = r3(s.cbm / s.small * n);
+        return x;
+      });
+    } else {
+      items = raw.map((it) => {
+        const x = { desc: txt(it.desc, 150), pkg: PKG[it.pkg] ? it.pkg : "other", per: 0, exp: "", ik: "", sku: "", qty: int(it.qty), loose: 0, cbm: Math.min(9999, Math.max(0, r3(it.cbm))) };
+        if (!x.desc) stop("Write the name of each item.");
+        if (!(x.qty > 0) || x.qty > 1e6) stop("Type how many " + x.desc + ".");
+        return x;
+      });
+    }
+    const n = (c.exists ? c.data().n || 0 : 0) + 1;
+    const o = { no: "ORD-" + k.date.slice(0, 4) + "-" + ("000" + n).slice(-4), type, status: "new", customerId: me.customerId, customerName: me.co.name || "", wh: wh.id, whName: wh.name, date: d.date, time: d.time, how, address,
+      person: txt(d.person, 80), phone: txt(d.phone, 30), vehicle: txt(d.vehicle, 40), ref: txt(d.ref, 60), note: txt(d.note, 500), items, at: Date.now(), byUid: me.uid, byName: me.name || "", moveId: "",
+      history: [{ at: Date.now(), what: "Order placed", by: me.name || "", note: "" }] };
+    tx.set(cnt, { n });
+    tx.set(ref, o);
+    return Object.assign({ id: ref.id }, o);
+  });
+  if (!out.again) await ping(await handlerIds(out.wh), me, { title: (out.type === "out" ? "🛒 New customer order: " : "🚚 Customer goods coming: ") + out.customerName, body: out.no + " · " + out.whName + " · " + whenTxt(out) + " · " + out.items.length + " item(s)", href: href(out.id), high: true });
+  return { id: out.id, no: out.no };
+}
+async function cCancel(me, d) {
+  const ref = db().collection("custorders").doc(txt(d.id, 60) || "x");
+  const o = await db().runTransaction(async (tx) => {
+    const s = await tx.get(ref), x = s.exists ? s.data() : null;
+    if (!x || x.customerId !== me.customerId) stop("Order not found.", "not-found");
+    if (x.status !== "new") stop("We have already started this order. Please call us to change it.");
+    tx.update(ref, { status: "cancelled", reason: "Cancelled by you", history: hist("Cancelled by the customer", me.name) });
+    return x;
+  });
+  await ping(await handlerIds(o.wh), me, { title: "✖ Order cancelled by " + o.customerName, body: o.no + " · " + o.whName, href: href(ref.id) });
+  return { ok: true };
+}
+
+exports.portal = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).https.onCall(async (data, ctx) => {
+  if (!ctx.auth) stop("Please sign in again.", "unauthenticated");
+  const d = data || {}, me = await customerOf(ctx.auth.uid);
+  if (d.op === "all") return cAll(me);
+  if (d.op === "note") return cNote(me, d);
+  if (d.op === "photo") return cPhoto(me, d);
+  if (d.op === "order") return cOrder(me, d);
+  if (d.op === "cancel") return cCancel(me, d);
+  if (d.op === "pwdone") { await db().collection("custusers").doc(me.uid).update({ mustChangePw: false }); return { ok: true }; }
+  return stop("Unknown request.", "invalid-argument");
+});
+
+// ------------------------------------------------------------------ our side: the steps of an order
+
+/** the goods as they are on the note: a change after the cross-check needs a new cross-check */
+const goods = (m) => JSON.stringify((m.items || []).map((it) => [it.stk || "", it.desc || "", it.pkg || "", Number(it.qty) || 0, int(it.loose), it.loc || "", it.exp || ""]).concat([[m.warehouse, m.customerId]]));
+
+async function step(me, d) {
+  const ref = db().collection("custorders").doc(txt(d.id, 60) || "x"), s0 = await ref.get();
+  if (!s0.exists) stop("Order not found.", "not-found");
+  const wh0 = s0.data().wh, handle = await mayHandle(me, wh0), now = Date.now();
+  let after = null, soft = "";
+  await db().runTransaction(async (tx) => {
+    after = null; soft = "";
+    const s = await tx.get(ref), o = Object.assign({}, s.data(), { id: ref.id });
+    const inTeam = o.leadUid === me.uid || (o.team || []).indexOf(me.uid) >= 0;
+    const need = (st, msg) => { if (st.indexOf(o.status) < 0) stop(msg || "This order has already moved on. Open it again."); };
+    const only = (ok, msg) => { if (!ok) stop(msg, "permission-denied"); };
+    const sref = o.schedId ? db().collection("schedorders").doc(o.schedId) : null;
+    /** the goods note of this order, read again every time */
+    const note = async () => {
+      const m = o.moveId ? await tx.get(db().collection("whmoves").doc(o.moveId)) : null;
+      if (m && m.exists && m.data().customerId === o.customerId && m.data().type === o.type) return m;
+      const sc = sref ? await tx.get(sref) : null;
+      tx.update(ref, { status: "working", moveId: "", moveNo: "", history: hist("The goods note was deleted – back to the team", me.name) });
+      if (sc && sc.exists) tx.update(sref, { status: "working", moveId: "", moveNo: "", doneAt: null });
+      soft = "The goods note of this order was deleted. The order went back to the team to make it again.";
+      return null;
+    };
+    const recheck = () => { tx.update(ref, { status: "picked", history: hist("The goods note was changed after the check", me.name) }); soft = "The goods note was changed after the cross-check. The supervisor must check it again."; };
+
+    if (d.op === "accept") {
+      only(handle, "Only the supervisor of " + o.whName + " or a manager can accept this order.");
+      need(["new"]);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || "") || !/^\d{2}:\d{2}$/.test(d.time || "") || d.date < kuwait().date) stop("Choose the date and time (not in the past).");
+      const ids = Array.from(new Set([d.lead].concat(Array.isArray(d.team) ? d.team : []).map((x) => txt(x, 60)).filter(Boolean))).slice(0, 20);
+      if (!d.lead) stop("Choose the responsible person.");
+      const us = await tx.getAll(...ids.map((u) => db().collection("users").doc(u)));
+      us.forEach((u) => { if (!u.exists || u.data().active !== true) stop("One of the team is not active any more."); });
+      const L = us[0].data();
+      if (!(L.wh === true || ["supervisor", "manager", "admin"].indexOf(L.role) >= 0)) stop((L.name || "The responsible person") + " can't make goods notes. Tick “Warehouse IN/OUT” on People, or choose someone else.");
+      const job = (o.items || []).map((it, i) => {
+        const w = (Array.isArray(d.items) ? d.items : [])[i] || it, x = Object.assign({}, it, { qty: int(w.qty), loose: it.per > 1 ? int(w.loose) : 0 });
+        if (small(x) > small(it)) stop("More " + it.desc + " than the customer ordered.");
+        x.cbm = small(it) ? r3((it.cbm || 0) * small(x) / small(it)) : 0;
+        return x;
+      }).filter((x) => small(x) > 0);
+      if (!job.length) stop("Keep at least one item.");
+      const y = d.date.slice(0, 4), cref = db().collection("whcounters").doc("sch-" + y), c = await tx.get(cref), n = (c.exists ? c.data().n || 0 : 0) + 1;
+      const sch = db().collection("schedorders").doc(), no = "SCH-" + y + "-" + ("000" + n).slice(-4), names = us.map((u) => u.data().name || "");
+      const cut = job.reduce((a, x) => a + small(x), 0) !== (o.items || []).reduce((a, x) => a + small(x), 0);
+      tx.set(cref, { n });
+      tx.set(sch, { no, type: o.type, date: d.date, time: d.time, warehouse: o.wh, customerId: o.customerId, customerName: o.customerName, jobId: "", jobNo: "", customerRef: o.ref || o.no,
+        containers: o.vehicle || o.person ? [{ no: "", size: "", seal: "", truck: o.vehicle || "", driver: o.person || "", phone: o.phone || "" }] : [],
+        items: job.map((x) => ({ desc: x.desc, pkg: PKG[x.pkg] || x.pkg, pk: x.pkg, qty: x.qty, loose: x.loose, per: x.per, exp: x.exp, ik: x.ik, l: 0, w: 0, h: 0, cbm: x.cbm, weight: 0 })),
+        totals: { qty: job.reduce((a, x) => a + x.qty, 0), cbm: r3(job.reduce((a, x) => a + (x.cbm || 0), 0)), weight: 0, lines: job.length }, team: ids, teamNames: names, leadUid: ids[0], leadName: names[0], forklifts: 0, labour: 0, equipment: "",
+        notes: [o.how === "deliver" ? "Deliver to: " + o.address : "", o.note, txt(d.note, 300)].filter(Boolean).join(" – "), slotMin: 60, dock: "", handling: "", priority: "normal", temp: "ambient", tempC: "", dg: false, dgClass: "", fragile: false,
+        fileIds: [], fileNames: [], status: "scheduled", createdAt: now, updatedAt: now, createdBy: me.name, createdByUid: me.uid, custOrderId: o.id, custOrderNo: o.no, history: [{ what: "Booked from customer order " + o.no, by: me.name, at: now }] });
+      tx.update(ref, { status: "assigned", schedId: sch.id, schedNo: no, planDate: d.date, planTime: d.time, leadUid: ids[0], leadName: names[0], team: ids, teamNames: names, job, jobChanged: cut, supUid: me.uid, supName: me.name, acceptedAt: now, history: hist("Accepted · " + no + " · ⭐ " + names[0], me.name, d.note) });
+      after = { to: ids, title: (o.type === "out" ? "▲ Prepare goods: " : "▼ Receive goods: ") + o.customerName, body: o.no + " · " + o.whName + " · " + whenTxt({ date: d.date, time: d.time }) + " · ⭐ " + names[0], href: "#/sched/o/" + sch.id, high: true };
+    } else if (d.op === "decline" || d.op === "cancel") {
+      only(handle, "Only the supervisor of " + o.whName + " or a manager can do this.");
+      const reason = txt(d.reason, 300);
+      if (!reason) stop("Write the reason – the customer sees it.");
+      need(d.op === "decline" ? ["new"] : ["assigned", "working"], "It is too late to cancel here: the goods note is already made.");
+      const sc = sref ? await tx.get(sref) : null;
+      if (sc && sc.exists && sc.data().moveId) stop("The goods note is already made. Delete the note first.");
+      if (sc && sc.exists) tx.update(sref, { status: "cancelled", cancelNote: "Customer order cancelled: " + reason, updatedAt: now });
+      tx.update(ref, { status: d.op === "decline" ? "declined" : "cancelled", reason, history: hist(d.op === "decline" ? "Not accepted" : "Cancelled", me.name, reason) });
+      after = { to: o.team || [], title: "✖ Customer order cancelled: " + o.customerName, body: o.no + " · " + reason, href: href(o.id) };
+    } else if (d.op === "check") {
+      only(handle, "Only the supervisor of " + o.whName + " or a manager cross-checks.");
+      need(["picked"]);
+      const m = await note(); if (!m) return;
+      if (m.data().createdByUid === me.uid && !me.owner) stop("You made this goods note yourself. Someone else must cross-check it.", "permission-denied");
+      if (m.data().warehouse !== o.wh) stop("The goods note is for another warehouse. Send it back to the team.");
+      tx.update(ref, { status: "checked", checkedBy: me.name, checkedByUid: me.uid, checkedAt: now, checkGoods: goods(m.data()), moveNo: m.data().no || o.moveNo, history: hist("Cross-checked", me.name, d.note) });
+      after = { to: ["_managers"], title: "✔ Final approval needed: " + o.customerName, body: o.no + " · " + (m.data().no || "") + " · checked by " + me.name, href: href(o.id), high: true };
+    } else if (d.op === "back") {
+      const mgr = o.status === "checked" || o.status === "approved";
+      only(mgr ? me.mgr || me.owner : handle, mgr ? "Only a manager or above can send it back now." : "Only the supervisor of " + o.whName + " or a manager can do this.");
+      need(["picked", "checked", "approved"]);
+      const reason = txt(d.reason, 300);
+      if (!reason) stop("Write what must be corrected.");
+      tx.update(ref, { status: "fix", fixNote: reason, history: hist("Sent back to the team", me.name, reason) });
+      after = { to: [o.leadUid, o.supUid], title: "↩ Correct the goods note: " + o.customerName, body: o.no + " · " + (o.moveNo || "") + " · " + reason, href: href(o.id), high: true };
+    } else if (d.op === "fixed") {
+      only(inTeam || handle, "Only the team or the supervisor can do this.");
+      need(["fix"]);
+      const m = await note(); if (!m) return;
+      tx.update(ref, { status: "picked", fixNote: "", history: hist("Corrected – check again", me.name) });
+      after = { to: [o.supUid], title: "🔎 Corrected, please check: " + o.customerName, body: o.no + " · " + (m.data().no || ""), href: href(o.id), high: true };
+    } else if (d.op === "approve") {
+      only(me.mgr || me.owner, "Only a manager or above gives the final approval.");
+      need(["checked"]);
+      if (o.checkedByUid === me.uid && !me.owner) stop("You cross-checked this order yourself. Another manager must approve it.", "permission-denied");
+      const m = await note(); if (!m) return;
+      if (goods(m.data()) !== o.checkGoods) return recheck();
+      tx.update(ref, { status: "approved", approvedBy: me.name, approvedByUid: me.uid, approvedAt: now, history: hist("Final approval", me.name, d.note) });
+      after = { to: [o.leadUid, o.supUid], title: "✅ Approved – " + (o.type === "out" ? "release the goods: " : "sign with the driver: ") + o.customerName, body: o.no + " · " + (m.data().no || "") + " · approved by " + me.name, href: href(o.id), high: true };
+    } else if (d.op === "release") {
+      only(inTeam || handle, "Only the team or the supervisor releases the goods.");
+      need(["approved"], "The goods can't be released before the final approval.");
+      const name = txt(d.name, 80), sig = String(d.sig || "");
+      if (!name) stop("Write the name of the person.");
+      if (sig.indexOf("data:image/png;base64,") !== 0 || sig.length > 200000 || sig.length < 200) stop("The signature is missing.");
+      const m = await note(); if (!m) return;
+      if (goods(m.data()) !== o.checkGoods) return recheck();
+      tx.update(m.ref, { otherSig: sig, otherName: name, updatedAt: now });
+      tx.update(ref, { status: "released", relName: name, relPhone: txt(d.phone, 30), relId: txt(d.idNo, 30), relVehicle: txt(d.vehicle, 40), relAt: now, relBy: me.name, relByUid: me.uid, history: hist((o.type === "out" ? "Released to " : "Signed by ") + name, me.name) });
+      after = { to: [o.supUid, o.approvedByUid], title: "🏁 Finished: " + o.customerName, body: o.no + " · signed by " + name, href: href(o.id) };
+    } else stop("Unknown request.", "invalid-argument");
+  });
+  if (after) await ping(after.to, me, after);
+  if (soft) stop(soft);
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ our side: customer logins (EZ Management only)
+
+const cleanPerms = (p) => PERMS.reduce((a, k) => { a[k] = !!(p && p[k] === true); return a; }, {});
+const goodPw = (pw) => { if (typeof pw !== "string" || pw.length < 8 || pw.length > 64) stop("The password needs at least 8 characters."); return pw; };
+async function logins(me, d) {
+  if (!me.owner) stop("Only EZ Management manages customer logins.", "permission-denied");
+  const col = db().collection("custusers"), au = admin.auth();
+  if (d.op === "logins") return { list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
+  if (d.op === "loginNew") {
+    const email = txt(d.email, 120).toLowerCase(), name = txt(d.name, 80), pw = goodPw(d.password);
+    if (!name) stop("Write the person's name.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) stop("The email doesn't look right.");
+    const c = await db().collection("customers").doc(txt(d.customerId, 60) || "x").get();
+    if (!c.exists) stop("Choose the customer.");
+    let u;
+    try { u = await au.createUser({ email, password: pw, displayName: name }); }
+    catch (e) { stop(e && e.code === "auth/email-already-exists" ? "This email already has a login (staff or customer). Use another email." : "Couldn't create the login: " + (e.message || e)); }
+    try {
+      await au.setCustomUserClaims(u.uid, { cust: true });
+      await col.doc(u.uid).set({ customerId: c.id, customerName: c.data().name || "", name, email, phone: txt(d.phone, 30), perms: cleanPerms(d.perms), active: true, mustChangePw: true, at: Date.now(), by: me.name, byUid: me.uid });
+    } catch (e) { await au.deleteUser(u.uid).catch(() => {}); throw e; }
+    return { uid: u.uid };
+  }
+  const uid = txt(d.uid, 60), s = uid ? await col.doc(uid).get() : null;
+  if (!s || !s.exists) stop("Login not found.", "not-found");
+  if (d.op === "loginSet") {
+    const f = {};
+    if (d.perms) f.perms = cleanPerms(d.perms);
+    if (d.name !== undefined) { f.name = txt(d.name, 80); if (!f.name) stop("Write the person's name."); }
+    if (d.phone !== undefined) f.phone = txt(d.phone, 30);
+    if (typeof d.active === "boolean") { f.active = d.active; await au.updateUser(uid, { disabled: !d.active }); if (!d.active) await au.revokeRefreshTokens(uid); }
+    await s.ref.update(f);
+    return { ok: true };
+  }
+  if (d.op === "loginPw") { await au.updateUser(uid, { password: goodPw(d.password) }); await au.revokeRefreshTokens(uid); await s.ref.update({ mustChangePw: true }); return { ok: true }; }
+  if (d.op === "loginDel") {
+    try { await au.deleteUser(uid); } catch (e) { if (e.code !== "auth/user-not-found") throw e; }
+    await s.ref.delete();
+    return { ok: true };
+  }
+  return stop("Unknown request.", "invalid-argument");
+}
+
+exports.custdesk = functions.runWith({ timeoutSeconds: 60 }).https.onCall(async (data, ctx) => {
+  if (!ctx.auth) stop("Please sign in again.", "unauthenticated");
+  const d = data || {}, me = await staffOf(ctx.auth.uid);
+  return /^login/.test(String(d.op || "")) ? logins(me, d) : step(me, d);
+});
+
+// ------------------------------------------------------------------ the schedule order moves → the customer order follows
+
+exports.coSched = functions.firestore.document("schedorders/{id}").onWrite(async (ch) => {
+  const a = ch.after.exists ? ch.after.data() : null, b = ch.before.exists ? ch.before.data() : null, x = a || b;
+  if (!x || !x.custOrderId) return null;
+  const ref = db().collection("custorders").doc(x.custOrderId), sid = ch.after.id;
+  const by = { uid: (x.leadUid) || "server", name: x.leadName || "" };
+  let msg = null;
+  await db().runTransaction(async (tx) => {
+    msg = null;
+    // always the newest version: triggers can arrive late or twice
+    const [s, live] = await Promise.all([tx.get(ref), tx.get(ch.after.ref)]), o = s.exists ? s.data() : null, n = live.exists ? live.data() : null;
+    if (!o || o.schedId !== sid || BEFORE_NOTE.indexOf(o.status) < 0 || o.status === "new") return;
+    if (!n || n.status === "cancelled") {
+      tx.update(ref, { status: "new", schedId: "", schedNo: "", leadUid: "", leadName: "", team: [], teamNames: [], job: FV().delete(), jobChanged: false, history: hist("The schedule order was cancelled – accept it again", "") });
+      msg = { sup: true, title: "↩ Customer order needs a team again: " + o.customerName, body: o.no + " · " + o.whName };
+      return;
+    }
+    const f = {};
+    if (n.date !== o.planDate || (n.time || "") !== (o.planTime || "")) { f.planDate = n.date; f.planTime = n.time || ""; f.history = hist("New date and time " + whenTxt(n), n.postponedBy || ""); }
+    if (n.leadUid !== o.leadUid || JSON.stringify(n.team || []) !== JSON.stringify(o.team || [])) Object.assign(f, { leadUid: n.leadUid || "", leadName: n.leadName || "", team: n.team || [], teamNames: n.teamNames || [] });
+    if (n.moveId) {
+      Object.assign(f, { status: "picked", moveId: n.moveId, moveNo: n.moveNo || "", pickedAt: Date.now(), history: hist("Goods note " + (n.moveNo || "") + " saved by the team", n.doneBy || n.leadName) });
+      msg = { title: "🔎 Please cross-check: " + o.customerName, body: o.no + " · " + (n.moveNo || "") + " · by " + (n.doneBy || n.leadName || "") };
+    } else {
+      const st = n.status === "scheduled" ? "assigned" : "working";
+      if (st !== o.status) f.status = st;
+    }
+    if (Object.keys(f).length) tx.update(ref, f);
+  });
+  if (msg) {
+    const o = (await ref.get()).data(), l = await handlerIds(o.wh);
+    // the supervisor who accepted it; when that is the same person who makes the note, everyone who may check
+    const to = msg.sup ? l : o.supUid && o.supUid !== o.leadUid ? l.filter((i) => i !== "_office").concat([o.supUid]) : l.concat(["_managers"]);
+    await ping(to, by, { title: msg.title, body: msg.body, href: href(ref.id), high: true });
+  }
+  return null;
+});
+
+exports._t = { stockRows, small };

@@ -445,6 +445,13 @@
           }
           return p;
         }
+        // 8.10 a customer's login (claim "cust", set only by the server) never gets a staff account
+        return user.getIdTokenResult().then(function (t) {
+          return t.claims && t.claims.cust === true ? { uid: user.uid, email: user.email || "", name: user.displayName || "", cust: true, active: true } : newProfile(user);
+        });
+      });
+    }
+    function newProfile(user) {
         var f = JSON.parse(sessionStorage.getItem("ezfuel-signup") || "{}");
         var p2 = {
           name: f.name || user.email.split("@")[0], email: user.email, employeeId: f.employeeId || "",
@@ -463,7 +470,6 @@
           p2.uid = user.uid;
           return p2;
         });
-      });
     }
 
     function tellAuth() {

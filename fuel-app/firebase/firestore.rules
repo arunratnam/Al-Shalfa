@@ -64,6 +64,7 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == uid || isOffice());
       // new accounts start as a driver waiting for the admin to allow them
       allow create: if signedIn() && request.auth.uid == uid
+        && !('cust' in request.auth.token) // 8.10 a customer's login never becomes a staff account
         && request.resource.data.role == 'driver' && request.resource.data.active == false && request.resource.data.pending == true;
       // people edit their own details, never their role or whether they are allowed
       // access and settings (role, allowed / turned off, fuel, live location, warehouse, sales, shift, leave days, employee ID) only by the owner
@@ -162,7 +163,8 @@ service cloud.firestore {
       allow read: if active();
       // 8.7.9: App settings (settings/appcfg) – only the main owner (8.7.10: not the second owners); 9.0 company stamp (settings/stamp) too
       // 8.9.177 settings/leavecfg = who signs leave in each warehouse: EZ Management only
-      allow write: if (!(doc in ['appcfg', 'stamp', 'leavecfg']) && isAdmin()) || (doc == 'leavecfg' && isOwner()) || (doc in ['appcfg', 'stamp'] && isMainOwner());
+      // 8.10 settings/custcfg = who handles customer orders in each warehouse: EZ Management only
+      allow write: if (!(doc in ['appcfg', 'stamp', 'leavecfg', 'custcfg']) && isAdmin()) || (doc in ['leavecfg', 'custcfg'] && isOwner()) || (doc in ['appcfg', 'stamp'] && isMainOwner());
     }
 
     // ---- salaries: only the owner, the CEO and HR see them; HR and the owner set them (before an owner is set: every admin) ----
@@ -495,6 +497,14 @@ service cloud.firestore {
           && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt',
             'arriveLoc', 'arriveDist', 'check', 'report', 'photoIds', 'signName', 'sig']));
       allow delete: if isAdmin();
+    }
+    // 8.10 customer orders: staff read, only the server writes (functions/portal.js). Customers never read the database.
+    match /custorders/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+    match /custusers/{uid} {
+      allow read, write: if false;
     }
     // customer documents of a schedule order (photo / PDF / Excel as a data URL)
     match /schedfiles/{id} {

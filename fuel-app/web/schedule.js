@@ -300,6 +300,7 @@
         var at = { arrived: o.arrivedAt, working: o.startedAt, done: o.doneAt }[s[0]];
         return '<div class="' + (i < idx || o.status === "done" ? "done" : i === idx ? "on" : "") + '"><i>' + (i < idx || o.status === "done" ? "✓" : i + 1) + "</i><span>" + e(s[1]) + (at ? "<small>" + hhmm(at) + "</small>" : "") + "</span></div>";
       }).join("") + "</div>";
+    if (o.custOrderId) h += '<a class="banner info" style="display:block;text-decoration:none" href="#/co/o/' + e(o.custOrderId) + '">🛒 Customer order <b>' + e(o.custOrderNo || "") + "</b> – after the goods note the supervisor cross-checks and a manager approves. The goods leave only after that. →</a>";
     // actions for the team on the day
     var acts = [];
     if (open(o) && canWork(o)) {
@@ -719,10 +720,16 @@
       }
     });
   }
-  function makeNote(o) {
+  function makeNote(o, lines) {
     if (!window.EZWh || !window.EZWh.prefill) { A.toast("Warehouse section not available"); return; }
+    // 8.10 a customer order: the ordered goods come ready from the stock, shelf by shelf
+    if (o.custOrderId && o.type === "out" && !lines) {
+      window.EZCustOrders.lines(o).then(function (l) { makeNote(o, l); }, function () { A.toast("Couldn't read the stock – check the internet and try again."); });
+      return;
+    }
+    if (o.custOrderId && !lines) lines = (o.items || []).map(function (it) { return { desc: it.desc, pkg: it.pk || it.pkg, qty: it.qty }; });
     var c0 = (o.containers || [])[0] || {};
-    window.EZWh.prefill({ type: o.type === "out" ? "out" : "in", schedId: o.id, schedNo: o.no, warehouse: o.warehouse, customerId: o.customerId, jobId: o.jobId,
+    window.EZWh.prefill({ lines: lines || null,  type: o.type === "out" ? "out" : "in", schedId: o.id, schedNo: o.no, warehouse: o.warehouse, customerId: o.customerId, jobId: o.jobId,
       vehicleNo: c0.truck || "", containerNo: (o.containers || []).map(function (c) { return c.no; }).filter(Boolean).join(", "), customerRef: o.customerRef || o.no,
       driverName: c0.driver || "", notes: ["Schedule order " + (o.no || ""), o.notes].filter(Boolean).join(" – "),
       items: (o.items || []).map(function (it) { return { desc: it.desc, pkgText: it.pkg, qty: it.qty, l: it.l, w: it.w, h: it.h }; }) });

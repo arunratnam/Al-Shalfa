@@ -3399,9 +3399,9 @@
       y += 8;
     });
     y += 8;
-    if (y > 265) { doc.addPage(); y = 30; }
+    if (y > 265 && !d.noSign) { doc.addPage(); y = 30; }
     doc.setFontSize(9.5);
-    [["Prepared by", d.by || ""], ["Checked by", ""], ["Approved by", ""]].forEach(function (f, i2) {
+    (d.noSign ? [] : [["Prepared by", d.by || ""], ["Checked by", ""], ["Approved by", ""]]).forEach(function (f, i2) {
       var xx = M + i2 * 62;
       doc.text(f[0] + ":", xx, y);
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]);

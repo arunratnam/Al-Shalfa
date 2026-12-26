@@ -4852,6 +4852,7 @@
     }
   }
   function route() {
+    if (st.portal) { window.EZPortal.render(); return; } // 8.10 a customer is signed in: only the customer pages
     stampReady();
     try { stampSync(); } catch (x) {}
     renderTop();
@@ -6070,6 +6071,7 @@
 
   var refreshTimer;
   function refresh() {
+    if (st.portal) return;
     // don't redraw while the person is filling in the claim form or a dialog is open
     var page = (location.hash || "").slice(2).split("/")[0];
     if (page === "new" || page === "edit" || page === "make-claim" || page === "settings" || document.querySelector(".scrim, .crp")) return;
@@ -6148,6 +6150,7 @@
   function updBusy() {
     var h = location.hash || "", a = document.activeElement;
     if (document.querySelector(".scrim, .crp")) return true;
+    if (st.portal && window.EZPortal.busy()) return true;
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
     if (/\/(new|edit)\b/.test(h) || /^#\/(new|edit)\b/.test(h)) return true;
     return mods().some(function (md) { try { return md.holdRefresh && md.holdRefresh(h); } catch (e) { return false; } });
@@ -6179,6 +6182,13 @@
     route();
     S.init().then(function () {
       S.onAuth(function (user) {
+        // 8.10 customers have their own pages (portal.js); nothing of the staff app is loaded for them
+        if (user && user.cust) {
+          st.user = null; st.ready = true; st.portal = user;
+          window.EZPortal.nav(NAVI); window.EZPortal.start(user);
+          return;
+        }
+        if (st.portal) { st.portal = null; window.EZPortal.stop(); }
         var roleChanged = !st.user || !user || st.user.uid !== user.uid || st.user.role !== user.role || st.user.active !== user.active || st.user.fuel !== user.fuel || st.user.track !== user.track || st.user.wh !== user.wh || st.user.sales !== user.sales || st.user.ceo !== user.ceo || st.user.hr !== user.hr;
         var updChanged = st.user && user && st.user.upd !== user.upd;
         st.user = user;

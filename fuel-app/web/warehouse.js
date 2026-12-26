@@ -1757,6 +1757,7 @@
       (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") +
       (window.EZWa && EZWa.can() ? '<button class="btn wa-btn" data-wa="stock-wa" data-id="' + e(c.id) + '">💬 Send stock report (WhatsApp)</button>' : "") + "</div>" +
       custStock(c) +
+      (window.EZCustOrders ? EZCustOrders.card(c) : "") +
       '<div class="kpis">' + A.kpi("Goods IN", ins.length, "notes", n3(cb(ins)) + " CBM") + A.kpi("Goods OUT", outs.length, "notes", n3(cb(outs)) + " CBM") + "</div>" +
       (Array.isArray(hist) ? custReportCard(c, hist) : "") +
       '<div class="section-title"><h2>All notes</h2></div>' +
@@ -1812,6 +1813,11 @@
   function autoWa(m) {
     var c = findCust(m.customerId);
     if (!c || !c.waAuto || !A.S.callFn) return;
+    // 8.10 a customer order's note is not final yet (cross-check + approval): it is not sent by itself
+    if (m.schedId && !m.schedOk) {
+      A.S.db().collection("schedorders").doc(m.schedId).get().then(function (s) { if (!(s.exists && s.data().custOrderId)) autoWa(Object.assign({ schedOk: true }, m)); }, function () {});
+      return;
+    }
     pdfOf(m).then(function (doc) { return blobB64(doc.output("blob")); }).then(function (b64) {
       return A.S.callFn("whatsapp", { op: "note", noteId: m.id, b64: b64, fileName: m.no + " " + (m.customerName || "") + ".pdf" });
     }).then(function (r) {
@@ -2266,6 +2272,7 @@
       '<small class="sub">The PDF goes from the company WhatsApp right after the note is saved. The customer can also type STOCK to get their stock.</small></div>' +
       '<div class="field"><label for="f-cnotes">Notes (optional)</label><textarea id="f-cnotes" name="notes">' + e(c.notes || "") + "</textarea></div>" +
       (c.id ? '<label class="check"><input type="checkbox" name="active"' + (c.active === false ? "" : " checked") + "><span>Active customer</span></label>" : "") +
+      (!c.id && window.EZCustOrders && EZCustOrders.canLogin() ? '<label class="check"><input type="checkbox" name="giveLogin"><span>🔑 Give this customer a login now (they see only their own goods)</span></label>' : "") +
       '<div id="cust-msg" class="banner bad" hidden></div>' +
       '<div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>', function (box, close) {
       box.querySelector("#cust-form").addEventListener("submit", function (ev) {
@@ -2275,6 +2282,7 @@
         ["name", "contact", "phone", "email", "crNo", "address", "notes", "waPhone"].forEach(function (k) { var x = f.querySelector('[name="' + k + '"]'); v[k] = x ? x.value.trim() : ""; });
         v.waAuto = !!f.querySelector('[name="waAuto"]').checked;
         if (v.waAuto && String(v.waPhone || v.phone).replace(/\D/g, "").length < 8) { var mm = f.querySelector("#cust-msg"); mm.hidden = false; mm.textContent = "Type the customer's WhatsApp number (or phone) to send notes automatically."; return; }
+        var gl = f.querySelector('[name="giveLogin"]'), lg = !!(gl && gl.checked);
         if (c.id) v.active = !!f.querySelector('[name="active"]').checked;
         else v.active = true;
         var msg = f.querySelector("#cust-msg");
@@ -2287,6 +2295,7 @@
           A.toast("Customer saved");
           close();
           if (onSaved) onSaved(id, v);
+          if (lg) setTimeout(function () { EZCustOrders.addLogin(Object.assign({ id: id }, v)); }, 350);
         }).catch(function (x) { f.querySelector("button[type=submit]").disabled = false; msg.hidden = false; msg.textContent = x.message; });
       });
     });
@@ -2770,7 +2779,7 @@
     });
     return out;
   }
-  window.EZWh = { looksPid: looksPid, pidFmtsOf: pidFmtsOf, pidReserve: function (f, k) { A = A || window.EZApp; return pidReserve(f, k); }, pidFree: pidFree, pidBatches: function (f) { A = A || window.EZApp; return pidBatches(f); }, pidFmt: pidFmt, pidNo: pidNo, pidNext: function (x) { A = A || window.EZApp; return pidNext(x); }, aiCfg: function () { return W.aiCfg; }, addLines: addLines, custNames: custNames, custItems: custItems, nextCode: nextCode, addItems: addItems, touch: function () { updateTotals(); }, linePhotos: function (k) { return (W.lph[k] || { add: [] }).add; }, shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
+  window.EZWh = { stkLine: function (b) { return { desc: b.desc, pkg: b.pkg, loc: b.loc, exp: b.exp || "", stk: b.ik, sku: b.sku || "", per: b.per > 1 ? b.per : "", l: b.l || "", w: b.w || "", h: b.h || "", cbmStk: stkEa(b), cbmEa: !b.l && b.qty > 0 ? Math.round(b.cbm / b.qty * 1e6) / 1e6 : "", avail: EZInv.fq(b.qty, b.per) }; }, looksPid: looksPid, pidFmtsOf: pidFmtsOf, pidReserve: function (f, k) { A = A || window.EZApp; return pidReserve(f, k); }, pidFree: pidFree, pidBatches: function (f) { A = A || window.EZApp; return pidBatches(f); }, pidFmt: pidFmt, pidNo: pidNo, pidNext: function (x) { A = A || window.EZApp; return pidNext(x); }, aiCfg: function () { return W.aiCfg; }, addLines: addLines, custNames: custNames, custItems: custItems, nextCode: nextCode, addItems: addItems, touch: function () { updateTotals(); }, linePhotos: function (k) { return (W.lph[k] || { add: [] }).add; }, shelfMax: function () { return W.shelfMax || 8; }, clearStock: function () { W.istk = null; W.cstk = null; }, customers: function () { return W.customers; }, jobs: function () { return W.jobs; }, prefill: function (p) { W.prefill = p; }, noteById: function (id) { A = A || window.EZApp; return noteById(id); }, scanAdd: function (c) { A = A || window.EZApp; return scanAdd(c); }, palletByPid: function (c) { A = A || window.EZApp; return palletByPid(c); }, palletByCode: function (c) { A = A || window.EZApp; return palletByCode(c); }, pidFor: function (m, l, n) { A = A || window.EZApp; return pidFor(m, l, n); }, pkgName: pkgName, itemsOn: function () { A = A || window.EZApp; return itemsOn(); } };
   (window.EZModules = window.EZModules || []).push({
     /** Dashboard: today's goods IN / OUT per warehouse and the latest notes. */
     dash: function () {
