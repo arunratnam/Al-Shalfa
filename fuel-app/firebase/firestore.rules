@@ -441,6 +441,12 @@ service cloud.firestore {
     match /mtpay/{id} {
       allow read, write: if isMainOwner();
     }
+    // 8.9.197 quotation / receipt PDFs in parts – prices, so only the main owner opens them
+    match /mtfiles/{id} {
+      allow read, delete: if isMainOwner();
+      allow create: if active() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+    }
     match /mtphotos/{id} {
       allow read: if active();
       allow create: if active() && request.resource.data.ownerUid == request.auth.uid

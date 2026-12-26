@@ -131,8 +131,10 @@
   var SVC_EVERY = 300; // owner: "every 300 hrs has to be service" (changeable per generator)
   var SVC_KINDS = ["Oil + filter change", "Full service", "Repair", "Battery", "Other"];
   function svcList(g) { return (g.services || []).slice().sort(function (a, b) { return (Number(a.meter) || 0) - (Number(b.meter) || 0) || String(a.date).localeCompare(String(b.date)); }); }
+  /** 8.9.197: only an oil change / full service starts the hours again – a repair or battery does not */
+  function isSvc(x) { return !x.kind || x.kind === "Service" || x.kind === SVC_KINDS[0] || x.kind === SVC_KINDS[1]; }
   function svcOf(g, o) {
-    var every = Number(g.svcEvery) || SVC_EVERY, L = svcList(g), last = L.length ? L[L.length - 1] : null;
+    var every = Number(g.svcEvery) || SVC_EVERY, L = svcList(g), S = L.filter(isSvc), last = S.length ? S[S.length - 1] : null;
     var r = { every: every, list: L, last: last, now: o.meterNow != null ? o.meterNow : o.last ? Number(o.last.l.meter) || 0 : null };
     if (!every || !last) { r.none = !last; return r; }
     r.nextAt = (Number(last.meter) || 0) + every;
@@ -145,7 +147,7 @@
   }
   function svcLine(v) {
     if (!v.every) return "Set “service every … hours” in ⚙ Generators";
-    if (v.none) return "No service recorded yet – add the last one";
+    if (v.none) return "No oil change or full service recorded yet – add the last one";
     if (v.left == null) return "Next service at " + n1(v.nextAt) + " h";
     return v.left <= 0 ? "Service overdue by " + n1(-v.left) + " h (due at " + n1(v.nextAt) + " h)"
       : "Next service at " + n1(v.nextAt) + " h · in " + n1(v.left) + " h" + (v.days != null ? " (~" + Math.max(0, Math.floor(v.days)) + " day" + (Math.floor(v.days) === 1 ? "" : "s") + ")" : "");
@@ -173,8 +175,8 @@
     A.sheet('<h2 style="margin:0 0 4px">🔧 Service done</h2><p class="sub" style="margin:0 0 10px">' + e(g.name) + "</p>" +
       A.field("gs-date", "Date", "date", A.today(), 'max="' + A.today() + '"') +
       A.field("gs-meter", "Hour meter at the service (h)", "number", def, 'inputmode="decimal" min="0" step="0.1"') +
-      '<div class="field"><label for="f-gs-kind">What was done</label><select id="f-gs-kind">' + SVC_KINDS.map(function (k) { return "<option>" + e(k) + "</option>"; }).join("") + "</select></div>" +
-      A.field("gs-cost", "Cost KD (optional)", "number", "", 'inputmode="decimal" min="0" step="0.001"') +
+      '<div class="field"><label for="f-gs-kind">What was done</label><select id="f-gs-kind">' + SVC_KINDS.map(function (k) { return "<option>" + e(k) + "</option>"; }).join("") + '</select><small class="sub">Only an oil change or a full service starts the ' + n1(Number(g.svcEvery) || SVC_EVERY) + " hours again.</small></div>" +
+      A.field("gs-cost", "Cost KD (optional) – leave empty when it is paid in Maintenance", "number", "", 'inputmode="decimal" min="0" step="0.001"') +
       A.field("gs-note", "Note (optional)", "text", "", 'maxlength="120" placeholder="e.g. oil 15W-40, 2 filters"') + phBox() +
       '<div id="gs-msg" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="gs-go">Save</button></div>', function (box, close) {
       G.fkey = ""; phStart("svc", []); phDraw();

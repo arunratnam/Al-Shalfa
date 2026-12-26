@@ -124,6 +124,8 @@
   }
   function shortD(s) { return parse(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
   window.EZLeave = {
+    /** PDF files saved in parts – also used by maintenance.js */
+    files: { isPdf: isPdf, read: readPdf, size: sizeTxt, open: openPdf, lib: pdfLib, PART: 900000 },
     /** the approved leave / day off a person has on that day (null = none) – office phones know everyone's */
     offOn: function (uid, day) { return onLeave(day).filter(function (x) { return x.ownerUid === uid; })[0] || null; },
     offText: function (x) { return "🌴 " + kind(x) + " until " + shortD(endOf(x)); },
@@ -186,7 +188,7 @@
   }
 
   // ---- 8.9.171 documents: photos and PDFs. L.ph = the ones not saved yet: a photo (data URL) or {name, size, data} (a PDF)
-  var MAX_DOCS = 6, PDF_MAX = 5 * 1024 * 1024, PART = 900000; // one Firestore document holds < 1 MB, so a bigger PDF is saved in parts
+  var MAX_DOCS = 6, PDF_MAX = 5 * 1024 * 1024, PART = window.EZLeave.files.PART; // one Firestore document holds < 1 MB, so a bigger PDF is saved in parts
   function docPick() {
     return '<div class="wh-photos" id="l-photos"></div><div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-l-file="1" hidden></label>' +
       '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" multiple data-l-file="1" hidden></label></div>';
@@ -217,9 +219,10 @@
       });
     }, Promise.resolve()).then(function () { return out; });
   }
-  function openPdf(f) {
+  /** `col` = where the parts are kept (maintenance quotations: mtfiles) */
+  function openPdf(f, col) {
     A.toast("Opening…");
-    Promise.all(f.ids.map(function (id) { return db().collection("vphotos").doc(id).get(); })).then(function (ds) {
+    Promise.all(f.ids.map(function (id) { return db().collection(col || "vphotos").doc(id).get(); })).then(function (ds) {
       if (ds.some(function (d) { return !d.exists; })) { A.toast("File not found"); return; }
       var bin = atob(ds.map(function (d) { return d.data().data; }).join("")), a = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);

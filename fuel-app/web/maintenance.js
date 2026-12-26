@@ -556,9 +556,9 @@
       '<div class="field"><label>Amount KD</label><input id="mt-kd" type="number" inputmode="decimal" min="0" step="0.001" placeholder="e.g. 45.000"></div>' +
       '<div class="field"><label>For</label><select id="mt-for" data-nosearch>' + FOR.map(function (f) { return "<option>" + e(f) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label>Details (what, which shop / company)</label><textarea id="mt-mnote" placeholder="e.g. New AC compressor from Al Ghanim, fitting included"></textarea></div>' +
-      '<div class="eyebrow">Quotation / bill photo (up to 2)</div><div class="wh-photos" id="mt-qph"></div>' +
+      '<div class="eyebrow">Quotation / bill – photo or PDF (up to 4)</div><div class="wh-photos" id="mt-qph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-qfile hidden></label>' +
-      '<label class="btn small">Choose<input type="file" accept="image/*" data-mt-qfile hidden></label></div>' +
+      '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" multiple data-mt-qfile hidden></label></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mt-go">Send to EZ Management</button></div>', function (box, close) {
       qDraw();
       box.querySelector("#mt-go").onclick = function () {
@@ -567,20 +567,43 @@
         if (!note) { A.toast("Write what the money is for."); return; }
         var b = box.querySelector("#mt-go"); b.disabled = true; b.textContent = "Sending…";
         var ref = db().collection("mtcost").doc();
-        ref.set({ jobId: j.id, jobNo: j.no || "", title: j.title || "", placeName: placeLabel(j), amount: Math.round(amt * 1000) / 1000, forWhat: forWhat, note: note,
-          photos: T.qph.slice(), by: user().name || "", byUid: me(), at: Date.now(), status: "waiting" }).then(function () {
+        saveFiles(function (t) { b.textContent = t; }).then(function (files) { return ref.set({ jobId: j.id, jobNo: j.no || "", title: j.title || "", placeName: placeLabel(j), amount: Math.round(amt * 1000) / 1000, forWhat: forWhat, note: note,
+          photos: qPhotos(), files: files, by: user().name || "", byUid: me(), at: Date.now(), status: "waiting" }); }).then(function () {
           close();
           return upd(j, { money: "waiting", moneyNote: "", moneyAt: Date.now() }, "💰 Cost sent to EZ Management for approval", "Sent to EZ Management – the work waits for his OK");
         }).then(function () {
           T.qph = [];
           if (T.mtOwner && T.mtOwner !== me()) A.ping([T.mtOwner], { title: "💰 Approve " + kd(amt) + " KD: " + j.title, body: j.no + " · " + placeLabel(j) + " · " + forWhat + " · " + note + " · asked by " + (user().name || ""), href: "#/mt/j/" + j.id, prio: "high" });
-        }).catch(function (er) { b.disabled = false; b.textContent = "Send to EZ Management"; A.toast(errText(er), 6000); });
+        }).catch(function (er) { b.disabled = false; b.textContent = "Send to EZ Management"; A.toast(er.pdf ? er.message : errText(er), 8000); });
       };
     });
   }
+  // 8.9.197 quotations / receipts: photos stay inside mtcost / mtpay, a PDF is saved in parts in mtfiles (only the main EZ Management account reads them)
+  var MAXQ = 4;
+  function qPhotos() { return T.qph.filter(function (d) { return typeof d === "string"; }); }
+  function saveFiles(step) {
+    var K = window.EZLeave.files, list = T.qph.filter(function (d) { return typeof d !== "string"; }), out = [];
+    return list.reduce(function (ch, d, i) {
+      return ch.then(function () {
+        if (d.ids) { out.push({ name: d.name, size: d.size, ids: d.ids }); return; } // saved by an earlier try
+        step("Uploading PDF " + (i + 1) + " of " + list.length + "…");
+        var ids = [], parts = [];
+        for (var k = 0; k < d.data.length; k += K.PART) parts.push(d.data.slice(k, k + K.PART));
+        return parts.reduce(function (c2, t) {
+          return c2.then(function () { var r = db().collection("mtfiles").doc(); return r.set({ data: t, ownerUid: me(), createdAt: Date.now() }).then(function () { ids.push(r.id); }); });
+        }, Promise.resolve()).then(function () { d.ids = ids; out.push({ name: d.name, size: d.size, ids: ids }); });
+      });
+    }, Promise.resolve()).then(function () { return out; }, function (er) {
+      if (er && er.code === "permission-denied") { er = new Error("PDF files need the server update first (EZ-server-update.bat). Until then remove the PDF and add a photo."); er.pdf = true; }
+      throw er;
+    });
+  }
+  function fileBtns(x, kind) {
+    return (x.files || []).map(function (f, i) { return '<div class="lv-pdf"><button type="button" class="btn lv-pdfb" data-mt="q-open" data-k="' + kind + '" data-id="' + e(x.id) + '" data-i="' + i + '">📄 <span>' + e(f.name) + "</span><small>" + window.EZLeave.files.size(f.size) + "</small></button></div>"; }).join("");
+  }
   function qDraw() {
     var box = document.getElementById("mt-qph");
-    if (box) box.innerHTML = T.qph.map(function (d, i) { return '<div class="wh-ph"><img alt="Quotation" src="' + d + '"><button type="button" class="wh-ph-x" data-mt="qph-x" data-i="' + i + '" aria-label="Remove">×</button></div>'; }).join("");
+    if (box) box.innerHTML = T.qph.map(function (d, i) { return '<div class="wh-ph">' + (typeof d === "string" ? '<img alt="Quotation" src="' + d + '">' : '<div class="lv-pdft">📄<span>' + e(d.name) + "</span></div>") + '<button type="button" class="wh-ph-x" data-mt="qph-x" data-i="' + i + '" aria-label="Remove">×</button></div>'; }).join("");
   }
   /** EZ Management's own card on the job page: every money request with Approve / Not approved */
   function paysOf(j) { return T.pays.filter(function (x) { return x.jobId === j.id; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }); }
@@ -593,7 +616,7 @@
       ps.map(function (x) {
         return '<div class="mt-cost-row"><div class="spread"><b>' + kd(x.amount) + " KD · " + e(x.method || "") + '</b><span class="sub" style="margin:0">' + e(A.fmtDate(x.date)) + "</span></div>" +
           "<div>Paid to " + e(x.paidTo || "—") + (x.ref ? " · Ref " + e(x.ref) : "") + (x.note ? " · " + e(x.note) : "") + "</div>" +
-          ((x.photos || []).length ? '<div class="wh-photos view">' + x.photos.map(function (d) { return '<div class="wh-ph"><img alt="Receipt" src="' + d + '" data-mt-qview="1" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") +
+          ((x.photos || []).length ? '<div class="wh-photos view">' + x.photos.map(function (d) { return '<div class="wh-ph"><img alt="Receipt" src="' + d + '" data-mt-qview="1" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") + fileBtns(x, "pay") +
           '<div><button class="link" data-mt="pay-del" data-id="' + e(j.id) + '" data-p="' + e(x.id) + '">Delete this payment</button></div></div>';
       }).join("") +
       '<div class="btn-row"><button class="btn' + (ap && !pd ? " primary" : "") + '" data-mt="pay" data-id="' + e(j.id) + '">💵 Mark paid</button><a class="btn" href="#/mt/pay">Maintenance expenses →</a></div></div>';
@@ -608,9 +631,9 @@
       '<div class="field"><label>Paid to</label><input id="py-to" value="' + e(j.vendor || "") + '" placeholder="e.g. Al Noor AC Services, shop name, staff name"></div>' +
       '<div class="field"><label>Invoice / reference (optional)</label><input id="py-ref"></div>' +
       '<div class="field"><label>Note (optional)</label><input id="py-note"></div>' +
-      '<div class="eyebrow">Receipt / invoice photo (up to 2)</div><div class="wh-photos" id="mt-qph"></div>' +
+      '<div class="eyebrow">Receipt / invoice – photo or PDF (up to 4)</div><div class="wh-photos" id="mt-qph"></div>' +
       '<div class="row" style="margin-bottom:10px"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-mt-qfile hidden></label>' +
-      '<label class="btn small">Choose<input type="file" accept="image/*" data-mt-qfile hidden></label></div>' +
+      '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" multiple data-mt-qfile hidden></label></div>' +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="py-go">Save payment</button></div>', function (box, close) {
       qDraw();
       box.querySelector("#py-go").onclick = function () {
@@ -618,11 +641,11 @@
         if (!(amt > 0)) { A.toast("Type the amount paid."); return; }
         if (!d) { A.toast("Choose the date."); return; }
         var b = box.querySelector("#py-go"); b.disabled = true; b.textContent = "Saving…";
-        db().collection("mtpay").add({ jobId: j.id, jobNo: j.no || "", title: j.title || "", placeName: placeLabel(j), place: j.place || "", cat: j.cat || "", service: !!j.planId,
+        saveFiles(function (t) { b.textContent = t; }).then(function (files) { return db().collection("mtpay").add({ jobId: j.id, jobNo: j.no || "", title: j.title || "", placeName: placeLabel(j), place: j.place || "", cat: j.cat || "", service: !!j.planId,
           date: d, amount: Math.round(amt * 1000) / 1000, method: box.querySelector("#py-m").value, paidTo: box.querySelector("#py-to").value.trim(), ref: box.querySelector("#py-ref").value.trim(),
-          note: box.querySelector("#py-note").value.trim(), photos: T.qph.slice(), at: Date.now(), by: user().name || "" }).then(function () {
+          note: box.querySelector("#py-note").value.trim(), photos: qPhotos(), files: files, at: Date.now(), by: user().name || "" }); }).then(function () {
           close(); T.qph = []; A.toast("Saved in Maintenance expenses"); A.route();
-        }).catch(function (er) { b.disabled = false; b.textContent = "Save payment"; A.toast(errText(er), 6000); });
+        }).catch(function (er) { b.disabled = false; b.textContent = "Save payment"; A.toast(er.pdf ? er.message : errText(er), 8000); });
       };
     });
   }
@@ -755,7 +778,7 @@
         return '<div class="mt-cost-row ' + e(c.status) + '"><div class="spread"><b class="mt-kd">' + kd(c.amount) + ' KD</b><span class="status ' + (c.status === "approved" ? "good" : c.status === "rejected" ? "bad" : "warn") + '">' +
           (c.status === "approved" ? "Approved" : c.status === "rejected" ? "Not approved" : "Waiting for you") + "</span></div>" +
           '<div>' + e(c.forWhat || "") + " · " + e(c.note || "") + '</div><div class="sub" style="margin:0;font-size:12.5px">Asked by ' + e(c.by || "") + " · " + e(new Date(c.at).toLocaleString()) + (c.reason ? " · Reason: " + e(c.reason) : "") + "</div>" +
-          ((c.photos || []).length ? '<div class="wh-photos view">' + c.photos.map(function (d, i) { return '<div class="wh-ph"><img alt="Quotation" src="' + d + '" data-mt-qview="' + e(c.id) + '" data-i="' + i + '" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") +
+          ((c.photos || []).length ? '<div class="wh-photos view">' + c.photos.map(function (d, i) { return '<div class="wh-ph"><img alt="Quotation" src="' + d + '" data-mt-qview="' + e(c.id) + '" data-i="' + i + '" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") + fileBtns(c, "cost") +
           (c.asked ? '<div class="banner info" style="margin:0">📨 Sent to ' + e(c.asked.to) + " for approval · " + e(new Date(c.asked.at).toLocaleString()) + (c.asked.note ? " · " + e(c.asked.note) : "") + "</div>" : "") +
           (c.status === "waiting" ? '<div class="btn-row">' + (c.asked ? '<button class="btn primary" data-mt="cost-ok" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '" data-by="1">✅ ' + e(c.asked.to) + ' approved</button><button class="btn bad" data-mt="cost-no" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '" data-by="1">❌ ' + e(c.asked.to) + " said no</button>"
             : '<button class="btn primary" data-mt="cost-ok" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '">✅ Approve</button><button class="btn bad" data-mt="cost-no" data-id="' + e(j.id) + '" data-c="' + e(c.id) + '">❌ Not approved</button>') +
@@ -1112,8 +1135,14 @@
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn" id="ak-dl">⬇ PDF</button>' + (A.canShare() ? '<button class="btn primary" id="ak-sh">Share</button>' : "") +
       '<button class="btn primary" id="ak-mark">✅ Mark as sent</button></div>', function (box, close) {
       var make = function (share) {
-        return askPdf(items, box.querySelector("#ak-to").value.trim() || "Boss", box.querySelector("#ak-note").value.trim()).then(function (o) { if (share) A.shareFile(o.blob, o.name, o.title); else A.saveFile(o.blob, o.name); });
+        return askPdf(items, box.querySelector("#ak-to").value.trim() || "Boss", box.querySelector("#ak-note").value.trim()).then(function (o) {
+          if (!share) { A.saveFile(o.blob, o.name); return; }
+          if (!items.some(function (x) { return (x.c.files || []).length; })) { A.shareFile(o.blob, o.name, o.title); return; }
+          // reading the PDFs takes a moment and phones share only right after a tap
+          var sb = box.querySelector("#ak-sh"); sb.textContent = "↗ Ready – tap to share"; sb.onclick = function () { A.shareFile(o.blob, o.name, o.title); };
+        });
       };
+      ["#ak-to", "#ak-note"].forEach(function (q) { box.querySelector(q).addEventListener("input", function () { var s = box.querySelector("#ak-sh"); if (s) { s.textContent = "Share"; s.onclick = function () { make(true).catch(function (x) { A.toast(x.message); }); }; } }); });
       box.querySelector("#ak-dl").onclick = function () { make(false).catch(function (x) { A.toast(x.message); }); };
       var sh = box.querySelector("#ak-sh"); if (sh) sh.onclick = function () { make(true).catch(function (x) { A.toast(x.message); }); };
       box.querySelector("#ak-mark").onclick = function () {
@@ -1128,7 +1157,34 @@
       };
     });
   }
+  /** the quotation PDFs of these costs, opened – a locked or damaged one is named, never left out silently */
+  function askFiles(items) {
+    var all = [];
+    items.forEach(function (x) { (x.c.files || []).forEach(function (f) { all.push({ c: x.c, f: f }); }); });
+    if (!all.length) return Promise.resolve({ PL: null, all: all });
+    return window.EZLeave.files.lib().then(function (PL) {
+      return Promise.all(all.map(function (o) {
+        return Promise.all(o.f.ids.map(function (id) { return db().collection("mtfiles").doc(id).get(); })).then(function (ds) {
+          if (ds.some(function (d) { return !d.exists; })) return;
+          return PL.PDFDocument.load(ds.map(function (d) { return d.data().data; }).join("")).then(function (d) { d.getPageCount(); o.doc = d; }).catch(function () {});
+        });
+      })).then(function () { return { PL: PL, all: all }; });
+    });
+  }
   function askPdf(items, to, note) {
+    return askFiles(items).then(function (Q) {
+      return askDoc(items, to, note, Q.all).then(function (o) {
+        var good = Q.all.filter(function (x) { return x.doc; });
+        if (!good.length) return o;
+        return Q.PL.PDFDocument.load(o.doc.output("arraybuffer")).then(function (out) {
+          return good.reduce(function (ch, x) {
+            return ch.then(function () { return out.copyPages(x.doc, x.doc.getPageIndices()); }).then(function (pp) { pp.forEach(function (p) { out.addPage(p); }); });
+          }, Promise.resolve()).then(function () { return out.save(); });
+        }).then(function (b) { o.blob = new Blob([b], { type: "application/pdf" }); return o; });
+      });
+    });
+  }
+  function askDoc(items, to, note, files) {
     var jsPDF = window.jspdf && window.jspdf.jsPDF;
     if (!jsPDF) return Promise.reject(new Error("PDF maker not loaded"));
     return Promise.all(items.map(function (x) { return getPh((x.j.photoIds || [])[0]); })).then(function (before) {
@@ -1141,9 +1197,10 @@
       doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text(items.length + " job" + (items.length === 1 ? "" : "s") + " · total " + kd(total) + " KD for approval", M, y); y += 6;
       if (note) { doc.setFont("helvetica", "normal"); doc.setFontSize(10); var nl = doc.splitTextToSize("Note: " + note, W - 2 * M); doc.text(nl, M, y + 2); y += nl.length * 5 + 3; }
       items.forEach(function (x, i) {
-        var j = x.j, c = x.c, pics = [before[i]].concat(c.photos || []).filter(Boolean).slice(0, 3);
-        var body = doc.splitTextToSize("What has to be done: " + (c.note || "") + (j.desc ? "\nProblem: " + j.desc : ""), W - 2 * M - 6);
-        var h = 22 + body.length * 4.6 + (pics.length ? 52 : 0);
+        var j = x.j, c = x.c, pics = [before[i]].concat(c.photos || []).filter(Boolean);
+        var qn = files.filter(function (o) { return o.c === c; }).map(function (o) { return "Quotation PDF: " + o.f.name + (o.doc ? " (added behind this page)" : " (could not be added – send it separately)"); }).join("\n");
+        var body = doc.splitTextToSize("What has to be done: " + (c.note || "") + (j.desc ? "\nProblem: " + j.desc : "") + (qn ? "\n" + qn : ""), W - 2 * M - 6);
+        var h = 22 + body.length * 4.6 + Math.ceil(pics.length / 3) * 52;
         if (y + h > 282) { doc.addPage(); y = 16; }
         doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.3); doc.roundedRect(M, y, W - 2 * M, h, 2, 2, "S");
         doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(30, 30, 30); doc.text((i + 1) + ". " + (j.title || ""), M + 3, y + 7);
@@ -1152,7 +1209,7 @@
         doc.text((j.no || "") + " · " + placeLabel(j) + (j.area ? " · " + j.area : "") + " · " + (c.forWhat || "") + " · asked by " + (c.by || "") + (j.prio === "urgent" ? " · URGENT" : ""), M + 3, y + 13);
         doc.setFontSize(9.5); doc.text(body, M + 3, y + 19);
         var py = y + 21 + body.length * 4.6;
-        pics.forEach(function (d, k) { try { var pp = doc.getImageProperties(d), bw = (W - 2 * M - 12) / 3, r = Math.min(bw / pp.width, 46 / pp.height); doc.addImage(d, "JPEG", M + 3 + k * (bw + 3), py, pp.width * r, pp.height * r); } catch (er) {} });
+        pics.forEach(function (d, k) { try { var pp = doc.getImageProperties(d), bw = (W - 2 * M - 12) / 3, r = Math.min(bw / pp.width, 46 / pp.height); doc.addImage(d, "JPEG", M + 3 + (k % 3) * (bw + 3), py + Math.floor(k / 3) * 50, pp.width * r, pp.height * r); } catch (er) {} });
         y += h + 4;
       });
       if (y + 36 > 285) { doc.addPage(); y = 20; } else y += 8;
@@ -1162,7 +1219,7 @@
       if (user().signature) { try { doc.addImage(user().signature, "PNG", W / 2 + 6, y + 2, 40, 15); } catch (er) {} }
       EZPdf.coStamp(doc, W / 2 + 62, y + 9, 24);
       doc.line(W / 2 + 6, y + 18, W - M, y + 18); doc.text(user().name || "", W / 2 + 6, y + 23);
-      return { blob: doc.output("blob"), name: "Maintenance approval request " + A.today() + ".pdf", title: "Maintenance approval request" };
+      return { doc: doc, blob: doc.output("blob"), name: "Maintenance approval request " + A.today() + ".pdf", title: "Maintenance approval request" };
     });
   }
   function reportSheet() {
@@ -1318,6 +1375,11 @@
     if (t.hasAttribute("data-mt-tab")) { T.tab = t.getAttribute("data-mt-tab"); if (location.hash !== "#/mt") location.hash = "#/mt"; else A.route(); return; }
     var a = t.getAttribute("data-mt"), j = job(t.getAttribute("data-id"));
     if (a === "ph-x") { T.ph.splice(Number(t.getAttribute("data-i")), 1); phDraw(); return; }
+    if (a === "q-open") {
+      var qx = (t.getAttribute("data-k") === "pay" ? T.pays : T.costs).filter(function (x) { return x.id === t.getAttribute("data-id"); })[0], qf = qx && (qx.files || [])[Number(t.getAttribute("data-i"))];
+      if (qf) window.EZLeave.files.open(qf, "mtfiles");
+      return;
+    }
     if (a === "qph-x") { T.qph.splice(Number(t.getAttribute("data-i")), 1); qDraw(); return; }
     if (a === "xlsx") return xlsx();
     if (a === "report") return reportSheet();
@@ -1361,8 +1423,12 @@
     if (t.matches && t.matches("[data-mt-inc]")) { T.payInc = t.checked; A.route(); return; }
     if (t.name === "place" && t.closest && (t.closest("#mt-form") || t.closest("#mt-pform"))) { var o = document.querySelector("[data-mt-other]"); if (o) o.hidden = t.value !== "other"; return; }
     if (t.hasAttribute && t.hasAttribute("data-mt-qfile") && t.files && t.files.length) {
-      if (T.qph.length >= 2) { A.toast("Up to 2 photos"); t.value = ""; return; }
-      A.compressImage(t.files[0], 1000, 200000).then(function (d) { T.qph.push(d); qDraw(); }).catch(function (x) { A.toast(x.message); });
+      var qfs = Array.prototype.slice.call(t.files), qroom = MAXQ - T.qph.length, qlist = T.qph;
+      if (qfs.length > qroom) A.toast("Up to " + MAXQ + " photos / PDFs");
+      qfs.slice(0, Math.max(0, qroom)).reduce(function (ch, f) {
+        return ch.then(function () { return window.EZLeave.files.isPdf(f) ? window.EZLeave.files.read(f) : A.compressImage(f, 1000, 200000); })
+          .then(function (d) { if (T.qph === qlist && qlist.length < MAXQ) { qlist.push(d); qDraw(); } }).catch(function (x) { A.toast(x.message, 5000); });
+      }, Promise.resolve());
       t.value = ""; return;
     }
     if (!t.hasAttribute || !t.hasAttribute("data-mt-file") || !t.files || !t.files.length) return;
@@ -1521,7 +1587,7 @@
     return (T.pays || []).filter(function (x) { return (x.date || "").indexOf(period) === 0 && Number(x.amount) > 0; }).map(function (x) {
       return { ref: x.jobNo || "", date: x.date, paidOn: x.date, kind: "Facility maintenance", category: "Facility maintenance" + (x.service ? " (service)" : ""), who: x.paidTo || "", plate: "",
         place: x.placeName || "", desc: (x.title || "") + (x.placeName ? " · " + x.placeName : ""), method: (x.method || "") + (x.ref ? " · " + x.ref : ""), approvedBy: "Owner", paidBy: x.by || "",
-        receipts: (x.photos || []).length, confirmed: "", status: "paid", amount: Number(x.amount) || 0, paid: true, wh: x.place || "" };
+        receipts: (x.photos || []).length + (x.files || []).length, confirmed: "", status: "paid", amount: Number(x.amount) || 0, paid: true, wh: x.place || "" };
     });
   }
   window.EZMaint = { counts: function () { return counts(); }, paidRows: paidRows,
