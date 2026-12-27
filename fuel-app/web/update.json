@@ -1,5 +1,5 @@
 {
- "version": "12.0-582dce88",
+ "version": "12.0-e0dcc7eb",
  "files": {
   "ai.js": "1ebae3f6ff33090dc47299ceb64a83be1399ee9cc25136c0d5ff2a55e42fa547",
   "app.css": "2e3dedf11e446a635e944cdbbcb73cf1c334a130ba03a4ea9aecd224a7bd55f3",
@@ -32,7 +32,7 @@
   "img/proposal/logo.jpg": "d2d45101f8f09cebc8a23ecce8945ca1d16bd9fe083aaca5ce8d0a630996808f",
   "img/proposal/qr.jpg": "8e09ce1c9668e3b95c51a1e6ef2ddd8a339547c10383d396f28840842c4e0735",
   "img/proposal/watermark.jpg": "354ded8ab485d3e63a9ac496a1a4f69a5830b804321c1297ef0e4c17e5a12b47",
-  "incident.js": "b1f39dd382bf782fded8f9b6261edc719304e5d0f91b8352601b767e349a0199",
+  "incident.js": "30d306fa491f662c162c4f0823a0a539a9d91e71da3eb59a2a9a2a28e0a81fae",
   "index.html": "2607b51f05e6898bcce45ea4c7cea8b400742a4afde79d393eedf90a3246be10",
   "inventory.js": "c8bad3f8e85e423cd38fcd0b7f076e044e73216cfa056bc9faa6af84edec9141",
   "joborders.js": "d64bf7ec7a084a1f796d9b7ba310cd9ee37b46e41c7177faca21cf58800b8bfc",
@@ -53,7 +53,7 @@
   "schedule.js": "74649cf5b49f9e1d21d4d15c54d1f1bc8289f582a6affa5a990b5681dc224148",
   "stockcount.js": "d9361ceb6d645d4978704cf92e23fa102f59e9a71a5b21bf37bb1b4ad5b6f7a7",
   "store.js": "56ead129130e82c7f0fd66b1363bfc58fc3fe375ce5bf6aae681751e9961e5ef",
-  "sw.js": "9271e74f044bf7caaf57f06d498a49b5b974066d082ce30752c539fd10dc8414",
+  "sw.js": "333de6df712b0ada5578518f69c42dbf930c7ce773d8d61598ba9a1a2c0c1a94",
   "tasks.js": "d9d4ff2b704ec74c00edd690b1ebba0ddbc2489c93c8767add4e3f3cc27119f3",
   "transfer.js": "68f4538cc63af44025028d8115362903102c0b4501ddf62c98426283d4f36869",
   "vehicles.js": "076f93091fe8f224090ffaf30f10448c93cd9f9519685df52492699e0aa3db63",

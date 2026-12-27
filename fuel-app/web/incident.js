@@ -262,11 +262,14 @@
     var y = I.list.filter(function (z) { return z.signUid; }).sort(function (a, c) { return c.at - a.at; })[0];
     return (y && signers({ uid: uid }).filter(function (u) { return u.uid === y.signUid; })[0]) || null;
   }
+  function signOpts(x) {
+    var l = signers(x), gone = x.signUid && !l.some(function (u) { return u.uid === x.signUid; });
+    return '<option value="">Nobody chosen</option>' + (gone ? '<option value="' + e(x.signUid) + '" selected>' + e(x.signName) + "</option>" : "") +
+      l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.signUid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("");
+  }
   function signCard(x) {
     if (!A.canApprove() && !canClose(x) || x.uid === me().uid) return x.signName ? '<div class="card" style="margin-top:12px"><div class="kv">' + kv("Closing signature", x.signName) + "</div></div>" : "";
-    var l = signers(x), gone = x.signUid && !l.some(function (u) { return u.uid === x.signUid; });
-    return '<div class="card" style="margin-top:12px"><div class="field" style="margin:0"><label for="in-sign">✍️ Closing signature on the report</label><select id="in-sign" data-nosearch data-in-sign="' + e(x.id) + '"' + (x.status === "open" ? "" : " disabled") + '><option value="">Nobody chosen</option>' +
-      (gone ? '<option value="' + e(x.signUid) + '" selected>' + e(x.signName) + "</option>" : "") + l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.signUid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") +
+    return '<div class="card" style="margin-top:12px"><div class="field" style="margin:0"><label for="in-sign">✍️ Closing signature on the report</label><select id="in-sign" data-nosearch data-in-sign="' + e(x.id) + '"' + (x.status === "open" ? "" : " disabled") + ">" + signOpts(x) +
       '</select><span class="hint">' + (x.status === "open" ? "The name goes under the signature line, with the company stamp. They sign the printed paper with a pen. The next report starts with the same person." : "Open the report again to change it.") + "</span></div></div>";
   }
   function setSign(id, uid) {
@@ -386,12 +389,13 @@
   function closeRep(x) {
     var td = todos(x);
     form("✅ Close " + e(x.no), (td.length ? '<div class="banner warn" style="display:block;margin:0"><b>Not finished yet:</b><ul style="margin:6px 0 0;padding-inline-start:18px">' + td.map(function (o) { return "<li>" + e(o[0]) + "</li>"; }).join("") + '</ul></div><label class="po-rq"><input type="checkbox" name="sure"><span><b>Close it anyway</b></span></label>' : "") +
-      area("note", "Closing note" + (td.length ? "" : " (optional)"), "", "") + L().sign.html("report"), "Close and sign", function (f, b) {
+      area("note", "Closing note" + (td.length ? "" : " (optional)"), "", "") + '<div class="field"><label for="in-csign">Approved by (name on the report)</label><select id="in-csign" name="csign" data-nosearch>' + signOpts(x) + '</select><span class="hint">For example your manager. They sign the printed paper with a pen, beside your own signature.</span></div>' + L().sign.html("report"), "Close and sign", function (f, b) {
       var n = f.note.value.trim(), s = f.__sig();
       if (td.length && !f.sure.checked) throw new Error("Finish the open points first, or tick “Close it anyway”.");
       if (td.length && !n) throw new Error("Write why it is closed with open points.");
       if (!s) throw new Error("Please sign first.");
-      return change(x, { status: "closed", closedBy: me().name || "", closedByUid: me().uid, closedAt: now(), closedSig: s, closeNote: n }, hist("Closed and signed", n), b);
+      var su = f.csign.value, sp = su === (x.signUid || "") ? null : userOf(su);
+      return change(x, { signUid: su, signName: su === (x.signUid || "") ? x.signName || "" : sp ? sp.name || "" : "", status: "closed", closedBy: me().name || "", closedByUid: me().uid, closedAt: now(), closedSig: s, closeNote: n }, hist("Closed and signed", n), b);
     }, function (f, box) { f.__sig = L().sign.wire(box); }, function () {
       A.toast("✅ Report closed");
       step(x, "report closed ✅");
