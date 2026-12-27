@@ -12,6 +12,21 @@
     approved: ["Ready", "ok"], released: ["Finished", "ok"], declined: ["Not accepted", "bad"], cancelled: ["Cancelled", "off"] };
 
   function e(s) { return A.esc(s); }
+  // 8.9.202 corporate look: line icons (no emoji) for the customer pages
+  var IC = {
+    wh: '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/>', out: '<path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/>',
+    "in": '<path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/>', dl: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/>', ref: '<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/>',
+    truck: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8z"/><circle cx="6.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/>', pin: '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    doc: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', go: '<path d="m9 6 6 6-6 6"/>'
+  };
+  function ic(k) { return '<svg class="pi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + "</svg>"; }
+  function clock() { return new Date(P.d.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+  /** page heading: title, one line under it, buttons on the right */
+  function head(t, sub, right) { return '<header class="ph"><div><h1>' + t + "</h1>" + (sub ? "<p>" + sub + "</p>" : "") + "</div>" + (right ? '<div class="ph-r">' + right + "</div>" : "") + "</header>"; }
+  function sec(t, right) { return '<div class="ps"><h2>' + t + "</h2>" + (right || "") + "</div>"; }
+  function all(h) { return '<a href="' + h + '">See all' + ic("go") + "</a>"; }
+  /** one table: heading row + rows on a PC, compact rows on a phone. cols = [[title, class]] */
+  function grid(cols, rows, cls) { return '<div class="pt ' + (cls || "") + '"><div class="pr hd" aria-hidden="true">' + cols.map(function (c) { return '<span class="' + (c[1] || "") + '">' + c[0] + "</span>"; }).join("") + "</div>" + rows.join("") + "</div>"; }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
   function n0(x) { return (Math.round((Number(x) || 0) * 100) / 100).toLocaleString("en-US"); }
   function pk(k) { return (A.P.PKG && A.P.PKG[k]) || k || ""; }
@@ -68,6 +83,7 @@
     render();
   }
   function stop() {
+    document.documentElement.classList.remove("cust");
     clearInterval(P.timer);
     Object.assign(P, { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, notes: {}, ph: {}, timer: null });
   }
@@ -80,9 +96,10 @@
     var main = document.getElementById("main"), top = document.getElementById("topbar"), nav = document.getElementById("nav"), d = P.d;
     var h = (location.hash || "#/home").slice(2).split("/"), pg = h[0] || "home";
     document.getElementById("demo").hidden = true;
+    document.documentElement.classList.add("cust");
     top.hidden = false;
-    top.innerHTML = '<img class="logo" src="img/logo.png" alt="' + e(A.C.companyName || "") + '"><div class="title"><b data-notr>' + e(d ? d.co.name : A.C.companyName || "") + "</b><span data-notr>" + e(d ? d.me.name : "") + "</span></div>" +
-      (d ? '<button type="button" class="bell po-ref" data-po="reload" aria-label="Refresh">↻</button>' : "");
+    top.innerHTML = '<img class="logo" src="img/logo.png" alt="' + e(A.C.companyName || "") + '"><div class="title"><b data-notr>' + e(d ? d.co.name : A.C.companyName || "") + "</b><span><span>Customer Portal</span>" + (d ? ' · <span data-notr>' + e(d.me.name) + "</span>" : "") + "</span></div>" +
+      (d ? '<button type="button" class="po-ref" data-po="reload" aria-label="Refresh" title="Refresh">' + ic("ref") + "</button>" : "");
     if (!d) {
       nav.hidden = true;
       main.innerHTML = P.err ? '<div class="card empty"><b>' + e(P.err) + '</b><div class="btn-row" style="justify-content:center;margin-top:14px"><button class="btn primary" data-po="reload">Try again</button><button class="btn" data-act="signout">Sign out</button></div></div>'
@@ -108,6 +125,7 @@
   }
   function after() {
     if (P.f && document.getElementById("po-bar")) sync();
+    if (window.EZ_I18N && EZ_I18N.lang === "ar") document.querySelectorAll("#main input[placeholder]").forEach(function (i) { i.placeholder = EZ_I18N.tr(i.placeholder); });
     document.querySelectorAll("img[data-po-ph]:not([src])").forEach(function (im) {
       var k = im.getAttribute("data-po-ph"), nid = im.getAttribute("data-n");
       if (P.ph[k]) { im.src = P.ph[k]; return; }
@@ -118,27 +136,33 @@
   // ------------------------------------------------------------------ home
 
   function viewHome() {
-    var d = P.d, st = d.stock, op = d.orders.filter(openO), h = '<div class="po-hero"><span>Your goods with us</span>';
+    var d = P.d, st = d.stock, op = d.orders.filter(openO), by = {}, cbm = 0, v = vol(), h, k = [];
+    st.forEach(function (s) { cbm += s.cbm || 0; var b = by[s.wh] = by[s.wh] || { c: 0, l: [] }; b.c += s.cbm || 0; b.l.push(s); });
+    if (can("stock")) k = [["Total quantity", totQ(st), "packages"]].concat(v ? [["Volume", n3(cbm), "CBM"]] : [], [["Items in stock", n0(st.length), "different items"], ["Warehouses", n0(Object.keys(by).length), "holding your goods"]]);
+    if (can("order")) k.push(["Open orders", n0(op.length), "in progress"]);
+    h = '<section class="po-hero"><div class="ph-t"><div><small>Overview</small><h1 data-notr>' + e(d.co.name) + "</h1><p>Position as of <span data-notr>" + e(A.fmtDate(d.today) + " · " + clock()) + "</span></p></div>" +
+      (can("order") ? '<div class="po-acts"><a class="out" href="#/order/new/out">' + ic("out") + '<b>Order goods out</b></a><a class="in" href="#/order/new/in">' + ic("in") + "<b>Send goods to us</b></a></div>" : "") + "</div>" +
+      (k.length ? '<div class="po-kpi k' + k.length + '">' + k.map(function (x) { return "<div><span>" + x[0] + "</span><b data-notr>" + x[1] + "</b><small>" + x[2] + "</small></div>"; }).join("") + "</div>" : "") + "</section>";
+    h += '<div class="po-cols"><div>';
     if (can("stock")) {
-      var cbm = 0, by = {};
-      st.forEach(function (s) { cbm += s.cbm || 0; var b = by[s.wh] = by[s.wh] || { c: 0, l: [] }; b.c += s.cbm || 0; b.l.push(s); });
-      h += (vol() ? "<b>" + n3(cbm) + " <small>CBM</small></b><p><span>Total quantity</span> <strong>" + totQ(st) + "</strong></p>" : "<b>" + totQ(st) + " <small>Total quantity</small></b>") + "<p>" + A.plural(st.length, "item") + " · " + A.plural(Object.keys(by).length, "warehouse") + "</p></div>";
-      h += '<div class="po-whs">' + Object.keys(by).map(function (w) {
-        return '<button type="button" data-po="wh-go" data-v="' + e(w) + '"><i>🏢</i><span><b>' + e(whName(w)) + "</b><small>" + A.plural(by[w].l.length, "item") + "</small></span><strong>" + totQ(by[w].l) + "<small> " + (vol() ? "· " + n3(by[w].c) + " CBM" : "Qty") + "</small></strong></button>";
-      }).join("") + "</div>";
-    } else h += "<b>" + e(d.co.name) + "</b></div>";
-    if (can("order")) h += '<div class="po-acts"><a class="out" href="#/order/new/out"><i>📤</i><b>Order goods out</b><span>Choose from your stock</span></a><a class="in" href="#/order/new/in"><i>📥</i><b>Send goods to us</b><span>Tell us what is coming</span></a></div>';
-    if (op.length) h += '<div class="section-title"><h2>Open orders</h2><a href="#/orders">See all</a></div>' + op.slice(0, 5).map(orderRow).join("");
-    if (can("notes")) h += '<div class="section-title"><h2>Latest IN and OUT</h2><a href="#/moves">See all</a></div>' + (d.notes.length ? '<div class="card flush list">' + d.notes.slice(0, 5).map(noteRow).join("") + "</div>" : '<div class="card empty"><b>Nothing yet</b></div>');
+      var ws = Object.keys(by);
+      h += sec("Stock by warehouse", all("#/stock")) + (ws.length ? '<div class="po-whs">' + ws.map(function (w) {
+        var p = cbm > 0 ? Math.round(by[w].c / cbm * 100) : 0;
+        return '<button type="button" data-po="wh-go" data-v="' + e(w) + '">' + ic("wh") + "<span><b data-notr>" + e(whName(w)) + "</b><small>" + A.plural(by[w].l.length, "item") + "</small></span><strong data-notr>" + totQ(by[w].l) + (v ? "<small>" + n3(by[w].c) + " CBM</small>" : "") + '</strong>' + (v ? '<i class="bar"><i style="width:' + Math.max(2, p) + '%"></i></i>' : "") + "</button>";
+      }).join("") + "</div>" : empty("No goods in stock now"));
+    }
+    if (can("notes")) h += sec("Latest IN and OUT", all("#/moves")) + (d.notes.length ? noteGrid(d.notes.slice(0, 6)) : empty("Nothing yet"));
+    h += "</div><div>";
+    if (can("order")) h += sec("Open orders", all("#/orders")) + (op.length ? op.slice(0, 5).map(orderRow).join("") : empty("No open orders"));
     if (can("stock") && can("expiry")) {
       var ex = st.filter(function (s) { return s.exp && days(s.exp) <= 30; });
-      if (ex.length) h += '<div class="section-title"><h2>Expired or expiring within 30 days</h2></div><div class="card flush list">' + ex.slice(0, 8).map(function (s) {
-        return '<div class="item"><div class="grow"><b data-notr>' + e(s.desc) + '</b><div class="sub" style="margin:2px 0 0"><span data-notr>' + e(whName(s.wh)) + "</span> " + expChip(s.exp) + "</div></div><b>" + q2(s.small, s.per) + "</b></div>";
+      if (ex.length) h += sec("Expired or expiring within 30 days") + '<div class="card flush list">' + ex.slice(0, 8).map(function (s) {
+        return '<div class="item"><div class="grow"><b data-notr>' + e(s.desc) + '</b><div class="po-sub"><span data-notr>' + e(whName(s.wh)) + "</span>" + expChip(s.exp) + '</div></div><b data-notr>' + q2(s.small, s.per) + "</b></div>";
       }).join("") + "</div>";
     }
-    return h;
+    return h + "</div></div>";
   }
-
+  function empty(t) { return '<div class="po-empty">' + t + "</div>"; }
   // ------------------------------------------------------------------ stock
 
   function match(s, q) { q = String(q || "").toLowerCase().trim(); if (!q) return true; var t = [s.desc, s.sku, whName(s.wh)].join(" ").toLowerCase(); return q.split(/\s+/).every(function (w) { return t.indexOf(w) >= 0; }); }
@@ -151,25 +175,24 @@
   }
   function stockList() { return P.d.stock.filter(function (s) { return (P.wh === "all" || s.wh === P.wh) && match(s, P.q); }); }
   function stockCards() {
-    var l = stockList(), last = "", h = "";
-    if (!l.length) return '<div class="card empty"><b>' + (P.d.stock.length ? "Nothing found" : "No goods in stock now") + "</b></div>";
-    l.slice().sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || a.desc.localeCompare(b.desc) || (a.exp || "9").localeCompare(b.exp || "9"); }).forEach(function (s) {
-      if (s.wh !== last) {
-        if (last) h += "</div>";
-        var t = l.filter(function (x) { return x.wh === s.wh; });
-        h += '<div class="po-wt"><b data-notr>🏢 ' + e(whName(s.wh)) + "</b><span>" + A.plural(t.length, "item") + " · " + totQ(t) + " Qty" + (vol() ? " · " + n3(A.sum(t, function (x) { return x.cbm; })) + " CBM" : "") + '</span></div><div class="card flush list">'; last = s.wh;
-      }
-      h += '<div class="item po-it"><div class="grow"><b data-notr>' + e(s.desc) + "</b><div class=\"po-sub\">" + (s.sku ? '<span data-notr>📋 ' + e(s.sku) + "</span>" : "") + "<span>" + e(pk(s.pkg)) + (s.per > 1 ? " × " + s.per : "") + "</span>" +
-        (s.first ? "<span>In since " + e(A.fmtDate(s.first)) + "</span>" : "") + expChip(s.exp) + (s.locs && s.locs.length ? '<span data-notr>📍 ' + e(s.locs.join(", ")) + "</span>" : "") + "</div></div>" +
-        '<div class="po-q"><b>' + q2(s.small, s.per) + "</b>" + (vol() ? "<small>" + n3(s.cbm) + " CBM</small>" : "") + (s.held > 0 ? "<em>" + q2(s.held, s.per) + " in open orders</em>" : "") + "</div></div>";
+    var l = stockList(), ex = can("expiry"), lc = can("loc"), v = vol(), h = "";
+    if (!l.length) return empty(P.d.stock.length ? "Nothing found" : "No goods in stock now");
+    l = l.slice().sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || a.desc.localeCompare(b.desc) || (a.exp || "9").localeCompare(b.exp || "9"); });
+    var cols = [["Item", "a"], ["Package"], ["In store since"]].concat(ex ? [["Expiry"]] : [], lc ? [["Location"]] : [], [["Quantity", "r"]], v ? [["CBM", "r c"]] : []);
+    P.d.whs.forEach(function (w) {
+      var t = l.filter(function (x) { return x.wh === w.id; });
+      if (!t.length) return;
+      h += '<div class="po-wt"><b data-notr>' + ic("wh") + e(w.name) + "</b><span>" + A.plural(t.length, "item") + " · " + totQ(t) + " Qty" + (v ? " · " + n3(A.sum(t, function (x) { return x.cbm; })) + " CBM" : "") + "</span></div>" + grid(cols, t.map(function (s) {
+        return '<div class="pr po-it"><span class="a"><b data-notr>' + e(s.desc) + "</b>" + (s.sku ? "<small data-notr>" + e(s.sku) + "</small>" : "") + "</span><span>" + e(pk(s.pkg)) + (s.per > 1 ? " × " + s.per : "") + '</span><span class="' + (s.first ? "" : "nil") + '">' + (s.first ? '<i class="lb">Since</i> ' + e(A.fmtDate(s.first)) : "—") + "</span>" +
+          (ex ? "<span" + (s.exp ? "" : ' class="nil"') + ">" + (expChip(s.exp) || "—") + "</span>" : "") + (lc ? '<span data-notr class="' + ((s.locs || []).length ? "" : "nil") + '">' + e((s.locs || []).join(", ") || "—") + "</span>" : "") +
+          '<span class="r q"><b data-notr>' + q2(s.small, s.per) + "</b>" + (s.held > 0 ? "<em>" + q2(s.held, s.per) + " in open orders</em>" : "") + "</span>" + (v ? '<span class="r c" data-notr>' + n3(s.cbm) + '<i class="lb"> CBM</i></span>' : "") + "</div>";
+      }), "n" + cols.length + (v ? " v" : ""));
     });
-    return h + "</div>";
+    return h;
   }
   function viewStock() {
-    return '<div class="spread"><h1>Stock</h1><div class="row" style="gap:8px"><button class="btn small" data-po="st-pdf">⬇ PDF</button><button class="btn small" data-po="st-xls">⬇ Excel</button></div></div>' +
-      '<p class="sub">Your goods in our warehouses now · updated ' + e(new Date(P.d.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) + "</p>" + whChips("wh", P.wh, true) +
-      '<input type="search" class="po-search" id="po-q" placeholder="Search item or code" value="' + e(P.q) + '"><div id="po-list">' + stockCards() + "</div>" +
-      (can("order") && P.d.stock.length ? '<a class="btn primary block big" style="margin-top:14px" href="#/order/new/out">📤 Order goods out</a>' : "");
+    return head("Stock", '<span>Your goods in our warehouses now</span> · <span>updated</span> <span data-notr>' + e(clock()) + "</span>", '<button class="btn small" data-po="st-pdf">' + ic("dl") + 'PDF</button><button class="btn small" data-po="st-xls">' + ic("dl") + "Excel</button>" + (can("order") && P.d.stock.length ? '<a class="btn small primary" href="#/order/new/out">' + ic("out") + "Order goods out</a>" : "")) +
+      '<div class="po-tools"><input type="search" class="po-search" id="po-q" placeholder="Search item or code" value="' + e(P.q) + '">' + whChips("wh", P.wh, true) + '</div><div id="po-list">' + stockCards() + "</div>";
   }
   function stockFile(kind) {
     var l = stockList(), ex = can("expiry"), lc = can("loc"), t = A.today(), name = "Stock " + P.d.co.name + " " + t;
@@ -195,22 +218,21 @@
   // ------------------------------------------------------------------ IN / OUT notes
 
   function noteRow(m) {
-    return '<a class="item po-mv ' + m.type + '" href="#/move/' + e(m.id) + '"><span class="po-io">' + (m.type === "in" ? "IN" : "OUT") + '</span><div class="grow"><b data-notr>' + e(m.no) + '</b><div class="sub" style="margin:2px 0 0">' + e(A.fmtDate(m.date)) + ' · <span data-notr>' + e(whName(m.wh)) + "</span>" +
-      (m.dmg ? " · ⚠ " + m.dmg + " damaged" : "") + (m.wait ? " · <em>being checked</em>" : "") + '</div></div><div class="po-q"><b>' + n0(m.qty) + (m.loose ? " + " + m.loose + " pcs" : "") + "</b>" + (vol() ? "<small>" + n3(m.cbm) + " CBM</small>" : "") + "</div></a>";
+    return '<a class="pr po-mv ' + m.type + '" href="#/move/' + e(m.id) + '"><span class="t"><i class="po-io">' + (m.type === "in" ? "IN" : "OUT") + '</i></span><span class="a"><b data-notr>' + e(m.no) + "</b>" + (m.dmg ? '<small class="bad">' + m.dmg + " damaged</small>" : "") + (m.wait ? "<small><em>being checked</em></small>" : "") + "</span><span>" + e(A.fmtDate(m.date)) + "</span><span data-notr>" + e(whName(m.wh)) + '</span><span class="r q"><b data-notr>' + n0(m.qty) + (m.loose ? " + " + m.loose + " pcs" : "") + "</b></span>" + (vol() ? '<span class="r c" data-notr>' + n3(m.cbm) + '<i class="lb"> CBM</i></span>' : "") + "</a>";
   }
+  function noteGrid(l) { return grid([["Type", "t"], ["Note number", "a"], ["Date"], ["Warehouse"], ["Quantity", "r"]].concat(vol() ? [["CBM", "r c"]] : []), l.map(noteRow), "mv" + (vol() ? " v" : "")); }
   function mvList() {
     var q = P.mq.toLowerCase().trim();
     return P.d.notes.filter(function (m) { return (P.mt === "all" || m.type === P.mt) && (P.wh === "all" || m.wh === P.wh) && (!q || (m.no + " " + m.date + " " + A.fmtDate(m.date)).toLowerCase().indexOf(q) >= 0); });
   }
   function mvCards() {
-    var l = mvList(), last = "", h = "";
-    if (!l.length) return '<div class="card empty"><b>Nothing found</b></div>';
-    l.forEach(function (m) { var k = m.date.slice(0, 7); if (k !== last) { h += (last ? "</div>" : "") + '<div class="po-wt"><b>' + e(A.monthLabel(k)) + '</b></div><div class="card flush list">'; last = k; } h += noteRow(m); });
-    return h + "</div>";
+    var l = mvList(), by = {}, ks = [];
+    if (!l.length) return empty("Nothing found");
+    l.forEach(function (m) { var k = m.date.slice(0, 7); if (!by[k]) { by[k] = []; ks.push(k); } by[k].push(m); });
+    return ks.map(function (k) { return '<div class="po-wt"><b>' + e(A.monthLabel(k)) + "</b></div>" + noteGrid(by[k]); }).join("");
   }
   function viewMoves() {
-    return '<h1>IN / OUT</h1><p class="sub">Goods we received from you and goods that left.</p><div class="chips po-chips">' + [["all", "All"], ["in", "▼ IN"], ["out", "▲ OUT"]].map(function (x) { return '<button type="button" class="chip' + (P.mt === x[0] ? " on" : "") + '" data-po="mt" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
-      '<input type="search" class="po-search" id="po-mq" placeholder="Search note number or date" value="' + e(P.mq) + '"><div id="po-list">' + mvCards() + "</div>";
+    return head("IN / OUT", "Goods we received from you and goods that left.") + '<div class="po-tools"><input type="search" class="po-search" id="po-mq" placeholder="Search note number or date" value="' + e(P.mq) + '"><div class="chips po-chips">' + [["all", "All"], ["in", "IN"], ["out", "OUT"]].map(function (x) { return '<button type="button" class="chip' + (P.mt === x[0] ? " on" : "") + '" data-po="mt" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + '</div></div><div id="po-list">' + mvCards() + "</div>";
   }
   function viewMove(id) {
     var m = P.notes[id];
@@ -219,15 +241,15 @@
       return back("#/moves", "IN / OUT") + '<div class="spinner" aria-label="Loading"></div>';
     }
     var kv = function (k, v) { return v ? "<div><span>" + k + "</span><b data-notr>" + e(v) + "</b></div>" : ""; }, ex = m.items.some(function (i) { return i.exp; }), lc = m.items.some(function (i) { return i.loc; });
-    return back("#/moves", "IN / OUT") + '<div class="spread"><h1 data-notr>' + e(m.no) + '</h1><span class="po-io big ' + m.type + '">' + (m.type === "in" ? "▼ IN" : "▲ OUT") + "</span></div>" +
+    return back("#/moves", "IN / OUT") + '<div class="spread"><h1 data-notr>' + e(m.no) + '</h1><span class="po-io big ' + m.type + '">' + (m.type === "in" ? "IN" : "OUT") + "</span></div>" +
       (m.wait ? '<div class="banner info">We are still checking this note. The quantities can change until it is finished.</div>' : "") +
       '<div class="card"><div class="kv">' + kv("Date", A.fmtDate(m.date) + (m.time ? " · " + m.time : "")) + kv("Warehouse", whName(m.wh)) + kv("Quantity", n0(m.qty) + (m.loose ? " + " + m.loose + " pcs" : "")) + (vol() ? kv("CBM", n3(m.cbm)) : "") + kv("Your reference", m.ref) + kv("Vehicle", m.vehicle) + kv("Container", m.container) + kv("Driver", m.driver) + kv(m.type === "in" ? "Delivered by" : "Received by", m.receiver) + "</div></div>" +
       '<div class="card flush table-wrap" style="margin-top:12px"><table><thead><tr><th>Item</th><th>Package</th><th class="r">Quantity</th>' + (vol() ? '<th class="r">CBM</th>' : "") + (ex ? "<th>Expiry</th>" : "") + (lc ? "<th>Location</th>" : "") + "</tr></thead><tbody>" + m.items.map(function (i) {
-        return '<tr><td data-notr style="white-space:normal;min-width:130px"><b>' + e(i.desc) + "</b>" + (i.sku ? '<div class="sub" style="margin:0">' + e(i.sku) + "</div>" : "") + (i.dmg ? '<div class="po-exp bad">⚠ ' + (i.dmgQty || "") + " damaged " + e(i.dmgType) + "</div>" : "") + "</td><td>" + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + '</td><td class="r"><b>' + qs(i) + '</b></td>' + (vol() ? '<td class="r">' + n3(i.cbm) + "</td>" : "") +
+        return '<tr><td data-notr style="white-space:normal;min-width:130px"><b>' + e(i.desc) + "</b>" + (i.sku ? '<div class="sub" style="margin:0">' + e(i.sku) + "</div>" : "") + (i.dmg ? '<div class="po-exp bad">' + (i.dmgQty || "") + " damaged " + e(i.dmgType) + "</div>" : "") + "</td><td>" + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + '</td><td class="r"><b>' + qs(i) + '</b></td>' + (vol() ? '<td class="r">' + n3(i.cbm) + "</td>" : "") +
           (ex ? "<td>" + (i.exp ? e(A.fmtDate(i.exp)) : "—") + "</td>" : "") + (lc ? "<td data-notr>" + e(i.loc || "—") + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div>" +
-      (m.photos.length ? '<div class="section-title"><h2>Photos</h2></div><div class="wh-photos view">' + m.photos.map(function (p) { return '<div class="wh-ph"><img alt="Photo" data-n="' + e(m.id) + '" data-po-ph="' + e(p) + '" data-po="photo" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") +
-      '<div class="btn-row" style="margin-top:14px"><button class="btn primary" data-po="mv-pdf" data-v="' + e(m.id) + '">⬇ PDF</button></div>';
+      (m.photos.length ? sec("Photos") + '<div class="wh-photos view">' + m.photos.map(function (p) { return '<div class="wh-ph"><img alt="Photo" data-n="' + e(m.id) + '" data-po-ph="' + e(p) + '" data-po="photo" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") +
+      '<div class="btn-row" style="margin-top:14px"><button class="btn primary" data-po="mv-pdf" data-v="' + e(m.id) + '">' + ic("dl") + "PDF</button></div>";
   }
   function notePdf(m) {
     var c = P.d.co, t = { qty: 0, loose: 0, cbm: 0, sqm: 0, lines: m.items.length, dmgQty: m.dmg };
@@ -240,14 +262,15 @@
   // ------------------------------------------------------------------ orders
 
   function orderRow(o) {
-    return '<a class="card po-or ' + o.type + '" href="#/order/' + e(o.id) + '"><div class="spread"><b data-notr>' + e(o.no) + "</b>" + chip(o) + '</div><p>' + (o.type === "out" ? "📤 Goods out" : "📥 Goods to us") + ' · <span data-notr>' + e(whName(o.wh)) + "</span> · " + e(dt(o, true)) + "</p><small data-notr>" +
-      e((o.job || o.items || []).slice(0, 3).map(function (i) { return qs(i) + " " + i.desc; }).join(" · ")) + ((o.items || []).length > 3 ? " +" + ((o.items || []).length - 3) : "") + "</small></a>";
+    var it = o.job || o.items || [];
+    return '<a class="card po-or ' + o.type + '" href="#/order/' + e(o.id) + '">' + ic(o.type) + '<div><div class="spread"><b data-notr>' + e(o.no) + "</b>" + chip(o) + "</div><p><span>" + (o.type === "out" ? "Goods out" : "Goods to us") + '</span> · <span data-notr>' + e(whName(o.wh)) + "</span> · " + e(dt(o, true)) + "</p><small data-notr>" +
+      e(it.slice(0, 3).map(function (i) { return qs(i) + " × " + i.desc; }).join(" · ")) + (it.length > 3 ? " +" + (it.length - 3) : "") + "</small></div></a>";
   }
   function viewOrders() {
     var op = P.d.orders.filter(openO), dn = P.d.orders.filter(function (o) { return !openO(o); });
-    return '<h1>Orders</h1><div class="po-acts"><a class="out" href="#/order/new/out"><i>📤</i><b>Order goods out</b><span>Choose from your stock</span></a><a class="in" href="#/order/new/in"><i>📥</i><b>Send goods to us</b><span>Tell us what is coming</span></a></div>' +
-      (op.length ? '<div class="section-title"><h2>Open</h2></div>' + op.map(orderRow).join("") : "") + (dn.length ? '<div class="section-title"><h2>Finished</h2></div>' + dn.map(orderRow).join("") : "") +
-      (!P.d.orders.length ? '<div class="card empty"><b>No orders yet</b></div>' : "");
+    return head("Orders", "", '<a class="btn small primary" href="#/order/new/out">' + ic("out") + 'Order goods out</a><a class="btn small" href="#/order/new/in">' + ic("in") + "Send goods to us</a>") +
+      (op.length ? sec("Open") + op.map(orderRow).join("") : "") + (dn.length ? sec("Finished") + dn.map(orderRow).join("") : "") +
+      (!P.d.orders.length ? empty("No orders yet") : "");
   }
   function viewOrder(id) {
     var o = P.d.orders.filter(function (x) { return x.id === id; })[0];
@@ -260,10 +283,10 @@
         : '<div class="po-steps">' + names.map(function (n, i) { return '<div class="' + (i < at || at === 5 ? "done" : i === at ? "on" : "") + '"><i>' + (i < at || at === 5 ? "✓" : i + 1) + "</i><span>" + n + "</span></div>"; }).join("") + "</div>") +
       (o.planDate && (o.planDate !== o.date || o.planTime !== o.time) && openO(o) ? '<div class="banner warn">New date and time from us: <b>' + e(dt(o, true)) + "</b></div>" : "") +
       '<div class="card"><div class="kv">' + kv("Type", o.type === "out" ? "Goods out" : "Goods to us") + kv("Warehouse", whName(o.wh)) + kv("Date and time", dt(o, true)) + kv("How", o.how === "deliver" ? (o.type === "out" ? "Deliver to us" : "Please collect from us") : o.type === "out" ? "We collect" : "We bring them") + kv("Address", o.address) + kv("Person", o.person) + kv("Phone", o.phone) + kv("Vehicle", o.vehicle) + kv("Your reference", o.ref) + kv("Note", o.note) + kv("Ordered by", o.byName) + kv("Received by", o.relName) + "</div></div>" +
-      '<div class="section-title"><h2>Items</h2></div>' + (ch ? '<div class="banner warn">Our office changed the quantities.</div>' : "") + '<div class="card flush list">' + o.items.map(function (i) {
+      sec("Items") + '' + (ch ? '<div class="banner warn">Our office changed the quantities.</div>' : "") + '<div class="card flush list">' + o.items.map(function (i) {
         var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || j.qty !== i.qty || (j.loose || 0) !== (i.loose || 0);
         return '<div class="item"><div class="grow"><b data-notr>' + e(i.desc) + '</b><div class="po-sub"><span>' + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + "</span>" + (can("expiry") ? expChip(i.exp) : "") + '</div></div><div class="po-q"><b>' + (df ? "<s>" + qs(i) + "</s> " : "") + (j ? qs(j) : "0") + "</b></div></div>";
-      }).join("") + "</div>" + (o.moveId && can("notes") ? '<a class="btn block" style="margin-top:12px" href="#/move/' + e(o.moveId) + '">📄 Goods note <span data-notr>' + e(o.moveNo || "") + "</span></a>" : "") +
+      }).join("") + "</div>" + (o.moveId && can("notes") ? '<a class="btn block" style="margin-top:12px" href="#/move/' + e(o.moveId) + '">' + ic("doc") + 'Goods note <span data-notr>' + e(o.moveNo || "") + "</span></a>" : "") +
       (o.status === "new" ? '<button class="btn block" style="margin-top:12px" data-po="cancel" data-v="' + e(o.id) + '">Cancel this order</button>' : openO(o) ? '<p class="sub">To change this order, please call us.</p>' : "");
   }
 
@@ -281,7 +304,7 @@
     if (!l.length) return '<div class="card empty"><b>Nothing found</b></div>';
     return '<div class="card flush list">' + l.map(function (s) {
       var c = f.sel[s.ik] || {}, no = s.dead || !(s.avail > 0);
-      return '<div class="item po-pick' + (c.qty || c.loose ? " on" : "") + (no ? " no" : "") + '" data-ik="' + e(s.ik) + '"><div class="grow"><b data-notr>' + e(s.desc) + '</b><div class="po-sub">' + (s.sku ? "<span data-notr>📋 " + e(s.sku) + "</span>" : "") + "<span>" + e(pk(s.pkg)) + (s.per > 1 ? " × " + s.per : "") + "</span>" + expChip(s.exp) + '</div><div class="po-av">' +
+      return '<div class="item po-pick' + (c.qty || c.loose ? " on" : "") + (no ? " no" : "") + '" data-ik="' + e(s.ik) + '"><div class="grow"><b data-notr>' + e(s.desc) + '</b><div class="po-sub">' + (s.sku ? "<span data-notr>" + e(s.sku) + "</span>" : "") + "<span>" + e(pk(s.pkg)) + (s.per > 1 ? " × " + s.per : "") + "</span>" + expChip(s.exp) + '</div><div class="po-av">' +
         (s.dead ? "Expired – please call us" : "<b>" + q2(s.avail, s.per) + "</b> <span>available</span>" + (s.held > 0 ? " · " + q2(s.held, s.per) + " in open orders" : "")) + "</div></div>" +
         (no ? "" : '<div class="po-step"><button type="button" data-po="dec" aria-label="Less">−</button><input type="number" inputmode="numeric" min="0" step="1" data-pq="qty" value="' + e(c.qty || "") + '" placeholder="0" aria-label="Quantity"><button type="button" data-po="inc" aria-label="More">+</button>' +
           (s.per > 1 ? '<label>+ <input type="number" inputmode="numeric" min="0" step="1" data-pq="loose" value="' + e(c.loose || "") + '" placeholder="0" aria-label="Loose pieces"> pcs</label>' : "") + '<button type="button" class="all" data-po="alls">All</button></div>') + "</div>";
@@ -302,7 +325,7 @@
       '<div class="po-sec"><i>2</i><h2>' + (out ? "Choose from your stock" : "What is coming") + "</h2></div>" +
       (out ? '<input type="search" class="po-search" id="po-fq" placeholder="Search item or code" value="' + e(f.q) + '"><div id="po-pick">' + pickRows() + "</div>" : '<div class="card stack" id="po-in">' + inRows() + '</div><button type="button" class="btn small" style="margin-top:8px" data-po="r-add">+ Add another item</button>') +
       '<div class="po-sec"><i>3</i><h2>Date and time</h2></div><div class="card"><div class="grid2">' + fl("date", "Date", "date", 'min="' + e(P.d.today) + '"') + fl("time", "Time", "time") + "</div></div>" +
-      '<div class="po-sec"><i>4</i><h2>' + (out ? "Who takes the goods" : "Who brings the goods") + '</h2></div><div class="card stack"><div class="chips">' + [["collect", out ? "🚚 We collect" : "🚚 We bring them"], ["deliver", out ? "📍 Deliver to us" : "📍 Please collect from us"]].map(function (x) { return '<button type="button" class="chip' + (v.how === x[0] ? " on" : "") + '" data-po="how" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="po-sec"><i>4</i><h2>' + (out ? "Who takes the goods" : "Who brings the goods") + '</h2></div><div class="card stack"><div class="chips">' + [["collect", out ? "We collect" : "We bring them"], ["deliver", out ? "Deliver to us" : "Please collect from us"]].map(function (x) { return '<button type="button" class="chip' + (v.how === x[0] ? " on" : "") + '" data-po="how" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<div id="po-adr"' + (v.how === "deliver" ? "" : " hidden") + ">" + fl("address", "Address", "text", 'maxlength="300"') + "</div>" + '<div class="grid2">' + fl("person", "Driver or contact person", "text", 'maxlength="80"') + fl("phone", "Phone", "tel", 'maxlength="30"') + fl("vehicle", "Vehicle number (optional)", "text", 'maxlength="40"') + fl("ref", "Your reference (optional)", "text", 'maxlength="60"') + "</div>" + fl("note", "Note (optional)", "text", 'maxlength="500"') + "</div>" +
       '<div id="po-msg" class="banner bad" hidden style="margin-top:12px"></div><div class="po-bar" id="po-bar"><div id="po-tot"></div><button class="btn primary" data-po="send">Send order</button></div>';
   }
@@ -331,13 +354,13 @@
     if (!v.date || !v.time) return bad("Choose the date and time.");
     if (v.how === "deliver" && !(v.address || "").trim()) return bad("Write the address.");
     A.sheet("<h2>" + (f.type === "out" ? "Send this order?" : "Tell us about these goods?") + '</h2><div class="kv"><div><span>Warehouse</span><b data-notr>' + e(whName(f.wh)) + "</b></div><div><span>Date and time</span><b>" + e(A.fmtDate(v.date) + " · " + v.time) + '</b></div></div><div class="list" style="margin:10px 0">' +
-      l.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.desc) + "</div><b>" + qs(x) + " " + e(pk(x.pkg)) + "</b></div>"; }).join("") + '</div><div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn primary" id="po-go">✅ Send</button></div>', function (box, close) {
+      l.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.desc) + "</div><b>" + qs(x) + " " + e(pk(x.pkg)) + "</b></div>"; }).join("") + '</div><div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn primary" id="po-go">Send</button></div>', function (box, close) {
       box.querySelector("#po-go").onclick = function () {
         var b = this; b.disabled = true; b.textContent = "Sending…";
         call("order", Object.assign({}, v, { key: f.key, type: f.type, wh: f.wh, items: l.map(function (x) { return f.type === "out" ? { ik: x.ik, qty: x.qty, loose: x.loose } : x; }) })).then(function (r) {
-          P.f = null; close(); A.toast("✅ Order " + r.no + " sent");
+          P.f = null; close(); A.toast("Order " + r.no + " sent");
           location.hash = "#/orders"; load().then(function () { location.hash = "#/order/" + r.id; });
-        }, function (x) { b.disabled = false; b.textContent = "✅ Send"; var s = box.querySelector("#po-sm"); s.hidden = false; s.textContent = x.message; load(true); });
+        }, function (x) { b.disabled = false; b.textContent = "Send"; var s = box.querySelector("#po-sm"); s.hidden = false; s.textContent = x.message; load(true); });
       };
     });
   }
@@ -351,8 +374,8 @@
   }
   function viewProfile() {
     var c = P.d.co, m = P.d.me, kv = function (k, v) { return "<div><span>" + k + "</span><b data-notr>" + e(v || "—") + "</b></div>"; }, ar = window.EZ_I18N && EZ_I18N.lang === "ar";
-    return '<h1>Profile</h1><div class="section-title"><h2>Your company</h2></div><div class="card"><div class="kv">' + kv("Company", c.name) + kv("Contact person", c.contact) + kv("Phone", c.phone) + kv("Email", c.email) + kv("CR number", c.crNo) + kv("Address", c.address) + '</div><p class="sub" style="margin:10px 0 0">Something wrong? Please tell our office.</p></div>' +
-      '<div class="section-title"><h2>Your login</h2></div><div class="card"><div class="kv">' + kv("Name", m.name) + kv("Email", m.email) + kv("Phone", m.phone) + '</div></div><div class="section-title"><h2>Language</h2></div><div class="lang-pick" data-notr><button type="button" class="chip' + (ar ? "" : " on") + '" data-act="lang" data-v="en">English</button><button type="button" class="chip' + (ar ? " on" : "") + '" data-act="lang" data-v="ar">العربية</button></div>' +
+    return head("Profile") + sec("Your company") + '<div class="card"><div class="kv">' + kv("Company", c.name) + kv("Contact person", c.contact) + kv("Phone", c.phone) + kv("Email", c.email) + kv("CR number", c.crNo) + kv("Address", c.address) + '</div><p class="sub" style="margin:10px 0 0">Something wrong? Please tell our office.</p></div>' +
+      sec("Your login") + '<div class="card"><div class="kv">' + kv("Name", m.name) + kv("Email", m.email) + kv("Phone", m.phone) + '</div></div>' + sec("Language") + '<div class="lang-pick" data-notr><button type="button" class="chip' + (ar ? "" : " on") + '" data-act="lang" data-v="en">English</button><button type="button" class="chip' + (ar ? " on" : "") + '" data-act="lang" data-v="ar">العربية</button></div>' +
       '<div class="stack" style="margin-top:20px"><button class="btn block" data-po="pw">Change password</button><button class="btn block" data-act="signout">Sign out</button></div>';
   }
 
@@ -407,7 +430,7 @@
     if (a.length < 8) return bad("Use at least 8 characters.");
     if (a !== b) return bad("The two passwords are not the same.");
     bt.disabled = true;
-    A.S.changePassword(a).then(function () { return P.d.me.mustChangePw ? call("pwdone") : null; }).then(function () { P.d.me.mustChangePw = false; document.querySelectorAll(".scrim").forEach(function (x) { x.remove(); }); A.toast("✅ Password saved"); render(); }, function (x) { bad(x.message); });
+    A.S.changePassword(a).then(function () { return P.d.me.mustChangePw ? call("pwdone") : null; }).then(function () { P.d.me.mustChangePw = false; document.querySelectorAll(".scrim").forEach(function (x) { x.remove(); }); A.toast("Password saved"); render(); }, function (x) { bad(x.message); });
   });
 
   window.EZPortal = { start: start, stop: stop, render: render, nav: function (n) { NAV = n; }, busy: function () { return formOpen(); } };
