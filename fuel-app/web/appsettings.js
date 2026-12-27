@@ -224,7 +224,16 @@
     return '<div class="section-title"><h2>📍 Shelf limit</h2></div><div class="card stack">' +
       '<p class="sub" style="margin:0">Most CBM on one shelf. Putting more on a shelf (Goods IN, put on shelves, Move goods) shows a red alert; only a manager, admin or EZ Management can approve it in an emergency (with a reason, the managers are told).</p>' +
       '<div class="row" style="gap:8px;align-items:end"><label class="field" style="flex:1;margin:0"><span>CBM per shelf</span><input id="as-shelf" type="number" inputmode="decimal" min="0.1" step="0.1" value="' + cur + '"></label>' +
-      '<button class="btn primary" data-as="shelf">Save</button></div></div>';
+      '<button class="btn primary" data-as="shelf">Save</button></div>' + capOpenBox() + "</div>";
+  }
+  /** 8.9.212 (owner): no shelf limit in one warehouse for a short time; it starts again by itself after the last day */
+  function capOpenBox() {
+    var t = A.today(), o = (K.cfg || {}).capOpen || {}, on = whs().filter(function (w) { return o[w.id] && o[w.id] >= t; }), off = whs().filter(function (w) { return on.indexOf(w) < 0; });
+    return '<div class="stack" style="gap:10px;border-top:1px solid var(--line);padding-top:12px"><b>🔓 Open for a short time</b>' +
+      '<p class="sub" style="margin:0">No shelf limit in that warehouse, for everyone. After the last day the limit works again by itself.</p>' +
+      on.map(function (w) { return '<div class="banner warn" style="margin:0;display:flex;gap:10px;align-items:center;justify-content:space-between"><span>🔓 <b data-notr>' + e(w.name) + "</b> – no limit until " + e(A.fmtDate(o[w.id])) + '</span><button class="btn small" data-as="capclose" data-v="' + e(w.id) + '">Close now</button></div>'; }).join("") +
+      (off.length ? '<div class="field" style="margin:0"><label for="as-cowh">Warehouse</label><select id="as-cowh" data-keep data-nosearch><option value="">Choose…</option>' + off.map(function (w) { return '<option value="' + e(w.id) + '">' + e(w.name) + "</option>"; }).join("") + "</select></div>" +
+        '<div class="field" style="margin:0"><label for="as-cod">Last day</label><input id="as-cod" type="date" data-keep min="' + t + '"></div><button class="btn" data-as="capopen">🔓 Open this warehouse</button>' : "") + "</div>";
   }
   function itemsCard() {
     var cur = ITEMS.some(function (f) { return f.id === K.cfg.items; }) ? K.cfg.items : "off";
@@ -253,6 +262,19 @@
       var pm = el.getAttribute("data-v") === "1"; el.disabled = true;
       A.S.db().collection("settings").doc("appcfg").set({ pidMust: pm, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
         .then(function () { A.toast(pm ? "🏷️ On – every Goods IN line needs a Pallet ID" : "Pallet ID is optional again"); })
+        .catch(function (x) { el.disabled = false; A.toast(x.message); });
+      return;
+    }
+    if (el.getAttribute("data-as") === "capopen" || el.getAttribute("data-as") === "capclose") { // 8.9.212
+      var cOn = el.getAttribute("data-as") === "capopen", cw = cOn ? (document.getElementById("as-cowh") || {}).value : v, cd = cOn ? (document.getElementById("as-cod") || {}).value : "", cs = {};
+      if (!cw) { A.toast("Choose the warehouse"); return; }
+      if (cOn && (!cd || cd < A.today())) { A.toast("Choose the last day – today or later"); return; }
+      if (cOn && (Date.parse(cd) - Date.parse(A.today())) / 864e5 > 31) { A.toast("At most 31 days"); return; }
+      var cn = (whs().filter(function (w) { return w.id === cw; })[0] || {}).name || cw; cs[cw] = cd;
+      if (cOn) { document.getElementById("as-cowh").value = ""; document.getElementById("as-cod").value = ""; } // the redraw keeps what is in the boxes
+      el.disabled = true;
+      A.S.db().collection("settings").doc("appcfg").set({ capOpen: cs, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+        .then(function () { A.toast(cOn ? "🔓 " + cn + " – no shelf limit until " + A.fmtDate(cd) : "🔒 " + cn + " – shelf limit is on again"); })
         .catch(function (x) { el.disabled = false; A.toast(x.message); });
       return;
     }

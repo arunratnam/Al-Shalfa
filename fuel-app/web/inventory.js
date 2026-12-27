@@ -322,7 +322,9 @@
       var b0 = shelfSums(build(moves, null, trs)), b1 = shelfSums(build(o.moves ? o.moves(moves) : moves, null, o.trs ? o.trs(trs) : trs));
       // 8.9.114: a shelf from the owner's location Excel has its own CBM (3.73, 7.96 …); other shelves the App settings limit
       var lim = function (k) { var p = k.split("|"); return window.EZLocs && EZLocs.capOf ? EZLocs.capOf(p[0], p.slice(1).join("|")) : max; };
-      return Object.keys(b1).filter(function (k) { return b1[k] > lim(k) + 1e-6 && b1[k] > (b0[k] || 0) + 1e-6; }).map(function (k) {
+      // 8.9.212: EZ Management opened this warehouse for a short time (App settings, Shelf limit)
+      var open = function (k) { return !!(window.EZWh && EZWh.capOpen && EZWh.capOpen(k.split("|")[0])); };
+      return Object.keys(b1).filter(function (k) { return !open(k) && b1[k] > lim(k) + 1e-6 && b1[k] > (b0[k] || 0) + 1e-6; }).map(function (k) {
         var p = k.split("|"); return { wh: p[0], loc: p.slice(1).join("|"), before: b0[k] || 0, after: b1[k], max: lim(k) };
       });
     });

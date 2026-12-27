@@ -385,7 +385,7 @@
         if (m && m.un) { A.toast(c + " is closed (unavailable) – choose another shelf"); return; }
         var lk = lockOf(wh, c);
         if (lk && lk.cust !== cust && !(lockOk() && confirm("🔒 " + c + " is locked for " + (lk.custName || "another customer") + ". Put these goods there anyway?"))) { if (!lockOk()) A.toast("🔒 " + c + " is locked for " + (lk.custName || "another customer") + " – choose another shelf", 5000); return; }
-        if (need > 0 && free + 1e-6 < need && !confirm(c + " has only " + n3(Math.max(free, 0)) + " CBM free and these goods are " + n3(need) + " CBM. Put them there anyway? (Over its CBM needs a manager's emergency approval.)")) return;
+        if (need > 0 && free + 1e-6 < need && !(window.EZWh && EZWh.capOpen && EZWh.capOpen(wh)) && !confirm(c + " has only " + n3(Math.max(free, 0)) + " CBM free and these goods are " + n3(need) + " CBM. Put them there anyway? (Over its CBM needs a manager's emergency approval.)")) return;
         close(); if (opts.onPick) opts.onPick(c);
       });
       if (!L.stock[wh] || L.stock[wh] === "loading" || Date.now() - (L.stockAt[wh] || 0) > 60000) {
