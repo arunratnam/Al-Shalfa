@@ -209,6 +209,7 @@ async function cAll(me) {
   return { me: { name: me.name || "", email: me.email || "", phone: me.phone || "", mustChangePw: me.mustChangePw === true },
     co: { name: c.name || "", contact: c.contact || "", phone: c.phone || "", email: c.email || "", crNo: c.crNo || "", address: c.address || "" },
     perms: cleanPerms(p), whs, stock: rows,
+    codes: 1, // 8.9.204 this server keeps the customer's own item code of a line
     items: its.map((x) => Object.assign({ id: x.id, code: x.code, name: x.name, pkg: PKG[x.pkg] ? x.pkg : "other", per: Number(x.per) > 1 ? Number(x.per) : 0, sized: eaOf(x) > 0 }, vol && eaOf(x) > 0 ? { ea: Math.round(eaOf(x) * 1e6) / 1e6 } : {})).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 2000), at: Date.now(), today: kuwait().date,
     notes: p.notes ? rec.moves.map((m) => hide(noteRow(m, w))).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.no.localeCompare(a.no)).slice(0, 500) : [],
     orders: p.order ? rec.orders.map((o) => orderOut(o, vol)).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
@@ -288,8 +289,8 @@ async function cOrder(me, d) {
           y.cbm = ea > 0 ? r3(ea * y.qty) : Math.min(9999, Math.max(0, r3(it.cbm))); y.cbmBy = ea > 0 ? "list" : y.cbm > 0 ? "customer" : "";
           return y;
         }
-        const x = { desc: txt(it.desc, 150), pkg: PKG[it.pkg] ? it.pkg : "other", per: 0, exp: "", ik: "", sku: "", qty: int(it.qty), loose: 0, cbm: Math.min(9999, Math.max(0, r3(it.cbm))) };
-        if (!x.desc) stop("Write the name of each item.");
+        const x = { desc: txt(it.desc, 150), code: txt(it.code, 40), pkg: PKG[it.pkg] ? it.pkg : "other", per: 0, exp: "", ik: "", sku: "", qty: int(it.qty), loose: 0, cbm: Math.min(9999, Math.max(0, r3(it.cbm))) };
+        if (!x.desc) stop("Write the description of each item.");
         if (!(x.qty > 0) || x.qty > 1e6) stop("Type how many " + x.desc + ".");
         x.cbmBy = x.cbm > 0 ? "customer" : "";
         return x;
@@ -391,7 +392,7 @@ async function step(me, d) {
       tx.set(cref, { n });
       tx.set(sch, { no, type: o.type, date: d.date, time: d.time, warehouse: o.wh, customerId: o.customerId, customerName: o.customerName, jobId: "", jobNo: "", customerRef: o.ref || o.no,
         containers: o.vehicle || o.person ? [{ no: "", size: "", seal: "", truck: o.vehicle || "", driver: o.person || "", phone: o.phone || "" }] : [],
-        items: job.map((x) => Object.assign({ desc: x.desc, pkg: PKG[x.pkg] || x.pkg, pk: x.pkg, qty: x.qty, loose: x.loose, per: x.per, exp: x.exp, ik: x.ik, l: 0, w: 0, h: 0, cbm: x.cbm, weight: 0 }, o.type === "in" ? dim(x) : {})),
+        items: job.map((x) => Object.assign({ desc: x.desc, code: x.code || "", pkg: PKG[x.pkg] || x.pkg, pk: x.pkg, qty: x.qty, loose: x.loose, per: x.per, exp: x.exp, ik: x.ik, l: 0, w: 0, h: 0, cbm: x.cbm, weight: 0 }, o.type === "in" ? dim(x) : {})),
         totals: { qty: job.reduce((a, x) => a + x.qty, 0), cbm: r3(job.reduce((a, x) => a + (x.cbm || 0), 0)), weight: 0, lines: job.length }, team: ids, teamNames: names, leadUid: ids[0], leadName: names[0], forklifts: 0, labour: 0, equipment: "",
         notes: [o.goods === "frozen" ? "FROZEN goods" : o.goods === "food" ? "FOOD (dry)" : "", o.how === "deliver" ? "Deliver to: " + o.address : "", o.note, txt(d.note, 300)].filter(Boolean).join(" – "), slotMin: 60, dock: "", handling: "", priority: "normal", temp: o.goods === "frozen" ? "frozen" : "ambient", tempC: "", dg: false, dgClass: "", fragile: false,
         fileIds: [], fileNames: [], status: "scheduled", createdAt: now, updatedAt: now, createdBy: me.name, createdByUid: me.uid, custOrderId: o.id, custOrderNo: o.no, custFiles: o.files || [], history: [{ what: "Booked from customer order " + o.no, by: me.name, at: now }] });

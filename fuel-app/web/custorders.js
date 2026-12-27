@@ -67,10 +67,12 @@
   }
   /** ordered against the goods note, per item */
   function compare(o, m) {
-    var rows = (o.job || o.items || []).map(function (i) { return { it: i, want: small(i), got: 0 }; }), extra = [];
+    var nm = function (x) { return String(x.desc || "").trim().toLowerCase(); }, cd = function (x) { return String(x || "").trim().toLowerCase(); }, extra = [], rows = [];
+    // two lines with the same description (other customer codes) are one line on the goods note
+    (o.job || o.items || []).forEach(function (i) { var s = i.ik || i.sku ? null : rows.filter(function (y) { return !y.it.ik && !y.it.sku && nm(y.it) === nm(i); })[0]; if (s) { s.want += small(i); s.codes.push(cd(i.code)); } else rows.push({ it: i, want: small(i), got: 0, codes: [cd(i.code)] }); });
     (m.items || []).forEach(function (x) {
       var k = window.EZInv ? EZInv.keyOf(x) : "", n = small(x);
-      var r = rows.filter(function (y) { return y.it.ik ? y.it.ik === k : y.it.sku ? String(x.sku || "") === y.it.sku : String(y.it.desc).trim().toLowerCase() === String(x.desc || "").trim().toLowerCase(); })[0];
+      var r = rows.filter(function (y) { return y.it.ik ? y.it.ik === k : y.it.sku ? String(x.sku || "") === y.it.sku : nm(y.it) === nm(x) || (!!x.sku && y.codes.indexOf(cd(x.sku)) >= 0); })[0];
       if (r) r.got += n; else extra.push(x);
     });
     return { rows: rows, extra: extra, ok: !extra.length && rows.every(function (r) { return Math.abs(r.want - r.got) < 1e-6; }) };
@@ -118,8 +120,8 @@
     } else {
       var ch = o.job && o.jobChanged;
       h += '<div class="section-title"><h2>Items</h2></div>' + (ch ? '<div class="banner warn">The quantities were changed when the order was accepted.</div>' : "") + '<div class="card flush list">' + (o.items || []).map(function (i) {
-        var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : (x.sku || "") === (i.sku || "") && x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || small(j) !== small(i);
-        return '<div class="item"><div class="grow"><b>' + e(i.desc) + '</b><div class="sub" style="margin:2px 0 0">' + (i.sku ? e(i.sku) + " · " : "") + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + (i.exp ? " · expiry " + e(A.fmtDate(i.exp)) : "") + '</div></div><div class="po-q"><b>' + (df ? "<s>" + qs(i) + "</s> " : "") + (j ? qs(j) : "0") + "</b><small>" + n3((j || {}).cbm) + " CBM" + (i.cbmBy === "customer" ? " (customer says)" : i.cbmBy === "list" ? " (item list)" : "") + "</small></div></div>";
+        var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : (x.sku || "") === (i.sku || "") && (x.code || "") === (i.code || "") && x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || small(j) !== small(i);
+        return '<div class="item"><div class="grow"><b>' + e(i.desc) + '</b><div class="sub" style="margin:2px 0 0">' + (i.sku ? e(i.sku) + " · " : i.code ? "Customer code " + e(i.code) + " · " : "") + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + (i.exp ? " · expiry " + e(A.fmtDate(i.exp)) : "") + '</div></div><div class="po-q"><b>' + (df ? "<s>" + qs(i) + "</s> " : "") + (j ? qs(j) : "0") + "</b><small>" + n3((j || {}).cbm) + " CBM" + (i.cbmBy === "customer" ? " (customer says)" : i.cbmBy === "list" ? " (item list)" : "") + "</small></div></div>";
       }).join("") + "</div>" + (out ? "" : '<p class="sub">The CBM here is only an estimate. The final CBM / SQM is what the team measures and saves on the Goods IN note.</p>');
     }
     h += '<div class="section-title"><h2>Details</h2></div><div class="card"><div class="kv">' + kv("Asked for", A.fmtDate(o.date) + " · " + o.time) + (o.planDate && (o.planDate !== o.date || o.planTime !== o.time) ? kv("Planned", dt(o)) : "") + kv("Kind of goods", { food: "🥫 Food (dry)", frozen: "❄ Frozen", general: "General goods" }[o.goods] || "") + kv("How", o.how === "deliver" ? (out ? "We deliver" : "We collect from them") : out ? "Customer collects" : "Customer brings") + kv("Address", o.address) + kv("Person", o.person) + kv("Phone", o.phone) + kv("Vehicle", o.vehicle) + kv("Customer reference", o.ref) + kv("Note", o.note) + kv("Ordered by", o.byName) +

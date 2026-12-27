@@ -3138,10 +3138,10 @@
     y = corpCust(doc, y, p.co, [["Transport", o.how === "deliver" ? "Collected by EZ Storage" : "Delivered by customer"], ["Driver / contact", o.person || "-"], ["Phone", o.phone || "-"], ["Vehicle no.", o.vehicle || "-"], ["Prepared by", o.byName || "-"]], "DELIVERY DETAILS");
     y = corpKpi(doc, y, [["Total quantity", invQ(q) + (lo ? " + " + lo + " pcs" : ""), "packages"], ["Line items", String(l.length), "in this shipment"]].concat(p.vol && cb > 0 ? [["Estimated volume", num(cb, 3), "CBM"]] : []));
     y = corpSec(doc, "Goods", y + 2, l.length + " lines");
-    var v = p.vol && cb > 0, sku = l.some(function (i) { return i.sku; });
+    var v = p.vol && cb > 0, sku = l.some(function (i) { return i.sku || i.code; });
     var cols = layCols([["No.", 9, "right"]].concat(sku ? [["Item code", 30]] : []).concat([["Item description", 60, "left"], ["Package", 34, "left"], ["Qty", 22, "right"]]).concat(v ? [["CBM (est.)", 22, "right"]] : []).concat([["Received", 24, "right"]]), sku ? 2 : 1, 40);
     var pad = sku ? [""] : [];
-    y = table(doc, y, cols, l.map(function (i, n) { return [String(n + 1)].concat(sku ? [i.sku || "-"] : []).concat([i.desc || "", (PKG[i.pkg] || i.pkg || "") + (i.per > 1 ? " of " + i.per : ""), invQ(i.qty)]).concat(v ? [i.cbm > 0 ? num(i.cbm, 3) : "-"] : []).concat([""]); })
+    y = table(doc, y, cols, l.map(function (i, n) { return [String(n + 1)].concat(sku ? [i.sku || i.code || "-"] : []).concat([i.desc || "", (PKG[i.pkg] || i.pkg || "") + (i.per > 1 ? " of " + i.per : ""), invQ(i.qty)]).concat(v ? [i.cbm > 0 ? num(i.cbm, 3) : "-"] : []).concat([""]); })
       .concat([[""].concat(pad).concat(["TOTAL", "", invQ(q)]).concat(v ? [num(cb, 3)] : []).concat([""])]), { corp: true, onPage: onPage, boldLast: true, wrap: sku }) + 4;
     if (y > 235) { doc.addPage(); y = onPage(doc); }
     y = corpSec(doc, "Notes", y + 4);

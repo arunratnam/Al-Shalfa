@@ -286,8 +286,8 @@
       '<div class="card"><div class="kv">' + kv("Type", o.type === "out" ? "Goods out" : "Goods to us") + (o.goods ? "<div><span>Kind of goods</span><b>" + KIND[o.goods] + "</b></div>" : "") + kv("Warehouse", whName(o.wh)) + kv("Date and time", dt(o, true)) + kv("How", o.how === "deliver" ? (o.type === "out" ? "Deliver to us" : "Please collect from us") : o.type === "out" ? "We collect" : "We bring them") + kv("Address", o.address) + kv("Person", o.person) + kv("Phone", o.phone) + kv("Vehicle", o.vehicle) + kv("Your reference", o.ref) + kv("Note", o.note) + kv("Ordered by", o.byName) + kv("Received by", o.relName) + "</div></div>" +
       ((o.files || []).length || (o.type === "in" && o.items.length) ? sec("Packing list") + '<div class="card stack">' + (o.type === "in" && o.items.length ? '<button type="button" class="btn small" data-po="p-pdf" data-v="' + e(o.id) + '">' + ic("dl") + "Packing list (PDF)</button>" : "") + (o.files || []).map(function (x) { return '<div class="spread"><span data-notr style="overflow-wrap:anywhere">' + e(x.name) + '</span><button type="button" class="btn small" data-po="p-open" data-v="' + e(x.id) + '">Open</button></div>'; }).join("") + "</div>" : "") +
       (o.items.length ? sec("Items") : "") + (ch ? '<div class="banner warn">Our office changed the quantities.</div>' : "") + '<div class="card flush list"' + (o.items.length ? "" : " hidden") + ">" + o.items.map(function (i) {
-        var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : (x.sku || "") === (i.sku || "") && x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || j.qty !== i.qty || (j.loose || 0) !== (i.loose || 0);
-        return '<div class="item"><div class="grow"><b data-notr>' + e(i.desc) + '</b><div class="po-sub">' + (i.sku ? "<span data-notr>" + e(i.sku) + "</span>" : "") + "<span>" + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + "</span>" + (can("expiry") ? expChip(i.exp) : "") + '</div></div><div class="po-q"><b>' + (df ? "<s>" + qs(i) + "</s> " : "") + (j ? qs(j) : "0") + "</b></div></div>";
+        var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : (x.sku || "") === (i.sku || "") && (x.code || "") === (i.code || "") && x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || j.qty !== i.qty || (j.loose || 0) !== (i.loose || 0);
+        return '<div class="item"><div class="grow"><b data-notr>' + e(i.desc) + '</b><div class="po-sub">' + (i.sku || i.code ? "<span data-notr>" + e(i.sku || i.code) + "</span>" : "") + "<span>" + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + "</span>" + (can("expiry") ? expChip(i.exp) : "") + '</div></div><div class="po-q"><b>' + (df ? "<s>" + qs(i) + "</s> " : "") + (j ? qs(j) : "0") + "</b></div></div>";
       }).join("") + "</div>" + (o.type === "in" && openO(o) ? '<div class="banner info" style="margin-top:10px">' + (vol() && estCbm(o) > 0 ? "<span>Estimated volume</span> <b data-notr>" + n3(estCbm(o)) + " CBM</b>. " : "") + "<span>The final volume is confirmed after we receive and check the goods.</span></div>" : "") + (o.moveId && can("notes") ? '<a class="btn block" style="margin-top:12px" href="#/move/' + e(o.moveId) + '">' + ic("doc") + 'Goods note <span data-notr>' + e(o.moveNo || "") + "</span></a>" : "") +
       (o.status === "new" ? '<button class="btn block" style="margin-top:12px" data-po="cancel" data-v="' + e(o.id) + '">Cancel this order</button>' : openO(o) ? '<p class="sub">To change this order, please call us.</p>' : "");
   }
@@ -300,7 +300,7 @@
   function newForm(type) {
     var has = {}; P.d.stock.forEach(function (s) { has[s.wh] = 1; });
     var l = type === "out" ? P.d.whs.filter(function (w) { return has[w.id]; }) : P.d.whs;
-    return { key: rid(), type: type, wh: P.wh !== "all" && l.some(function (w) { return w.id === P.wh; }) ? P.wh : l.length === 1 ? l[0].id : "", sel: {}, rows: type === "in" && items().length ? [] : [{ desc: "", pkg: "pallet", qty: "", cbm: "" }], q: "", files: [], v: { how: "collect", person: P.d.me.name, phone: P.d.me.phone } };
+    return { key: rid(), type: type, wh: P.wh !== "all" && l.some(function (w) { return w.id === P.wh; }) ? P.wh : l.length === 1 ? l[0].id : "", sel: {}, rows: type === "in" && items().length ? [] : [{ code: "", desc: "", pkg: "pallet", qty: "", cbm: "" }], q: "", files: [], v: { how: "collect", person: P.d.me.name, phone: P.d.me.phone } };
   }
   function pickRows() {
     var f = P.f, l = P.d.stock.filter(function (s) { return s.wh === f.wh && (f.sel[s.ik] || match(s, f.q)); });
@@ -325,10 +325,14 @@
         (v && !x.sized ? '<input class="cb" type="number" inputmode="decimal" min="0" step="0.001" data-pq="cbm" value="' + e(c.cbm || "") + '" placeholder="CBM (optional)" aria-label="CBM">' : "") + "</div></div>";
     }).join("") + "</div>" + (n > l.length ? '<p class="sub">Type in the search box to see more items.</p>' : "");
   }
+  /** 8.9.204 (owner): item code first (if they have one), then the description. A code of our item list fills in the rest by itself. */
+  function codeOf(r) { var c = String(r.code || "").trim().toLowerCase(); return c ? items().filter(function (x) { return x.code.toLowerCase() === c; })[0] : null; }
   function inRows() {
-    return P.f.rows.map(function (r, i) {
-      return '<div class="po-inr" data-r="' + i + '"><input data-ri="desc" maxlength="150" placeholder="Item name" value="' + e(r.desc) + '" aria-label="Item name"><select data-nosearch data-ri="pkg" aria-label="Package">' + Object.keys(A.P.PKG).filter(function (k) { return k !== "pq"; }).map(function (k) { return '<option value="' + k + '"' + (r.pkg === k ? " selected" : "") + ">" + e(A.P.PKG[k]) + "</option>"; }).join("") + "</select>" +
-        '<input data-ri="qty" type="number" inputmode="numeric" min="1" placeholder="Quantity" value="' + e(r.qty) + '" aria-label="Quantity">' + (vol() ? '<input data-ri="cbm" type="number" inputmode="decimal" min="0" step="0.001" placeholder="CBM (optional)" value="' + e(r.cbm) + '" aria-label="CBM">' : "") + (P.f.rows.length > 1 || items().length ? '<button type="button" class="link" data-po="r-del" data-v="' + i + '">Remove</button>' : "") + "</div>";
+    var cd = P.d.codes, v = vol();
+    return (cd && items().length ? '<datalist id="po-codes" data-notr>' + items().slice(0, 500).map(function (x) { return '<option value="' + e(x.code) + '">' + e(x.name) + "</option>"; }).join("") + "</datalist>" : "") + P.f.rows.map(function (r, i) {
+      var x = codeOf(r); if (x) { r.desc = x.name; r.pkg = x.pkg; r.auto = true; }
+      return '<div class="po-inr' + (cd ? " cd" : "") + (v ? "" : " nov") + '" data-r="' + i + '">' + (cd ? '<input class="ic" data-ri="code" maxlength="40" autocomplete="off"' + (items().length ? ' list="po-codes"' : "") + ' placeholder="Item code (if you have)" value="' + e(r.code || "") + '" aria-label="Item code">' : "") + '<input class="id" data-ri="desc" maxlength="150" placeholder="Description" value="' + e(r.desc) + '" aria-label="Description"' + (x ? " readonly" : "") + '><select data-nosearch data-ri="pkg" aria-label="Package"' + (x ? " disabled" : "") + ">" + Object.keys(A.P.PKG).filter(function (k) { return k !== "pq"; }).map(function (k) { return '<option value="' + k + '"' + (r.pkg === k ? " selected" : "") + ">" + e(A.P.PKG[k]) + "</option>"; }).join("") + "</select>" +
+        '<input data-ri="qty" type="number" inputmode="numeric" min="1" placeholder="Quantity" value="' + e(r.qty) + '" aria-label="Quantity">' + (v ? '<input data-ri="cbm" type="number" inputmode="decimal" min="0" step="0.001" placeholder="CBM (optional)" value="' + e(x && x.sized ? "" : r.cbm) + '" aria-label="CBM"' + (x && x.sized ? " disabled" : "") + ">" : "") + (P.f.rows.length > 1 || items().length ? '<button type="button" class="link" data-po="r-del" data-v="' + i + '">Remove</button>' : "") + "</div>";
     }).join("");
   }
   /** 8.9.203 (owner): our packing list format, or the customer's own photo / PDF / Excel */
@@ -366,7 +370,7 @@
       if (!raw || q === 0) { if (!x && ds) left++; return; }
       var good = q > 0 && q % 1 === 0; tot++;
       if (x && good) { var c = sel[x.id] = sel[x.id] || { qty: 0, cbm: 0 }; c.qty += q; if (!x.sized) c.cbm = v3(c.cbm + cb); n++; }
-      else add.push({ desc: (ds || cd).slice(0, 150), pkg: pkgKey(r[g.map.pkg]), qty: good ? q : "", cbm: vol() && cb ? cb : "" });
+      else add.push({ code: x ? x.code : cd.slice(0, 40), desc: (ds || cd).slice(0, 150), pkg: pkgKey(r[g.map.pkg]), qty: good ? q : "", cbm: vol() && cb ? cb : "" });
     });
     if (!tot) return false;
     if (tot > 300) { f.pmsg = "This list has more than 300 lines. We attached the file – you don't need to type the items."; f.pbad = true; return true; }
@@ -382,7 +386,14 @@
     var f = P.f; if (!x || !x.fill) return;
     Object.keys(x.fill.sel).forEach(function (k) { var c = f.sel[k], a = x.fill.sel[k]; if (!c) return; c.qty = Math.max(0, (c.qty || 0) - a.qty); if (c.cbm) c.cbm = v3(c.cbm - a.cbm); if (!c.qty) delete f.sel[k]; });
     f.rows = f.rows.filter(function (q) { return x.fill.rows.indexOf(q) < 0; });
-    if (!f.rows.length && !items().length) f.rows.push({ desc: "", pkg: "pallet", qty: "", cbm: "" });
+    if (!f.rows.length && !items().length) f.rows.push({ code: "", desc: "", pkg: "pallet", qty: "", cbm: "" });
+  }
+  /** the code was typed: fill or free the rest of the line, without drawing the page again */
+  function codeRow(el, r) {
+    var x = codeOf(r), i = function (k) { return el.querySelector('[data-ri="' + k + '"]'); }, c = i("cbm");
+    if (x) { r.desc = x.name; r.pkg = x.pkg; r.auto = true; } else if (r.auto) { r.desc = ""; r.auto = false; }
+    i("desc").value = r.desc; i("desc").readOnly = !!x; i("pkg").value = r.pkg; i("pkg").disabled = !!x;
+    if (c) { c.disabled = !!(x && x.sized); if (c.disabled) c.value = r.cbm = ""; }
   }
   function v3(x) { return x > 0 ? Math.round(x * 1000) / 1000 : 0; }
   function readUrl(b) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { no(new Error("Couldn't read this file.")); }; r.readAsDataURL(b); }); }
@@ -427,7 +438,19 @@
   }
   function chosen() {
     var f = P.f;
-    if (f.type === "in") return items().filter(function (x) { return (f.sel[x.id] || {}).qty > 0; }).map(function (x) { var c = f.sel[x.id]; return { item: x.id, desc: x.name, pkg: x.pkg, per: x.per, ik: x.id, qty: c.qty, cbm: x.ea ? x.ea * c.qty : Number(c.cbm) || 0 }; }).concat(f.rows.filter(function (r) { return r.desc.trim() || Number(r.qty) > 0; }).map(function (r) { return { desc: r.desc.trim(), pkg: r.pkg, qty: Number(r.qty) || 0, cbm: Number(r.cbm) || 0 }; }));
+    if (f.type === "in") {
+      var own = {}, l = items().filter(function (x) { return (f.sel[x.id] || {}).qty > 0; }).map(function (x) { var c = f.sel[x.id]; return own[x.id] = { item: x.id, code: x.code, desc: x.name, pkg: x.pkg, per: x.per, ik: x.id, qty: c.qty, cbm: x.ea ? x.ea * c.qty : Number(c.cbm) || 0 }; });
+      f.rows.forEach(function (r) {
+        var x = codeOf(r), q = Number(r.qty) || 0, cb = x && x.ea ? x.ea * q : x && x.sized ? 0 : Number(r.cbm) || 0;
+        if (!r.desc.trim() && !(q > 0) && !String(r.code || "").trim()) return;
+        // the same code typed twice, or typed and also chosen above, is one line of the order
+        if (x && own[x.id] && q > 0 && own[x.id].qty > 0) { own[x.id].qty += q; own[x.id].cbm += cb; return; }
+        var y = x ? { item: x.id, code: x.code, desc: x.name, pkg: x.pkg, per: x.per, qty: q, cbm: cb } : { code: String(r.code || "").trim(), desc: r.desc.trim(), pkg: r.pkg, qty: q, cbm: cb };
+        if (x && !own[x.id]) own[x.id] = y;
+        l.push(y);
+      });
+      return l;
+    }
     return P.d.stock.filter(function (s) { var c = f.sel[s.ik]; return s.wh === f.wh && c && (c.qty > 0 || c.loose > 0); }).map(function (s) { var c = f.sel[s.ik], n = (c.qty || 0) * (s.per > 1 ? s.per : 1) + (c.loose || 0); return { ik: s.ik, desc: s.desc, pkg: s.pkg, per: s.per, qty: c.qty || 0, loose: c.loose || 0, cbm: s.small ? (s.cbm || 0) / s.small * n : 0, over: n > s.avail, avail: s }; });
   }
   function sync() {
@@ -448,11 +471,11 @@
     if (!l.length && !f.files.length) return bad(f.type === "out" ? "Choose at least one item from your stock." : "Write what is coming.");
     var ov = l.filter(function (x) { return x.over; })[0];
     if (ov) return bad("Only " + q2(ov.avail.avail, ov.per) + " " + ov.desc + " available now.");
-    if (f.type === "in" && l.some(function (x) { return !x.desc || !(x.qty > 0); })) return bad("Write the name and quantity of each item.");
+    if (f.type === "in" && l.some(function (x) { return !x.desc || !(x.qty > 0); })) return bad("Write the description and quantity of each item.");
     if (!v.date || !v.time) return bad("Choose the date and time.");
     if (v.how === "deliver" && !(v.address || "").trim()) return bad("Write the address.");
     A.sheet("<h2>" + (f.type === "out" ? "Send this order?" : "Tell us about these goods?") + '</h2><div class="kv">' + (v.goods && f.type === "in" ? "<div><span>Kind of goods</span><b>" + KIND[v.goods] + "</b></div>" : "") + '<div><span>Warehouse</span><b data-notr>' + e(whName(f.wh)) + "</b></div><div><span>Date and time</span><b>" + e(A.fmtDate(v.date) + " · " + v.time) + '</b></div></div><div class="list" style="margin:10px 0">' +
-      l.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.desc) + "</div><b>" + qs(x) + " " + e(pk(x.pkg)) + "</b></div>"; }).join("") + f.files.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.name) + "</div><b>Packing list</b></div>"; }).join("") + '</div><div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn primary" id="po-go">Send</button></div>', function (box, close) {
+      l.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.desc) + (x.code ? '<div class="sub" style="margin:0">' + e(x.code) + "</div>" : "") + "</div><b>" + qs(x) + " " + e(pk(x.pkg)) + "</b></div>"; }).join("") + f.files.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.name) + "</div><b>Packing list</b></div>"; }).join("") + '</div><div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn primary" id="po-go">Send</button></div>', function (box, close) {
       box.querySelector("#po-go").onclick = function () {
         var b = this; b.disabled = true; b.textContent = "Sending…";
         call("order", Object.assign({}, v, { key: f.key, type: f.type, wh: f.wh, files: f.files.map(function (x) { return x.id; }), items: l.map(function (x) { return f.type === "out" ? { ik: x.ik, qty: x.qty, loose: x.loose } : x.item ? { item: x.item, qty: x.qty, cbm: x.cbm } : x; }) })).then(function (r) {
@@ -499,7 +522,7 @@
     else if (a === "p-del") { unfill(f.files[Number(v)]); f.files.splice(Number(v), 1); f.pmsg = ""; render(); }
     else if (a === "p-pdf") { var od = P.d.orders.filter(function (x) { return x.id === v; })[0]; if (od) A.saveFile(A.P.buildPacking({ order: od, co: P.d.co, whName: whName(od.wh), vol: vol() }, A.C).output("blob"), "Packing list " + od.no + ".pdf"); }
     else if (a === "p-open") { b.disabled = true; call("fileGet", { fid: v }).then(function (q) { b.disabled = false; A.openData(q.data, q.name); }, function (er) { b.disabled = false; A.toast(er.message); }); }
-    else if (a === "r-add") { f.rows.push({ desc: "", pkg: "pallet", qty: "", cbm: "" }); render(); }
+    else if (a === "r-add") { f.rows.push({ code: "", desc: "", pkg: "pallet", qty: "", cbm: "" }); render(); }
     else if (a === "r-del") { f.rows.splice(Number(v), 1); render(); }
     else if (a === "inc" || a === "dec" || a === "alls") {
       var s = f.type === "in" ? null : P.d.stock.filter(function (x) { return x.wh === f.wh && x.ik === ik; })[0], c = f.sel[ik] || {}, per = s && s.per > 1 ? s.per : 1;
@@ -523,7 +546,7 @@
     else if (t.id === "po-mq") { P.mq = t.value; document.getElementById("po-list").innerHTML = mvCards(); }
     else if (P.f && t.id === "po-fq") { P.f.q = t.value; document.getElementById("po-pick").innerHTML = P.f.type === "in" ? codeRows() : pickRows(); sync(); }
     else if (P.f && t.hasAttribute("data-pq")) { setQ(t.closest("[data-ik]").getAttribute("data-ik"), t.getAttribute("data-pq"), t.value); sync(); }
-    else if (P.f && t.hasAttribute("data-ri")) { el = t.closest("[data-r]"); P.f.rows[Number(el.getAttribute("data-r"))][t.getAttribute("data-ri")] = t.value; sync(); }
+    else if (P.f && t.hasAttribute("data-ri")) { el = t.closest("[data-r]"); var rw = P.f.rows[Number(el.getAttribute("data-r"))]; rw[t.getAttribute("data-ri")] = t.value; if (t.getAttribute("data-ri") === "code") codeRow(el, rw); sync(); }
     else if (P.f && /^pf-/.test(t.id)) P.f.v[t.getAttribute("data-v")] = t.value;
   });
   document.addEventListener("change", function (ev) {

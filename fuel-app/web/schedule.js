@@ -339,7 +339,7 @@
     if ((o.items || []).length) {
       h += '<div class="section-title"><h2>Expected goods</h2><span class="sub" style="margin:0">' + (t.qty || 0) + " pcs · " + n3(t.cbm) + " CBM" + (t.weight ? " · " + Math.round(t.weight) + " kg" : "") + "</span></div>" +
         '<div class="card flush table-wrap"><table class="table"><thead><tr><th>#</th><th>Description</th><th>Package</th><th class="num">Qty</th><th class="num">L×W×H cm</th><th class="num">CBM</th><th class="num">kg</th></tr></thead><tbody>' +
-        o.items.map(function (it, i) { return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc || "") + "</td><td>" + e(it.pkg || "") + '</td><td class="num">' + (it.qty || "") + '</td><td class="num">' + (it.l ? e([it.l, it.w, it.h].join("×")) : "") + '</td><td class="num">' + (it.cbm ? n3(it.cbm) : "") + '</td><td class="num">' + (it.weight || "") + "</td></tr>"; }).join("") +
+        o.items.map(function (it, i) { return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc || "") + (o.custOrderId && (it.sku || it.code) ? '<div class="sub" style="margin:0">Code ' + e(it.sku || it.code) + "</div>" : "") + "</td><td>" + e(it.pkg || "") + '</td><td class="num">' + (it.qty || "") + '</td><td class="num">' + (it.l ? e([it.l, it.w, it.h].join("×")) : "") + '</td><td class="num">' + (it.cbm ? n3(it.cbm) : "") + '</td><td class="num">' + (it.weight || "") + "</td></tr>"; }).join("") +
         "</tbody></table></div>";
     }
     if ((o.custFiles || []).length && window.EZCustOrders) h += '<div class="section-title"><h2>Packing list from the customer</h2></div>' + EZCustOrders.files(o.custOrderId, o.custFiles);
