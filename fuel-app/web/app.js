@@ -4858,6 +4858,31 @@
       }
     }
   }
+  /** 8.9.206 (owner: "while I type the email everything gets deleted by itself"): forms that stay on a page which is drawn
+   *  again when new data comes. What was typed and not saved yet is put back, with the cursor; [data-keep] = one box. */
+  var KEEP = "#profile-form, #staffedit-form, #myemail-form, #mypw-form, [data-keep]";
+  function keepTyped() {
+    var a = document.activeElement, l = [];
+    $main.querySelectorAll("input[id], textarea[id], select[id]").forEach(function (x) {
+      if (!x.closest(KEEP) || /^(file|checkbox|radio|hidden|button|submit)$/.test(x.type)) return;
+      var d = x.tagName === "SELECT" ? x.querySelector("option[selected]") || x.options[0] : null;
+      var ch = x.tagName === "SELECT" ? !!d && d.value !== x.value : x.value !== x.defaultValue;
+      if (!ch && x !== a) return;
+      var o = { id: x.id, v: x.value, ch: ch, f: x === a };
+      if (o.f) { try { o.s = x.selectionStart; o.e = x.selectionEnd; } catch (er) {} }
+      l.push(o);
+    });
+    return l;
+  }
+  function putTyped(l) {
+    l.forEach(function (o) {
+      var x = document.getElementById(o.id);
+      if (!x || !x.closest(KEEP)) return;
+      if (o.ch) x.value = o.v;
+      if (o.f) { x.focus({ preventScroll: true }); try { if (o.s != null) x.setSelectionRange(o.s, o.e); } catch (er) {} }
+    });
+  }
+  function typing() { var a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !!a.closest(KEEP); }
   function route() {
     if (st.portal) { window.EZPortal.render(); return; } // 8.10 a customer is signed in: only the customer pages
     stampReady();
@@ -4944,7 +4969,9 @@
     var rh = location.hash || "#/home", ry = window.scrollY || 0, rsame = st.rtHash === rh;
     if (rsame && st.wantY != null && Math.abs(ry - st.clampY) < 3) ry = st.wantY;
     var anc = rsame && ry > 40 ? pageAnchor() : null; // 8.9.149: keep the heading the person is reading in the same place
+    var kept = rsame ? keepTyped() : [];
     $main.innerHTML = html;
+    if (kept.length) putTyped(kept);
     if (!rsame) { window.scrollTo(0, 0); st.wantY = null; }
     else {
       if (Math.abs((window.scrollY || 0) - ry) > 2) window.scrollTo(0, ry);
@@ -6085,6 +6112,7 @@
     if (mapState.map && document.getElementById("map")) { drawMap(); return; }
     if (mods().some(function (md) { return md.holdRefresh && md.holdRefresh(location.hash); })) return;
     clearTimeout(refreshTimer);
+    if (typing()) { refreshTimer = setTimeout(refresh, 1500); return; } // 8.9.206 draw again when they finished typing
     refreshTimer = setTimeout(route, 60);
   }
 

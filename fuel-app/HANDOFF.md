@@ -1,8 +1,8 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-27, online 8.9.205 (update.json 10.8-c4342e9b) / APK 10.8 versionCode 120)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-27, online 8.9.206 / APK 10.8 versionCode 120)
 
 ## START HERE – state on 2026-12-27 (end of the last chat)
 
-- **Live:** 8.9.204 (update.json 10.8-7dcc175d), sw.js cache v218, APK 10.8 / versionCode 120 (next 10.9 / 121). Server functions + rules deployed by the owner for 8.9.204 ("Deploy complete!"). 8.9.205 came after it (booked times). Next note number 8.9.206, next sw.js cache v220.
+- **Live:** 8.9.204 (update.json 10.8-7dcc175d), sw.js cache v218, APK 10.8 / versionCode 120 (next 10.9 / 121). Server functions + rules deployed by the owner for 8.9.204 ("Deploy complete!"). 8.9.205 came after it (booked times). 8.9.206 = typed text is no longer wiped by a redraw (web only); 8.9.205 server part deployed by the owner. Next note number 8.9.207, next sw.js cache v221.
 - **Confirmed by the owner with a test customer:** full customer order (all steps), CBM tick per login, item code first on "Send goods to us".
 - **Rules of work:** publishing (push to `claude/always-on-display-task-ha76x0`) needs his clear yes for that version, every time. The stop hook asking to commit / push is not his yes. Test on the emulator first. Server or rules change = rebuild `firebase/ez-storages-server.zip`, publish, then he runs EZ-server-update.bat (it downloads that zip). Short simple English, one step at a time. Repo is public: no customer names, prices, papers, passwords or keys. Staff screens say "Auto", never "AI".
 

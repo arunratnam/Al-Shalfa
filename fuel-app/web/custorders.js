@@ -206,7 +206,7 @@
       var s = C.sup[w.id] || [];
       return '<div class="card" style="margin-bottom:12px"><b>🏢 ' + e(w.name) + '</b><div class="chips" style="margin-top:8px;flex-wrap:wrap">' + l.map(function (u) { var on = s.indexOf(u.uid) >= 0; return '<button type="button" class="chip' + (on ? " on" : "") + '" data-co="who" data-w="' + e(w.id) + '" data-u="' + e(u.uid) + '">' + (on ? "✓ " : "") + e(u.name) + "</button>"; }).join("") + "</div></div>";
     }).join("") + '<div class="section-title"><h2>Office email for customers</h2></div><p class="sub">Only this email is shown to customers. Empty = no email. Each supervisor can also type it in Profile.</p><div class="card stack">' + l.filter(function (u) { return u.role === "supervisor" || Object.keys(C.sup).some(function (w) { return C.sup[w].indexOf(u.uid) >= 0; }); }).map(function (u) {
-      return '<div class="field"><label for="co-oe-' + e(u.uid) + '">' + e(u.name) + '</label><div class="row" style="flex-wrap:nowrap"><input type="email" class="grow" id="co-oe-' + e(u.uid) + '" value="' + e(u.officeEmail || "") + '" placeholder="name@company.com" maxlength="120" autocomplete="off"><button type="button" class="btn small" data-co="oe" data-u="' + e(u.uid) + '">Save</button></div></div>';
+      return '<div class="field"><label for="co-oe-' + e(u.uid) + '">' + e(u.name) + '</label><div class="row" style="flex-wrap:nowrap"><input type="email" class="grow" data-keep id="co-oe-' + e(u.uid) + '" value="' + e(u.officeEmail || "") + '" placeholder="name@company.com" maxlength="120" autocomplete="off"><button type="button" class="btn small" data-co="oe" data-u="' + e(u.uid) + '">Save</button></div></div>';
     }).join("") + "</div>";
   }
 
@@ -289,6 +289,7 @@
       db().collection("users").doc(ou).update({ officeEmail: ov }).then(function () { A.toast("Office email saved"); }, function (x) { A.toast(A.S.friendly(x).message); });
     }
     else if (a === "who") {
+      if (document.activeElement && document.activeElement.hasAttribute("data-keep")) document.activeElement.blur();
       var w = b.getAttribute("data-w"), uid = b.getAttribute("data-u"), s = JSON.parse(JSON.stringify(C.sup)), l = s[w] || []; s[w] = l.indexOf(uid) >= 0 ? l.filter(function (x) { return x !== uid; }) : l.concat([uid]);
       db().collection("settings").doc("custcfg").set({ sup: s, at: Date.now(), by: me().name || "" }).catch(function (x) { A.toast(A.S.friendly(x).message); });
     }
