@@ -949,7 +949,9 @@
   /** 8.7.13: total pieces of a line = packages × pieces inside each (+ loose pieces). */
   function pcsN(it) { var per = Number(it.per) || 0; return per > 1 ? Math.round((Number(it.qty) || 0) * per + (Number(it.loose) || 0)) : 0; }
   /** 8.7.16 (owner): goods table with its own columns – Location, Pallet ID, Pcs, Qty each, Total qty – and each line's photo (when there are photos). */
-  function goodsTable(doc, y, items, linePhotos, t, noteDate, noCbm) {
+  /** 8.9.211 floor space of one line (saved, else L x W x qty); 0 = no sizes */
+  function lineSqm(it) { return Number(it.sqm) || (Number(it.l) > 0 && Number(it.w) > 0 ? Math.round(Number(it.l) * Number(it.w) / 1e4 * (Number(it.qty) || 0) * 100) / 100 : 0); }
+  function goodsTable(doc, y, items, linePhotos, t, noteDate, noCbm, sqm) {
     linePhotos = linePhotos || {};
     var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
     var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
@@ -963,6 +965,7 @@
     if (anyLoose) cols.push(["Loose pcs", anyPh ? 11 : 13, "r", "loose"]);
     if (anyPer) cols.push(["Units", anyPh ? 13 : 15, "r", "tot"]);
     if (!noCbm) cols.push(["CBM", anyPh ? 14 : 16, "r", "cbm"]);
+    if (sqm) cols.push(["SQM", anyPh ? 13 : 16, "r", "sqm"]);
     cols.push(["Dmg", anyPh ? 9 : 11, "r", "dmg"]);
     if (anyPh) cols.push(["Photo", 30, "c", "ph"]);
     var used = cols.reduce(function (a, c) { return a + c[1]; }, 0);
@@ -1054,6 +1057,7 @@
       txt("loose", Number(it.loose) > 0 ? String(it.loose) : "-");
       txt("tot", String(tot), true, per ? [22, 128, 61] : null);
       txt("cbm", num(it.cbm, 3));
+      txt("sqm", lineSqm(it) ? num(lineSqm(it), 2) : "-");
       txt("dmg", it.dmg ? num(it.dmgQty, 0) : "-", !!it.dmg, it.dmg ? [185, 28, 28] : null);
       var pi = col("ph");
       if (pi >= 0) {
@@ -1079,6 +1083,7 @@
     txt("loose", t.loose ? String(t.loose) : "-", true);
     txt("tot", String(sumTot), true, [22, 128, 61]);
     txt("cbm", num(t.cbm, 3), true);
+    txt("sqm", num(items.reduce(function (a, it) { return a + lineSqm(it); }, 0), 2), true);
     txt("dmg", t.dmgQty ? num(t.dmgQty, 0) : "-", true);
     return yy + 10;
   }
@@ -1127,7 +1132,7 @@
         if (tt.qty != null && !its.length) q = Number(tt.qty) || 0;
         var cb = tt.cbm != null ? Number(tt.cbm) : its.reduce(function (a, it) { return a + (Number(it.cbm) || 0); }, 0);
         var qt = num(q, 0) + (lo ? " + " + num(lo, 0) + " loose pcs" : "") + (hasPer ? "  (= " + num(un, 0) + " units)" : "") + "  ·  " + its.length + (its.length === 1 ? " line" : " lines");
-        return [["Total Qty", qt], m.noCbm ? ["", ""] : ["Total CBM", num(cb, 3) + " CBM"]];
+        return [["Total Qty", qt], m.noCbm && !m.showSqm ? ["", ""] : [m.noCbm ? "Total SQM" : m.showSqm ? "CBM / SQM" : "Total CBM", [m.noCbm ? "" : num(cb, 3) + " CBM", m.showSqm ? num(its.reduce(function (a, it) { return a + lineSqm(it); }, 0), 2) + " SQM" : ""].filter(Boolean).join("  ·  ")]];
       })()].concat(m.jobNo ? [[["Job Order No.", m.jobNo], ["", ""]]] : []).forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
       y += 8;
@@ -1138,7 +1143,7 @@
     y += 2;
     var items = m.items || [], t = m.totals || {};
     var letter = 67; // "C"
-    y = goodsTable(doc, y, items, linePhotos, t, m.date, m.noCbm);
+    y = goodsTable(doc, y, items, linePhotos, t, m.date, m.noCbm, m.showSqm);
     var dmgs = items.filter(function (it) { return it.dmg; });
     if (dmgs.length) {
       if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }

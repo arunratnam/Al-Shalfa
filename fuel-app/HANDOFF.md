@@ -1,4 +1,4 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-27, online 8.9.210 / APK 12.0 versionCode 121)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-27, online 8.9.211 / APK 12.0 versionCode 121)
 
 ## START HERE – state on 2026-12-27 (end of the last chat)
 

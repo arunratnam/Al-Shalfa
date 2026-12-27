@@ -1690,7 +1690,10 @@
     });
   }
 
-  function pdfOf(m) {
+  /** 8.9.211 op = what this copy shows (EZInv.repOpts; none = everything, as before). Only the PDF, the saved note never changes; damage is always shown */
+  function pdfOf(m, op) {
+    if (op) m = Object.assign({}, m, { noCbm: op.vol !== "cbm" && op.vol !== "both", showSqm: op.vol === "sqm" || op.vol === "both", photoIds: op.photos ? m.photoIds : [],
+      items: (m.items || []).map(function (it) { return Object.assign({}, it, op.codes.sku ? {} : { sku: "" }, op.codes.pid ? {} : { pid: "" }, op.loc ? {} : { loc: "" }, op.photos ? {} : { photoIds: [] }); }) });
     // damage photos first (with the line they prove), then the note's other photos
     var list = [];
     (m.items || []).forEach(function (it, i) {
@@ -2611,18 +2614,20 @@
       var mw = findMove(el.getAttribute("data-id"));
       if (!mw || !window.EZWa) return;
       var cw = findCust(mw.customerId) || {}, inW = mw.type === "in";
-      EZWa.sendSheet({ to: mw.customerPhone || cw.phone || "", ref: mw.no, fileName: mw.no + " " + (mw.customerName || "") + ".pdf",
+      EZInv.repOpts(mw.no + " PDF", function (op) { EZWa.sendSheet({ to: mw.customerPhone || cw.phone || "", ref: mw.no, fileName: mw.no + " " + (mw.customerName || "") + ".pdf",
         caption: "Dear " + (mw.customerName || "customer") + ",\n" + (inW ? "Goods received" : "Goods delivered") + " – " + mw.no + " dated " + A.fmtDate(mw.date) + " (" + (mw.warehouseName || "") + ").\nPlease find the note attached.\n\nEZ Storage",
         params: [mw.customerName || "customer", (inW ? "goods received note " : "delivery note ") + mw.no, A.fmtDate(mw.date)],
-        make: function () { return pdfOf(mw).then(function (doc) { return doc.output("blob"); }); } });
+        make: function () { return pdfOf(mw, op).then(function (doc) { return doc.output("blob"); }); } }); }, true);
     } else if (a === "pdf" || a === "pdf-share") {
       var m = findMove(el.getAttribute("data-id"));
       if (!m) return;
-      if (allPhotoIds(m).length) A.toast("Preparing PDF…");
-      pdfOf(m).then(function (doc) {
-        var blob = doc.output("blob"), name = m.no + " " + (m.customerName || "") + ".pdf";
-        if (a === "pdf-share") A.shareFile(blob, name, m.no + " · " + (m.customerName || "")); else A.saveFile(blob, name);
-      }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
+      EZInv.repOpts(m.no + " PDF", function (op) {
+        if (allPhotoIds(m).length) A.toast("Preparing PDF…");
+        pdfOf(m, op).then(function (doc) {
+          var blob = doc.output("blob"), name = m.no + " " + (m.customerName || "") + ".pdf";
+          if (a === "pdf-share") A.shareFile(blob, name, m.no + " · " + (m.customerName || "")); else A.saveFile(blob, name);
+        }).catch(function (x) { A.toast("Couldn't make the PDF: " + x.message); });
+      }, true);
     } else if (a === "move-del") {
       var mid = el.getAttribute("data-id"), mv = findMove(mid);
       A.sheet('<h2 style="margin:0 0 8px">Delete ' + e(mv ? mv.no : "") + '?</h2><p class="sub">The note is removed for everyone. Its number is not used again.</p>' +

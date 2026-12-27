@@ -720,19 +720,22 @@
   }
   /** 8.9.120 (owner): stock report options – volume CBM / SQM / both / none, and Item code (SKU) / Pallet ID columns; remembered on the phone */
   var OPT_KEY = "ezstaff-stkopt";
-  function optGet() { try { var x = JSON.parse(localStorage.getItem(OPT_KEY) || "{}"); return { vol: x.vol || "cbm", sku: x.sku !== false, pid: x.pid !== false }; } catch (e) { return { vol: "cbm", sku: true, pid: true }; } }
+  // 8.9.211: goods notes use the same sheet with their own remembered choice and two more ticks (location, photos)
+  function optGet(note) { var x = {}; try { x = JSON.parse(localStorage.getItem(note ? "ezstaff-noteopt" : OPT_KEY) || "{}") || {}; } catch (e) {} return { vol: x.vol || "cbm", sku: x.sku !== false, pid: x.pid !== false, loc: x.loc !== false, photos: x.photos !== false }; }
   function skuOk() { return !!(window.EZWh && EZWh.itemsOn && EZWh.itemsOn()); }
-  function repOpts(title, cb) {
+  function repOpts(title, cb, note) {
     A = A || window.EZApp;
-    var o = optGet(), sel = { cbm: o.vol === "cbm" || o.vol === "both", sqm: o.vol === "sqm" || o.vol === "both" };
+    var o = optGet(note), sel = { cbm: o.vol === "cbm" || o.vol === "both", sqm: o.vol === "sqm" || o.vol === "both" };
     function chip(k, t) { return '<button type="button" class="chip' + (sel[k] ? " on" : "") + '" data-so="v" data-v="' + k + '">' + (sel[k] ? "✓ " : "") + t + "</button>"; }
     function volChips() { return chip("cbm", "📦 CBM") + chip("sqm", "⬛ SQM"); }
-    A.sheet('<h2>' + A.esc(title) + '</h2><p class="sub">Choose what the report shows – tick as many as you want.</p>' +
+    A.sheet('<h2>' + A.esc(title) + '</h2><p class="sub">Choose what the report shows – tick as many as you want.</p>' + (note ? '<p class="sub">Damage and its photos are always shown.</p>' : "") +
       '<button type="button" class="btn small" data-so="all" style="margin-bottom:10px">☑ Select all</button>' +
       '<div class="field"><label>Volume (qty is always shown)</label><div class="chips" data-so="vol" style="flex-wrap:wrap">' + volChips() + "</div></div>" +
-      '<div class="field"><label>Columns</label>' +
+      '<div class="field" style="margin-bottom:8px"><label>Columns</label></div><div class="stack" style="gap:12px;margin-bottom:16px">' +
       (skuOk() ? '<label class="check"><input type="checkbox" data-so="sku"' + (o.sku ? " checked" : "") + "> Item code (SKU)</label>" : "") +
-      '<label class="check"><input type="checkbox" data-so="pid"' + (o.pid ? " checked" : "") + "> Pallet ID</label></div>" +
+      (note ? '<label class="check"><input type="checkbox" data-so="loc"' + (o.loc ? " checked" : "") + "> Location (shelf)</label>" : "") +
+      '<label class="check"><input type="checkbox" data-so="pid"' + (o.pid ? " checked" : "") + "> Pallet ID</label>" +
+      (note ? '<label class="check"><input type="checkbox" data-so="photos"' + (o.photos ? " checked" : "") + "> Photos</label>" : "") + "</div>" +
       '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" data-so="go">Make report</button></div>',
       function (sh, close) {
         sh.addEventListener("click", function (ev) {
@@ -740,15 +743,16 @@
           if (c) { var k = c.getAttribute("data-v"); sel[k] = !sel[k]; sh.querySelector('[data-so="vol"]').innerHTML = volChips(); return; }
           if (ev.target.closest('[data-so="all"]')) {
             sel.cbm = sel.sqm = true; sh.querySelector('[data-so="vol"]').innerHTML = volChips();
-            sh.querySelectorAll('input[data-so="sku"], input[data-so="pid"]').forEach(function (x) { x.checked = true; }); return;
+            sh.querySelectorAll("input[type=checkbox][data-so]").forEach(function (x) { x.checked = true; }); return;
           }
           if (!ev.target.closest('[data-so="go"]')) return;
           var sk = sh.querySelector('[data-so="sku"]'), pd = sh.querySelector('[data-so="pid"]');
           o.vol = sel.cbm && sel.sqm ? "both" : sel.cbm ? "cbm" : sel.sqm ? "sqm" : "none";
           o.sku = sk ? sk.checked : o.sku; o.pid = pd ? pd.checked : false;
-          try { localStorage.setItem(OPT_KEY, JSON.stringify(o)); } catch (e) {}
+          if (note) { o.loc = sh.querySelector('[data-so="loc"]').checked; o.photos = sh.querySelector('[data-so="photos"]').checked; }
+          try { localStorage.setItem(note ? "ezstaff-noteopt" : OPT_KEY, JSON.stringify(o)); } catch (e) {}
           close();
-          cb({ vol: o.vol, codes: { sku: skuOk() && o.sku, pid: o.pid } });
+          cb({ vol: o.vol, codes: { sku: skuOk() && o.sku, pid: o.pid }, loc: o.loc, photos: o.photos });
         });
       });
   }
