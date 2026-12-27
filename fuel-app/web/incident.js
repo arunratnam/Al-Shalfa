@@ -240,7 +240,8 @@
       v.history = FV().arrayUnion(hist("Report changed"));
       return db().collection("incidents").doc(id).update(v).then(function () { if (v.wh !== old.wh) step(Object.assign({}, old, v, { id: id }), "the report is now for " + v.whName); A.toast("✅ Saved"); location.hash = "#/inc/x/" + id; }).catch(function (er) { b.disabled = false; say(errTxt(er)); });
     }
-    var ref = db().collection("incidents").doc(), up = [];
+    var ref = db().collection("incidents").doc(), up = [], sg = lastSigner(u ? u.uid : "");
+    v.signUid = sg ? sg.uid : ""; v.signName = sg ? sg.name || "" : "";
     upload(ref.id, function (t) { b.textContent = t; }).then(function (d) {
       up = d;
       Object.assign(v, { uid: u ? u.uid : "", name: u ? u.name || "" : v.name, employeeId: u ? u.employeeId || "" : "", docs: d, log: [], rest: null, next: "", leaveId: "", cause: "", fix: "", fixUid: "", fixName: "", fixDue: "", fixDone: "",
@@ -252,6 +253,26 @@
       A.ping(tl.length ? tl.concat(["_admin"]) : [v.whTo.length ? "_admin" : "_managers"], { title: "🩹 Staff incident: " + v.name, body: no + " · " + v.whName + " · " + A.fmtDate(v.date) + " " + v.time + (went === "yes" ? " · taken to hospital" : ""), href: "#/inc/x/" + ref.id, prio: "high" });
       I.ph = []; A.toast("✅ " + no + " saved"); location.hash = "#/inc/x/" + ref.id;
     }).catch(function (er) { drop(up); b.disabled = false; b.textContent = "Save report"; say(/permission/i.test((er && (er.code || er.message)) || "") ? errTxt({ code: "permission-denied" }) : er.message); });
+  }
+
+  // ------------------------------------------------------------------ whose name stands on the closing signature line (signed on the printed paper; never a saved signature of somebody else)
+  function signers(x) { return staff().filter(function (u) { return u.uid !== x.uid && /^(supervisor|manager|admin)$/.test(u.role || ""); }); }
+  /** a new report starts with the person chosen last time */
+  function lastSigner(uid) {
+    var y = I.list.filter(function (z) { return z.signUid; }).sort(function (a, c) { return c.at - a.at; })[0];
+    return (y && signers({ uid: uid }).filter(function (u) { return u.uid === y.signUid; })[0]) || null;
+  }
+  function signCard(x) {
+    if (!A.canApprove() && !canClose(x) || x.uid === me().uid) return x.signName ? '<div class="card" style="margin-top:12px"><div class="kv">' + kv("Closing signature", x.signName) + "</div></div>" : "";
+    var l = signers(x), gone = x.signUid && !l.some(function (u) { return u.uid === x.signUid; });
+    return '<div class="card" style="margin-top:12px"><div class="field" style="margin:0"><label for="in-sign">✍️ Closing signature on the report</label><select id="in-sign" data-nosearch data-in-sign="' + e(x.id) + '"' + (x.status === "open" ? "" : " disabled") + '><option value="">Nobody chosen</option>' +
+      (gone ? '<option value="' + e(x.signUid) + '" selected>' + e(x.signName) + "</option>" : "") + l.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.signUid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") +
+      '</select><span class="hint">' + (x.status === "open" ? "The name goes under the signature line, with the company stamp. They sign the printed paper with a pen. The next report starts with the same person." : "Open the report again to change it.") + "</span></div></div>";
+  }
+  function setSign(id, uid) {
+    var x = find(id), u = uid ? userOf(uid) : null;
+    if (!x || x.status !== "open" || (uid && !u)) return A.route();
+    patch(x, { signUid: uid, signName: u ? u.name || "" : "" }, hist("Closing signature: " + (u ? u.name : "nobody")), "Saved");
   }
 
   // ------------------------------------------------------------------ one report
@@ -293,7 +314,8 @@
     h += '<div class="section-title"><h2>Why, and how we prevent it</h2></div><div class="card stack">' + (x.cause ? '<div class="kv">' + kv("Why it happened", x.cause) + kv("What we do", x.fix) + (x.fixName ? kv("Who does it", x.fixName) : "") + (x.fixDue ? kv("By", A.fmtDate(x.fixDue)) : "") + (x.fix ? kv("Done", x.fixDone ? A.fmtDate(x.fixDone) : "Not yet") : "") + "</div>" : '<p class="sub" style="margin:0">Not written yet</p>') +
       (open ? '<div class="btn-row"><button class="btn" data-ia="prev"' + D + ">" + (x.cause ? "✏️ Change" : "🛡️ Write it") + "</button>" + (x.fix && !x.fixDone ? '<button class="btn good" data-ia="fixed"' + D + ">✅ It is done</button>" : "") + "</div>" : "") + "</div>";
     if (!open) h += '<div class="card" style="margin-top:12px"><div class="kv">' + kv("Closed by", x.closedBy) + kv("Date", A.fmtDate(A.dateOf(x.closedAt))) + "</div>" + (x.closeNote ? para(x.closeNote) : "") + (x.closedSig === "pen" ? '<p style="margin:8px 0 0">🖊️ Signed with pen on paper</p>' : x.closedSig ? '<img class="sig-img" alt="Signature" src="' + e(x.closedSig) + '">' : "") + "</div>";
-    h += '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-ia="share"' + D + ">↗ Share PDF</button>" : "") + '<button class="btn" data-ia="pdf"' + D + ">⬇ Report PDF</button></div>";
+    h += signCard(x) + '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-ia="share"' + D + ">↗ Share PDF</button>" : "") + '<button class="btn" data-ia="pdf"' + D + ">⬇ Report PDF</button></div>";
+    h += '<button class="btn block" style="margin-top:10px" data-ia="team"' + D + ">👥 Team report PDF (for everyone)</button>";
     h += '<button class="btn block" style="margin-top:10px" data-ia="group"' + D + ">💬 Short update for the group</button>";
     if (open) h += !canClose(x) ? '<p class="sub" style="margin-top:12px">' + (x.uid === me().uid ? "This report is about you, so someone else closes it." : "Closed and signed by: <b>" + e(toNames(x)) + "</b>") + "</p>" : '<button class="btn good block big" style="margin-top:12px" data-ia="close"' + D + ">✅ Close and sign the report</button>";
     if (!open && canClose(x)) h += '<button class="btn block" style="margin-top:12px" data-ia="reopen"' + D + ">↩ Open it again</button>";
@@ -392,12 +414,17 @@
   }
 
   // ------------------------------------------------------------------ short update for a WhatsApp group, at any stage (no injury, no notes, no papers)
+  /** where it stands now, without the injury ("" = nothing to say) */
+  function nowTxt(x) {
+    var v = visits(x).slice().sort(function (a, b) { return a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1; })[0];
+    if (v) return v.advice === "rest" && x.rest ? "Doctor gave rest until " + A.fmtDate(x.rest.to) : ADV[v.advice] || "";
+    return x.hosp && x.hosp.went ? "Waiting for the doctor's result" : "";
+  }
   function updTxt(x) {
-    var v = visits(x).slice().sort(function (a, b) { return a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1; })[0], went = x.hosp && x.hosp.went, t = ["*Staff incident update*", x.no + " · " + A.fmtDate(A.today()), "", "Staff: " + x.name, "Incident: " + x.kind + ", " + A.fmtDate(x.date) + ", " + x.whName];
+    var n = nowTxt(x), went = x.hosp && x.hosp.went, t = ["*Staff incident update*", x.no + " · " + A.fmtDate(A.today()), "", "Staff: " + x.name, "Incident: " + x.kind + ", " + A.fmtDate(x.date) + ", " + x.whName];
     if (x.work) t.push("During: " + x.work);
     if (went) t.push("Taken to hospital: Yes");
-    if (v) t.push("Now: " + (v.advice === "rest" && x.rest ? "Doctor gave rest until " + A.fmtDate(x.rest.to) : ADV[v.advice] || ""));
-    else if (went) t.push("Now: Waiting for the doctor's result");
+    if (n) t.push("Now: " + n);
     if (x.status === "open" && x.next && x.next >= A.today()) t.push("Next hospital visit: " + A.fmtDate(x.next));
     t.push("Report: " + (x.status === "closed" ? "Closed" : "Open, we are following up"));
     return t.join("\n");
@@ -407,6 +434,33 @@
       var t = box.querySelector("#in-upd");
       box.querySelector("#in-cp").onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(function () { A.toast("Copied"); }, function () { A.toast("Press and hold the text to copy it"); }); };
       box.querySelector("#in-wa").onclick = function () { window.open("https://wa.me/?text=" + encodeURIComponent(t.value), "_blank"); close(); };
+    });
+  }
+
+  // ------------------------------------------------------------------ team report: a PDF for managers and all staff – no injury, notes or papers; the person sending it checks the text
+  function team(x) {
+    var ph = (x.docs || []).filter(function (d) { return d.k === "photo" && d.cat === "Place / injury photo"; });
+    var box3 = function (id, l, v) { return '<label class="field"><span>' + l + '</span><textarea id="' + id + '" rows="3">' + e(v || "") + "</textarea></label>"; };
+    A.sheet('<h2 style="margin:0 0 6px">👥 Team report</h2><p class="sub">For managers and all staff. The injury box, notes and medical papers are left out. <b>Read the text and take out any injury or private words.</b> The report itself does not change.</p><div class="stack">' +
+      '<label class="row" style="gap:8px"><input type="checkbox" id="tm-name" checked> Show the staff name</label>' + box3("tm-what", "What happened", x.what) + box3("tm-cause", "Why it happened", x.cause) + box3("tm-fix", "What we do so it does not happen again", x.fix) +
+      (ph.length ? '<div><div class="eyebrow">Photos – tick only photos of the place, not of the injury</div><div class="wh-photos view">' + ph.map(function (d, i) { return '<label class="wh-ph" style="display:block"><img alt="Photo ' + (i + 1) + '" data-tmph="' + e(d.id) + '"><input type="checkbox" data-tmtick="' + e(d.id) + '" aria-label="Photo ' + (i + 1) + '" style="position:absolute;top:6px;left:6px;width:24px;height:24px"></label>'; }).join("") + "</div></div>" : "") +
+      '<div class="in-msg" id="tm-msg" style="color:var(--bad)"></div><button class="btn primary block" id="tm-go">Make the PDF</button></div>', function (box, close) {
+      var q = function (i) { return box.querySelector("#" + i); };
+      box.querySelectorAll("[data-tmph]").forEach(function (g) { part(g.getAttribute("data-tmph")).then(function (s) { g.src = s; }).catch(function () {}); });
+      q("tm-go").onclick = function () {
+        var what = q("tm-what").value.trim(), ids = Array.prototype.filter.call(box.querySelectorAll("[data-tmtick]"), function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-tmtick"); });
+        if (!what) { q("tm-msg").textContent = "Write what happened."; return; }
+        var tm = { name: q("tm-name").checked, what: what, cause: q("tm-cause").value.trim(), fix: q("tm-fix").value.trim(), now: nowTxt(x) };
+        q("tm-go").disabled = true;
+        Promise.all(ids.map(function (id) { return part(id).then(function (s) { return { img: s, cap: "Photo of the place" }; }); })).then(function (docs) {
+          var u = userOf(x.uid) || {}, b = A.P.buildIncident(x, { team: tm, department: u.department || "", duty: DUTY[x.duty], docs: docs }).output("blob"), name = "Team report " + x.no + ".pdf";
+          close();
+          A.sheet('<h2 style="margin:0 0 6px">👥 Team report ready</h2><p class="sub">You can send this one to managers and your team group.</p><div class="btn-row"><button class="btn" id="ir-dl">Download</button>' + (A.canShare() ? '<button class="btn primary" id="ir-sh">Share</button>' : "") + "</div>", function (bx, cl) {
+            bx.querySelector("#ir-dl").onclick = function () { A.saveFile(b, name); cl(); };
+            var s = bx.querySelector("#ir-sh"); if (s) s.onclick = function () { A.shareFile(b, name, "Team report " + x.no); cl(); };
+          });
+        }).catch(function (er) { q("tm-go").disabled = false; q("tm-msg").textContent = "Couldn't make the PDF: " + A.S.friendly(er).message; });
+      };
     });
   }
 
@@ -475,12 +529,14 @@
     else if (a === "close") closeRep(x);
     else if (a === "reopen") reopen(x);
     else if (a === "group") group(x);
+    else if (a === "team") team(x);
     else if (a === "pdf" || a === "share") pdf(x, a === "share");
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (!A || !t.getAttribute) return;
-    if (t.getAttribute("data-in-file") && t.files && t.files.length) pick(t);
+    if (t.getAttribute("data-in-sign")) setSign(t.getAttribute("data-in-sign"), t.value);
+    else if (t.getAttribute("data-in-file") && t.files && t.files.length) pick(t);
     else if (t.id === "f-uid" && t.closest("#inc-form")) document.getElementById("in-oth").hidden = t.value !== "_o";
     else if (t.id === "f-wh" && t.closest("#inc-form")) document.getElementById("in-to").textContent = goes(t.value);
   });

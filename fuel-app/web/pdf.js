@@ -2282,11 +2282,11 @@
 
   /** 8.9.207 staff incident report. extra: { department, duty, adv, days(from, to), leave {status, from, end} | null, docs [{img, cap}], bad, more, proof } */
   function buildIncident(x, extra) {
-    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var tm = extra.team, jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
     var T = function (s) { return String(s == null ? "" : s).replace(/[\u2013\u2014]/g, "-").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, "..."); };
     if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (er) {} }
     doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text("STAFF INCIDENT REPORT", M + W, 16, { align: "right" });
+    doc.text(tm ? "INCIDENT REPORT TO THE TEAM" : "STAFF INCIDENT REPORT", M + W, 16, { align: "right" });
     doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(11);
     doc.text(x.no || "", M + W, 23, { align: "right" });
     var cl = x.status === "closed";
@@ -2310,6 +2310,18 @@
       }
     };
     var rest = function (r) { return d(r.from) + " - " + d(r.to) + " (" + extra.days(r.from, r.to) + " days)"; }, hp = x.hosp || {};
+    if (tm) {
+      // 8.9.208 for managers and all staff: never the injury, notes, medical papers or the closing note
+      sec("INCIDENT");
+      if (tm.name) pair("Staff", x.name, "Department", extra.department);
+      pair("Date", d(x.date), "Time", x.time); pair("Where", x.whName, "Exact place", x.spot);
+      pair("Kind", x.kind, "During work", extra.duty); pair("Work", x.work, "Reported by", x.byName);
+      y += 8; sec("WHAT HAPPENED"); wide("Description", tm.what);
+      pair("To hospital", hp.went ? "Yes" : "No", "", ""); if (tm.now) wide("Now", tm.now);
+      y += 8; sec("REASON AND PREVENTION"); wide("Why", tm.cause || "Being checked"); wide("What we do", tm.fix || "Being checked");
+      if (tm.fix && x.fix) pair("Until", x.fixDue ? d(x.fixDue) : "", "Done", x.fixDone ? d(x.fixDone) : "Not yet");
+      wide("Report", cl ? "Closed on " + dt(x.closedAt) : "Open, we are following up");
+    } else {
     sec("PERSON AND INCIDENT");
     pair("Name", x.name, "Employee ID", x.employeeId);
     pair("Department", extra.department, "Reported by", x.byName);
@@ -2338,10 +2350,11 @@
     if (x.fix) { pair("Who", x.fixName, "Until", x.fixDue ? d(x.fixDue) : ""); pair("Done", x.fixDone ? d(x.fixDone) : "Not yet", "", ""); }
     if (x.closeNote) wide("Closing note", x.closeNote);
     wide("Attached", (extra.proof || "No documents") + ((extra.bad || []).length ? "\nNot included (locked or damaged PDF, sent separately): " + extra.bad.join(", ") : ""));
+    }
     y += 12;
     room(30);
     doc.setFontSize(9.5);
-    [["Reported by", x.byName], ["Closed by", cl ? x.closedBy : ""], ["HR / Admin", ""]].forEach(function (f, i) {
+    [["Reported by", x.byName], ["Closed by", cl ? x.closedBy : ""], [x.signName ? "Approved by" : "HR / Admin", x.signName || ""]].forEach(function (f, i) {
       var xx = M + i * 62;
       doc.text(f[0] + ":", xx, y);
       doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.line(xx, y + 14, xx + 54, y + 14);
@@ -2354,7 +2367,7 @@
       try { var q = doc.getImageProperties(p.img), k = Math.min(W / q.width, 258 / q.height); doc.addImage(p.img, q.fileType || "JPEG", M + (W - q.width * k) / 2, 21, q.width * k, q.height * k); }
       catch (er) { doc.setFontSize(10); doc.text("This photo could not be shown.", M, 30); }
     });
-    footer(doc, { more: extra.more, claimNo: "Private · Incident report " + (x.no || "") });
+    footer(doc, { more: extra.more, claimNo: (tm ? "Team report " : "Private · Incident report ") + (x.no || "") });
     return doc;
   }
 
