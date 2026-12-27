@@ -636,7 +636,7 @@
     return y + 6;
   }
   /** customer details card: c = customer doc {name, contact, phone, email, crNo, address}, side = [[label, value]] */
-  function corpCust(doc, y, c, side) {
+  function corpCust(doc, y, c, side, sideTtl) {
     c = c || {};
     var addr = doc.splitTextToSize(cT(c.address || "-"), 66).slice(0, 3);
     var left = [["Customer", c.name || "-"], ["Contact person", c.contact || "-"], ["Phone", c.phone || "-"], ["Email", c.email || "-"], ["CR / Civil ID", c.crNo || "-"]];
@@ -644,7 +644,7 @@
     doc.setDrawColor(215, 215, 220); doc.setLineWidth(0.3); doc.rect(M, y, W, h);
     doc.setFillColor(CORP_TOT[0], CORP_TOT[1], CORP_TOT[2]); doc.rect(M, y, W, 7, "F");
     doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(RED[0], RED[1], RED[2]);
-    doc.text("CUSTOMER DETAILS", M + 3, y + 4.8); doc.text("STORAGE SUMMARY", M + 104, y + 4.8);
+    doc.text("CUSTOMER DETAILS", M + 3, y + 4.8); doc.text(sideTtl || "STORAGE SUMMARY", M + 104, y + 4.8);
     doc.setDrawColor(230, 230, 230); doc.line(M + 101, y + 9, M + 101, y + h - 2);
     var row = function (x, yy, l, v, lw, vw, big) {
       doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text(cT(l), x, yy);
@@ -3129,6 +3129,33 @@
 
   /** 7.13 stock on hand: d = { custs: [{cust, name, list: [bucket]}], byLoc, list }; o = { by, filter, today, pkgName, whName, vol, codes, custInfo(id) }
    *  8.9.133 (owner: "professional, corporate level, customer details"): letterhead, title band, customer details card, KPI tiles, styled tables, sign-off. */
+  function buildPacking(p, cfg) {
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true }), o = p.order, l = o.job || o.items || [], q = 0, lo = 0, cb = 0, run = "Packing list " + o.no + " - " + (p.co.name || "");
+    doc.__noStamp = true; doc.setProperties({ title: run, author: cfg.companyName || "" });
+    var onPage = function (dc) { return corpRun(dc, cfg, run); };
+    l.forEach(function (i) { q += Number(i.qty) || 0; lo += Number(i.loose) || 0; cb += Number(i.cbm) || 0; });
+    var y = corpHead(doc, cfg, "PACKING LIST", { ref: o.no, cells: [["Order", o.no], ["Deliver to", p.whName], ["Date and time", d(o.planDate || o.date) + " " + (o.planDate ? o.planTime : o.time)], ["Your reference", o.ref || "-"]] });
+    y = corpCust(doc, y, p.co, [["Transport", o.how === "deliver" ? "Collected by EZ Storage" : "Delivered by customer"], ["Driver / contact", o.person || "-"], ["Phone", o.phone || "-"], ["Vehicle no.", o.vehicle || "-"], ["Prepared by", o.byName || "-"]], "DELIVERY DETAILS");
+    y = corpKpi(doc, y, [["Total quantity", invQ(q) + (lo ? " + " + lo + " pcs" : ""), "packages"], ["Line items", String(l.length), "in this shipment"]].concat(p.vol && cb > 0 ? [["Estimated volume", num(cb, 3), "CBM"]] : []));
+    y = corpSec(doc, "Goods", y + 2, l.length + " lines");
+    var v = p.vol && cb > 0, sku = l.some(function (i) { return i.sku; });
+    var cols = layCols([["No.", 9, "right"]].concat(sku ? [["Item code", 30]] : []).concat([["Item description", 60, "left"], ["Package", 34, "left"], ["Qty", 22, "right"]]).concat(v ? [["CBM (est.)", 22, "right"]] : []).concat([["Received", 24, "right"]]), sku ? 2 : 1, 40);
+    var pad = sku ? [""] : [];
+    y = table(doc, y, cols, l.map(function (i, n) { return [String(n + 1)].concat(sku ? [i.sku || "-"] : []).concat([i.desc || "", (PKG[i.pkg] || i.pkg || "") + (i.per > 1 ? " of " + i.per : ""), invQ(i.qty)]).concat(v ? [i.cbm > 0 ? num(i.cbm, 3) : "-"] : []).concat([""]); })
+      .concat([[""].concat(pad).concat(["TOTAL", "", invQ(q)]).concat(v ? [num(cb, 3)] : []).concat([""])]), { corp: true, onPage: onPage, boldLast: true, wrap: sku }) + 4;
+    if (y > 235) { doc.addPage(); y = onPage(doc); }
+    y = corpSec(doc, "Notes", y + 4);
+    doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    var nl = doc.splitTextToSize(cT((o.note ? o.note + "\n" : "") + "Please send this list with the driver. Quantities, sizes and volume are confirmed by EZ Storage after the goods are received and checked."), W); doc.text(nl, M, y + 2); y += nl.length * 3.6 + 6;
+    var bw = (W - 4) / 2;
+    ["Handed over by (customer / driver)", "Received by (warehouse)"].forEach(function (t, i) {
+      var x = M + i * (bw + 4); doc.setDrawColor(215, 215, 220); doc.setLineWidth(0.3); doc.rect(x, y, bw, 24);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(RED[0], RED[1], RED[2]); doc.text(t.toUpperCase(), x + 3, y + 5);
+      doc.setFont("helvetica", "normal"); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); doc.text("Name / signature / date", x + 3, y + 21);
+    });
+    corpFoot(doc, cfg, run);
+    return doc;
+  }
   function buildStock(dd, cfg, o) {
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -3432,7 +3459,7 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */

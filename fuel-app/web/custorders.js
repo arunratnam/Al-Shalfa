@@ -70,7 +70,7 @@
     var rows = (o.job || o.items || []).map(function (i) { return { it: i, want: small(i), got: 0 }; }), extra = [];
     (m.items || []).forEach(function (x) {
       var k = window.EZInv ? EZInv.keyOf(x) : "", n = small(x);
-      var r = rows.filter(function (y) { return y.it.ik ? y.it.ik === k : String(y.it.desc).trim().toLowerCase() === String(x.desc || "").trim().toLowerCase(); })[0];
+      var r = rows.filter(function (y) { return y.it.ik ? y.it.ik === k : y.it.sku ? String(x.sku || "") === y.it.sku : String(y.it.desc).trim().toLowerCase() === String(x.desc || "").trim().toLowerCase(); })[0];
       if (r) r.got += n; else extra.push(x);
     });
     return { rows: rows, extra: extra, ok: !extra.length && rows.every(function (r) { return Math.abs(r.want - r.got) < 1e-6; }) };
@@ -107,8 +107,10 @@
     }
     if (wait) h += '<div class="banner info">⏳ ' + e(wait) + "</div>";
     if (b.length) h += '<div class="t-doit stack" style="gap:8px">' + b.join("") + "</div>";
+    if ((o.files || []).length) h += '<div class="section-title"><h2>Packing list from the customer</h2></div>' + files(o.id, o.files);
     // ordered / on the note
-    if (m && !m.loading && !m.gone) {
+    if (!(o.items || []).length) h += '<div class="banner warn">The customer did not type the items. Compare the goods with the packing list above.</div>' + (m && !m.loading && !m.gone ? '<a class="btn block" href="#/wh/m/' + e(o.moveId) + '">Goods note ' + e(m.no) + " →</a>" : "");
+    else if (m && !m.loading && !m.gone) {
       var cp = compare(o, m);
       h += '<div class="section-title"><h2>Ordered and on the note</h2><a href="#/wh/m/' + e(o.moveId) + '">' + e(m.no) + " →</a></div>" + (cp.ok ? '<div class="banner ok">✅ The goods note is the same as the order.</div>' : '<div class="banner bad">⚠ The goods note is different from the order. Look at the red lines.</div>') +
         '<div class="card flush table-wrap"><table><thead><tr><th>Item</th><th class="r">Ordered</th><th class="r">Note</th></tr></thead><tbody>' + cp.rows.map(function (r) { var bad = Math.abs(r.want - r.got) > 1e-6; return '<tr class="' + (bad ? "co-bad" : "") + '"><td style="white-space:normal"><b>' + e(r.it.desc) + "</b>" + (r.it.exp ? '<div class="sub" style="margin:0">Expiry ' + e(A.fmtDate(r.it.exp)) + "</div>" : "") + '</td><td class="r">' + units(r.want, r.it.per) + '</td><td class="r"><b>' + units(r.got, r.it.per) + "</b></td></tr>"; }).join("") +
@@ -116,11 +118,11 @@
     } else {
       var ch = o.job && o.jobChanged;
       h += '<div class="section-title"><h2>Items</h2></div>' + (ch ? '<div class="banner warn">The quantities were changed when the order was accepted.</div>' : "") + '<div class="card flush list">' + (o.items || []).map(function (i) {
-        var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || small(j) !== small(i);
-        return '<div class="item"><div class="grow"><b>' + e(i.desc) + '</b><div class="sub" style="margin:2px 0 0">' + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + (i.exp ? " · expiry " + e(A.fmtDate(i.exp)) : "") + '</div></div><div class="po-q"><b>' + (df ? "<s>" + qs(i) + "</s> " : "") + (j ? qs(j) : "0") + "</b><small>" + n3((j || {}).cbm) + " CBM</small></div></div>";
-      }).join("") + "</div>";
+        var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : (x.sku || "") === (i.sku || "") && x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || small(j) !== small(i);
+        return '<div class="item"><div class="grow"><b>' + e(i.desc) + '</b><div class="sub" style="margin:2px 0 0">' + (i.sku ? e(i.sku) + " · " : "") + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + (i.exp ? " · expiry " + e(A.fmtDate(i.exp)) : "") + '</div></div><div class="po-q"><b>' + (df ? "<s>" + qs(i) + "</s> " : "") + (j ? qs(j) : "0") + "</b><small>" + n3((j || {}).cbm) + " CBM" + (i.cbmBy === "customer" ? " (customer says)" : i.cbmBy === "list" ? " (item list)" : "") + "</small></div></div>";
+      }).join("") + "</div>" + (out ? "" : '<p class="sub">The CBM here is only an estimate. The final CBM / SQM is what the team measures and saves on the Goods IN note.</p>');
     }
-    h += '<div class="section-title"><h2>Details</h2></div><div class="card"><div class="kv">' + kv("Asked for", A.fmtDate(o.date) + " · " + o.time) + (o.planDate && (o.planDate !== o.date || o.planTime !== o.time) ? kv("Planned", dt(o)) : "") + kv("How", o.how === "deliver" ? (out ? "We deliver" : "We collect from them") : out ? "Customer collects" : "Customer brings") + kv("Address", o.address) + kv("Person", o.person) + kv("Phone", o.phone) + kv("Vehicle", o.vehicle) + kv("Customer reference", o.ref) + kv("Note", o.note) + kv("Ordered by", o.byName) +
+    h += '<div class="section-title"><h2>Details</h2></div><div class="card"><div class="kv">' + kv("Asked for", A.fmtDate(o.date) + " · " + o.time) + (o.planDate && (o.planDate !== o.date || o.planTime !== o.time) ? kv("Planned", dt(o)) : "") + kv("Kind of goods", { food: "🥫 Food (dry)", frozen: "❄ Frozen", general: "General goods" }[o.goods] || "") + kv("How", o.how === "deliver" ? (out ? "We deliver" : "We collect from them") : out ? "Customer collects" : "Customer brings") + kv("Address", o.address) + kv("Person", o.person) + kv("Phone", o.phone) + kv("Vehicle", o.vehicle) + kv("Customer reference", o.ref) + kv("Note", o.note) + kv("Ordered by", o.byName) +
       kv("Supervisor", o.supName) + kv("Team", (o.teamNames || []).join(", ")) + kv("Cross-checked by", o.checkedBy) + kv("Approved by", o.approvedBy) + kv(out ? "Received by" : "Signed by", o.relName ? [o.relName, o.relPhone, o.relId, o.relVehicle].filter(Boolean).join(" · ") : "") + "</div>" +
       (o.phone ? '<div class="row" style="margin-top:10px"><a class="btn small" href="tel:' + e(String(o.phone).replace(/[^\d+]/g, "")) + '">📞 Call</a></div>' : "") + (o.status === "released" && m && m.otherSig ? '<div style="margin-top:10px"><div class="eyebrow">Signature</div><img class="sig-img" alt="Signature" src="' + e(m.otherSig) + '"></div>' : "") + "</div>";
     h += '<div class="section-title"><h2>History</h2></div><div class="card co-hist">' + (o.history || []).slice().reverse().map(function (x) { return "<div><b>" + e(x.what) + "</b><span>" + e([x.by, new Date(x.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")) + (x.note ? "<br>" + e(x.note) : "") + "</span></div>"; }).join("") + "</div>";
@@ -292,7 +294,17 @@
       return out;
     });
   }
-  window.EZCustOrders = { lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
+  /** 8.9.203 packing list files sent by the customer; tap = open (the server checks who may) */
+  function files(id, l) {
+    return '<div class="card stack">' + l.map(function (f) { return '<div class="spread"><span style="overflow-wrap:anywhere">📎 ' + e(f.name) + " <small>" + Math.max(1, Math.round((f.size || 0) / 1024)) + ' KB</small></span><button class="btn small" data-cofile="' + e(f.id) + '" data-id="' + e(id) + '">Open</button></div>'; }).join("") + "</div>";
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-cofile]");
+    if (!b || b.disabled) return;
+    A = window.EZApp; b.disabled = true;
+    A.S.callFn("custdesk", { op: "file", id: b.getAttribute("data-id"), fid: b.getAttribute("data-cofile") }).then(function (r) { b.disabled = false; A.openData(r.data, r.name); }, function (x) { b.disabled = false; A.toast(x.message); });
+  });
+  window.EZCustOrders = { files: files, lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",

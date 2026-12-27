@@ -388,6 +388,12 @@
   // ------------------------------------------------------------------ photos & signature
 
   /** Photo file → JPEG data URL, at most `max` px on its longest side and about `limit` characters. */
+  /** 8.9.203 opens a file kept as a data URL: a photo on the screen, anything else is saved / opened by the phone */
+  function openData(data, name) {
+    if (/^data:image\//.test(data)) return photoViewer(data, name);
+    var bin = atob(data.split(",")[1]), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return saveFile(new Blob([u], { type: data.slice(5, data.indexOf(";")) }), name);
+  }
   function compressImage(file, max, limit, q0) {
     max = max || 1400;
     limit = limit || 850000;
@@ -6092,7 +6098,7 @@
   window.EZApp = {
     searchSelects: searchSelects, syncOtDay: syncOtDay, canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
     isMainOwner: isMainOwner, ownerUids: ownerUids, hoursRows: function (m) { return hoursRows(m); },
-    photoViewer: photoViewer, isOwnerUid: isOwnerUid,
+    photoViewer: photoViewer, openData: openData, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, withStamp: withStamp, stampP: stampP, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,

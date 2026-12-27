@@ -143,22 +143,73 @@ function noteFull(m, p, w) {
 }
 function orderOut(o, vol) {
   const x = {};
-  ["id", "no", "type", "status", "wh", "date", "time", "planDate", "planTime", "how", "address", "person", "phone", "vehicle", "ref", "note", "items", "job", "at", "byName", "reason", "moveNo", "relName", "relAt", "acceptedAt", "pickedAt", "approvedAt"]
+  ["id", "no", "type", "status", "wh", "date", "time", "planDate", "planTime", "how", "address", "person", "phone", "vehicle", "ref", "note", "items", "job", "at", "byName", "reason", "moveNo", "files", "goods", "relName", "relAt", "acceptedAt", "pickedAt", "approvedAt"]
     .forEach((k) => { if (o[k] !== undefined) x[k] = o[k]; });
   x.moveId = o.moveId || "";
   if (!vol) ["items", "job"].forEach((k) => { if (Array.isArray(x[k])) x[k] = x[k].map((i) => { const y = Object.assign({}, i); delete y.cbm; return y; }); });
   return x;
 }
 
+// 8.9.203 (owner): the customer's own packing list (photo, PDF, Excel, Word) sent with "Send goods to us".
+// custfiles/{id} {customerId, key (the order form), name, mime, size, orderId} + parts p/{n} {d}; written and read only here
+const FILE_MAX = 5 * 1024 * 1024, FILES = 5, PART = 900000;
+const MIMES = { jpg: "image/jpeg", png: "image/png", pdf: "application/pdf", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel", doc: "application/msword", csv: "text/csv", txt: "text/plain" };
+/** the kind is decided by the first bytes, not by the name the phone sends */
+function fileKind(b, name) {
+  const h = b.slice(0, 8).toString("latin1"), x = (/\.([a-z]+)$/i.exec(name) || [])[1], e = String(x || "").toLowerCase();
+  if (h.indexOf("\xff\xd8\xff") === 0) return "jpg";
+  if (h.indexOf("\x89PNG") === 0) return "png";
+  if (b.slice(0, 1024).toString("latin1").indexOf("%PDF-") >= 0) return "pdf";
+  if (h.indexOf("PK\x03\x04") === 0) return e === "docx" ? "docx" : e === "xlsx" ? "xlsx" : "";
+  if (h.indexOf("\xd0\xcf\x11\xe0") === 0) return e === "doc" ? "doc" : e === "xls" ? "xls" : "";
+  return (e === "csv" || e === "txt") && b.indexOf(0) < 0 ? e : "";
+}
+async function cFile(me, d) {
+  if (!me.perms.order) stop("Ordering is not switched on for your login.", "permission-denied");
+  if (!/^[A-Za-z0-9]{16,30}$/.test(String(d.key || ""))) stop("Please try again.", "invalid-argument");
+  const b = Buffer.from(String(d.data || "").replace(/^data:[^,]*,/, ""), "base64"), nm = txt(d.name, 90).replace(/[\\/:*?"<>|]/g, " ") || "File";
+  if (!b.length) stop("The file is empty.");
+  if (b.length > FILE_MAX) stop("The file is too big (up to 5 MB).");
+  const k = fileKind(b, nm);
+  if (!k) stop("Send a photo, PDF, Excel, Word or CSV file.");
+  const day = Date.now() - 864e5, old = list(await db().collection("custfiles").where("customerId", "==", me.customerId).get());
+  if (old.filter((f) => f.at > day).length >= 60) stop("Too many files today. Please call us.");
+  // files of forms that were never sent are cleared after two days
+  await Promise.all(old.filter((f) => !f.orderId && f.at < Date.now() - 2 * 864e5).slice(0, 10).map(dropFile));
+  const ref = db().collection("custfiles").doc(), s = b.toString("base64"), name = nm.replace(/\.[a-z]{2,4}$/i, "") + "." + k;
+  for (let i = 0; i * PART < s.length; i++) await ref.collection("p").doc(String(i)).set({ d: s.slice(i * PART, (i + 1) * PART) });
+  await ref.set({ customerId: me.customerId, key: d.key, name, mime: MIMES[k], size: b.length, parts: Math.ceil(s.length / PART), orderId: "", at: Date.now(), byUid: me.uid });
+  return { id: ref.id, name, mime: MIMES[k], size: b.length };
+}
+async function dropFile(f) {
+  const ref = db().collection("custfiles").doc(f.id);
+  for (let i = 0; i < (f.parts || 0); i++) await ref.collection("p").doc(String(i)).delete();
+  await ref.delete();
+}
+async function readFile(fid, ok) {
+  const s = await db().collection("custfiles").doc(txt(fid, 60) || "x").get();
+  if (!s.exists || !ok(s.data())) stop("File not found.", "not-found");
+  const f = s.data(), p = await Promise.all(Array.from({ length: f.parts }, (_, i) => s.ref.collection("p").doc(String(i)).get()));
+  return { name: f.name, data: "data:" + f.mime + ";base64," + p.map((x) => x.data().d).join("") };
+}
+
+/** 8.9.203 the customer's own item codes (item master) for "Send goods to us": only code, name, package, pieces inside – never our notes; ea = CBM of one package */
+async function itemList(cid) {
+  const s = await db().collection("settings").doc("appcfg").get(), mode = (s.exists && s.data().items) || "off";
+  if (mode !== "office" && mode !== "all") return [];
+  return list(await db().collection("whitems").where("customerId", "==", cid).get()).filter((x) => x.active !== false && x.code && x.name);
+}
+const eaOf = (x) => ((Number(x.l) || 0) * (Number(x.w) || 0) * (Number(x.h) || 0)) / 1e6 || Math.max(0, Number(x.cbm) || 0);
 async function cAll(me) {
-  const [rec, whs] = await Promise.all([records(me.customerId), warehouses()]), p = me.perms, w = waiting(rec), c = me.co;
+  const [rec, whs, its] = await Promise.all([records(me.customerId), warehouses(), me.perms.order ? itemList(me.customerId) : []]), p = me.perms, w = waiting(rec), c = me.co;
   const rows = p.stock || p.order ? stockRows(rec, p.loc === true) : [];
   if (!p.expiry) rows.forEach((r) => { r.exp = ""; });
   const vol = hasPerm(p, "cbm"), hide = (x) => { if (!vol) delete x.cbm; return x; };
   rows.forEach(hide);
   return { me: { name: me.name || "", email: me.email || "", phone: me.phone || "", mustChangePw: me.mustChangePw === true },
     co: { name: c.name || "", contact: c.contact || "", phone: c.phone || "", email: c.email || "", crNo: c.crNo || "", address: c.address || "" },
-    perms: cleanPerms(p), whs, stock: rows, at: Date.now(), today: kuwait().date,
+    perms: cleanPerms(p), whs, stock: rows,
+    items: its.map((x) => Object.assign({ id: x.id, code: x.code, name: x.name, pkg: PKG[x.pkg] ? x.pkg : "other", per: Number(x.per) > 1 ? Number(x.per) : 0, sized: eaOf(x) > 0 }, vol && eaOf(x) > 0 ? { ea: Math.round(eaOf(x) * 1e6) / 1e6 } : {})).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 2000), at: Date.now(), today: kuwait().date,
     notes: p.notes ? rec.moves.map((m) => hide(noteRow(m, w))).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.no.localeCompare(a.no)).slice(0, 500) : [],
     orders: p.order ? rec.orders.map((o) => orderOut(o, vol)).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
 }
@@ -185,23 +236,29 @@ async function cOrder(me, d) {
   if (!me.perms.order) stop("Ordering is not switched on for your login.", "permission-denied");
   const key = String(d.key || "");
   if (!/^[A-Za-z0-9]{16,30}$/.test(key)) stop("Please try again.", "invalid-argument");
-  const type = d.type === "in" ? "in" : "out", whs = await warehouses(), wh = whs.filter((w) => w.id === d.wh)[0], k = kuwait();
+  const type = d.type === "in" ? "in" : "out", whs = await warehouses(), k = kuwait();
+  // 8.9.203 (owner): food and frozen goods go only to Ardiya, whatever the phone sends
+  const goodsKind = type === "in" && ["general", "food", "frozen"].indexOf(d.goods) >= 0 ? d.goods : "", ard = whs.filter((w) => /ardiya/i.test(w.id + " " + w.name))[0];
+  const wh = (goodsKind === "food" || goodsKind === "frozen") && ard ? ard : whs.filter((w) => w.id === d.wh)[0];
   if (!wh) stop("Choose the warehouse.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || "") || !/^\d{2}:\d{2}$/.test(d.time || "")) stop("Choose the date and time.");
   if (d.date < k.date || (d.date === k.date && d.time <= k.time)) stop("The date and time have already passed.");
   if (d.date > addDays(90)) stop("Choose a date within the next 90 days.");
   const how = d.how === "deliver" ? "deliver" : "collect", address = txt(d.address, 300);
   if (how === "deliver" && !address) stop("Write the address.");
-  const raw = (Array.isArray(d.items) ? d.items : []).slice(0, 61);
-  if (!raw.length) stop("Choose at least one item.");
-  if (raw.length > 60) stop("Up to 60 items in one order.");
+  const top = type === "in" ? 300 : 60, raw = (Array.isArray(d.items) ? d.items : []).slice(0, top + 1);
+  const fids = type === "in" ? Array.from(new Set((Array.isArray(d.files) ? d.files : []).map((x) => txt(x, 60)).filter(Boolean))) : [];
+  if (fids.length > FILES) stop("Up to " + FILES + " files.");
+  if (!raw.length && !fids.length) stop("Choose at least one item.");
+  if (raw.length > top) stop("Up to " + top + " items in one order.");
   const ref = db().collection("custorders").doc(key), cnt = db().collection("whcounters").doc("ord-" + k.date.slice(0, 4));
-  const rec = await records(me.customerId);
+  const [rec, mine] = await Promise.all([records(me.customerId), type === "in" && raw.some((it) => it && it.item) ? itemList(me.customerId) : []]);
   const out = await db().runTransaction(async (tx) => {
     // the counter is read and written by every order, so two orders at the same moment run one after the other
     const [old, c, os] = await Promise.all([tx.get(ref), tx.get(cnt), tx.get(db().collection("custorders").where("customerId", "==", me.customerId))]);
     if (old.exists) { if (old.data().customerId !== me.customerId) stop("Please try again."); return Object.assign({ again: true }, old.data(), { id: ref.id }); }
-    const orders = list(os);
+    const orders = list(os), fs = fids.length ? await tx.getAll(...fids.map((x) => db().collection("custfiles").doc(x))) : [];
+    if (fs.some((f) => !f.exists || f.data().customerId !== me.customerId || f.data().key !== key)) stop("A file is missing. Remove it and add it again.");
     if (orders.filter((o) => o.status === "new").length >= 30) stop("You already have 30 new orders waiting. Please call us.");
     let items;
     if (type === "out") {
@@ -219,22 +276,36 @@ async function cOrder(me, d) {
         return x;
       });
     } else {
+      const seen = {};
       items = raw.map((it) => {
+        if (it.item) { // an item code of this customer: name, package and size come from our item list, never from the phone
+          const m = mine.filter((r) => r.id === it.item)[0];
+          if (!m) stop("An item is no longer on your item list. Open the page again.");
+          if (seen[m.id]) stop(m.name + " is in the list twice.");
+          seen[m.id] = 1;
+          const y = { desc: m.name, sku: m.code, item: m.id, pkg: PKG[m.pkg] ? m.pkg : "other", per: Number(m.per) > 1 ? Number(m.per) : 0, exp: "", ik: "", qty: int(it.qty), loose: 0 }, ea = eaOf(m);
+          if (!(y.qty > 0) || y.qty > 1e6) stop("Type how many " + y.desc + ".");
+          y.cbm = ea > 0 ? r3(ea * y.qty) : Math.min(9999, Math.max(0, r3(it.cbm))); y.cbmBy = ea > 0 ? "list" : y.cbm > 0 ? "customer" : "";
+          return y;
+        }
         const x = { desc: txt(it.desc, 150), pkg: PKG[it.pkg] ? it.pkg : "other", per: 0, exp: "", ik: "", sku: "", qty: int(it.qty), loose: 0, cbm: Math.min(9999, Math.max(0, r3(it.cbm))) };
         if (!x.desc) stop("Write the name of each item.");
         if (!(x.qty > 0) || x.qty > 1e6) stop("Type how many " + x.desc + ".");
+        x.cbmBy = x.cbm > 0 ? "customer" : "";
         return x;
       });
     }
     const n = (c.exists ? c.data().n || 0 : 0) + 1;
-    const o = { no: "ORD-" + k.date.slice(0, 4) + "-" + ("000" + n).slice(-4), type, status: "new", customerId: me.customerId, customerName: me.co.name || "", wh: wh.id, whName: wh.name, date: d.date, time: d.time, how, address,
+    const o = { no: "ORD-" + k.date.slice(0, 4) + "-" + ("000" + n).slice(-4), type, status: "new", customerId: me.customerId, customerName: me.co.name || "", goods: goodsKind, wh: wh.id, whName: wh.name, date: d.date, time: d.time, how, address,
       person: txt(d.person, 80), phone: txt(d.phone, 30), vehicle: txt(d.vehicle, 40), ref: txt(d.ref, 60), note: txt(d.note, 500), items, at: Date.now(), byUid: me.uid, byName: me.name || "", moveId: "",
       history: [{ at: Date.now(), what: "Order placed", by: me.name || "", note: "" }] };
+    if (fs.length) o.files = fs.map((f) => ({ id: f.id, name: f.data().name, mime: f.data().mime, size: f.data().size }));
     tx.set(cnt, { n });
     tx.set(ref, o);
+    fs.forEach((f) => tx.update(f.ref, { orderId: ref.id }));
     return Object.assign({ id: ref.id }, o);
   });
-  if (!out.again) await ping(await handlerIds(out.wh), me, { title: (out.type === "out" ? "🛒 New customer order: " : "🚚 Customer goods coming: ") + out.customerName, body: out.no + " · " + out.whName + " · " + whenTxt(out) + " · " + out.items.length + " item(s)", href: href(out.id), high: true });
+  if (!out.again) await ping(await handlerIds(out.wh), me, { title: (out.type === "out" ? "🛒 New customer order: " : out.goods === "frozen" ? "❄ Customer FROZEN goods coming: " : "🚚 Customer goods coming: ") + out.customerName, body: out.no + " · " + out.whName + " · " + whenTxt(out) + " · " + (out.items.length ? out.items.length + " item(s)" : "packing list attached"), href: href(out.id), high: true });
   return { id: out.id, no: out.no };
 }
 async function cCancel(me, d) {
@@ -256,6 +327,8 @@ exports.portal = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).http
   if (d.op === "all") return cAll(me);
   if (d.op === "note") return cNote(me, d);
   if (d.op === "photo") return cPhoto(me, d);
+  if (d.op === "file") return cFile(me, d);
+  if (d.op === "fileGet") return readFile(d.fid, (f) => f.customerId === me.customerId && !!f.orderId && me.perms.order);
   if (d.op === "order") return cOrder(me, d);
   if (d.op === "cancel") return cCancel(me, d);
   if (d.op === "pwdone") { await db().collection("custusers").doc(me.uid).update({ mustChangePw: false }); return { ok: true }; }
@@ -307,17 +380,21 @@ async function step(me, d) {
         x.cbm = small(it) ? r3((it.cbm || 0) * small(x) / small(it)) : 0;
         return x;
       }).filter((x) => small(x) > 0);
-      if (!job.length) stop("Keep at least one item.");
+      if (!job.length && !((o.files || []).length && !(o.items || []).length)) stop("Keep at least one item.");
+      // 8.9.203 sizes of the item codes, as they are on our item list now, go to the team's job
+      const iids = Array.from(new Set(job.map((x) => x.item).filter(Boolean))), im = {};
+      if (iids.length) (await tx.getAll(...iids.map((i) => db().collection("whitems").doc(i)))).forEach((q) => { if (q.exists && q.data().customerId === o.customerId) im[q.id] = q.data(); });
+      const dim = (x) => { const m = im[x.item] || {}, sz = Number(m.l) > 0 && Number(m.w) > 0 && Number(m.h) > 0; return { l: sz ? Number(m.l) : 0, w: sz ? Number(m.w) : 0, h: sz ? Number(m.h) : 0, sku: x.sku || "", cbmEa: !sz && Number(m.cbm) > 0 ? Number(m.cbm) : 0 }; };
       const y = d.date.slice(0, 4), cref = db().collection("whcounters").doc("sch-" + y), c = await tx.get(cref), n = (c.exists ? c.data().n || 0 : 0) + 1;
       const sch = db().collection("schedorders").doc(), no = "SCH-" + y + "-" + ("000" + n).slice(-4), names = us.map((u) => u.data().name || "");
       const cut = job.reduce((a, x) => a + small(x), 0) !== (o.items || []).reduce((a, x) => a + small(x), 0);
       tx.set(cref, { n });
       tx.set(sch, { no, type: o.type, date: d.date, time: d.time, warehouse: o.wh, customerId: o.customerId, customerName: o.customerName, jobId: "", jobNo: "", customerRef: o.ref || o.no,
         containers: o.vehicle || o.person ? [{ no: "", size: "", seal: "", truck: o.vehicle || "", driver: o.person || "", phone: o.phone || "" }] : [],
-        items: job.map((x) => ({ desc: x.desc, pkg: PKG[x.pkg] || x.pkg, pk: x.pkg, qty: x.qty, loose: x.loose, per: x.per, exp: x.exp, ik: x.ik, l: 0, w: 0, h: 0, cbm: x.cbm, weight: 0 })),
+        items: job.map((x) => Object.assign({ desc: x.desc, pkg: PKG[x.pkg] || x.pkg, pk: x.pkg, qty: x.qty, loose: x.loose, per: x.per, exp: x.exp, ik: x.ik, l: 0, w: 0, h: 0, cbm: x.cbm, weight: 0 }, o.type === "in" ? dim(x) : {})),
         totals: { qty: job.reduce((a, x) => a + x.qty, 0), cbm: r3(job.reduce((a, x) => a + (x.cbm || 0), 0)), weight: 0, lines: job.length }, team: ids, teamNames: names, leadUid: ids[0], leadName: names[0], forklifts: 0, labour: 0, equipment: "",
-        notes: [o.how === "deliver" ? "Deliver to: " + o.address : "", o.note, txt(d.note, 300)].filter(Boolean).join(" – "), slotMin: 60, dock: "", handling: "", priority: "normal", temp: "ambient", tempC: "", dg: false, dgClass: "", fragile: false,
-        fileIds: [], fileNames: [], status: "scheduled", createdAt: now, updatedAt: now, createdBy: me.name, createdByUid: me.uid, custOrderId: o.id, custOrderNo: o.no, history: [{ what: "Booked from customer order " + o.no, by: me.name, at: now }] });
+        notes: [o.goods === "frozen" ? "FROZEN goods" : o.goods === "food" ? "FOOD (dry)" : "", o.how === "deliver" ? "Deliver to: " + o.address : "", o.note, txt(d.note, 300)].filter(Boolean).join(" – "), slotMin: 60, dock: "", handling: "", priority: "normal", temp: o.goods === "frozen" ? "frozen" : "ambient", tempC: "", dg: false, dgClass: "", fragile: false,
+        fileIds: [], fileNames: [], status: "scheduled", createdAt: now, updatedAt: now, createdBy: me.name, createdByUid: me.uid, custOrderId: o.id, custOrderNo: o.no, custFiles: o.files || [], history: [{ what: "Booked from customer order " + o.no, by: me.name, at: now }] });
       tx.update(ref, { status: "assigned", schedId: sch.id, schedNo: no, planDate: d.date, planTime: d.time, leadUid: ids[0], leadName: names[0], team: ids, teamNames: names, job, jobChanged: cut, supUid: me.uid, supName: me.name, acceptedAt: now, history: hist("Accepted · " + no + " · ⭐ " + names[0], me.name, d.note) });
       after = { to: ids, title: (o.type === "out" ? "▲ Prepare goods: " : "▼ Receive goods: ") + o.customerName, body: o.no + " · " + o.whName + " · " + whenTxt({ date: d.date, time: d.time }) + " · ⭐ " + names[0], href: "#/sched/o/" + sch.id, high: true };
     } else if (d.op === "decline" || d.op === "cancel") {
@@ -421,9 +498,14 @@ async function logins(me, d) {
   return stop("Unknown request.", "invalid-argument");
 }
 
-exports.custdesk = functions.runWith({ timeoutSeconds: 60 }).https.onCall(async (data, ctx) => {
+exports.custdesk = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).https.onCall(async (data, ctx) => {
   if (!ctx.auth) stop("Please sign in again.", "unauthenticated");
   const d = data || {}, me = await staffOf(ctx.auth.uid);
+  if (d.op === "file") { // supervisors and above, or the team of that order
+    const o = (await db().collection("custorders").doc(txt(d.id, 60) || "x").get()).data();
+    if (!o || !(me.office || o.leadUid === me.uid || (o.team || []).indexOf(me.uid) >= 0)) stop("Only the office and the team open the customer's files.", "permission-denied");
+    return readFile(d.fid, (f) => f.orderId === d.id);
+  }
   return /^login/.test(String(d.op || "")) ? logins(me, d) : step(me, d);
 });
 

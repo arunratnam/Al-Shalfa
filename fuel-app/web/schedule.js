@@ -342,6 +342,7 @@
         o.items.map(function (it, i) { return "<tr><td>" + (i + 1) + "</td><td>" + e(it.desc || "") + "</td><td>" + e(it.pkg || "") + '</td><td class="num">' + (it.qty || "") + '</td><td class="num">' + (it.l ? e([it.l, it.w, it.h].join("×")) : "") + '</td><td class="num">' + (it.cbm ? n3(it.cbm) : "") + '</td><td class="num">' + (it.weight || "") + "</td></tr>"; }).join("") +
         "</tbody></table></div>";
     }
+    if ((o.custFiles || []).length && window.EZCustOrders) h += '<div class="section-title"><h2>Packing list from the customer</h2></div>' + EZCustOrders.files(o.custOrderId, o.custFiles);
     if ((o.fileIds || []).length && canFiles()) {
       h += '<div class="section-title"><h2>Customer documents</h2></div><div class="card stack">' + o.fileIds.map(function (fid, i) {
         var nm = (o.fileNames || [])[i] || "Document " + (i + 1);
@@ -727,7 +728,8 @@
       window.EZCustOrders.lines(o).then(function (l) { makeNote(o, l); }, function () { A.toast("Couldn't read the stock – check the internet and try again."); });
       return;
     }
-    if (o.custOrderId && !lines) lines = (o.items || []).map(function (it) { return { desc: it.desc, pkg: it.pk || it.pkg, qty: it.qty }; });
+    if (o.custOrderId && !lines) lines = (o.items || []).map(function (it) { return Object.assign({ desc: it.desc, pkg: it.pk || it.pkg, qty: it.qty }, it.sku ? { sku: it.sku, per: it.per > 1 ? it.per : "", l: it.l || "", w: it.w || "", h: it.h || "", cbmEa: it.cbmEa || "" } : {}); });
+    if (lines && !lines.length) lines = null; // only a packing list file was sent
     var c0 = (o.containers || [])[0] || {};
     window.EZWh.prefill({ lines: lines || null,  type: o.type === "out" ? "out" : "in", schedId: o.id, schedNo: o.no, warehouse: o.warehouse, customerId: o.customerId, jobId: o.jobId,
       vehicleNo: c0.truck || "", containerNo: (o.containers || []).map(function (c) { return c.no; }).filter(Boolean).join(", "), customerRef: o.customerRef || o.no,
@@ -1137,7 +1139,7 @@
       }).join("\n");
     });
   }
-  window.EZSheet = { xlsx: readXlsx, book: readXlsxBook, csv: readCsv, docx: readDocx, docxText: docxText };
+  window.EZSheet = { xlsx: readXlsx, book: readXlsxBook, csv: readCsv, docx: readDocx, docxText: docxText, guess: guess };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",

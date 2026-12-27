@@ -3291,7 +3291,7 @@ html.cust[dir="rtl"] .po-hero::before{inset:0 auto auto 0;transform:scaleX(-1)}
 .cust .po-steps div+div::before{content:"";position:absolute;top:13px;inset-inline-end:calc(50% + 14px);width:calc(100% - 28px);height:3px;background:var(--line)}.cust .po-steps div.done+div::before{background:var(--good)}
 .cust .po-steps i{position:relative;font-size:13px}.cust .po-steps .on i{box-shadow:0 0 0 4px var(--brand-soft)}
 .cust .po-sec i{border-radius:3px;width:26px;height:26px;font-size:14px;background:var(--ink)}
-.cust .po-step button{border-radius:4px}.cust .po-bar{border-radius:4px;background:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.cust .po-step button{border-radius:4px}.cust .po-step input.cb{width:140px;font-weight:500}.po-bar i{font-style:normal}.cust .po-whl{margin-top:10px}.cust .po-whl>b{display:block;font-size:13px;margin-bottom:6px;color:var(--muted)}.cust .po-bar{border-radius:4px;background:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.22)}
 .cust .login .box{border-top:4px solid #c8102e}
 .cust .back-link{text-decoration:none}.cust .back-link:hover{text-decoration:underline}.cust .back-link+.spread{margin-bottom:14px}
 .cust .nav a.on{--nav-knock:var(--ink-2)}
