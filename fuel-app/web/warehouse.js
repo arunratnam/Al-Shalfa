@@ -1927,7 +1927,7 @@
   // EZ Management: "try this as a demo before going final". App settings → Item list: off | owner (main EZ Management account only) | all.
   // whitems/{id} {customerId, code, name, pkg, per, l, w, h, note, active, at, by, byUid}. A goods line picked from the list
   // carries sku = code; stock is then kept per customer + item code (EZInv.keyOf), whatever the description says.
-  function itemsOn() { return W.itemsMode === "all" || (W.itemsMode === "owner" && !!(A.isMainOwner && A.isMainOwner())); }
+  function itemsOn() { return W.itemsMode === "all" || (W.itemsMode === "office" && !!(A.isOffice && A.isOffice())) || (W.itemsMode === "owner" && !!(A.isMainOwner && A.isMainOwner())); }
   function watchItems() {
     if (itemsOn()) {
       if (W.itemsUnsub) return;

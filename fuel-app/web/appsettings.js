@@ -129,7 +129,8 @@
   var ITEMS = [
     { id: "off", title: "Off", text: "Goods lines are typed as before." },
     { id: "owner", title: "🧪 Only me (demo)", text: "Only you see the Item list on customers and pick items on Goods IN / OUT. Try it first." },
-    { id: "all", title: "Everyone", text: "Warehouse staff pick items from each customer's list. Stock is counted by item code." }
+    { id: "office", title: "👔 Supervisors and above", text: "Supervisors, managers and admins see the Item list on every customer and pick items on Goods IN / OUT. Other staff and customers do not." },
+    { id: "all", title: "Everyone", text: "All warehouse staff pick items from each customer's list. Stock is counted by item code." }
   ];
   /** 8.9.168 strict working day: signed out after 10 hours, overtime only with a new sign in. From a start date, so earlier days never change. */
   function dayAdd(d, n) { var p = d.split("-"), x = new Date(+p[0], +p[1] - 1, +p[2] + n, 12); return A.dateOf(x.getTime()); }
@@ -226,8 +227,8 @@
       '<button class="btn primary" data-as="shelf">Save</button></div></div>';
   }
   function itemsCard() {
-    var cur = K.cfg.items === "owner" || K.cfg.items === "all" ? K.cfg.items : "off";
-    return '<div class="section-title"><h2>📋 Item list (SKU) per customer <span class="chip">Demo</span></h2></div>' +
+    var cur = ITEMS.some(function (f) { return f.id === K.cfg.items; }) ? K.cfg.items : "off";
+    return '<div class="section-title"><h2>📋 Item list (SKU) per customer</h2></div>' +
       '<p class="sub" style="font-size:12.5px">Each customer gets a list of their items (code, name, package, units each, size). On Goods IN / OUT you pick the item – ' +
       "name, package, units each and size fill by themselves, and stock is kept per item code, so the same item can't be typed two ways.</p>" +
       '<div class="as-fmts">' + ITEMS.map(function (f) {
@@ -279,7 +280,7 @@
     if (el.getAttribute("data-as") === "items") {
       if (((K.cfg || {}).items || "off") === v) return;
       A.S.db().collection("settings").doc("appcfg").set({ items: v, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
-        .then(function () { A.toast(v === "off" ? "Item list switched off" : v === "owner" ? "Item list on – only for you (demo)" : "Item list on for everyone"); })
+        .then(function () { A.toast(v === "off" ? "Item list switched off" : v === "owner" ? "Item list on – only for you (demo)" : v === "office" ? "Item list on for supervisors and above" : "Item list on for everyone"); })
         .catch(function (x) { A.toast(/permission/i.test(x.message) ? "The new Firebase rules are not published yet" : x.message); });
       return;
     }
