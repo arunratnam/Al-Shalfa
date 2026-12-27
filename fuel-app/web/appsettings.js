@@ -234,7 +234,8 @@
       '<div class="as-fmts">' + ITEMS.map(function (f) {
         return '<button type="button" class="card as-fmt' + (cur === f.id ? " on" : "") + '" data-as="items" data-v="' + f.id + '">' +
           '<b class="as-tt">' + e(f.title) + '</b><span class="as-tx">' + e(f.text) + '</span><span class="as-pick">' + (cur === f.id ? "✓ In use" : "Use this") + "</span></button>";
-      }).join("") + "</div>";
+      }).join("") + "</div>" +
+      (cur === "office" ? '<label class="check card" style="margin-top:10px"><input type="checkbox" data-as="itemstl"' + (K.cfg.itemsTl === true ? " checked" : "") + '><span><b>⭐ Team Leaders too</b><br><span class="sub" style="margin:0">They see the Item list, add and edit items, and pick items on Goods IN / OUT.</span></span></label>' : "");
   }
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest && ev.target.closest("[data-as]");
@@ -275,6 +276,13 @@
         rs = rs.filter(function (r) { return r.to || r.from <= t0; }); rs.forEach(function (r) { if (!r.to) r.to = t0; });
         saveAuto({ on: false, from: "", ranges: rs }, "Automatic sign out is off from tomorrow");
       }
+      return;
+    }
+    if (el.getAttribute("data-as") === "itemstl") { // 8.9.200
+      var tlOn = K.cfg.itemsTl !== true;
+      A.S.db().collection("settings").doc("appcfg").set({ itemsTl: tlOn, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+        .then(function () { A.toast(tlOn ? "Team Leaders see the Item list now" : "Item list closed for Team Leaders"); })
+        .catch(function (x) { A.toast(x.message); A.refresh(); });
       return;
     }
     if (el.getAttribute("data-as") === "items") {

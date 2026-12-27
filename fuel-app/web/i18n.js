@@ -328,6 +328,7 @@
     // ---- warehouse ----
     "Warehouse IN/OUT": "المستودع دخول/خروج", "Warehouse IN/OUT (included)": "المستودع دخول/خروج (مشمول)", "Supervisors and managers always have the warehouse": "المشرفون والمدراء لديهم المستودع دائماً", "Warehouse IN/OUT on": "تم تفعيل المستودع دخول/خروج", "Warehouse IN/OUT off": "تم إيقاف المستودع دخول/خروج",
     "Goods IN and OUT notes for every warehouse.": "سندات دخول وخروج البضائع لكل المستودعات.", "+ Goods IN": "+ دخول بضائع", "+ Goods OUT": "+ خروج بضائع",
+    "📋 Item master": "📋 سجل الأصناف", "Item master": "سجل الأصناف", "Choose a customer to see their item list. It is the same list as on the customer page.": "اختر عميلاً لعرض قائمة أصنافه. وهي نفس القائمة الموجودة في صفحة العميل.", "Search customer, item code, name or barcode": "ابحث عن عميل أو رمز صنف أو اسم أو باركود",
     "Customers": "العملاء", "Goods IN": "دخول بضائع", "Goods OUT": "خروج بضائع", "IN volume": "حجم الدخول", "OUT volume": "حجم الخروج", "notes": "سندات",
     "Notes": "السندات", "No notes": "لا توجد سندات", "Loading…": "جارٍ التحميل…", "All warehouses": "كل المستودعات", "All customers": "كل العملاء",
     "Search note, vehicle, container, item…": "ابحث عن سند، مركبة، حاوية، صنف…",

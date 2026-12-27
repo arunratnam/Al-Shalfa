@@ -1753,7 +1753,7 @@
       (c.notes ? '<p class="sub" style="margin:12px 0 0;white-space:pre-wrap">' + e(c.notes) + "</p>" : "") + "</div>" +
       '<div class="btn-row" style="margin:14px 0"><a class="btn primary" href="#/wh/new/in/' + e(c.id) + '">+ Goods IN</a><a class="btn primary" href="#/wh/new/out/' + e(c.id) + '">+ Goods OUT</a>' +
       '<a class="btn" href="#/wh/reports/' + A.lastMonths(1)[0] + "/" + e(c.id) + '">Monthly report</a>' +
-      (itemsOn() ? '<a class="btn" href="#/wh/items/' + e(c.id) + '">📋 Item codes list · ' + custItems(c.id, true).length + " codes</a>" : "") +
+      (itemsOn() ? '<a class="btn" href="#/wh/items/' + e(c.id) + '">📋 Item codes list · ' + (W.itemsUp ? custItems(c.id, true).length + " codes" : "…") + "</a>" : "") +
       (window.EZCharges && window.EZCharges.canSee() ? '<a class="btn" href="#/charges/c/' + e(c.id) + '">💰 Storage charges</a>' : "") +
       (window.EZWa && EZWa.can() ? '<button class="btn wa-btn" data-wa="stock-wa" data-id="' + e(c.id) + '">💬 Send stock report (WhatsApp)</button>' : "") + "</div>" +
       custStock(c) +
@@ -1927,15 +1927,15 @@
   // EZ Management: "try this as a demo before going final". App settings → Item list: off | owner (main EZ Management account only) | all.
   // whitems/{id} {customerId, code, name, pkg, per, l, w, h, note, active, at, by, byUid}. A goods line picked from the list
   // carries sku = code; stock is then kept per customer + item code (EZInv.keyOf), whatever the description says.
-  function itemsOn() { return W.itemsMode === "all" || (W.itemsMode === "office" && !!(A.isOffice && A.isOffice())) || (W.itemsMode === "owner" && !!(A.isMainOwner && A.isMainOwner())); }
+  function itemsOn() { return W.itemsMode === "all" || (W.itemsMode === "office" && (!!(A.isOffice && A.isOffice()) || (W.itemsTl && (A.st.user || {}).tl === true))) || (W.itemsMode === "owner" && !!(A.isMainOwner && A.isMainOwner())); }
   function watchItems() {
     if (itemsOn()) {
       if (W.itemsUnsub) return;
       W.itemsUnsub = A.S.db().collection("whitems").onSnapshot(function (q) {
-        W.items = q.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        W.items = q.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); W.itemsUp = true;
         W.itemsErr = ""; A.refresh(); skuRefresh();
       }, function (x) { W.items = []; W.itemsErr = x.message; A.refresh(); });
-    } else if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; W.items = []; }
+    } else if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; W.items = []; W.itemsUp = false; }
   }
   function custItems(cid, all) {
     return (W.items || []).filter(function (x) { return x.customerId === cid && (all || x.active !== false); })
@@ -2157,14 +2157,35 @@
       });
     });
   }
-  function viewItems(cid) {
+  /** 8.9.200 (owner: "add the stock button also"): Stock → 📋 Item master → choose a customer. The same lists as on the customer pages. */
+  function viewItemMaster() {
+    if (!itemsOn()) return back("#/inv", "Stock") + '<div class="card empty"><b>Item list is not open for your account</b></div>';
+    var words = (W.mq || "").toLowerCase().split(/\s+/).filter(Boolean), by = {};
+    var hit = function (t) { t = t.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); };
+    (W.items || []).forEach(function (x) { (by[x.customerId] = by[x.customerId] || []).push(x); });
+    var list = W.customers.map(function (c) {
+      var its = by[c.id] || [];
+      return { c: c, n: its.length, found: words.length ? its.filter(function (x) { return hit([x.code, x.name, x.barcode].join(" ")); }) : [], name: hit(c.name || "") };
+    }).filter(function (r) { return (r.c.active !== false || r.n) && (!words.length || r.name || r.found.length); })
+      .sort(function (a, b) { return (b.n > 0) - (a.n > 0) || (a.c.name || "").localeCompare(b.c.name || ""); });
+    return back("#/inv", "Stock") + '<h1>📋 Item master</h1>' +
+      '<p class="sub">Choose a customer to see their item list. It is the same list as on the customer page.</p>' +
+      (W.itemsErr ? '<div class="banner bad">' + e(W.itemsErr) + "</div>" : "") +
+      '<input type="search" class="wh-search" data-wa-input="mq" placeholder="Search customer, item code, name or barcode" value="' + e(W.mq || "") + '">' +
+      (!W.itemsUp && !W.itemsErr ? '<div class="card empty"><b>Loading…</b></div>' : list.length ? '<div class="card flush list">' + list.map(function (r) {
+        return '<a class="item" href="#/wh/items/' + e(r.c.id) + '/m"><span class="avatar">' + e(A.initials(r.c.name)) + '</span><div class="main"><b>' + e(r.c.name) + (r.c.active === false ? " (inactive)" : "") + "</b>" +
+          (r.found.length ? r.found.slice(0, 4).map(function (x) { return '<span data-notr>' + e(x.code + " · " + (x.name || "")) + "</span>"; }).join("") + (r.found.length > 4 ? "<span>+ " + (r.found.length - 4) + " more</span>" : "") : "<span>" + (r.n ? "Tap to open" : "No items yet") + "</span>") +
+          '</div><div class="side"><span class="chip' + (r.n ? " ok" : "") + '">' + A.plural(r.n, "item") + "</span></div></a>";
+      }).join("") + "</div>" : '<div class="card empty"><b>Nothing matches</b></div>');
+  }
+  function viewItems(cid, from) {
     loadItemStock(cid);
     var c = findCust(cid);
     if (!itemsOn()) return back("#/wh/customer/" + e(cid), (c || {}).name || "Customer") + '<div class="card empty"><b>Item list is switched off</b>EZ Management switches it on in More → App settings.</div>';
     if (!c) return back("#/wh/customers", "Customers") + '<div class="card empty"><b>' + (W.loaded ? "Customer not found" : "Loading…") + "</b></div>";
     var list = custItems(cid, true), q = (W.iq || "").toLowerCase();
     var shown = q ? list.filter(function (x) { return (x.code + " " + x.name).toLowerCase().indexOf(q) >= 0; }) : list;
-    return back("#/wh/customer/" + e(cid), c.name) + '<div class="spread"><h1>📋 Item list</h1><div class="row">' +
+    return (from === "m" ? back("#/wh/items", "Item master") : back("#/wh/customer/" + e(cid), c.name)) + '<div class="spread"><h1>📋 Item list</h1><div class="row">' +
       (list.length && window.EZScan && EZScan.itemLabels ? '<button class="btn small" data-wa="item-labels" data-cid="' + e(cid) + '">🏷️ Print labels</button>' : "") +
       '<button class="btn primary small" data-wa="item-new" data-cid="' + e(cid) + '">+ Add item</button></div></div>' +
       '<p class="sub">' + e(c.name) + " · " + A.plural(list.filter(function (x) { return x.active !== false; }).length, "item") +
@@ -2635,6 +2656,10 @@
       W.iq = t.value;
       clearTimeout(W.qt);
       W.qt = setTimeout(function () { A.route(); var i = document.querySelector('[data-wa-input="iq"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350);
+    } else if (t.getAttribute && t.getAttribute("data-wa-input") === "mq") {
+      W.mq = t.value;
+      clearTimeout(W.qt);
+      W.qt = setTimeout(function () { A.route(); var i = document.querySelector('[data-wa-input="mq"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350);
     } else if (t.getAttribute && t.getAttribute("data-wa-input") === "cq") {
       W.cq = t.value;
       clearTimeout(W.qt);
@@ -2823,7 +2848,7 @@
         if (sub === "m") return viewMove(parts[2]);
         if (sub === "customers") return viewCustomers();
         if (sub === "customer") return viewCustomer(parts[2]);
-        if (sub === "items") return viewItems(parts[2]);
+        if (sub === "items") return parts[2] ? viewItems(parts[2], parts[3]) : viewItemMaster();
         if (sub === "reports") return viewReports(parts[2], parts[3]);
         return viewList();
       }
@@ -2868,14 +2893,14 @@
       var fromIso = from.getFullYear() + "-" + ("0" + (from.getMonth() + 1)).slice(-2) + "-01";
       add(A.S.watchCustomers(function (list) { W.customers = list; A.refresh(); }));
       add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) {
-        var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off";
+        var d = s.exists ? s.data() : {}, f = d.whFormat || "", im = d.items || "off", tl = d.itemsTl === true; // 8.9.200 Team Leaders too
         W.shelfMax = Number(d.shelfMax) > 0 ? Number(d.shelfMax) : 8; // 8.9.15 CBM limit per shelf / pallet
         W.pidFmts = Array.isArray(d.pidFmts) ? d.pidFmts : []; W.pidOld = Array.isArray(d.pidOld) ? d.pidOld : []; W.pidMust = d.pidMust === true; // 8.9.173 every Goods IN line needs a Pallet ID
         var ai = JSON.stringify(d.ai || {}), aiNew = ai !== JSON.stringify(W.aiCfg || {}); // 8.9.153 AI on / off (App settings)
         W.aiCfg = d.ai || {};
-        if (f !== W.fmt || im !== W.itemsMode || aiNew) { W.fmt = f; W.itemsMode = im; watchItems(); A.refresh(); }
+        if (f !== W.fmt || im !== W.itemsMode || tl !== !!W.itemsTl || aiNew) { W.fmt = f; W.itemsMode = im; W.itemsTl = tl; watchItems(); A.refresh(); }
       }, function () {}));
-      add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; });
+      add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; W.itemsUp = false; });
       add(A.S.db().collection("jobs").onSnapshot(function (s) { W.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); }, function () {}));
       add(A.S.watchMoves(fromIso, function (list, err) { W.moves = list; W.err = err ? err.message : null; W.loaded = true; W.history = {}; W.months = {}; A.refresh(); }));
     }

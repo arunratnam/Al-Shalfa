@@ -501,8 +501,9 @@
     var h = '<div class="spread"><h1>Stock</h1><span class="sub" style="margin:0">All staff</span></div>' +
       (I.stale && Object.keys(I.stale).length ? '<div class="banner bad"><b>⚠ Stock NOT up to date.</b> Goods moves / stock counts could not be read (internet or server rules). The numbers below may be wrong – don\'t release goods by them. Check the internet and open the page again.</div>' : "") +
       // 8.9.97: stock, stock count and customer start CBM in one place (owner: "easy access")
-      ((window.EZCount && EZCount.can()) || (A.isMainOwner && A.isMainOwner()) ? '<div class="sc-quick">' +
+      ((window.EZCount && EZCount.can()) || skuOk() || (A.isMainOwner && A.isMainOwner()) ? '<div class="sc-quick">' +
         (window.EZCount && EZCount.can() ? '<a class="sc-chip" href="#/count">📋 Stock count' + (EZCount.open() ? " <i>● " + EZCount.open() + " open</i>" : "") + "</a>" : "") +
+        (skuOk() && A.hasWh() ? '<a class="sc-chip" href="#/wh/items">📋 Item master</a>' : "") + // 8.9.200
         (A.isMainOwner && A.isMainOwner() ? '<a class="sc-chip alt" href="#/cap">🏁 Customer start CBM</a>' : "") + "</div>" : "") +
       '<p class="sub">Remaining stock from every Goods IN / OUT note – all customers, one customer or one warehouse. Choose below, then PDF / Excel.</p>' + tabs() + filters();
     if (I.tab === "report") return h + viewReport();
