@@ -9,7 +9,7 @@
   var A = null;
   var C = { list: [], loaded: false, err: "", sup: {}, tab: "todo", logins: null, moves: {}, q: "" };
   var ST = { "new": ["New", "bad"], assigned: ["Team given", "on"], working: ["Team working", "on"], picked: ["To cross-check", "warn"], fix: ["Team corrects", "bad"], checked: ["Final approval", "warn"], approved: ["Release + sign", "warn"], released: ["Finished", "ok"], declined: ["Not accepted", "off"], cancelled: ["Cancelled", "off"] };
-  var PERMS = [["stock", "📦 Stock now"], ["notes", "📋 IN / OUT notes with PDF"], ["photos", "📷 Photos on the notes"], ["expiry", "📅 Expiry dates"], ["order", "🛒 Place orders"], ["loc", "📍 Shelf locations"]];
+  var PERMS = [["stock", "📦 Stock now"], ["notes", "📋 IN / OUT notes with PDF"], ["photos", "📷 Photos on the notes"], ["expiry", "📅 Expiry dates"], ["order", "🛒 Place orders"], ["loc", "📍 Shelf locations"], ["cbm", "📐 CBM (volume)"]];
 
   function e(s) { return A.esc(s); }
   function me() { return A.st.user || {}; }
@@ -196,7 +196,7 @@
 
   // ------------------------------------------------------------------ customer logins (EZ Management)
 
-  function loadLogins() { C.lgBusy = true; return call("logins").then(function (r) { C.lgBusy = false; C.logins = r.list; C.lgErr = ""; A.refresh(); }, function (x) { C.lgBusy = false; C.logins = C.logins || []; C.lgErr = x.message; A.refresh(); }); }
+  function loadLogins() { C.lgBusy = true; return call("logins").then(function (r) { C.lgBusy = false; C.logins = r.list; C.lgCbm = r.cbm === true; C.lgErr = ""; A.refresh(); }, function (x) { C.lgBusy = false; C.logins = C.logins || []; C.lgErr = x.message; A.refresh(); }); }
   function loginRow(u) {
     return '<button type="button" class="item co-lg" data-co="lg" data-v="' + e(u.uid) + '"><div class="grow"><b>' + e(u.name) + "</b>" + (u.active ? "" : ' <span class="po-st bad">Off</span>') + '<div class="sub" style="margin:2px 0 0">' + e(u.email) + "</div><small>" + e(PERMS.filter(function (p) { return u.perms[p[0]]; }).map(function (p) { return p[1]; }).join(" · ") || "Nothing ticked") + "</small></div><span>›</span></button>";
   }
@@ -221,7 +221,7 @@
         }).join("") + "</div>";
       }).join(""));
   }
-  function permTicks(p) { return '<div class="co-perm">' + PERMS.map(function (x) { return '<label><input type="checkbox" data-p="' + x[0] + '"' + (p[x[0]] ? " checked" : "") + "> " + x[1] + "</label>"; }).join("") + "</div>"; }
+  function permTicks(p) { return '<div class="co-perm">' + PERMS.map(function (x) { return '<label><input type="checkbox" data-p="' + x[0] + '"' + (p[x[0]] ? " checked" : "") + (x[0] === "cbm" && C.logins && !C.lgCbm ? " disabled" : "") + "> " + x[1] + "</label>"; }).join("") + "</div>" + (C.logins && !C.lgCbm ? '<p class="sub" style="margin:6px 0 0">To hide the CBM, first run EZ-server-update.bat once.</p>' : ""); }
   function readPerms(box) { var o = {}; box.querySelectorAll("[data-p]").forEach(function (i) { o[i.getAttribute("data-p")] = i.checked; }); return o; }
   function newPw() { var a = new Uint8Array(10), c = "abcdefghjkmnpqrstuvwxyz23456789", s = ""; crypto.getRandomValues(a); for (var i = 0; i < 10; i++) s += c.charAt(a[i] % c.length); return s; }
   function shareSheet(u, pw) {
@@ -232,7 +232,9 @@
     });
   }
   function loginSheet(u, cust) {
-    var cs = (A.st.whCustomers || []).filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }), p = u ? u.perms : { stock: true, notes: true, photos: true, expiry: true, order: true };
+    if (!C.logins && !C.lgBusy) { loadLogins().then(function () { loginSheet(u, cust); }); return; } // the CBM tick needs to know if the server part is new enough
+    var cs = (A.st.whCustomers || []).filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }), p = u ? u.perms : { stock: true, notes: true, photos: true, expiry: true, order: true, cbm: true };
+    if (p.cbm === undefined) p = Object.assign({}, p, { cbm: true });
     A.sheet("<h2>" + (u ? e(u.customerName) : "New customer login") + '</h2><div class="stack">' + (u ? '<p class="sub" style="margin:0">' + e(u.email) + (u.active ? "" : " · turned off") + "</p>" : cust ? '<p class="sub" style="margin:0">🏢 <b>' + e(cust.name) + '</b></p><input type="hidden" id="co-c" value="' + e(cust.id) + '">' : '<div class="field"><label for="co-c">Customer</label><select id="co-c"><option value="">Choose…</option>' + cs.map(function (c) { return '<option value="' + e(c.id) + '">' + e(c.name) + "</option>"; }).join("") + "</select></div>") +
       A.field("co-n", "Person's name", "text", u ? u.name : (cust && cust.contact) || "", 'maxlength="80"') + (u ? "" : A.field("co-e", "Email (used to sign in)", "email", (cust && cust.email) || "", 'autocomplete="off"')) + A.field("co-p", "Mobile (for WhatsApp)", "tel", u ? u.phone : (cust && cust.phone) || "", 'maxlength="30"') + '<div><div class="eyebrow">What this login sees</div>' + permTicks(p) + "</div>" +
       '<div class="banner bad co-msg" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="co-go">' + (u ? "Save" : "Make the login") + "</button></div>" +

@@ -692,7 +692,7 @@
   };
 
   var PATTERNS = [
-    [/^(\d+) items? · (\d+) warehouses?$/, "$1 صنف · $2 مستودع"], [/^(\d+) items?$/, "$1 صنف"], [/^(\d+) items? · ([\d.,]+) CBM$/, "$1 صنف · $2 CBM"], [/^📥 Goods to us ·$/, "📥 بضاعة إلينا ·"], [/^📤 Goods out ·$/, "📤 إخراج بضاعة ·"], [/^In since (.+)$/, "منذ $1"], [/^(.+) in open orders$/, "$1 في طلبات مفتوحة"],
+    [/^(\d+) items? · ([\d.,]+(?: \+ [\d.,]+ pcs)?) Qty$/, "$1 صنف · الكمية $2"], [/^(\d+) items? · ([\d.,]+(?: \+ [\d.,]+ pcs)?) Qty · ([\d.,]+) CBM$/, "$1 صنف · الكمية $2 · $3 CBM"], [/^(\d+) items? · (\d+) warehouses?$/, "$1 صنف · $2 مستودع"], [/^(\d+) items?$/, "$1 صنف"], [/^(\d+) items? · ([\d.,]+) CBM$/, "$1 صنف · $2 CBM"], [/^📥 Goods to us ·$/, "📥 بضاعة إلينا ·"], [/^📤 Goods out ·$/, "📤 إخراج بضاعة ·"], [/^In since (.+)$/, "منذ $1"], [/^(.+) in open orders$/, "$1 في طلبات مفتوحة"],
     [/^⏰ Automatic sign out at (.+)$/, "⏰ انصراف تلقائي الساعة $1"],
     [/^Location access for (.+) is turned off\. Allow it \(Permissions → Location → Allow\) – it must stay on during working hours\.$/, "تم إيقاف وصول $1 إلى الموقع. اسمح به (الأذونات ← الموقع ← سماح) – يجب أن يبقى مُشغّلاً خلال ساعات العمل."],
     [/^⚠ Location OFF since (\d\d:\d\d) \(app access removed\)$/, "⚠ الموقع مُطفأ منذ $1 (تم إيقاف وصول التطبيق)"], [/^⚠ Location OFF since (\d\d:\d\d)$/, "⚠ الموقع مُطفأ منذ $1"],

@@ -680,10 +680,11 @@
   }
   /** sign-off: Prepared by / Checked by / Authorised signatory (company stamp) + note */
   function corpSign(doc, y, o, note, cfg, runTitle) {
-    if (y > 228) { doc.addPage(); y = corpRun(doc, cfg, runTitle); }
-    y = corpSec(doc, "Certification", y + 4);
+    if (y > (o.online ? 250 : 228)) { doc.addPage(); y = corpRun(doc, cfg, runTitle); }
+    y = corpSec(doc, o.online ? "Notes" : "Certification", y + 4);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
     var nl = doc.splitTextToSize(cT(note), W); doc.text(nl, M, y + 2); y += nl.length * 3.6 + 4;
+    if (o.online) { doc.setFont("helvetica", "bold"); doc.setTextColor(INK[0], INK[1], INK[2]); doc.text("Computer generated from the customer login - no signature needed. For a signed and stamped copy please contact us.", M, y + 1); doc.setFont("helvetica", "normal"); return y + 6; }
     var bw = (W - 6) / 3, labs = [["Prepared by", o.by || ""], ["Checked by", ""], ["Authorised signatory", "Company stamp & signature"]];
     labs.forEach(function (l, i) {
       var x = M + i * (bw + 3);
@@ -948,7 +949,7 @@
   /** 8.7.13: total pieces of a line = packages × pieces inside each (+ loose pieces). */
   function pcsN(it) { var per = Number(it.per) || 0; return per > 1 ? Math.round((Number(it.qty) || 0) * per + (Number(it.loose) || 0)) : 0; }
   /** 8.7.16 (owner): goods table with its own columns – Location, Pallet ID, Pcs, Qty each, Total qty – and each line's photo (when there are photos). */
-  function goodsTable(doc, y, items, linePhotos, t, noteDate) {
+  function goodsTable(doc, y, items, linePhotos, t, noteDate, noCbm) {
     linePhotos = linePhotos || {};
     var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
     var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
@@ -961,7 +962,7 @@
     cols.push(["Qty", anyPh ? 11 : 13, "r", "qty"]);
     if (anyLoose) cols.push(["Loose pcs", anyPh ? 11 : 13, "r", "loose"]);
     if (anyPer) cols.push(["Units", anyPh ? 13 : 15, "r", "tot"]);
-    cols.push(["CBM", anyPh ? 14 : 16, "r", "cbm"]);
+    if (!noCbm) cols.push(["CBM", anyPh ? 14 : 16, "r", "cbm"]);
     cols.push(["Dmg", anyPh ? 9 : 11, "r", "dmg"]);
     if (anyPh) cols.push(["Photo", 30, "c", "ph"]);
     var used = cols.reduce(function (a, c) { return a + c[1]; }, 0);
@@ -1126,7 +1127,7 @@
         if (tt.qty != null && !its.length) q = Number(tt.qty) || 0;
         var cb = tt.cbm != null ? Number(tt.cbm) : its.reduce(function (a, it) { return a + (Number(it.cbm) || 0); }, 0);
         var qt = num(q, 0) + (lo ? " + " + num(lo, 0) + " loose pcs" : "") + (hasPer ? "  (= " + num(un, 0) + " units)" : "") + "  ·  " + its.length + (its.length === 1 ? " line" : " lines");
-        return [["Total Qty", qt], ["Total CBM", num(cb, 3) + " CBM"]];
+        return [["Total Qty", qt], m.noCbm ? ["", ""] : ["Total CBM", num(cb, 3) + " CBM"]];
       })()].concat(m.jobNo ? [[["Job Order No.", m.jobNo], ["", ""]]] : []).forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
       y += 8;
@@ -1137,7 +1138,7 @@
     y += 2;
     var items = m.items || [], t = m.totals || {};
     var letter = 67; // "C"
-    y = goodsTable(doc, y, items, linePhotos, t, m.date);
+    y = goodsTable(doc, y, items, linePhotos, t, m.date, m.noCbm);
     var dmgs = items.filter(function (it) { return it.dmg; });
     if (dmgs.length) {
       if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }
@@ -3121,7 +3122,8 @@
   function custSide(list, o, S) {
     var whs = {}, locs = {}, q = 0, cb = 0, first = "";
     list.forEach(function (b) { whs[b.wh] = 1; if (b.loc) locs[b.wh + "|" + b.loc] = 1; q += b.qty; cb += b.cbm; if (b.first && (!first || b.first < first)) first = b.first; });
-    return [["Warehouse(s)", Object.keys(whs).map(o.whName).join(", ") || "-"], ["Locations used", String(Object.keys(locs).length)], ["Line items", String(list.length)], ["Total quantity", invQ(q)]]
+    return [["Warehouse(s)", Object.keys(whs).map(o.whName).join(", ") || "-"], ["Locations used", String(Object.keys(locs).length)], ["Line items", String(list.length)], ["Total quantity", o.sumQ ? o.sumQ(list) : invQ(q)]]
+      .filter(function (r) { return !(o.online && r[0] === "Locations used"); })
       .concat(S.cbm ? [["Total CBM", num(cb, 3)]] : []).concat(S.sqm ? [["Total SQM", num(sqmSum(list), 2)]] : []).concat([["Goods in store since", first ? d(first) : "-"]]);
   }
 
@@ -3138,12 +3140,15 @@
     var all = dd.list || [], tq = 0, tc = 0, ts = sqmSum(all), whSet = {};
     all.forEach(function (b) { tq += b.qty; tc += b.cbm; whSet[b.wh] = 1; });
     var oneWh = Object.keys(whSet).length <= 1;
+    // 8.9.201 o.online = made by the customer in their own login: total qty as "24 + 9 pcs", locations only when allowed, no signature boxes
+    var T = o.sumQ || function (l) { var n = 0; l.forEach(function (b) { n += b.qty; }); return invQ(n); }, showLoc = !o.noLoc;
+    if (o.online) doc.__noStamp = true;
     var y = corpHead(doc, cfg, ttl, { ref: corpRef("STK", o), cells: [["Statement date", d(o.today || "")], ["Customer", one ? one.name : dd.custs.length + " customers"], ["Warehouse", oneWh && all[0] ? o.whName(all[0].wh) : Object.keys(whSet).length + " warehouses"], ["Prepared by", o.by || "-"]] });
     if (one) y = corpCust(doc, y, cinfo(one), custSide(one.list, o, S));
     var vh = function () { return (S.cbm ? [["CBM", 22, "right"]] : []).concat(S.sqm ? [["SQM", 22, "right"]] : []); };
     var vv = function (cbm, sqm) { return (S.cbm ? [num(cbm, 3)] : []).concat(S.sqm ? [typeof sqm === "string" ? sqm : num(sqm, 2)] : []); };
     var locN = {}; all.forEach(function (b) { if (b.loc) locN[b.wh + "|" + b.loc] = 1; });
-    y = corpKpi(doc, y, [one ? ["Total quantity", invQ(tq), "pieces / packages"] : ["Customers", String(dd.custs.length)], ["Line items", String(all.length), "item x location"], ["Locations", String(Object.keys(locN).length), "shelves in use"]]
+    y = corpKpi(doc, y, [one ? ["Total quantity", T(all), "pieces / packages"] : ["Customers", String(dd.custs.length)], ["Line items", String(all.length), o.online ? "in stock now" : "item x location"], o.online ? ["Warehouses", String(Object.keys(whSet).length), "holding your goods"] : ["Locations", String(Object.keys(locN).length), "shelves in use"]]
       .concat(S.cbm ? [["Volume", num(tc, 3), "CBM"]] : []).concat(S.sqm ? [["Floor area", num(ts, 2), "SQM"]] : []).concat(one ? [] : [["Total quantity", invQ(tq)]]));
     var room = function (h) { if (y > 280 - h) { doc.addPage(); y = onPage(doc); } };
     var tOpt = function (x) { var r = { corp: true, onPage: onPage }; for (var k in x) r[k] = x[k]; return r; };
@@ -3157,9 +3162,9 @@
       }
       if (dd.sums.whs.length > 1 || !one) {
         room(30); y = corpSec(doc, "Summary by warehouse", y + 2);
-        y = table(doc, y, layCols([["Warehouse", 60, "left"], ["Customers", 26, "right"], ["Items", 24, "right"], ["Qty", 30, "right"]].concat(vh()), 0, 40),
-          dd.sums.whs.map(function (x) { return [x.name || "", String(Object.keys(x.custs).length), String(x.items), invQ(x.qty)].concat(vv(x.cbm, sq(function (b) { return o.whName(b.wh) === x.name; }))); })
-            .concat(dd.sums.whs.length > 1 ? [["Total", String(dd.custs.length), String(all.length), invQ(tq)].concat(vv(tc, ts))] : []), tOpt({ boldLast: dd.sums.whs.length > 1 })) + 7;
+        y = table(doc, y, layCols([["Warehouse", 60, "left"]].concat(o.online ? [] : [["Customers", 26, "right"]]).concat([["Items", 24, "right"], ["Qty", 30, "right"]]).concat(vh()), 0, 40),
+          dd.sums.whs.map(function (x) { return [x.name || ""].concat(o.online ? [] : [String(Object.keys(x.custs).length)]).concat([String(x.items), o.online ? T(all.filter(function (b) { return o.whName(b.wh) === x.name; })) : invQ(x.qty)]).concat(vv(x.cbm, sq(function (b) { return o.whName(b.wh) === x.name; }))); })
+            .concat(dd.sums.whs.length > 1 ? [["Total"].concat(o.online ? [] : [String(dd.custs.length)]).concat([String(all.length), o.online ? T(all) : invQ(tq)]).concat(vv(tc, ts))] : []), tOpt({ boldLast: dd.sums.whs.length > 1 })) + 7;
       }
     }
     // 8.9.121 (owner): Item code comes before the item / description, Pallet ID after it
@@ -3177,17 +3182,17 @@
       dd.custs.forEach(function (c, ci) {
         var q = 0, cb = 0;
         c.list.forEach(function (b) { q += b.qty; cb += b.cbm; });
-        if (one) { room(30); y = corpSec(doc, "Goods in store", y + 2, c.list.length + " lines | " + invQ(q) + " qty" + (S.cbm ? " | " + num(cb, 3) + " CBM" : "")); }
+        if (one) { room(30); y = corpSec(doc, "Goods in store", y + 2, c.list.length + " lines | " + T(c.list) + " qty" + (S.cbm ? " | " + num(cb, 3) + " CBM" : "")); }
         else {
           room(44);
           y = corpSec(doc, (ci + 1) + ". " + (c.name || ""), y + 3, c.list.length + " lines | " + invQ(q) + " qty" + (S.cbm ? " | " + num(cb, 3) + " CBM" : ""));
           var ci2 = cinfo(c), cl = [ci2.contact ? "Contact: " + ci2.contact : "", ci2.phone ? "Tel: " + ci2.phone : "", ci2.email || ""].filter(Boolean).join("   |   ");
           if (cl) { doc.setFontSize(7.5); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); fit(doc, cT(cl), M + 4, y + 0.5, W - 4, 7.5); doc.setTextColor(INK[0], INK[1], INK[2]); y += 4; }
         }
-        var cols = layCols([["No.", 9, "right"]].concat(skuH()).concat([["Item description", 60, "left"]]).concat(codeH()).concat([["Package", 26, "left"], ["Location", 24]]).concat(oneWh ? [] : [["Warehouse", 24]]).concat([["Qty", 18, "right"]]).concat(vh()), S.sku ? 2 : 1, 40);
+        var cols = layCols([["No.", 9, "right"]].concat(skuH()).concat([["Item description", 60, "left"]]).concat(codeH()).concat([["Package", 26, "left"]]).concat(showLoc ? [["Location", 24]] : []).concat(oneWh ? [] : [["Warehouse", 24]]).concat([["Qty", o.online ? 24 : 18, "right"]]).concat(vh()), S.sku ? 2 : 1, 40);
         y = table(doc, y, cols,
-          c.list.map(function (b, i) { return [String(i + 1)].concat(skuV(b)).concat([(b.desc || "") + (b.exp ? "  (exp " + d(b.exp) + ")" : "")]).concat(codeV(b)).concat([o.pkgName(b.pkg) + (b.per > 1 ? " of " + b.per : ""), b.loc || "-"]).concat(oneWh ? [] : [o.whName(b.wh)]).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
-            .concat([[""].concat(skuV({}).map(function () { return ""; })).concat(["TOTAL" + (one ? "" : " " + (c.name || ""))]).concat(codeV({}).map(function () { return ""; })).concat(["", ""]).concat(oneWh ? [] : [""]).concat([invQ(q)]).concat(vv(cb, sqmSum(c.list)))]), tOpt({ boldLast: true, wrap: S.pid })) + 7;
+          c.list.map(function (b, i) { return [String(i + 1)].concat(skuV(b)).concat([(b.desc || "") + (b.exp ? "  (exp " + d(b.exp) + ")" : "")]).concat(codeV(b)).concat([o.pkgName(b.pkg) + (b.per > 1 ? " of " + b.per : "")]).concat(showLoc ? [b.loc || "-"] : []).concat(oneWh ? [] : [o.whName(b.wh)]).concat([o.fq(b.qty, b.per)]).concat(vol(b)); })
+            .concat([[""].concat(skuV({}).map(function () { return ""; })).concat(["TOTAL" + (one ? "" : " " + (c.name || ""))]).concat(codeV({}).map(function () { return ""; })).concat(showLoc ? ["", ""] : [""]).concat(oneWh ? [] : [""]).concat([T(c.list)]).concat(vv(cb, sqmSum(c.list)))]), tOpt({ boldLast: true, wrap: S.pid || o.online })) + 7;
       });
     }
     corpSign(doc, y, o, "We certify that the goods listed above are held in our custody as recorded in our warehouse management system (all Goods IN, Goods OUT and moves) as of " + d(o.today || "") + ". Quantities are subject to physical verification; please report any difference within 7 days of this statement." + (S.sqm ? " SQM = length x width of each package x qty (lines without sizes show -)." : ""), cfg, run);

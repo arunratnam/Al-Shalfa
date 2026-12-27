@@ -17,7 +17,9 @@ const HE = functions.https.HttpsError;
 const stop = (msg, code) => { throw new HE(code || "failed-precondition", msg); };
 const db = () => admin.firestore();
 const FV = () => FieldValue;
-const PERMS = ["stock", "notes", "photos", "expiry", "loc", "order"];
+const PERMS = ["stock", "notes", "photos", "expiry", "loc", "order", "cbm"];
+/** 8.9.201: CBM is shown unless it was switched off for this login (logins made before the tick keep it) */
+const hasPerm = (p, k) => (k === "cbm" ? !(p && p.cbm === false) : !!(p && p[k] === true));
 const OPEN = ["new", "assigned", "working", "picked", "fix", "checked", "approved"];
 const BEFORE_NOTE = ["new", "assigned", "working"];
 const WHS = [{ id: "ardiya", name: "Ardiya" }, { id: "shuaiba", name: "Shuaiba" }, { id: "mina", name: "Mina Abdulla" }, { id: "yard", name: "Open Yard" }];
@@ -132,16 +134,19 @@ function noteFull(m, p, w) {
       dmg: !!it.dmg, dmgQty: int(it.dmgQty), dmgType: it.dmg ? it.dmgType || "" : "" };
     if (p.expiry) l.exp = it.exp || "";
     if (p.loc) l.loc = it.loc || "";
+    if (!hasPerm(p, "cbm")) ["cbm", "l", "w", "h"].forEach((k) => delete l[k]);
     return l;
   });
+  if (!hasPerm(p, "cbm")) delete x.cbm;
   x.photos = p.photos ? photoIds(m) : [];
   return x;
 }
-function orderOut(o) {
+function orderOut(o, vol) {
   const x = {};
   ["id", "no", "type", "status", "wh", "date", "time", "planDate", "planTime", "how", "address", "person", "phone", "vehicle", "ref", "note", "items", "job", "at", "byName", "reason", "moveNo", "relName", "relAt", "acceptedAt", "pickedAt", "approvedAt"]
     .forEach((k) => { if (o[k] !== undefined) x[k] = o[k]; });
   x.moveId = o.moveId || "";
+  if (!vol) ["items", "job"].forEach((k) => { if (Array.isArray(x[k])) x[k] = x[k].map((i) => { const y = Object.assign({}, i); delete y.cbm; return y; }); });
   return x;
 }
 
@@ -149,11 +154,13 @@ async function cAll(me) {
   const [rec, whs] = await Promise.all([records(me.customerId), warehouses()]), p = me.perms, w = waiting(rec), c = me.co;
   const rows = p.stock || p.order ? stockRows(rec, p.loc === true) : [];
   if (!p.expiry) rows.forEach((r) => { r.exp = ""; });
+  const vol = hasPerm(p, "cbm"), hide = (x) => { if (!vol) delete x.cbm; return x; };
+  rows.forEach(hide);
   return { me: { name: me.name || "", email: me.email || "", phone: me.phone || "", mustChangePw: me.mustChangePw === true },
     co: { name: c.name || "", contact: c.contact || "", phone: c.phone || "", email: c.email || "", crNo: c.crNo || "", address: c.address || "" },
-    perms: PERMS.reduce((a, k) => { a[k] = p[k] === true; return a; }, {}), whs, stock: rows, at: Date.now(), today: kuwait().date,
-    notes: p.notes ? rec.moves.map((m) => noteRow(m, w)).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.no.localeCompare(a.no)).slice(0, 500) : [],
-    orders: p.order ? rec.orders.map(orderOut).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
+    perms: cleanPerms(p), whs, stock: rows, at: Date.now(), today: kuwait().date,
+    notes: p.notes ? rec.moves.map((m) => hide(noteRow(m, w))).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.no.localeCompare(a.no)).slice(0, 500) : [],
+    orders: p.order ? rec.orders.map((o) => orderOut(o, vol)).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
 }
 async function ownNote(me, id) {
   if (!me.perms.notes) stop("Not switched on for your login.", "permission-denied");
@@ -373,12 +380,12 @@ async function step(me, d) {
 
 // ------------------------------------------------------------------ our side: customer logins (EZ Management only)
 
-const cleanPerms = (p) => PERMS.reduce((a, k) => { a[k] = !!(p && p[k] === true); return a; }, {});
+const cleanPerms = (p) => PERMS.reduce((a, k) => { a[k] = hasPerm(p, k); return a; }, {});
 const goodPw = (pw) => { if (typeof pw !== "string" || pw.length < 8 || pw.length > 64) stop("The password needs at least 8 characters."); return pw; };
 async function logins(me, d) {
   if (!me.owner) stop("Only EZ Management manages customer logins.", "permission-denied");
   const col = db().collection("custusers"), au = admin.auth();
-  if (d.op === "logins") return { list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
+  if (d.op === "logins") return { cbm: true, list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
   if (d.op === "loginNew") {
     const email = txt(d.email, 120).toLowerCase(), name = txt(d.name, 80), pw = goodPw(d.password);
     if (!name) stop("Write the person's name.");

@@ -16,6 +16,10 @@
   function n0(x) { return (Math.round((Number(x) || 0) * 100) / 100).toLocaleString("en-US"); }
   function pk(k) { return (A.P.PKG && A.P.PKG[k]) || k || ""; }
   function can(k) { return !!(P.d && P.d.perms[k]); }
+  /** 8.9.201: CBM is shown unless it was switched off for this login */
+  function vol() { return !(P.d && P.d.perms.cbm === false); }
+  /** total quantity of a list: whole packages + loose pieces */
+  function totQ(l) { var w = 0, p = 0; l.forEach(function (s) { if (s.per > 1) { var k = Math.floor(s.small / s.per); w += k; p += Math.round(s.small - k * s.per); } else w += Number(s.small) || 0; }); return n0(w) + (p ? " + " + n0(p) + " pcs" : ""); }
   function whName(id) { var w = ((P.d && P.d.whs) || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
   /** smallest units → "24 + 9 pcs" */
   function q2(n, per) { if (!(per > 1)) return n0(n); var w = Math.floor(n / per), l = Math.round(n - w * per); return n0(w) + (l ? " + " + l + " pcs" : ""); }
@@ -117,10 +121,10 @@
     var d = P.d, st = d.stock, op = d.orders.filter(openO), h = '<div class="po-hero"><span>Your goods with us</span>';
     if (can("stock")) {
       var cbm = 0, by = {};
-      st.forEach(function (s) { cbm += s.cbm; var b = by[s.wh] = by[s.wh] || { c: 0, n: 0 }; b.c += s.cbm; b.n++; });
-      h += "<b>" + n3(cbm) + " <small>CBM</small></b><p>" + A.plural(st.length, "item") + " · " + A.plural(Object.keys(by).length, "warehouse") + "</p></div>";
+      st.forEach(function (s) { cbm += s.cbm || 0; var b = by[s.wh] = by[s.wh] || { c: 0, l: [] }; b.c += s.cbm || 0; b.l.push(s); });
+      h += (vol() ? "<b>" + n3(cbm) + " <small>CBM</small></b><p><span>Total quantity</span> <strong>" + totQ(st) + "</strong></p>" : "<b>" + totQ(st) + " <small>Total quantity</small></b>") + "<p>" + A.plural(st.length, "item") + " · " + A.plural(Object.keys(by).length, "warehouse") + "</p></div>";
       h += '<div class="po-whs">' + Object.keys(by).map(function (w) {
-        return '<button type="button" data-po="wh-go" data-v="' + e(w) + '"><i>🏢</i><span><b>' + e(whName(w)) + "</b><small>" + A.plural(by[w].n, "item") + "</small></span><strong>" + n3(by[w].c) + "<small> CBM</small></strong></button>";
+        return '<button type="button" data-po="wh-go" data-v="' + e(w) + '"><i>🏢</i><span><b>' + e(whName(w)) + "</b><small>" + A.plural(by[w].l.length, "item") + "</small></span><strong>" + totQ(by[w].l) + "<small> " + (vol() ? "· " + n3(by[w].c) + " CBM" : "Qty") + "</small></strong></button>";
       }).join("") + "</div>";
     } else h += "<b>" + e(d.co.name) + "</b></div>";
     if (can("order")) h += '<div class="po-acts"><a class="out" href="#/order/new/out"><i>📤</i><b>Order goods out</b><span>Choose from your stock</span></a><a class="in" href="#/order/new/in"><i>📥</i><b>Send goods to us</b><span>Tell us what is coming</span></a></div>';
@@ -153,11 +157,11 @@
       if (s.wh !== last) {
         if (last) h += "</div>";
         var t = l.filter(function (x) { return x.wh === s.wh; });
-        h += '<div class="po-wt"><b data-notr>🏢 ' + e(whName(s.wh)) + "</b><span>" + A.plural(t.length, "item") + " · " + n3(A.sum(t, function (x) { return x.cbm; })) + ' CBM</span></div><div class="card flush list">'; last = s.wh;
+        h += '<div class="po-wt"><b data-notr>🏢 ' + e(whName(s.wh)) + "</b><span>" + A.plural(t.length, "item") + " · " + totQ(t) + " Qty" + (vol() ? " · " + n3(A.sum(t, function (x) { return x.cbm; })) + " CBM" : "") + '</span></div><div class="card flush list">'; last = s.wh;
       }
       h += '<div class="item po-it"><div class="grow"><b data-notr>' + e(s.desc) + "</b><div class=\"po-sub\">" + (s.sku ? '<span data-notr>📋 ' + e(s.sku) + "</span>" : "") + "<span>" + e(pk(s.pkg)) + (s.per > 1 ? " × " + s.per : "") + "</span>" +
         (s.first ? "<span>In since " + e(A.fmtDate(s.first)) + "</span>" : "") + expChip(s.exp) + (s.locs && s.locs.length ? '<span data-notr>📍 ' + e(s.locs.join(", ")) + "</span>" : "") + "</div></div>" +
-        '<div class="po-q"><b>' + q2(s.small, s.per) + "</b><small>" + n3(s.cbm) + " CBM</small>" + (s.held > 0 ? "<em>" + q2(s.held, s.per) + " in open orders</em>" : "") + "</div></div>";
+        '<div class="po-q"><b>' + q2(s.small, s.per) + "</b>" + (vol() ? "<small>" + n3(s.cbm) + " CBM</small>" : "") + (s.held > 0 ? "<em>" + q2(s.held, s.per) + " in open orders</em>" : "") + "</div></div>";
     });
     return h + "</div>";
   }
@@ -171,21 +175,20 @@
     var l = stockList(), ex = can("expiry"), lc = can("loc"), t = A.today(), name = "Stock " + P.d.co.name + " " + t;
     if (!l.length) { A.toast("Nothing to save"); return; }
     if (kind === "xls") {
-      var head = ["Warehouse", "Item", "Item code", "Package", "Pieces in each", "Quantity", "Loose pieces", "CBM", "In since"].concat(ex ? ["Expiry"] : [], lc ? ["Location"] : []);
+      var head = ["Warehouse", "Item", "Item code", "Package", "Pieces in each", "Quantity", "Loose pieces"].concat(vol() ? ["CBM"] : [], ["In since"], ex ? ["Expiry"] : [], lc ? ["Location"] : []);
+      var sw = 0, sl = 0; l.forEach(function (s) { var k = s.per > 1 ? Math.floor(s.small / s.per) : s.small; sw += k; if (s.per > 1) sl += s.small - k * s.per; });
       A.saveFile(window.EZBackup.xlsx([{ name: "Stock", rows: [head].concat(l.map(function (s) {
         var per = s.per > 1 ? s.per : 0, w = per ? Math.floor(s.small / per) : s.small;
-        return [whName(s.wh), s.desc, s.sku, pk(s.pkg), per || "", w, per ? s.small - w * per : "", s.cbm, s.first].concat(ex ? [s.exp] : [], lc ? [(s.locs || []).join(", ")] : []);
-      })) }]), name + ".xlsx");
+        return [whName(s.wh), s.desc, s.sku, pk(s.pkg), per || "", w, per ? s.small - w * per : ""].concat(vol() ? [s.cbm] : [], [s.first], ex ? [s.exp] : [], lc ? [(s.locs || []).join(", ")] : []);
+      }), [["Total", "", "", "", "", sw, sl || ""].concat(vol() ? [Math.round(A.sum(l, function (s) { return s.cbm; }) * 1000) / 1000] : [], [""], ex ? [""] : [], lc ? [""] : [])]) }]), name + ".xlsx");
       return;
     }
-    var secs = P.d.whs.map(function (w) {
-      var r = l.filter(function (s) { return s.wh === w.id; });
-      if (!r.length) return null;
-      return { title: w.name.toUpperCase(), cols: [["Item", ex ? 70 : 94], ["Package", 32], ["Quantity", 32, "right"], ["CBM", 24, "right"]].concat(ex ? [["Expiry", 24]] : []), boldLast: true, wrap: true,
-        rows: r.map(function (s) { return [s.desc + (s.sku ? " (" + s.sku + ")" : ""), pk(s.pkg) + (s.per > 1 ? " x " + s.per : ""), q2(s.small, s.per), n3(s.cbm)].concat(ex ? [s.exp ? A.fmtDate(s.exp) : "-"] : []); })
-          .concat([["Total", "", "", n3(A.sum(r, function (s) { return s.cbm; }))].concat(ex ? [""] : [])]) };
-    }).filter(Boolean);
-    var doc = A.P.buildGenMonthly({ title: "STOCK STATEMENT", period: P.d.co.name, sub: "Stock on " + A.fmtDate(t), kpis: [["Items", String(l.length)], ["CBM", n3(A.sum(l, function (s) { return s.cbm; }))], ["Warehouses", String(secs.length)]], sections: secs, by: "", foot: "Stock statement", noSign: true });
+    // 8.9.201 (owner): the same corporate stock statement as ours (EZPdf.buildStock)
+    var co = Object.assign({ id: "me" }, P.d.co), rows = l.slice().sort(function (a, b) { return whName(a.wh).localeCompare(whName(b.wh)) || a.desc.localeCompare(b.desc) || (a.exp || "9").localeCompare(b.exp || "9"); }).map(function (s) {
+      return { cust: "me", custName: co.name, wh: s.wh, desc: s.desc, sku: s.sku, pkg: s.pkg, per: s.per, exp: ex ? s.exp : "", first: s.first, small: s.small, qty: s.per > 1 ? s.small / s.per : s.small, cbm: s.cbm || 0, loc: lc ? (s.locs || []).join("\n") : "" };
+    }), whs = P.d.whs.map(function (w) { var r = rows.filter(function (b) { return b.wh === w.id; }); return { name: w.name, custs: { me: 1 }, items: r.length, qty: 0, cbm: A.sum(r, function (b) { return b.cbm; }) }; }).filter(function (w) { return w.items; });
+    var doc = A.P.buildStock({ custs: [{ cust: "me", name: co.name, list: rows }], list: rows, sums: { custs: [], whs: whs } }, A.C,
+      { online: true, noLoc: !lc, by: A.C.companyName || "", today: t, pkgName: pk, whName: whName, vol: vol() ? "cbm" : "none", codes: { sku: rows.some(function (b) { return b.sku; }) }, custInfo: function () { return co; }, sumQ: totQ, fq: function (q, per) { return q2(per > 1 ? Math.round(q * per) : q, per); } });
     A.saveFile(doc.output("blob"), name + ".pdf");
   }
 
@@ -193,7 +196,7 @@
 
   function noteRow(m) {
     return '<a class="item po-mv ' + m.type + '" href="#/move/' + e(m.id) + '"><span class="po-io">' + (m.type === "in" ? "IN" : "OUT") + '</span><div class="grow"><b data-notr>' + e(m.no) + '</b><div class="sub" style="margin:2px 0 0">' + e(A.fmtDate(m.date)) + ' · <span data-notr>' + e(whName(m.wh)) + "</span>" +
-      (m.dmg ? " · ⚠ " + m.dmg + " damaged" : "") + (m.wait ? " · <em>being checked</em>" : "") + '</div></div><div class="po-q"><b>' + n0(m.qty) + (m.loose ? " + " + m.loose + " pcs" : "") + "</b><small>" + n3(m.cbm) + " CBM</small></div></a>";
+      (m.dmg ? " · ⚠ " + m.dmg + " damaged" : "") + (m.wait ? " · <em>being checked</em>" : "") + '</div></div><div class="po-q"><b>' + n0(m.qty) + (m.loose ? " + " + m.loose + " pcs" : "") + "</b>" + (vol() ? "<small>" + n3(m.cbm) + " CBM</small>" : "") + "</div></a>";
   }
   function mvList() {
     var q = P.mq.toLowerCase().trim();
@@ -218,9 +221,9 @@
     var kv = function (k, v) { return v ? "<div><span>" + k + "</span><b data-notr>" + e(v) + "</b></div>" : ""; }, ex = m.items.some(function (i) { return i.exp; }), lc = m.items.some(function (i) { return i.loc; });
     return back("#/moves", "IN / OUT") + '<div class="spread"><h1 data-notr>' + e(m.no) + '</h1><span class="po-io big ' + m.type + '">' + (m.type === "in" ? "▼ IN" : "▲ OUT") + "</span></div>" +
       (m.wait ? '<div class="banner info">We are still checking this note. The quantities can change until it is finished.</div>' : "") +
-      '<div class="card"><div class="kv">' + kv("Date", A.fmtDate(m.date) + (m.time ? " · " + m.time : "")) + kv("Warehouse", whName(m.wh)) + kv("Quantity", n0(m.qty) + (m.loose ? " + " + m.loose + " pcs" : "")) + kv("CBM", n3(m.cbm)) + kv("Your reference", m.ref) + kv("Vehicle", m.vehicle) + kv("Container", m.container) + kv("Driver", m.driver) + kv(m.type === "in" ? "Delivered by" : "Received by", m.receiver) + "</div></div>" +
-      '<div class="card flush table-wrap" style="margin-top:12px"><table><thead><tr><th>Item</th><th>Package</th><th class="r">Quantity</th><th class="r">CBM</th>' + (ex ? "<th>Expiry</th>" : "") + (lc ? "<th>Location</th>" : "") + "</tr></thead><tbody>" + m.items.map(function (i) {
-        return '<tr><td data-notr style="white-space:normal;min-width:130px"><b>' + e(i.desc) + "</b>" + (i.sku ? '<div class="sub" style="margin:0">' + e(i.sku) + "</div>" : "") + (i.dmg ? '<div class="po-exp bad">⚠ ' + (i.dmgQty || "") + " damaged " + e(i.dmgType) + "</div>" : "") + "</td><td>" + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + '</td><td class="r"><b>' + qs(i) + '</b></td><td class="r">' + n3(i.cbm) + "</td>" +
+      '<div class="card"><div class="kv">' + kv("Date", A.fmtDate(m.date) + (m.time ? " · " + m.time : "")) + kv("Warehouse", whName(m.wh)) + kv("Quantity", n0(m.qty) + (m.loose ? " + " + m.loose + " pcs" : "")) + (vol() ? kv("CBM", n3(m.cbm)) : "") + kv("Your reference", m.ref) + kv("Vehicle", m.vehicle) + kv("Container", m.container) + kv("Driver", m.driver) + kv(m.type === "in" ? "Delivered by" : "Received by", m.receiver) + "</div></div>" +
+      '<div class="card flush table-wrap" style="margin-top:12px"><table><thead><tr><th>Item</th><th>Package</th><th class="r">Quantity</th>' + (vol() ? '<th class="r">CBM</th>' : "") + (ex ? "<th>Expiry</th>" : "") + (lc ? "<th>Location</th>" : "") + "</tr></thead><tbody>" + m.items.map(function (i) {
+        return '<tr><td data-notr style="white-space:normal;min-width:130px"><b>' + e(i.desc) + "</b>" + (i.sku ? '<div class="sub" style="margin:0">' + e(i.sku) + "</div>" : "") + (i.dmg ? '<div class="po-exp bad">⚠ ' + (i.dmgQty || "") + " damaged " + e(i.dmgType) + "</div>" : "") + "</td><td>" + e(pk(i.pkg)) + (i.per > 1 ? " × " + i.per : "") + '</td><td class="r"><b>' + qs(i) + '</b></td>' + (vol() ? '<td class="r">' + n3(i.cbm) + "</td>" : "") +
           (ex ? "<td>" + (i.exp ? e(A.fmtDate(i.exp)) : "—") + "</td>" : "") + (lc ? "<td data-notr>" + e(i.loc || "—") + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div>" +
       (m.photos.length ? '<div class="section-title"><h2>Photos</h2></div><div class="wh-photos view">' + m.photos.map(function (p) { return '<div class="wh-ph"><img alt="Photo" data-n="' + e(m.id) + '" data-po-ph="' + e(p) + '" data-po="photo" style="cursor:zoom-in"></div>'; }).join("") + "</div>" : "") +
@@ -228,8 +231,8 @@
   }
   function notePdf(m) {
     var c = P.d.co, t = { qty: 0, loose: 0, cbm: 0, sqm: 0, lines: m.items.length, dmgQty: m.dmg };
-    m.items.forEach(function (i) { t.qty += i.qty; t.loose += i.loose; t.cbm += i.cbm; });
-    var doc = A.P.buildWhNote({ type: m.type, no: m.no, date: m.date, time: m.time, warehouse: m.wh, warehouseName: whName(m.wh), customerName: c.name, customerPhone: c.phone, customerRef: m.ref, vehicleNo: m.vehicle, containerNo: m.container, driverName: m.driver, driverLabel: m.driver,
+    m.items.forEach(function (i) { t.qty += i.qty; t.loose += i.loose; t.cbm += i.cbm || 0; });
+    var doc = A.P.buildWhNote({ noCbm: !vol(), type: m.type, no: m.no, date: m.date, time: m.time, warehouse: m.wh, warehouseName: whName(m.wh), customerName: c.name, customerPhone: c.phone, customerRef: m.ref, vehicleNo: m.vehicle, containerNo: m.container, driverName: m.driver, driverLabel: m.driver,
       jobNo: m.jobNo, notes: "", items: m.items, totals: t, createdBy: "", staffSig: "", otherName: m.receiver, otherSig: m.sig, hasDamage: m.dmg > 0 }, A.C, [], null);
     A.saveFile(doc.output("blob"), m.no + ".pdf");
   }
@@ -287,7 +290,7 @@
   function inRows() {
     return P.f.rows.map(function (r, i) {
       return '<div class="po-inr" data-r="' + i + '"><input data-ri="desc" maxlength="150" placeholder="Item name" value="' + e(r.desc) + '" aria-label="Item name"><select data-nosearch data-ri="pkg" aria-label="Package">' + Object.keys(A.P.PKG).filter(function (k) { return k !== "pq"; }).map(function (k) { return '<option value="' + k + '"' + (r.pkg === k ? " selected" : "") + ">" + e(A.P.PKG[k]) + "</option>"; }).join("") + "</select>" +
-        '<input data-ri="qty" type="number" inputmode="numeric" min="1" placeholder="Quantity" value="' + e(r.qty) + '" aria-label="Quantity"><input data-ri="cbm" type="number" inputmode="decimal" min="0" step="0.001" placeholder="CBM (optional)" value="' + e(r.cbm) + '" aria-label="CBM">' + (P.f.rows.length > 1 ? '<button type="button" class="link" data-po="r-del" data-v="' + i + '">Remove</button>' : "") + "</div>";
+        '<input data-ri="qty" type="number" inputmode="numeric" min="1" placeholder="Quantity" value="' + e(r.qty) + '" aria-label="Quantity">' + (vol() ? '<input data-ri="cbm" type="number" inputmode="decimal" min="0" step="0.001" placeholder="CBM (optional)" value="' + e(r.cbm) + '" aria-label="CBM">' : "") + (P.f.rows.length > 1 ? '<button type="button" class="link" data-po="r-del" data-v="' + i + '">Remove</button>' : "") + "</div>";
     }).join("");
   }
   function viewForm(type) {
@@ -306,11 +309,11 @@
   function chosen() {
     var f = P.f;
     if (f.type === "in") return f.rows.filter(function (r) { return r.desc.trim() || Number(r.qty) > 0; }).map(function (r) { return { desc: r.desc.trim(), pkg: r.pkg, qty: Number(r.qty) || 0, cbm: Number(r.cbm) || 0 }; });
-    return P.d.stock.filter(function (s) { var c = f.sel[s.ik]; return s.wh === f.wh && c && (c.qty > 0 || c.loose > 0); }).map(function (s) { var c = f.sel[s.ik], n = (c.qty || 0) * (s.per > 1 ? s.per : 1) + (c.loose || 0); return { ik: s.ik, desc: s.desc, pkg: s.pkg, per: s.per, qty: c.qty || 0, loose: c.loose || 0, cbm: s.small ? s.cbm / s.small * n : 0, over: n > s.avail, avail: s }; });
+    return P.d.stock.filter(function (s) { var c = f.sel[s.ik]; return s.wh === f.wh && c && (c.qty > 0 || c.loose > 0); }).map(function (s) { var c = f.sel[s.ik], n = (c.qty || 0) * (s.per > 1 ? s.per : 1) + (c.loose || 0); return { ik: s.ik, desc: s.desc, pkg: s.pkg, per: s.per, qty: c.qty || 0, loose: c.loose || 0, cbm: s.small ? (s.cbm || 0) / s.small * n : 0, over: n > s.avail, avail: s }; });
   }
   function sync() {
     var l = chosen(), t = document.getElementById("po-tot");
-    if (t) t.innerHTML = "<b>" + A.plural(l.length, "item") + "</b><span>" + n3(A.sum(l, function (x) { return x.cbm; })) + " CBM</span>";
+    if (t) t.innerHTML = "<b>" + A.plural(l.length, "item") + "</b><span>" + (vol() ? n3(A.sum(l, function (x) { return x.cbm; })) + " CBM" : "") + "</span>";
     document.querySelectorAll(".po-pick").forEach(function (r) {
       var ik = r.getAttribute("data-ik"), x = l.filter(function (i) { return i.ik === ik; })[0];
       r.classList.toggle("on", !!x); r.classList.toggle("over", !!(x && x.over));

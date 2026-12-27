@@ -195,7 +195,7 @@
 
   function count() {
     var c = collect();
-    return c.unread + c.todo.reduce(function (a, t) { return a + (t.n || 1); }, 0);
+    return c.unread + c.todo.reduce(function (a, t) { return a + (Number(t.n) || 1); }, 0); // t.n may be a sign like "✅"
   }
 
   function viewBell() {
