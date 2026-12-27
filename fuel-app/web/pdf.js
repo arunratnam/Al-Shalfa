@@ -2318,7 +2318,7 @@
       pair("Kind", x.kind, "During work", extra.duty); pair("Work", x.work, "Reported by", x.byName);
       y += 8; sec("WHAT HAPPENED"); wide("Description", tm.what);
       pair("To hospital", hp.went ? "Yes" : "No", "", ""); if (tm.now) wide("Now", tm.now);
-      y += 8; sec("REASON AND PREVENTION"); wide("Why", tm.cause || "Being checked"); wide("What we do", tm.fix || "Being checked");
+      y += 8; sec("HOW WE PREVENT IT"); if (tm.cause) wide("Why", tm.cause); wide("What we do", tm.fix || "Being checked");
       if (tm.fix && x.fix) pair("Until", x.fixDue ? d(x.fixDue) : "", "Done", x.fixDone ? d(x.fixDone) : "Not yet");
       wide("Report", cl ? "Closed on " + dt(x.closedAt) : "Open, we are following up");
     } else {
@@ -2345,9 +2345,22 @@
       wide("Leave", extra.leave ? extra.leave.status.toUpperCase() + ", " + d(extra.leave.from) + " - " + d(extra.leave.end) : "Not made yet");
       y += 8;
     }
-    sec("REASON AND PREVENTION");
-    wide("Why", x.cause); wide("What we do", x.fix);
-    if (x.fix) { pair("Who", x.fixName, "Until", x.fixDue ? d(x.fixDue) : ""); pair("Done", x.fixDone ? d(x.fixDone) : "Not yet", "", ""); }
+    // 8.9.210 not typed = empty lines, the manager writes it with a pen
+    if (!x.fix) room(70);
+    sec("HOW WE PREVENT IT");
+    if (x.cause) wide("Why", x.cause);
+    if (x.fix) {
+      wide("What we do", x.fix);
+      if (x.fixName || x.fixDue) pair("Who", x.fixName, "Until", x.fixDue ? d(x.fixDue) : "");
+      if (x.fixName || x.fixDue || x.fixDone) pair("Done", x.fixDone ? d(x.fixDone) : "Not yet", "", "");
+    } else {
+      room(46);
+      cell(doc, M, y, 32, 46, true); cell(doc, M + 32, y, W - 32, 46, false);
+      doc.setFontSize(9.5); doc.setFont("helvetica", "normal"); doc.text("What we do", M + 2, y + 5.2);
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
+      for (var q1 = 1; q1 <= 5; q1++) doc.line(M + 35, y + q1 * 8.6, M + W - 3, y + q1 * 8.6);
+      y += 46;
+    }
     if (x.closeNote) wide("Closing note", x.closeNote);
     wide("Attached", (extra.proof || "No documents") + ((extra.bad || []).length ? "\nNot included (locked or damaged PDF, sent separately): " + extra.bad.join(", ") : ""));
     }

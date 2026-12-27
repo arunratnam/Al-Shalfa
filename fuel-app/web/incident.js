@@ -52,7 +52,6 @@
     if (x.rest && x.uid && (!lv || lv.status === "cancelled" || lv.status === "rejected")) o.push([x.leaveId && !lv ? "Sick leave: loading…" : "The doctor gave rest: make the sick leave", "warn", !(x.leaveId && !lv)]);
     else if (x.rest && lv && lv.status === "pending") o.push(["The sick leave is waiting for approval", "warn", true]);
     else if (x.rest && lv && lv.end < x.rest.to) o.push(["The doctor's rest is until " + A.fmtDate(x.rest.to) + " but the leave ends " + A.fmtDate(lv.end) + ": extend the leave", "bad", true]);
-    if (!x.cause) o.push(["Write why it happened and what we do to prevent it", "warn", true]);
     if (x.fix && !x.fixDone) o.push(["Prevention not done yet: " + x.fix + (x.fixName ? " · " + x.fixName : "") + (x.fixDue ? " · by " + A.fmtDate(x.fixDue) : ""), x.fixDue && x.fixDue < t ? "bad" : "info", !!(x.fixDue && x.fixDue <= t)]);
     return o;
   }
@@ -314,8 +313,8 @@
     if (lg.length) h += '<div class="section-title"><h2>Follow-up</h2></div><div class="card stack">' + lg.map(function (l) {
       return "<div><b>" + (l.kind === "visit" ? "🏥 " + e(ADV[l.advice] || "") : "📝 Note") + '</b> <span class="sub" style="margin:0">' + e(A.fmtDate(l.date) + (l.hospital ? " · " + l.hospital : "") + " · " + l.by) + "</span>" + (l.from ? "<div>Rest: " + e(restTxt(l)) + "</div>" : "") + (l.next ? "<div>Next visit: " + e(A.fmtDate(l.next)) + "</div>" : "") + (l.note ? '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + e(l.note) + "</div>" : "") + "</div>"; }).join("") + "</div>";
     h += docsCard(x, open);
-    h += '<div class="section-title"><h2>Why, and how we prevent it</h2></div><div class="card stack">' + (x.cause ? '<div class="kv">' + kv("Why it happened", x.cause) + kv("What we do", x.fix) + (x.fixName ? kv("Who does it", x.fixName) : "") + (x.fixDue ? kv("By", A.fmtDate(x.fixDue)) : "") + (x.fix ? kv("Done", x.fixDone ? A.fmtDate(x.fixDone) : "Not yet") : "") + "</div>" : '<p class="sub" style="margin:0">Not written yet</p>') +
-      (open ? '<div class="btn-row"><button class="btn" data-ia="prev"' + D + ">" + (x.cause ? "✏️ Change" : "🛡️ Write it") + "</button>" + (x.fix && !x.fixDone ? '<button class="btn good" data-ia="fixed"' + D + ">✅ It is done</button>" : "") + "</div>" : "") + "</div>";
+    h += '<div class="section-title"><h2>How we prevent it</h2></div><div class="card stack">' + (x.cause || x.fix ? '<div class="kv">' + (x.cause ? kv("Why it happened", x.cause) : "") + kv("What we do", x.fix) + (x.fixName ? kv("Who does it", x.fixName) : "") + (x.fixDue ? kv("By", A.fmtDate(x.fixDue)) : "") + (x.fix ? kv("Done", x.fixDone ? A.fmtDate(x.fixDone) : "Not yet") : "") + "</div>" : '<p class="sub" style="margin:0">Optional. The manager can type it here, or write it with a pen: the printed report has empty lines for it.</p>') +
+      (open ? '<div class="btn-row"><button class="btn" data-ia="prev"' + D + ">" + (x.cause || x.fix ? "✏️ Change" : "🛡️ Write it") + "</button>" + (x.fix && !x.fixDone ? '<button class="btn good" data-ia="fixed"' + D + ">✅ It is done</button>" : "") + "</div>" : "") + "</div>";
     if (!open) h += '<div class="card" style="margin-top:12px"><div class="kv">' + kv("Closed by", x.closedBy) + kv("Date", A.fmtDate(A.dateOf(x.closedAt))) + "</div>" + (x.closeNote ? para(x.closeNote) : "") + (x.closedSig === "pen" ? '<p style="margin:8px 0 0">🖊️ Signed with pen on paper</p>' : x.closedSig ? '<img class="sig-img" alt="Signature" src="' + e(x.closedSig) + '">' : "") + "</div>";
     h += signCard(x) + '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn" data-ia="share"' + D + ">↗ Share PDF</button>" : "") + '<button class="btn" data-ia="pdf"' + D + ">⬇ Report PDF</button></div>";
     h += '<button class="btn block" style="margin-top:10px" data-ia="team"' + D + ">👥 Team report PDF (for everyone)</button>";
@@ -370,11 +369,11 @@
     }, null, function () { A.toast("✅ Saved"); });
   }
   function prevent(x) {
-    form("🛡️ Why, and how we prevent it", area("cause", "Why did it happen?", x.cause, "e.g. wet floor, no safety shoes, heavy box lifted alone") + area("fix", "What do we do so it does not happen again?", x.fix, "Empty = nothing needed") +
+    form("🛡️ How we prevent it", area("fix", "What do we do so it does not happen again?", x.fix, "") + area("cause", "Why did it happen? (optional)", x.cause, "Only if it is not in the report already") +
       '<div class="field"><label for="f-fixUid">Who does it? (optional)</label><select id="f-fixUid" name="fixUid"><option value="">Choose…</option>' + staff().map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === x.fixUid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" + A.field("fixDue", "Until (optional)", "date", x.fixDue || ""), "Save", function (f, b) {
       var c = f.cause.value.trim(), fx = f.fix.value.trim(), u = fx ? userOf(f.fixUid.value) : null;
-      if (!c) throw new Error("Write why it happened.");
-      return change(x, { cause: c, fix: fx, fixUid: u ? u.uid : "", fixName: u ? u.name : "", fixDue: fx ? f.fixDue.value : "", fixDone: fx === x.fix ? x.fixDone || "" : "" }, hist("Reason and prevention written"), b).then(function () { step(x, "reason and prevention written"); });
+      if (!c && !fx && !x.cause && !x.fix) throw new Error("Write what we do.");
+      return change(x, { cause: c, fix: fx, fixUid: u ? u.uid : "", fixName: u ? u.name : "", fixDue: fx ? f.fixDue.value : "", fixDone: fx === x.fix ? x.fixDone || "" : "" }, hist("Prevention written"), b).then(function () { step(x, "prevention written"); });
     }, null, function () { A.toast("✅ Saved"); });
   }
   function patch(x, v, h, ok, then) { return db().collection("incidents").doc(x.id).update(Object.assign({ updatedAt: now(), history: FV().arrayUnion(h) }, v)).then(function () { A.toast(ok); if (then) then(); }).catch(function (er) { A.toast(errTxt(er)); }); }
@@ -386,16 +385,16 @@
       L().give({ uid: x.uid, type: "Sick", from: x.rest.from, to: x.rest.to, reason: "Doctor's rest · report " + x.no, docs: docs, done: function (id) { patch(x, { leaveId: id }, hist("Sick leave made", restTxt(x.rest)), "✅ Sick leave made"); } });
     }).catch(function (er) { A.toast(A.S.friendly(er).message); });
   }
+  /** 8.9.210 quick: one window, nothing written twice. The prevention is typed here or by pen on the printed paper (empty lines) */
   function closeRep(x) {
-    var td = todos(x);
+    var td = todos(x).filter(function (o) { return o[2]; });
     form("✅ Close " + e(x.no), (td.length ? '<div class="banner warn" style="display:block;margin:0"><b>Not finished yet:</b><ul style="margin:6px 0 0;padding-inline-start:18px">' + td.map(function (o) { return "<li>" + e(o[0]) + "</li>"; }).join("") + '</ul></div><label class="po-rq"><input type="checkbox" name="sure"><span><b>Close it anyway</b></span></label>' : "") +
-      area("note", "Closing note" + (td.length ? "" : " (optional)"), "", "") + '<div class="field"><label for="in-csign">Approved by (name on the report)</label><select id="in-csign" name="csign" data-nosearch>' + signOpts(x) + '</select><span class="hint">For example your manager. They sign the printed paper with a pen, beside your own signature.</span></div>' + L().sign.html("report"), "Close and sign", function (f, b) {
+      area("fix", "How do we prevent it? (optional)", x.fix, "") + '<p class="sub" style="margin:-6px 0 0">Leave it empty and the printed report has empty lines: the manager writes it with a pen.</p>' + area("note", "Closing note (optional)", "", "") + '<div class="field"><label for="in-csign">Approved by (name on the report)</label><select id="in-csign" name="csign" data-nosearch>' + signOpts(x) + '</select><span class="hint">For example your manager. They sign the printed paper with a pen, beside your own signature.</span></div>' + L().sign.html("report"), "Close and sign", function (f, b) {
       var n = f.note.value.trim(), s = f.__sig();
       if (td.length && !f.sure.checked) throw new Error("Finish the open points first, or tick “Close it anyway”.");
-      if (td.length && !n) throw new Error("Write why it is closed with open points.");
       if (!s) throw new Error("Please sign first.");
-      var su = f.csign.value, sp = su === (x.signUid || "") ? null : userOf(su);
-      return change(x, { signUid: su, signName: su === (x.signUid || "") ? x.signName || "" : sp ? sp.name || "" : "", status: "closed", closedBy: me().name || "", closedByUid: me().uid, closedAt: now(), closedSig: s, closeNote: n }, hist("Closed and signed", n), b);
+      var fx = f.fix.value.trim(), su = f.csign.value, sp = su === (x.signUid || "") ? null : userOf(su);
+      return change(x, Object.assign({ signUid: su, signName: su === (x.signUid || "") ? x.signName || "" : sp ? sp.name || "" : "", status: "closed", closedBy: me().name || "", closedByUid: me().uid, closedAt: now(), closedSig: s, closeNote: n }, fx === (x.fix || "") ? {} : fx ? { fix: fx, fixDone: "" } : { fix: "", fixUid: "", fixName: "", fixDue: "", fixDone: "" }), hist("Closed and signed", [n, td.length ? "Closed with open points: " + td.map(function (o) { return o[0]; }).join("; ") : ""].filter(Boolean).join("\n")), b);
     }, function (f, box) { f.__sig = L().sign.wire(box); }, function () {
       A.toast("✅ Report closed");
       step(x, "report closed ✅");
