@@ -36,7 +36,7 @@
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   /** 8.9.166 (owner: "Auto only, remove the AI"): the work screens say only "Auto"; server messages lose the word too (App settings keep it) */
   function plain(x, o) {
-    if (o.op !== "item" && o.op !== "list" && o.op !== "vehcard" || !x.message) return x;
+    if (o.op !== "item" && o.op !== "list" && o.op !== "vehcard" && o.op !== "incident" || !x.message) return x;
     x.message = x.message.replace(/^AI didn't answer/, "No answer").replace(/^AI couldn't/, "Couldn't").replace(/^AI is/, "Auto is").replace(/\bAI (?=key|account|limit)/g, "").replace(/\bAI\b/g, "Auto");
     return x;
   }
@@ -464,5 +464,12 @@
     t.value = "";
     readList(f, t.getAttribute("data-cid") || "");
   });
-  window.EZAI = { on: on, autoBox: autoBox, photo: photo, listBox: listBox, itemBox: itemBox, itemWire: itemWire, cardWire: cardWire, card: card };
+  // ------------------------------------------------------------------ 5. staff incident photo → a draft of what can be seen (8.9.207; only when a person taps it, never by itself)
+  function incident(files, o) {
+    return call({ op: "incident", files: files.slice(0, 3), kind: o.kind || "", work: o.work || "", place: o.place || "" }).catch(function (x) { throw /Unknown request/.test(x.message) ? new Error("The server part is old – run EZ-server-update.bat once, then try again.") : x; }).then(function (r) {
+      if (!r.useful) throw new Error("The photo doesn't show enough. Take a clear photo of the place, or type it.");
+      return "The photo shows: " + r.shows + (r.reason ? "\nPossible reason: " + r.reason : "") + (r.unsafe.length ? "\nUnsafe: " + r.unsafe.join(", ") : "");
+    });
+  }
+  window.EZAI = { on: on, incident: incident, autoBox: autoBox, photo: photo, listBox: listBox, itemBox: itemBox, itemWire: itemWire, cardWire: cardWire, card: card };
 })();

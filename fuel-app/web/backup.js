@@ -12,10 +12,10 @@
   var SHEETS = [
     ["users", "Staff"], ["pay", "Salaries"], ["settings", "Company settings"], ["attendance", "Attendance"], ["ot", "Overtime"],
     ["bills", "Fuel bills"], ["claims", "Fuel claims"], ["expenses", "Expenses"], ["vehicles", "Vehicles"], ["vmaint", "Vehicle records"],
-    ["leaves", "Leave"], ["generators", "Generators"], ["genlogs", "Generator log"], ["tasks", "Tasks"], ["staffdocs", "Documents"], ["announcements", "Announcements"], ["customers", "Customers"],
+    ["leaves", "Leave"], ["incidents", "Staff incidents"], ["generators", "Generators"], ["genlogs", "Generator log"], ["tasks", "Tasks"], ["staffdocs", "Documents"], ["announcements", "Announcements"], ["customers", "Customers"],
     ["whmoves", "Warehouse notes"], ["whtransfers", "Goods moved"], ["inquiries", "Inquiries"], ["jobs", "Job orders"], ["invoices", "Invoices"], ["salesconfig", "Proposal settings"], ["schedorders", "Schedule orders"], ["ledger", "Customer ledger"], ["storagerates", "Storage rates"]
   ];
-  var SKIP = { signature: 1, driverSignature: 1, approverSignature: 1, staffSig: 1, otherSig: 1, data: 1 };
+  var SKIP = { signature: 1, closedSig: 1, driverSignature: 1, approverSignature: 1, staffSig: 1, otherSig: 1, data: 1 };
 
   function e(s) { return A.esc(s); }
   function db() { return A.S.db(); }

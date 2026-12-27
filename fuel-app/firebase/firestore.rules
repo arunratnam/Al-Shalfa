@@ -515,6 +515,38 @@ service cloud.firestore {
     }
 
     // ---- leave requests: approved by supervisors and above, never their own ----
+    // 8.9.207 staff incident reports (medical, private): managers and above, HR, and the supervisor who made the report; changed only while open;
+    // closed, signed and opened again by a manager or above, never about themselves; documents are only taken away by EZ Management
+    // whTo = the people chosen for the warehouse where it happened (settings/leavecfg.mgr): they see it, follow it and close it; nobody chosen = any manager
+    function incSee(d) { return canApprove() || isHR() || (isOffice() && (d.byUid == request.auth.uid || request.auth.uid in d.whTo)); }
+    function incTo(w) { return exists(/databases/$(database)/documents/settings/leavecfg)
+      ? get(/databases/$(database)/documents/settings/leavecfg).data.get('mgr', {}).get(w, []) : []; }
+    function incClose(d) { return isOwner() || (d.whTo.size() > 0 ? isOffice() && request.auth.uid in d.whTo : canApprove()); }
+    match /incidents/{id} {
+      allow read: if incSee(resource.data);
+      allow create: if isOffice() && request.resource.data.byUid == request.auth.uid && now('open')
+        && request.resource.data.whTo == incTo(request.resource.data.wh)
+        && request.resource.data.uid is string && request.resource.data.history.size() == 1 && request.resource.data.leaveId == ''
+        && !request.resource.data.keys().hasAny(['closedBy', 'closedByUid', 'closedAt', 'closedSig']);
+      allow update: if incSee(resource.data) && !changes().hasAny(['no', 'uid', 'byUid', 'byName', 'at', 'employeeId'])
+        && request.resource.data.history.size() > resource.data.history.size()
+        && (isOwner() || request.resource.data.docs.hasAll(resource.data.docs))
+        && (!changes().hasAny(['wh', 'whTo']) || request.resource.data.whTo == incTo(request.resource.data.wh))
+        && ((was('open') && now('open') && !changes().hasAny(['closedBy', 'closedByUid', 'closedAt', 'closedSig']))
+          || (incClose(resource.data) && !changes().hasAny(['wh', 'whTo']) && resource.data.uid != request.auth.uid
+            && ((was('open') && now('closed') && request.resource.data.closedByUid == request.auth.uid && request.resource.data.closedSig is string
+                && (request.resource.data.closedSig.size() > 100 || request.resource.data.closedSig == 'pen'))
+              || (was('closed') && now('open') && changes().hasOnly(['status', 'history', 'updatedAt'])))));
+      allow delete: if false;
+    }
+    match /incfiles/{id} {
+      allow read: if canApprove() || isHR() || (isOffice() && (resource.data.ownerUid == request.auth.uid
+        || incSee(get(/databases/$(database)/documents/incidents/$(resource.data.inc)).data)));
+      allow create: if isOffice() && request.resource.data.ownerUid == request.auth.uid && request.resource.data.inc is string
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      // the person who just uploaded it (a failed save cleans up after itself)
+      allow delete: if isOwner() || (isOffice() && resource.data.ownerUid == request.auth.uid && request.time.toMillis() - resource.data.createdAt < 900000);
+    }
     match /leaves/{id} {
       // 8.9.177 who gives the final approval (never your own; an admin's leave only EZ Management): the people chosen for the person's fixed
       // warehouse (settings/leavecfg.mgr); not fixed or nobody chosen there = any manager / admin; EZ Management always

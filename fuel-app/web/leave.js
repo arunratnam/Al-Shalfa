@@ -76,14 +76,14 @@
   function askTo(u) { var l = mgrs(u).filter(function (id) { return id !== u.uid; }); return l.length ? l.concat(["_admin"]) : u.role === "admin" || mgrs(u).length ? ["_admin"] : ["_managers"]; }
   // the approver's signature: the saved one, or by finger
   // 8.9.179: three ways – the saved signature, signing on the screen, or "pen" = the line stays open on the PDF and is signed on paper
-  function signHtml() {
+  function signHtml(word) {
     var sg = user().signature, on = sg ? "saved" : "draw";
     return '<div class="eyebrow" style="margin-top:12px">✍️ Your signature (' + e(user().name || "") + ')</div><div class="chips lv-sgm" style="flex-wrap:wrap;margin:6px 0 10px">' +
       (sg ? [["saved", "✔ My saved signature"]] : []).concat([["draw", "✍️ Sign on the screen"], ["pen", "🖊️ With pen on paper"]]).map(function (m) {
         return '<button type="button" class="chip' + (m[0] === on ? " on" : "") + '" data-sgm="' + m[0] + '">' + m[1] + "</button>"; }).join("") + "</div>" +
       (sg ? '<div data-sgp="saved"><img class="sig-img" alt="" src="' + e(sg) + '" style="height:44px"></div>' : "") +
       '<div data-sgp="draw"' + (sg ? " hidden" : "") + '><div class="sig" id="lv-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here</div></div><button type="button" class="btn small" id="lv-sigclr">Clear</button></div>' +
-      '<div data-sgp="pen" class="banner info" hidden>The signature line stays open. Download the PDF, print it and sign with a pen. You can add a photo of the signed paper to this leave later.</div>';
+      '<div data-sgp="pen" class="banner info" hidden>The signature line stays open. Download the PDF, print it and sign with a pen. You can add a photo of the signed paper to this ' + (word || "leave") + " later.</div>";
   }
   /** → function giving the signature ("" = not signed yet, "pen" = signed on paper) */
   function signWire(box) {
@@ -129,6 +129,16 @@
     /** the approved leave / day off a person has on that day (null = none) – office phones know everyone's */
     offOn: function (uid, day) { return onLeave(day).filter(function (x) { return x.ownerUid === uid; })[0] || null; },
     offText: function (x) { return "🌴 " + kind(x) + " until " + shortD(endOf(x)); },
+    // 8.9.207 for the staff incident reports (incident.js): the normal leave sheet filled in, who signs, and the leave with its real last day
+    sign: { html: signHtml, wire: signWire },
+    /** the people chosen for a warehouse (null = not loaded yet) */
+    whTo: function (wh) { return L.cfgUp ? ((L.cfg.mgr || {})[wh] || []).slice() : null; },
+    name: function (uid) { return mgrName(uid); },
+    give: function (o) { A = window.EZApp; putOff(o.uid, o); },
+    askTo: function (uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? askTo(u) : ["_managers"]; },
+    signers: function (uid) { return signers((A.st.users || []).filter(function (x) { return x.uid === uid; })[0]); },
+    info: function (id) { var x = findL(id); return x ? { id: x.id, status: x.status, from: x.from, end: x.status === "approved" ? endOf(x) : x.to } : L.loaded ? { id: id, status: "cancelled", gone: true } : null; },
+    over: function (uid, from, to) { var x = L.list.filter(function (y) { return y.ownerUid === uid && y.type === "Sick" && !y.extOf && (y.status === "pending" || y.status === "approved") && y.from <= to && y.to >= from; })[0]; return x ? window.EZLeave.info(x.id) : null; },
     canPut: function (uid) { A = window.EZApp; return canGiveTo((A.st.users || []).filter(function (u) { return u.uid === uid; })[0]); },
     biz: function () {
     if (!L.loaded) return null; // 8.9.136 business dashboard
@@ -152,6 +162,7 @@
     var mine = L.list.filter(function (x) { return x.ownerUid === me; }).sort(function (a, c) { return (c.from || "").localeCompare(a.from || ""); });
     var h = back("#/more", "More") + '<div class="spread"><h1>Leave</h1><a class="btn small primary" href="#/leave/new">+ Request leave</a></div>' +
       (canGive() ? '<button class="btn block" style="margin-bottom:12px" data-la="put">🌴 Give leave or vacation to staff</button>' : "") +
+      (window.EZIncident ? window.EZIncident.button() : "") +
       (A.canPeople() ? '<a class="btn block" style="margin-bottom:12px" href="#/leave/wh">🏢 Staff warehouses and who signs</a>' : "");
     var myPart = '<div class="kpis">' + A.kpi("Annual leave left", b.left, "days", "of " + b.ent + " this year" + (b.waiting ? " · " + b.waiting + " waiting" : ""), b.left < 0) +
       A.kpi("Annual used", b.used, "days", A.today().slice(0, 4)) + A.kpi("Sick leave", b.sick, "days", "this year") + A.kpi("Unpaid / other", b.unpaid + b.other, "days", "this year") + "</div>" +
@@ -435,9 +446,9 @@
 
   /** 8.9.167 (owner: "he is off since three days but didn't clock out – sign him out and mark him off until this date"):
       EZ Management puts a person off for a time, approved at once; an open clock-in is closed in the same step. */
-  function putOff(uid0) {
+  function putOff(uid0, pre) {
     if (!canGive()) return;
-    L.ph = [];
+    L.ph = pre && pre.docs || [];
     var me = user(), staff = (A.st.users || []).filter(function (u) { return canGiveTo(u) && !u.pending && u.active !== false; })
       .sort(function (a, c) { return (a.name || "").localeCompare(c.name || ""); });
     var openOf = function (uid) { return A.st.allAtt.filter(function (x) { return x.ownerUid === uid && !x.outAt; }).sort(function (a, c) { return a.inAt - c.inAt; }); };
@@ -477,6 +488,7 @@
       f.to.addEventListener("change", count);
       f.from.addEventListener("change", function () { if (!f.to.value || f.to.value < f.from.value) f.to.value = f.from.value; count(); });
       pick();
+      if (pre) { f.type.value = pre.type; f.from.value = pre.from; f.to.value = pre.to; f.reason.value = pre.reason; drawPhotos(); count(); }
       f.addEventListener("submit", function (ev) {
         ev.preventDefault();
         if (sent) return;
@@ -515,6 +527,7 @@
         }).then(function () {
           if (A.ping) A.ping([u.uid], { title: "🌴 You are marked off", body: kind({ type: type }) + " · " + A.fmtDate(from) + (to !== from ? " to " + A.fmtDate(to) : ""), href: "#/leave" });
           tellAdmins("🌴 Leave given: " + (u.name || ""), kind({ type: type }) + " · " + A.fmtDate(from) + " to " + A.fmtDate(to), ref.id);
+          if (pre && pre.uid === u.uid) pre.done(ref.id);
           L.ph = []; close(); A.toast("✅ " + (closed ? "Clocked out and marked off" : "Marked off") + " until " + shortD(to));
         }).catch(function (er) {
           sent = false; btn.disabled = false; btn.textContent = "Save";
@@ -590,7 +603,7 @@
   function pickMgrs(wh) {
     if (!A.canPeople()) return;
     var on = (L.cfg.mgr || {})[wh] || [], list = people().filter(function (u) { return !A.isOwnerUid(u.uid) && u.mainOwner !== true && ["supervisor", "manager", "admin"].indexOf(u.role) >= 0; });
-    A.sheet('<h2 style="margin:0 0 6px">✍️ Who signs for ' + e(whNm(wh)) + '?</h2><p class="sub">Supervisors, managers and admins. Choose one or more.</p><div class="stack" style="gap:8px">' + list.map(function (u) {
+    A.sheet('<h2 style="margin:0 0 6px">✍️ Who signs for ' + e(whNm(wh)) + '?</h2><p class="sub">Supervisors, managers and admins. Choose one or more. They also follow the staff incident reports of this warehouse.</p><div class="stack" style="gap:8px">' + list.map(function (u) {
       return '<label class="fuel-tog"><input type="checkbox" value="' + e(u.uid) + '"' + (on.indexOf(u.uid) >= 0 ? " checked" : "") + "> " + e(u.name) + " · " + e(u.role) + "</label>"; }).join("") +
       '</div><div class="btn-row" style="margin-top:14px"><button class="btn" data-close>Cancel</button><button class="btn primary" id="lm-go">Save</button></div>', function (box, close) {
       box.querySelector("#lm-go").addEventListener("click", function () {
@@ -801,7 +814,7 @@
       A = window.EZApp;
       L.list = [];
       L.loaded = false;
-      add(db().collection("settings").doc("leavecfg").onSnapshot(function (d) { L.cfg = d.exists ? d.data() : {}; A.refresh(); }, function () {}));
+      add(db().collection("settings").doc("leavecfg").onSnapshot(function (d) { L.cfg = d.exists ? d.data() : {}; L.cfgUp = true; A.refresh(); }, function () {}));
       var q = isOffice() ? db().collection("leaves") : db().collection("leaves").where("ownerUid", "==", user().uid);
       add(q.onSnapshot(function (s) {
         L.list = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });

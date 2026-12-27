@@ -2280,6 +2280,84 @@
     return doc;
   }
 
+  /** 8.9.207 staff incident report. extra: { department, duty, adv, days(from, to), leave {status, from, end} | null, docs [{img, cap}], bad, more, proof } */
+  function buildIncident(x, extra) {
+    var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var T = function (s) { return String(s == null ? "" : s).replace(/[\u2013\u2014]/g, "-").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, "..."); };
+    if (window.EZ_LOGO) { try { doc.addImage(window.EZ_LOGO, "PNG", M, 9, 40, 40 * (window.EZ_LOGO_RATIO || 134 / 308)); } catch (er) {} }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(RED[0], RED[1], RED[2]);
+    doc.text("STAFF INCIDENT REPORT", M + W, 16, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(11);
+    doc.text(x.no || "", M + W, 23, { align: "right" });
+    var cl = x.status === "closed";
+    doc.setFontSize(10); doc.setTextColor(cl ? 21 : 185, cl ? 128 : 28, cl ? 61 : 28);
+    doc.text(cl ? "CLOSED" : "OPEN", M + W, 29, { align: "right" });
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+    var y = 40, n = 0;
+    var room = function (h) { if (y + h > 280) { doc.addPage(); y = 18; } };
+    var sec = function (t) { room(24); section(doc, "ABCDEFGH".charAt(n++) + ". " + t, y); y += 2; };
+    var pair = function (a, b, c, d2) { room(8); pairRow(doc, y, 8, [[a, T(b) || "-", 32, 59], [c || "", c ? T(d2) || "-" : "", 32, 59]]); y += 8; };
+    /** label on the left, the whole text on the right (as many lines as needed) */
+    var wide = function (a, t) {
+      doc.setFontSize(9.5); doc.setFont("helvetica", "normal");
+      var ls = doc.splitTextToSize(T(t) || "-", W - 36);
+      while (ls.length) {
+        room(8);
+        var k = Math.min(ls.length, Math.max(1, Math.floor((280 - y - 3.6) / 4.4))), part = ls.splice(0, k), h = Math.max(8, 3.6 + part.length * 4.4);
+        cell(doc, M, y, 32, h, true); cell(doc, M + 32, y, W - 32, h, false);
+        doc.text(a, M + 2, y + 5.2); doc.text(part, M + 34, y + 5.2);
+        y += h; a = "";
+      }
+    };
+    var rest = function (r) { return d(r.from) + " - " + d(r.to) + " (" + extra.days(r.from, r.to) + " days)"; }, hp = x.hosp || {};
+    sec("PERSON AND INCIDENT");
+    pair("Name", x.name, "Employee ID", x.employeeId);
+    pair("Department", extra.department, "Reported by", x.byName);
+    pair("Date", d(x.date), "Time", x.time);
+    pair("Where", x.whName, "Exact place", x.spot);
+    pair("Kind", x.kind, "During work", extra.duty);
+    pair("Work", x.work, "Followed by", extra.to);
+    y += 8;
+    sec("WHAT HAPPENED");
+    wide("Description", x.what); wide("Injury", x.injury); wide("Who saw it", x.witness); wide("First aid", x.firstAid);
+    y += 8;
+    sec("HOSPITAL AND FOLLOW-UP");
+    if (hp.went) { wide("Hospital", hp.name); pair("Taken by", hp.by, "Time", hp.time); } else wide("Hospital", "Not taken to hospital");
+    (x.log || []).slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (l) {
+      wide(d(l.date), [l.kind === "visit" ? "Doctor: " + (extra.adv[l.advice] || "") + (l.hospital ? " (" + l.hospital + ")" : "") : "Follow-up", l.from ? "Rest " + rest(l) : "", l.next ? "Next visit " + d(l.next) : "", l.note, "Written by " + l.by].filter(Boolean).join("\n"));
+    });
+    y += 8;
+    if (x.rest || extra.leave) {
+      sec("REST AND SICK LEAVE");
+      if (x.rest) wide("Doctor's rest", rest(x.rest));
+      wide("Leave", extra.leave ? extra.leave.status.toUpperCase() + ", " + d(extra.leave.from) + " - " + d(extra.leave.end) : "Not made yet");
+      y += 8;
+    }
+    sec("REASON AND PREVENTION");
+    wide("Why", x.cause); wide("What we do", x.fix);
+    if (x.fix) { pair("Who", x.fixName, "Until", x.fixDue ? d(x.fixDue) : ""); pair("Done", x.fixDone ? d(x.fixDone) : "Not yet", "", ""); }
+    if (x.closeNote) wide("Closing note", x.closeNote);
+    wide("Attached", (extra.proof || "No documents") + ((extra.bad || []).length ? "\nNot included (locked or damaged PDF, sent separately): " + extra.bad.join(", ") : ""));
+    y += 12;
+    room(30);
+    doc.setFontSize(9.5);
+    [["Reported by", x.byName], ["Closed by", cl ? x.closedBy : ""], ["HR / Admin", ""]].forEach(function (f, i) {
+      var xx = M + i * 62;
+      doc.text(f[0] + ":", xx, y);
+      doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.line(xx, y + 14, xx + 54, y + 14);
+      if (f[1]) doc.text(T(f[1]) + (i === 1 && x.closedAt ? "  " + dt(x.closedAt) : ""), xx, y + 19);
+      if (i === 1 && cl && x.closedSig && x.closedSig !== "pen") { try { var sp = doc.getImageProperties(x.closedSig), k = Math.min(50 / sp.width, 11 / sp.height); doc.addImage(x.closedSig, "PNG", xx + 2, y + 13.5 - sp.height * k, sp.width * k, sp.height * k); } catch (er) {} }
+      if (i === 2) coStamp(doc, xx + 34, y + 3, 20);
+    });
+    (extra.docs || []).forEach(function (p) {
+      doc.addPage(); section(doc, T(p.cap).toUpperCase(), 16);
+      try { var q = doc.getImageProperties(p.img), k = Math.min(W / q.width, 258 / q.height); doc.addImage(p.img, q.fileType || "JPEG", M + (W - q.width * k) / 2, 21, q.width * k, q.height * k); }
+      catch (er) { doc.setFontSize(10); doc.text("This photo could not be shown.", M, 30); }
+    });
+    footer(doc, { more: extra.more, claimNo: "Private · Incident report " + (x.no || "") });
+    return doc;
+  }
+
   /** Documents expiring soon or expired. d: { label, rows: [{who, type, number, expiry, status, expired}], days } */
   function buildDocs(d, cfg) {
     var jsPDF = window.jspdf.jsPDF;
@@ -3459,7 +3537,7 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */
