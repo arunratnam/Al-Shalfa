@@ -25,6 +25,13 @@
   function chip(o) { var s = ST[o.status] || ["", ""]; return '<span class="po-st ' + s[1] + '">' + s[0] + "</span>"; }
   function openO(o) { return ["released", "declined", "cancelled"].indexOf(o.status) < 0; }
   function find(id) { return C.list.filter(function (o) { return o.id === id; })[0]; }
+  /** 8.9.205 the customer asked for a time that another booking already has */
+  function asks(o) { return o.req === true && o.status === "new"; }
+  /** a customer's booked hour (1 hour) that this time would run into; sid = the schedule order itself */
+  function booked(wh, date, time, sid) {
+    var m = function (t) { return /^\d\d:\d\d$/.test(t || "") ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN; };
+    return C.list.filter(function (o) { return openO(o) && !asks(o) && o.wh === wh && (!sid || o.schedId !== sid) && (o.planDate || o.date) === date && Math.abs(m(o.planDate ? o.planTime : o.time) - m(time)) < 60; })[0];
+  }
   function whs() { return A.tcfg().warehouses || []; }
   function handles(o) { if (!A.isOffice()) return false; if (A.canApprove() || owner()) return true; var l = C.sup[o.wh] || []; return !l.length || l.indexOf(me().uid) >= 0; }
   /** the warehouse's own supervisor (managers can do it too, but it is not on their list while someone is chosen) */
@@ -42,7 +49,7 @@
   // ------------------------------------------------------------------ list
 
   function row(o) {
-    return '<a class="card po-or ' + o.type + (todo(o) ? " todo" : "") + '" href="#/co/o/' + e(o.id) + '"><div class="spread"><b>' + e(o.customerName) + "</b>" + chip(o) + "</div><p>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.no) + " · " + e(o.whName) + " · " + e(dt(o)) + (o.leadName ? " · ⭐ " + e(o.leadName) : "") + "</p><small>" +
+    return '<a class="card po-or ' + o.type + (todo(o) ? " todo" : "") + '" href="#/co/o/' + e(o.id) + '"><div class="spread"><b>' + e(o.customerName) + "</b>" + chip(o) + "</div><p>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.no) + " · " + e(o.whName) + " · " + e(dt(o)) + (asks(o) ? " · <b>⏳ time request</b>" : "") + (o.leadName ? " · ⭐ " + e(o.leadName) : "") + "</p><small>" +
       e((o.job || o.items || []).slice(0, 3).map(function (i) { return qs(i) + " " + i.desc; }).join(" · ")) + ((o.items || []).length > 3 ? " +" + (o.items.length - 3) : "") + "</small></a>";
   }
   function viewList() {
@@ -86,6 +93,7 @@
     h += back("#/co", "Customer orders") + '<div class="spread"><h1>' + e(o.customerName) + "</h1>" + chip(o) + '</div><p class="sub">' + (out ? "▲ Goods OUT" : "▼ Goods IN") + " · " + e(o.no) + " · " + e(o.whName) + "</p>";
     h += at === undefined ? '<div class="banner bad">' + (ST[o.status] || [""])[0] + (o.reason ? ": " + e(o.reason) : "") + "</div>" :
       '<div class="po-steps">' + names.map(function (n, i) { return '<div class="' + (i < at ? "done" : i === at ? "on" : "") + '"><i>' + (i < at ? "✓" : i + 1) + "</i><span>" + n + "</span></div>"; }).join("") + "</div>";
+    if (asks(o)) h += '<div class="banner warn">⏳ <b>Time request.</b> ' + e(A.fmtDate(o.date) + " " + o.time) + " was already booked by another job. Accept it with a free time, or after that job is finished.</div>";
     // what to do now
     var sch = '<a class="btn primary block big" href="#/sched/o/' + e(o.schedId) + '">▶ Open the job ' + e(o.schedNo) + "</a>", wait = "";
     if (o.status === "new") { if (hd) b.push('<button class="btn primary block big" data-co="accept"' + id2 + ">✅ Accept and give a team</button>", '<button class="btn block" data-co="decline"' + id2 + ">✖ Can't accept</button>"); else wait = "Waiting for the supervisor of " + o.whName; }
@@ -152,13 +160,15 @@
       }).join("") + "</div>" +
       '<div class="field"><label for="co-lead">⭐ Responsible person (makes the goods note)</label><select id="co-lead"><option value="">Choose…</option>' + leads.map(function (u) { return '<option value="' + e(u.uid) + '">' + e(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<details class="co-team"><summary>👥 Team (optional) <b id="co-n"></b></summary>' + l.map(function (u) { return '<label><input type="checkbox" value="' + e(u.uid) + '"> ' + e(u.name) + "</label>"; }).join("") + "</details>" + A.field("co-note", "Instruction for the team (optional)", "text", "", 'maxlength="300"') +
-      '<div class="banner bad co-msg" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="co-go">✅ Give to the team</button></div></div>', function (box, close) {
+      '<div class="banner bad co-msg" hidden></div><label class="po-rq" id="co-ovl" hidden><input type="checkbox" id="co-over"><span><b>Do both at the same time</b><small>Only if the team and the place are free for both jobs.</small></span></label><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="co-go">✅ Give to the team</button></div></div>', function (box, close) {
       var tick = function () { return Array.prototype.map.call(box.querySelectorAll(".co-team input:checked"), function (x) { return x.value; }); };
       box.querySelector(".co-team").addEventListener("change", function () { var n = tick().length; box.querySelector("#co-n").textContent = n ? "(" + n + ")" : ""; });
       box.querySelector("#co-go").onclick = function () {
         var items = o.items.map(function (i) { return { qty: i.qty, loose: i.loose || 0 }; });
         box.querySelectorAll("[data-k]").forEach(function (x) { items[Number(x.getAttribute("data-k"))][x.getAttribute("data-f")] = Number(x.value) || 0; });
-        run(this, "accept", { id: o.id, date: box.querySelector("#f-co-d").value, time: box.querySelector("#f-co-t").value, lead: box.querySelector("#co-lead").value, team: tick(), items: items, note: box.querySelector("#f-co-note").value }, "✅ Given to the team", close);
+        run(this, "accept", { id: o.id, date: box.querySelector("#f-co-d").value, time: box.querySelector("#f-co-t").value, lead: box.querySelector("#co-lead").value, team: tick(), items: items, note: box.querySelector("#f-co-note").value, over: box.querySelector("#co-over").checked }, "✅ Given to the team", close).then(function (ok) {
+          if (!ok && /already booked/.test(box.querySelector(".co-msg").textContent)) box.querySelector("#co-ovl").hidden = false;
+        });
       };
     });
   }
@@ -192,10 +202,12 @@
   function viewWho() {
     if (!owner()) return '<div class="card empty"><b>Only EZ Management</b></div>';
     var l = (A.st.users || []).filter(function (u) { return u.active !== false && !u.pending && ["supervisor", "manager", "admin"].indexOf(u.role) >= 0; });
-    return back("#/co", "Customer orders") + "<h1>Who handles each warehouse</h1>" + '<p class="sub">A new customer order goes to the people you tap here. Nobody chosen = every supervisor and above gets it. Managers and above can always help and give the final approval.</p>' + whs().map(function (w) {
+    return back("#/co", "Customer orders") + "<h1>Who handles each warehouse</h1>" + '<p class="sub">A new customer order goes to the people you tap here, and the customer sees their name, phone and office email on the order (never the personal email, never EZ Management). Nobody chosen = every supervisor and above gets it. Managers and above can always help and give the final approval.</p>' + whs().map(function (w) {
       var s = C.sup[w.id] || [];
       return '<div class="card" style="margin-bottom:12px"><b>🏢 ' + e(w.name) + '</b><div class="chips" style="margin-top:8px;flex-wrap:wrap">' + l.map(function (u) { var on = s.indexOf(u.uid) >= 0; return '<button type="button" class="chip' + (on ? " on" : "") + '" data-co="who" data-w="' + e(w.id) + '" data-u="' + e(u.uid) + '">' + (on ? "✓ " : "") + e(u.name) + "</button>"; }).join("") + "</div></div>";
-    }).join("");
+    }).join("") + '<div class="section-title"><h2>Office email for customers</h2></div><p class="sub">Only this email is shown to customers. Empty = no email. Each supervisor can also type it in Profile.</p><div class="card stack">' + l.filter(function (u) { return u.role === "supervisor" || Object.keys(C.sup).some(function (w) { return C.sup[w].indexOf(u.uid) >= 0; }); }).map(function (u) {
+      return '<div class="field"><label for="co-oe-' + e(u.uid) + '">' + e(u.name) + '</label><div class="row" style="flex-wrap:nowrap"><input type="email" class="grow" id="co-oe-' + e(u.uid) + '" value="' + e(u.officeEmail || "") + '" placeholder="name@company.com" maxlength="120" autocomplete="off"><button type="button" class="btn small" data-co="oe" data-u="' + e(u.uid) + '">Save</button></div></div>';
+    }).join("") + "</div>";
   }
 
   // ------------------------------------------------------------------ customer logins (EZ Management)
@@ -271,6 +283,11 @@
     else if (a === "release") releaseSheet(o);
     else if (a === "lg-new") { var cid = b.getAttribute("data-cid"); loginSheet(null, cid ? (A.st.whCustomers || []).filter(function (c) { return c.id === cid; })[0] : null); }
     else if (a === "lg") loginSheet((C.logins || []).filter(function (u) { return u.uid === v; })[0]);
+    else if (a === "oe") {
+      var ou = b.getAttribute("data-u"), ov = document.getElementById("co-oe-" + ou).value.trim();
+      if (ov && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ov)) { A.toast("The email doesn't look right"); return; }
+      db().collection("users").doc(ou).update({ officeEmail: ov }).then(function () { A.toast("Office email saved"); }, function (x) { A.toast(A.S.friendly(x).message); });
+    }
     else if (a === "who") {
       var w = b.getAttribute("data-w"), uid = b.getAttribute("data-u"), s = JSON.parse(JSON.stringify(C.sup)), l = s[w] || []; s[w] = l.indexOf(uid) >= 0 ? l.filter(function (x) { return x !== uid; }) : l.concat([uid]);
       db().collection("settings").doc("custcfg").set({ sup: s, at: Date.now(), by: me().name || "" }).catch(function (x) { A.toast(A.S.friendly(x).message); });
@@ -306,7 +323,7 @@
     A = window.EZApp; b.disabled = true;
     A.S.callFn("custdesk", { op: "file", id: b.getAttribute("data-id"), fid: b.getAttribute("data-cofile") }).then(function (r) { b.disabled = false; A.openData(r.data, r.name); }, function (x) { b.disabled = false; A.toast(x.message); });
   });
-  window.EZCustOrders = { files: files, lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
+  window.EZCustOrders = { booked: booked, dt: dt, files: files, lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",

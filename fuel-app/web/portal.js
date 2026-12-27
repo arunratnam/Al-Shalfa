@@ -7,7 +7,7 @@
 (function () {
   "use strict";
   var A = null, NAV = null;
-  var P = { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, notes: {}, ph: {}, timer: null };
+  var P = { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, notes: {}, ph: {}, slot: {}, timer: null };
   var ST = { "new": ["Sent to us", "wait"], assigned: ["Accepted", "on"], working: ["Being prepared", "on"], picked: ["Being checked", "on"], fix: ["Being checked", "on"], checked: ["Being checked", "on"],
     approved: ["Ready", "ok"], released: ["Finished", "ok"], declined: ["Not accepted", "bad"], cancelled: ["Cancelled", "off"] };
 
@@ -124,7 +124,7 @@
     after();
   }
   function after() {
-    if (P.f && document.getElementById("po-bar")) sync();
+    if (P.f && document.getElementById("po-bar")) { sync(); slotBox(); loadSlots(); }
     if (window.EZ_I18N && EZ_I18N.lang === "ar") document.querySelectorAll("#main input[placeholder]").forEach(function (i) { i.placeholder = EZ_I18N.tr(i.placeholder); });
     document.querySelectorAll("img[data-po-ph]:not([src])").forEach(function (im) {
       var k = im.getAttribute("data-po-ph"), nid = im.getAttribute("data-n");
@@ -282,8 +282,14 @@
     return back("#/orders", "Orders") + '<div class="spread"><h1 data-notr>' + e(o.no) + "</h1>" + chip(o) + "</div>" +
       (at === undefined ? '<div class="banner bad">' + (o.status === "declined" ? "We could not accept this order" : "Cancelled") + (o.reason ? ': <span data-notr>' + e(o.reason) + "</span>" : "") + "</div>"
         : '<div class="po-steps">' + names.map(function (n, i) { return '<div class="' + (i < at || at === 5 ? "done" : i === at ? "on" : "") + '"><i>' + (i < at || at === 5 ? "✓" : i + 1) + "</i><span>" + n + "</span></div>"; }).join("") + "</div>") +
+      (o.req && o.status === "new" ? '<div class="banner warn"><b>Time request – not confirmed yet.</b> <span>Another customer has this time. We will confirm it or give you another time.</span></div>' : "") +
       (o.planDate && (o.planDate !== o.date || o.planTime !== o.time) && openO(o) ? '<div class="banner warn">New date and time from us: <b>' + e(dt(o, true)) + "</b></div>" : "") +
       '<div class="card"><div class="kv">' + kv("Type", o.type === "out" ? "Goods out" : "Goods to us") + (o.goods ? "<div><span>Kind of goods</span><b>" + KIND[o.goods] + "</b></div>" : "") + kv("Warehouse", whName(o.wh)) + kv("Date and time", dt(o, true)) + kv("How", o.how === "deliver" ? (o.type === "out" ? "Deliver to us" : "Please collect from us") : o.type === "out" ? "We collect" : "We bring them") + kv("Address", o.address) + kv("Person", o.person) + kv("Phone", o.phone) + kv("Vehicle", o.vehicle) + kv("Your reference", o.ref) + kv("Note", o.note) + kv("Ordered by", o.byName) + kv("Received by", o.relName) + "</div></div>" +
+      ((o.sup || []).length ? sec("Your warehouse supervisor") + '<div class="card stack">' + o.sup.map(function (s) {
+        var t = String(s.phone || "").replace(/[^\d+]/g, ""), wa = t.replace(/\D/g, ""); if (wa.length === 8) wa = "965" + wa;
+        return '<div class="po-sup"><b data-notr>' + e(s.name) + "</b>" + (s.phone ? '<a href="tel:' + e(t) + '" data-notr dir="ltr">' + e(s.phone) + "</a>" : "") + (s.email ? '<a href="mailto:' + e(s.email) + '" data-notr dir="ltr">' + e(s.email) + "</a>" : "") +
+          (t ? '<div class="row"><a class="btn small" href="tel:' + e(t) + '">Call</a><a class="btn small" href="https://wa.me/' + e(wa) + '" target="_blank" rel="noopener">WhatsApp</a></div>' : "") + "</div>";
+      }).join("") + "</div>" : "") +
       ((o.files || []).length || (o.type === "in" && o.items.length) ? sec("Packing list") + '<div class="card stack">' + (o.type === "in" && o.items.length ? '<button type="button" class="btn small" data-po="p-pdf" data-v="' + e(o.id) + '">' + ic("dl") + "Packing list (PDF)</button>" : "") + (o.files || []).map(function (x) { return '<div class="spread"><span data-notr style="overflow-wrap:anywhere">' + e(x.name) + '</span><button type="button" class="btn small" data-po="p-open" data-v="' + e(x.id) + '">Open</button></div>'; }).join("") + "</div>" : "") +
       (o.items.length ? sec("Items") : "") + (ch ? '<div class="banner warn">Our office changed the quantities.</div>' : "") + '<div class="card flush list"' + (o.items.length ? "" : " hidden") + ">" + o.items.map(function (i) {
         var j = o.job ? o.job.filter(function (x) { return i.ik ? x.ik === i.ik : (x.sku || "") === (i.sku || "") && (x.code || "") === (i.code || "") && x.desc === i.desc && x.pkg === i.pkg; })[0] : i, df = !j || j.qty !== i.qty || (j.loose || 0) !== (i.loose || 0);
@@ -431,10 +437,41 @@
       '<div class="po-sec"><i>2</i><h2>' + (out ? "Choose from your stock" : "What is coming") + "</h2></div>" +
       (out || !P.d.items ? "" : packBox()) +
       (out ? '<input type="search" class="po-search" id="po-fq" placeholder="Search item or code" value="' + e(f.q) + '"><div id="po-pick">' + pickRows() + "</div>" : (items().length ? '<input type="search" class="po-search" id="po-fq" placeholder="Search item or code" value="' + e(f.q) + '"><div id="po-pick">' + codeRows() + "</div>" : "") + (f.rows.length ? '<div class="card stack" id="po-in" style="margin-top:10px">' + inRows() + "</div>" : "") + '<button type="button" class="btn small" style="margin-top:10px" data-po="r-add">' + (items().length && !f.rows.length ? "+ Item without a code" : "+ Add another item") + '</button><p class="sub" style="margin:10px 0 0">You don\'t need to give the size. The final volume is confirmed after we receive and check the goods.</p>') +
-      '<div class="po-sec"><i>3</i><h2>Date and time</h2></div><div class="card"><div class="grid2">' + fl("date", "Date", "date", 'min="' + e(P.d.today) + '"') + fl("time", "Time", "time") + "</div></div>" +
+      '<div class="po-sec"><i>3</i><h2>Date and time</h2></div><div class="card"><div class="grid2">' + fl("date", "Date", "date", 'min="' + e(P.d.today) + '"') + fl("time", "Time", "time") + '</div><div id="po-slot" class="stack" style="margin-top:12px" hidden></div></div>' +
       '<div class="po-sec"><i>4</i><h2>' + (out ? "Who takes the goods" : "Who brings the goods") + '</h2></div><div class="card stack"><div class="chips">' + [["collect", out ? "We collect" : "We bring them"], ["deliver", out ? "Deliver to us" : "Please collect from us"]].map(function (x) { return '<button type="button" class="chip' + (v.how === x[0] ? " on" : "") + '" data-po="how" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<div id="po-adr"' + (v.how === "deliver" ? "" : " hidden") + ">" + fl("address", "Address", "text", 'maxlength="300"') + "</div>" + '<div class="grid2">' + fl("person", "Driver or contact person", "text", 'maxlength="80"') + fl("phone", "Phone", "tel", 'maxlength="30"') + fl("vehicle", "Vehicle number (optional)", "text", 'maxlength="40"') + fl("ref", "Your reference (optional)", "text", 'maxlength="60"') + "</div>" + fl("note", "Note (optional)", "text", 'maxlength="500"') + "</div>" +
       '<div id="po-msg" class="banner bad" hidden style="margin-top:12px"></div><div class="po-bar" id="po-bar"><div id="po-tot"></div><button class="btn primary" data-po="send">Send order</button></div>';
+  }
+  // ---- 8.9.205 booked times: first come, first served; one booking = 1 hour
+
+  function mn(t) { return /^\d\d:\d\d$/.test(t || "") ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : -1; }
+  function hm(m) { return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
+  function busyNow() { var f = P.f, c = f && P.d.slots && P.slot[f.wh + "|" + f.v.date]; return c && c.l || []; }
+  function taken(m) { return busyNow().filter(function (b) { return Math.abs(b - m) < 60; })[0]; }
+  /** the nearest free time after (1) or before (-1) */
+  function free(m, step) { for (var b = taken(m); b !== undefined; b = taken(m)) m = b + 60 * step; return m >= 0 && m < 1440 && (step > 0 || P.f.v.date > P.d.today || m > new Date().getHours() * 60 + new Date().getMinutes()) ? hm(m) : ""; }
+  function loadSlots(fresh) {
+    var f = P.f, k = f && f.wh + "|" + f.v.date, c;
+    if (!f || !P.d.slots || !f.wh || !/^20\d\d-\d\d-\d\d$/.test(f.v.date || "")) return;
+    c = P.slot[k];
+    if (c && (c.load || !fresh && Date.now() - c.at < 30000)) return;
+    P.slot[k] = { load: true, l: c && c.l, at: 0 };
+    call("times", { wh: f.wh, date: f.v.date }).then(function (r) { P.slot[k] = { l: r.busy.map(mn), at: Date.now() }; slotBox(); }, function () { P.slot[k] = { err: true, at: Date.now() }; slotBox(); });
+  }
+  function slotBox() {
+    var el = document.getElementById("po-slot"), f = P.f;
+    if (!el || !f || !P.d.slots) return;
+    var c = P.slot[f.wh + "|" + f.v.date], m = mn(f.v.time), h = "";
+    if (c && c.l) {
+      h = c.l.length ? '<div class="po-bk"><span>Already booked on this day</span>' + c.l.map(function (b) { return "<i data-notr dir=\"ltr\">" + hm(b) + " – " + hm((b + 60) % 1440) + "</i>"; }).join("") + "</div>" : '<p class="sub" style="margin:0">No bookings on this day yet. All times are free.</p>';
+      if (m >= 0 && taken(m) === undefined) h += '<div class="banner ok">This time is free.</div>';
+      else if (m >= 0) {
+        var l = [free(m, -1), free(m, 1)].filter(Boolean);
+        h += '<div class="banner warn"><b>This time is already booked.</b> ' + (l.length ? "<span>Choose a free time:</span>" : "<span>Please choose another day.</span>") + '<div class="chips" style="margin-top:8px">' + l.map(function (t) { return '<button type="button" class="chip" data-notr data-po="slot" data-v="' + t + '">' + t + "</button>"; }).join("") + "</div></div>" +
+          '<label class="po-rq"><input type="checkbox" id="po-rq"' + (f.req ? " checked" : "") + "><span><b>Send my time as a request</b><small>It is not confirmed. We arrange it only if possible, or after the booked customer is finished.</small></span></label>";
+      }
+    }
+    el.innerHTML = h; el.hidden = !h;
   }
   function chosen() {
     var f = P.f;
@@ -473,15 +510,17 @@
     if (ov) return bad("Only " + q2(ov.avail.avail, ov.per) + " " + ov.desc + " available now.");
     if (f.type === "in" && l.some(function (x) { return !x.desc || !(x.qty > 0); })) return bad("Write the description and quantity of each item.");
     if (!v.date || !v.time) return bad("Choose the date and time.");
+    if (P.d.slots && taken(mn(v.time)) !== undefined && !f.req) return bad("This time is already booked. Choose a free time, or send it as a request.");
+    var rq = !!f.req && taken(mn(v.time)) !== undefined;
     if (v.how === "deliver" && !(v.address || "").trim()) return bad("Write the address.");
-    A.sheet("<h2>" + (f.type === "out" ? "Send this order?" : "Tell us about these goods?") + '</h2><div class="kv">' + (v.goods && f.type === "in" ? "<div><span>Kind of goods</span><b>" + KIND[v.goods] + "</b></div>" : "") + '<div><span>Warehouse</span><b data-notr>' + e(whName(f.wh)) + "</b></div><div><span>Date and time</span><b>" + e(A.fmtDate(v.date) + " · " + v.time) + '</b></div></div><div class="list" style="margin:10px 0">' +
+    A.sheet("<h2>" + (f.type === "out" ? "Send this order?" : "Tell us about these goods?") + '</h2><div class="kv">' + (v.goods && f.type === "in" ? "<div><span>Kind of goods</span><b>" + KIND[v.goods] + "</b></div>" : "") + '<div><span>Warehouse</span><b data-notr>' + e(whName(f.wh)) + "</b></div><div><span>Date and time</span><b>" + e(A.fmtDate(v.date) + " · " + v.time) + "</b></div></div>" + (rq ? '<div class="banner warn">Time request: this time is not confirmed until we accept it.</div>' : "") + '<div class="list" style="margin:10px 0">' +
       l.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.desc) + (x.code ? '<div class="sub" style="margin:0">' + e(x.code) + "</div>" : "") + "</div><b>" + qs(x) + " " + e(pk(x.pkg)) + "</b></div>"; }).join("") + f.files.map(function (x) { return '<div class="item"><div class="grow" data-notr>' + e(x.name) + "</div><b>Packing list</b></div>"; }).join("") + '</div><div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn primary" id="po-go">Send</button></div>', function (box, close) {
       box.querySelector("#po-go").onclick = function () {
         var b = this; b.disabled = true; b.textContent = "Sending…";
-        call("order", Object.assign({}, v, { key: f.key, type: f.type, wh: f.wh, files: f.files.map(function (x) { return x.id; }), items: l.map(function (x) { return f.type === "out" ? { ik: x.ik, qty: x.qty, loose: x.loose } : x.item ? { item: x.item, qty: x.qty, cbm: x.cbm } : x; }) })).then(function (r) {
-          P.f = null; close(); A.toast("Order " + r.no + " sent");
+        call("order", Object.assign({}, v, { request: rq, key: f.key, type: f.type, wh: f.wh, files: f.files.map(function (x) { return x.id; }), items: l.map(function (x) { return f.type === "out" ? { ik: x.ik, qty: x.qty, loose: x.loose } : x.item ? { item: x.item, qty: x.qty, cbm: x.cbm } : x; }) })).then(function (r) {
+          P.f = null; close(); A.toast((r.req ? "Time request " : "Order ") + r.no + " sent");
           location.hash = "#/orders"; load().then(function () { location.hash = "#/order/" + r.id; });
-        }, function (x) { b.disabled = false; b.textContent = "Send"; var s = box.querySelector("#po-sm"); s.hidden = false; s.textContent = x.message; load(true); });
+        }, function (x) { b.disabled = false; b.textContent = "Send"; var s = box.querySelector("#po-sm"); s.hidden = false; s.textContent = x.message; loadSlots(true); load(true); });
       };
     });
   }
@@ -515,8 +554,9 @@
     else if (a === "st-xls") stockFile("xls");
     else if (a === "mv-pdf") { if (P.notes[v]) notePdf(P.notes[v]); }
     else if (a === "photo") { if (b.src) A.photoViewer(b.src, "Photo"); }
-    else if (a === "f-wh") { if (f.wh !== v) { f.wh = v; if (f.type === "out") f.sel = {}; } render(); }
-    else if (a === "kind") { var cw = v !== "general" && ardiya(), wc = f.v.goods && f.v.goods !== "general"; f.v.goods = v; if (cw) f.wh = cw.id; else if (wc) f.wh = ""; render(); }
+    else if (a === "f-wh") { if (f.wh !== v) { f.wh = v; f.req = false; if (f.type === "out") f.sel = {}; } render(); }
+    else if (a === "kind") { f.req = false; var cw = v !== "general" && ardiya(), wc = f.v.goods && f.v.goods !== "general"; f.v.goods = v; if (cw) f.wh = cw.id; else if (wc) f.wh = ""; render(); }
+    else if (a === "slot") { f.v.time = v; f.req = false; document.getElementById("pf-time").value = v; slotBox(); }
     else if (a === "how") { f.v.how = v; render(); }
     else if (a === "p-xls") packXls();
     else if (a === "p-del") { unfill(f.files[Number(v)]); f.files.splice(Number(v), 1); f.pmsg = ""; render(); }
@@ -547,7 +587,8 @@
     else if (P.f && t.id === "po-fq") { P.f.q = t.value; document.getElementById("po-pick").innerHTML = P.f.type === "in" ? codeRows() : pickRows(); sync(); }
     else if (P.f && t.hasAttribute("data-pq")) { setQ(t.closest("[data-ik]").getAttribute("data-ik"), t.getAttribute("data-pq"), t.value); sync(); }
     else if (P.f && t.hasAttribute("data-ri")) { el = t.closest("[data-r]"); var rw = P.f.rows[Number(el.getAttribute("data-r"))]; rw[t.getAttribute("data-ri")] = t.value; if (t.getAttribute("data-ri") === "code") codeRow(el, rw); sync(); }
-    else if (P.f && /^pf-/.test(t.id)) P.f.v[t.getAttribute("data-v")] = t.value;
+    else if (P.f && /^pf-/.test(t.id)) { P.f.v[t.getAttribute("data-v")] = t.value; if (t.id === "pf-date" || t.id === "pf-time") { P.f.req = false; slotBox(); loadSlots(); } }
+    else if (P.f && t.id === "po-rq") P.f.req = t.checked;
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;

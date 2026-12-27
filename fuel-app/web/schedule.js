@@ -134,6 +134,14 @@
       return x < b && a < x + (Number(o.slotMin) || 60);
     })[0] || null;
   }
+  /** 8.9.205 (owner: "all work together"): one job = 1 hour per warehouse – a customer's booking or another job of ours on this time */
+  function taken(wh, date, time, selfId) {
+    var a = mins(time); if (a === null) return null;
+    var c = window.EZCustOrders && EZCustOrders.booked(wh, date, time, selfId);
+    if (c) return { id: c.id, txt: c.customerName + " already booked " + EZCustOrders.dt(c) };
+    var x = O.list.filter(function (o) { var b = mins(o.time); return o.id !== selfId && open(o) && o.type !== "visit" && o.date === date && o.warehouse === wh && b !== null && Math.abs(a - b) < 60; })[0];
+    return x ? { id: x.id, txt: (x.customerName || x.no) + " is already booked " + A.fmtDate(x.date) + " · " + x.time } : null;
+  }
   function weekKpis(list) {
     var arr = list.filter(function (o) { return onTime(o) !== null; }), ok = arr.filter(function (o) { return onTime(o); }).length;
     var tr = list.map(turnaround).filter(function (x) { return x !== null; });
@@ -665,6 +673,13 @@
       msg.textContent = "⚠ Dock " + data.dock + " is already booked at " + cl.time + " for " + (cl.customerName || cl.no) + " (" + dur(Number(cl.slotMin) || 60) + "). Choose another time or dock – or tap the button again to book anyway.";
       return;
     }
+    // 8.9.205 a booked hour: our own booking may still go on it, but only after a warning
+    var was = O.list.filter(function (o) { return o.id === id; })[0], cb = visit || was && was.date === data.date && was.time === data.time && was.warehouse === data.warehouse ? null : taken(data.warehouse, data.date, data.time, id), ck = cb && cb.id + data.date + data.time;
+    if (cb && f.getAttribute("data-cust") !== ck) {
+      f.setAttribute("data-cust", ck); msg.hidden = false;
+      msg.textContent = "⚠ " + cb.txt + " (1 hour). Choose another time – or tap the button again to book anyway.";
+      return;
+    }
     var btn = f.querySelector("button[type=submit]");
     btn.disabled = true;
     // upload new documents first
@@ -1075,6 +1090,8 @@
           var d = box.querySelector("#f-pp-date").value, tm = box.querySelector("#f-pp-time").value, why = box.querySelector("#f-pp-why").value.trim(), m = box.querySelector("#pp-msg");
           if (!d || d < A.today()) { m.hidden = false; m.textContent = "Please choose the new date (today or later)."; return; }
           if (d === o.date && tm === (o.time || "")) { m.hidden = false; m.textContent = "That is the same date and time."; return; }
+          var cb = o.type === "visit" ? null : taken(o.warehouse, d, tm, o.id), me2 = this;
+          if (cb && me2.getAttribute("data-cust") !== cb.id + d + tm) { me2.setAttribute("data-cust", cb.id + d + tm); m.hidden = false; m.textContent = "⚠ " + cb.txt + " (1 hour). Choose another time – or tap Postpone again to go on."; return; }
           var what = "Postponed " + A.fmtDate(o.date) + (o.time ? " " + o.time : "") + " → " + A.fmtDate(d) + (tm ? " " + tm : "");
           db().collection("schedorders").doc(o.id).update({ date: d, time: tm, status: "scheduled", postponedFrom: o.postponedFrom || o.date, postponed: (Number(o.postponed) || 0) + 1, postponeNote: why,
             postponedAt: now(), postponedBy: user().name, updatedAt: now(), history: (o.history || []).concat([{ what: what, by: user().name, at: now(), note: why }]) })

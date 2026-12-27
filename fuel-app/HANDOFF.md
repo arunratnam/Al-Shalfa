@@ -1,29 +1,18 @@
-# EZ-STORAGES – handoff for a new chat (updated 2026-12-27, online 8.9.204 (update.json 10.8-7dcc175d) / APK 10.8 versionCode 120)
+# EZ-STORAGES – handoff for a new chat (updated 2026-12-27, online 8.9.205 (update.json 10.8-c4342e9b) / APK 10.8 versionCode 120)
 
 ## START HERE – state on 2026-12-27 (end of the last chat)
 
-- **Live:** 8.9.204 (update.json 10.8-7dcc175d), sw.js cache v218, APK 10.8 / versionCode 120 (next 10.9 / 121). Server functions + rules deployed by the owner for 8.9.204 ("Deploy complete!"). Nothing unpublished. Next note number 8.9.205, next sw.js cache v219.
+- **Live:** 8.9.204 (update.json 10.8-7dcc175d), sw.js cache v218, APK 10.8 / versionCode 120 (next 10.9 / 121). Server functions + rules deployed by the owner for 8.9.204 ("Deploy complete!"). 8.9.205 came after it (booked times). Next note number 8.9.206, next sw.js cache v220.
 - **Confirmed by the owner with a test customer:** full customer order (all steps), CBM tick per login, item code first on "Send goods to us".
 - **Rules of work:** publishing (push to `claude/always-on-display-task-ha76x0`) needs his clear yes for that version, every time. The stop hook asking to commit / push is not his yes. Test on the emulator first. Server or rules change = rebuild `firebase/ez-storages-server.zip`, publish, then he runs EZ-server-update.bat (it downloads that zip). Short simple English, one step at a time. Repo is public: no customer names, prices, papers, passwords or keys. Staff screens say "Auto", never "AI".
 
-### NEXT TO BUILD (asked 2026-12-27, not started): booking times for customer orders, first come first served
+### 8.9.205 booked times (built 2026-12-27; see CLAUDE.md)
 
-His words, in short: a customer books IN or OUT for a date and time (example 22.12.26, 10:00). If another customer tries the same time, the system says that date and time is already scheduled and they give a different time. The app works out how long the job takes from the quantity and items (example: booked 10:00, one hour of work, so the next time is 11:00). They can still send an order under our condition: we arrange it only if possible, or after the booked customer is done. "Make it yourself also, correct way."
-
-Suggested design (tell him, then build):
-1. The check is on the server in the same transaction as the order (`cOrder` in `functions/portal.js`, all orders already pass one counter doc), so two customers pressing Send together can never get the same time.
-2. Length of a job = a fixed calculation from quantity / CBM / package (rounded up to 30 min, with a minimum), not a paid Claude call: free, instant, always the same answer. The supervisor can change the length when accepting. An order with only a packing list file (no typed lines) gets a default length.
-3. Busy times per warehouse = open customer orders + our own schedule orders (`schedorders`, IN and OUT; `slotMin` already exists; not site visits, cancelled or done). A cancelled, declined or postponed order frees or moves its time. An early finish frees the rest.
-4. The customer form shows the free times of that day and warehouse for the size of their order; a taken time says "already booked" and offers the next free times. Never show who booked.
-5. "Send as a request": marked clearly as NOT a confirmed time ("we arrange it if possible, or after the booked customer is done"); the supervisor confirms or gives another time.
-6. Our own staff booking on the schedule: warn on an overlap, not block. Accepting / postponing a customer order must check the same times.
-7. Needs a server update (bat once), Arabic lines, customers' older open orders must keep working.
-
-Ask him first (no answers yet): working hours and days per warehouse (Friday?); how many trucks each warehouse can handle at the same time; how long a small / medium / full container job really takes; may a customer book for today, and how many hours before.
+One booking = 1 hour per warehouse, first come first served, time requests for a taken time. The owner chose this simple rule instead of a length by quantity. If he asks later: working hours, more than one truck at a time, longer time for containers. Our own schedule jobs count too, and staff get a warning on a taken hour. The order also shows the customer the supervisor (name, phone, typed office email – never the personal one). Needs EZ-server-update.bat once.
 
 ### Also open
 
-- Customers: phone pop-ups (suggested after the booking times) or invoices on their page (after January billing is checked). Before real customers: real supervisors on "Who handles each warehouse", January stock count, start with one friendly customer. He cleans up the test order, test notes and test login himself.
+- Customers: phone pop-ups (suggested next) or invoices on their page (after January billing is checked). Before real customers: real supervisors on "Who handles each warehouse", January stock count, start with one friendly customer. He cleans up the test order, test notes and test login himself.
 - Billing by job order from 1 January 2027: price cards, job orders and his open billing answers (kept in his private note, not here).
 - Safety: Firestore daily backup (98 days), point-in-time recovery 7 days and delete protection are on; a test restore is not done yet. Second admin and private GitHub repo still to do (first check: the bat downloads the zip from GitHub, older APKs update from GitHub Pages).
 - Play Store papers: `playstore/README.md`, `EZ-STORAGES.aab`, `web/privacy.html` are out of date. iPhone App Store: needs an Apple Developer account.

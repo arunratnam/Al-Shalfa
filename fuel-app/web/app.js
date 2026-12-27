@@ -2176,7 +2176,8 @@
         : '<div class="field"><label>Employee ID</label><input value="' + esc(u.employeeId || "Not set yet") + '" disabled title="Set by the office"><span class="sub" style="margin:0;font-size:12px">Set by the office</span></div>') +
         selectField("department", "Department", C.departments, u.department || "") + "</div>" +
       (LOCAL ? "" : phoneField("phone", "Mobile number (WhatsApp)", u.phone || "", 'placeholder="e.g. 9999 9999"') + field("nationality", "Nationality", "text", u.nationality || "", 'placeholder="e.g. Indian"') +
-        field("emergencyName", "Emergency contact name", "text", u.emergencyName || "", "") + phoneField("emergencyPhone", "Emergency contact phone", u.emergencyPhone || "", "")) +
+        field("emergencyName", "Emergency contact name", "text", u.emergencyName || "", "") + phoneField("emergencyPhone", "Emergency contact phone", u.emergencyPhone || "", "") +
+        (isOffice() ? field("officeEmail", "Office email – customers see this one on their orders", "email", u.officeEmail || "", 'placeholder="name@company.com"') : "")) +
       field("vehicle", "Vehicle number (optional)", "text", u.vehicle || "", 'placeholder="e.g. KWT 12-34567"') +
       '<button class="btn primary" type="submit">Save profile</button></form>' +
       (LOCAL ? "" : '<div class="section-title"><h2>Civil ID and documents</h2></div><a class="card spread" href="#/docs" style="text-decoration:none;color:inherit"><span><b>🪪 My documents</b>' +

@@ -143,7 +143,7 @@ function noteFull(m, p, w) {
 }
 function orderOut(o, vol) {
   const x = {};
-  ["id", "no", "type", "status", "wh", "date", "time", "planDate", "planTime", "how", "address", "person", "phone", "vehicle", "ref", "note", "items", "job", "at", "byName", "reason", "moveNo", "files", "goods", "relName", "relAt", "acceptedAt", "pickedAt", "approvedAt"]
+  ["id", "no", "type", "status", "wh", "date", "time", "planDate", "planTime", "how", "address", "person", "phone", "vehicle", "ref", "note", "items", "job", "at", "byName", "reason", "moveNo", "files", "goods", "relName", "relAt", "acceptedAt", "pickedAt", "approvedAt", "req"]
     .forEach((k) => { if (o[k] !== undefined) x[k] = o[k]; });
   x.moveId = o.moveId || "";
   if (!vol) ["items", "job"].forEach((k) => { if (Array.isArray(x[k])) x[k] = x[k].map((i) => { const y = Object.assign({}, i); delete y.cbm; return y; }); });
@@ -200,19 +200,42 @@ async function itemList(cid) {
   return list(await db().collection("whitems").where("customerId", "==", cid).get()).filter((x) => x.active !== false && x.code && x.name);
 }
 const eaOf = (x) => ((Number(x.l) || 0) * (Number(x.w) || 0) * (Number(x.h) || 0)) / 1e6 || Math.max(0, Number(x.cbm) || 0);
+/**
+ * 8.9.205 (owner): the customer sees the supervisor of the order – name, phone and the OFFICE email
+ * typed for that person (users.officeEmail; never the sign-in / personal email). The person who accepted it when that is one of the
+ * warehouse's chosen people (or a supervisor), else the people chosen for that warehouse. Never EZ Management's own number.
+ */
+async function contacts(orders) {
+  const open = orders.filter((o) => OPEN.indexOf(o.status) >= 0);
+  if (!open.length) return {};
+  const [c, w] = await Promise.all([db().collection("settings").doc("custcfg").get(), db().collection("owner").doc("main").get()]);
+  const sup = (c.exists && c.data().sup) || {}, own = w.exists ? [w.data().uid].concat(w.data().co || []) : [];
+  const ids = Array.from(new Set(open.reduce((a, o) => a.concat(sup[o.wh] || [], o.supUid || []), []).filter(Boolean))), us = {}, out = {};
+  if (ids.length) (await db().getAll(...ids.map((i) => db().collection("users").doc(i)))).forEach((s) => {
+    const u = s.exists ? s.data() : null;
+    if (u && u.active === true && own.indexOf(s.id) < 0 && u.ceo !== true && u.monitor !== true && u.mainOwner !== true) us[s.id] = { name: txt(u.name, 80), phone: txt(u.phone, 30), email: txt(u.officeEmail, 120), role: u.role };
+  });
+  open.forEach((o) => {
+    const l = (sup[o.wh] || []).filter((i) => us[i]), one = o.supUid && us[o.supUid] && (l.indexOf(o.supUid) >= 0 || us[o.supUid].role === "supervisor");
+    out[o.id] = (one ? [o.supUid] : l.slice(0, 3)).map((i) => ({ name: us[i].name, phone: us[i].phone, email: us[i].email }));
+  });
+  return out;
+}
 async function cAll(me) {
   const [rec, whs, its] = await Promise.all([records(me.customerId), warehouses(), me.perms.order ? itemList(me.customerId) : []]), p = me.perms, w = waiting(rec), c = me.co;
   const rows = p.stock || p.order ? stockRows(rec, p.loc === true) : [];
   if (!p.expiry) rows.forEach((r) => { r.exp = ""; });
+  const ct = p.order ? await contacts(rec.orders) : {};
   const vol = hasPerm(p, "cbm"), hide = (x) => { if (!vol) delete x.cbm; return x; };
   rows.forEach(hide);
   return { me: { name: me.name || "", email: me.email || "", phone: me.phone || "", mustChangePw: me.mustChangePw === true },
     co: { name: c.name || "", contact: c.contact || "", phone: c.phone || "", email: c.email || "", crNo: c.crNo || "", address: c.address || "" },
     perms: cleanPerms(p), whs, stock: rows,
+    slots: 1, // 8.9.205 this server checks the booked times
     codes: 1, // 8.9.204 this server keeps the customer's own item code of a line
     items: its.map((x) => Object.assign({ id: x.id, code: x.code, name: x.name, pkg: PKG[x.pkg] ? x.pkg : "other", per: Number(x.per) > 1 ? Number(x.per) : 0, sized: eaOf(x) > 0 }, vol && eaOf(x) > 0 ? { ea: Math.round(eaOf(x) * 1e6) / 1e6 } : {})).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 2000), at: Date.now(), today: kuwait().date,
     notes: p.notes ? rec.moves.map((m) => hide(noteRow(m, w))).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.no.localeCompare(a.no)).slice(0, 500) : [],
-    orders: p.order ? rec.orders.map((o) => orderOut(o, vol)).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
+    orders: p.order ? rec.orders.map((o) => Object.assign(orderOut(o, vol), (ct[o.id] || []).length ? { sup: ct[o.id] } : {})).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
 }
 async function ownNote(me, id) {
   if (!me.perms.notes) stop("Not switched on for your login.", "permission-denied");
@@ -229,6 +252,35 @@ async function cPhoto(me, d) {
   if (!me.perms.photos || photoIds(m).indexOf(pid) < 0) stop("Photo not found.", "not-found");
   const s = await db().collection("whphotos").doc(pid).get();
   return { data: s.exists ? s.data().data || "" : "" };
+}
+
+// ------------------------------------------------------------------ booked times: first come, first served
+
+/**
+ * 8.9.205 (owner): a booking takes the warehouse for 1 hour – 10:00 is taken, the next customer can book 11:00 (or 09:00).
+ * Counted: customer orders that are not finished, and our own schedule (goods in / out). A time request holds nothing until we accept it.
+ */
+const SLOT = 60;
+const minOf = (t) => (/^\d{2}:\d{2}$/.test(t || "") ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : -1);
+const hm = (m) => ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2);
+async function booked(get, wh, date, but) {
+  const col = (c) => db().collection(c), [a, b, s] = await Promise.all([get(col("custorders").where("date", "==", date)), get(col("custorders").where("planDate", "==", date)), get(col("schedorders").where("date", "==", date))]);
+  const seen = {}, out = [];
+  list(a).concat(list(b)).forEach((o) => {
+    if (seen[o.id] || o.id === but || o.wh !== wh || OPEN.indexOf(o.status) < 0 || (o.req === true && o.status === "new")) return;
+    seen[o.id] = 1;
+    if ((o.planDate || o.date) === date) out.push({ at: minOf(o.planDate ? o.planTime : o.time), who: o.customerName + " " + o.no });
+  });
+  list(s).forEach((o) => { if (!o.custOrderId && o.warehouse === wh && (o.type === "in" || o.type === "out") && o.status !== "done" && o.status !== "cancelled") out.push({ at: minOf(o.time), who: (o.customerName || "") + " " + (o.no || "") }); });
+  return out.filter((x) => x.at >= 0).sort((x, y) => x.at - y.at);
+}
+const hit = (l, m) => l.filter((x) => Math.abs(x.at - m) < SLOT)[0];
+function nextFree(l, m) { for (let x = hit(l, m); x; x = hit(l, m)) m = x.at + SLOT; return m < 1440 ? hm(m) : ""; }
+async function cTimes(me, d) {
+  if (!me.perms.order) stop("Ordering is not switched on for your login.", "permission-denied");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || "")) stop("Choose the date and time.");
+  // only the times – never who booked them
+  return { busy: Array.from(new Set((await booked((q) => q.get(), txt(d.wh, 40), d.date)).map((x) => hm(x.at)))) };
 }
 
 // ------------------------------------------------------------------ customer: place / cancel an order
@@ -261,6 +313,8 @@ async function cOrder(me, d) {
     const orders = list(os), fs = fids.length ? await tx.getAll(...fids.map((x) => db().collection("custfiles").doc(x))) : [];
     if (fs.some((f) => !f.exists || f.data().customerId !== me.customerId || f.data().key !== key)) stop("A file is missing. Remove it and add it again.");
     if (orders.filter((o) => o.status === "new").length >= 30) stop("You already have 30 new orders waiting. Please call us.");
+    const bk = await booked((q) => tx.get(q), wh.id, d.date), taken = !!hit(bk, minOf(d.time)), nx = taken ? nextFree(bk, minOf(d.time)) : "";
+    if (taken && d.request !== true) stop("This time is already booked. " + (nx ? "Next free time: " + nx : "Please choose another day."));
     let items;
     if (type === "out") {
       const rows = stockRows({ moves: rec.moves, trs: rec.trs, orders }), seen = {};
@@ -298,16 +352,16 @@ async function cOrder(me, d) {
     }
     const n = (c.exists ? c.data().n || 0 : 0) + 1;
     const o = { no: "ORD-" + k.date.slice(0, 4) + "-" + ("000" + n).slice(-4), type, status: "new", customerId: me.customerId, customerName: me.co.name || "", goods: goodsKind, wh: wh.id, whName: wh.name, date: d.date, time: d.time, how, address,
-      person: txt(d.person, 80), phone: txt(d.phone, 30), vehicle: txt(d.vehicle, 40), ref: txt(d.ref, 60), note: txt(d.note, 500), items, at: Date.now(), byUid: me.uid, byName: me.name || "", moveId: "",
-      history: [{ at: Date.now(), what: "Order placed", by: me.name || "", note: "" }] };
+      person: txt(d.person, 80), phone: txt(d.phone, 30), vehicle: txt(d.vehicle, 40), ref: txt(d.ref, 60), note: txt(d.note, 500), items, at: Date.now(), byUid: me.uid, byName: me.name || "", moveId: "", req: taken,
+      history: [{ at: Date.now(), what: taken ? "Order placed – time request, not confirmed" : "Order placed", by: me.name || "", note: "" }] };
     if (fs.length) o.files = fs.map((f) => ({ id: f.id, name: f.data().name, mime: f.data().mime, size: f.data().size }));
     tx.set(cnt, { n });
     tx.set(ref, o);
     fs.forEach((f) => tx.update(f.ref, { orderId: ref.id }));
     return Object.assign({ id: ref.id }, o);
   });
-  if (!out.again) await ping(await handlerIds(out.wh), me, { title: (out.type === "out" ? "🛒 New customer order: " : out.goods === "frozen" ? "❄ Customer FROZEN goods coming: " : "🚚 Customer goods coming: ") + out.customerName, body: out.no + " · " + out.whName + " · " + whenTxt(out) + " · " + (out.items.length ? out.items.length + " item(s)" : "packing list attached"), href: href(out.id), high: true });
-  return { id: out.id, no: out.no };
+  if (!out.again) await ping(await handlerIds(out.wh), me, { title: (out.req ? "⏳ Time request – " : "") + (out.type === "out" ? "🛒 New customer order: " : out.goods === "frozen" ? "❄ Customer FROZEN goods coming: " : "🚚 Customer goods coming: ") + out.customerName, body: out.no + " · " + out.whName + " · " + whenTxt(out) + " · " + (out.items.length ? out.items.length + " item(s)" : "packing list attached"), href: href(out.id), high: true });
+  return { id: out.id, no: out.no, req: out.req === true };
 }
 async function cCancel(me, d) {
   const ref = db().collection("custorders").doc(txt(d.id, 60) || "x");
@@ -330,6 +384,7 @@ exports.portal = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).http
   if (d.op === "photo") return cPhoto(me, d);
   if (d.op === "file") return cFile(me, d);
   if (d.op === "fileGet") return readFile(d.fid, (f) => f.customerId === me.customerId && !!f.orderId && me.perms.order);
+  if (d.op === "times") return cTimes(me, d);
   if (d.op === "order") return cOrder(me, d);
   if (d.op === "cancel") return cCancel(me, d);
   if (d.op === "pwdone") { await db().collection("custusers").doc(me.uid).update({ mustChangePw: false }); return { ok: true }; }
@@ -369,6 +424,8 @@ async function step(me, d) {
       only(handle, "Only the supervisor of " + o.whName + " or a manager can accept this order.");
       need(["new"]);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || "") || !/^\d{2}:\d{2}$/.test(d.time || "") || d.date < kuwait().date) stop("Choose the date and time (not in the past).");
+      const bk = await booked((q) => tx.get(q), o.wh, d.date, o.id), x = hit(bk, minOf(d.time));
+      if (x && d.over !== true) { const nx = nextFree(bk, minOf(d.time)); stop("This time is already booked: " + hm(x.at) + " " + x.who.trim() + ". " + (nx ? "Next free time: " + nx + "." : "Choose another day.")); }
       const ids = Array.from(new Set([d.lead].concat(Array.isArray(d.team) ? d.team : []).map((x) => txt(x, 60)).filter(Boolean))).slice(0, 20);
       if (!d.lead) stop("Choose the responsible person.");
       const us = await tx.getAll(...ids.map((u) => db().collection("users").doc(u)));
@@ -396,7 +453,7 @@ async function step(me, d) {
         totals: { qty: job.reduce((a, x) => a + x.qty, 0), cbm: r3(job.reduce((a, x) => a + (x.cbm || 0), 0)), weight: 0, lines: job.length }, team: ids, teamNames: names, leadUid: ids[0], leadName: names[0], forklifts: 0, labour: 0, equipment: "",
         notes: [o.goods === "frozen" ? "FROZEN goods" : o.goods === "food" ? "FOOD (dry)" : "", o.how === "deliver" ? "Deliver to: " + o.address : "", o.note, txt(d.note, 300)].filter(Boolean).join(" – "), slotMin: 60, dock: "", handling: "", priority: "normal", temp: o.goods === "frozen" ? "frozen" : "ambient", tempC: "", dg: false, dgClass: "", fragile: false,
         fileIds: [], fileNames: [], status: "scheduled", createdAt: now, updatedAt: now, createdBy: me.name, createdByUid: me.uid, custOrderId: o.id, custOrderNo: o.no, custFiles: o.files || [], history: [{ what: "Booked from customer order " + o.no, by: me.name, at: now }] });
-      tx.update(ref, { status: "assigned", schedId: sch.id, schedNo: no, planDate: d.date, planTime: d.time, leadUid: ids[0], leadName: names[0], team: ids, teamNames: names, job, jobChanged: cut, supUid: me.uid, supName: me.name, acceptedAt: now, history: hist("Accepted · " + no + " · ⭐ " + names[0], me.name, d.note) });
+      tx.update(ref, { status: "assigned", schedId: sch.id, schedNo: no, planDate: d.date, planTime: d.time, leadUid: ids[0], leadName: names[0], team: ids, teamNames: names, job, jobChanged: cut, supUid: me.uid, supName: me.name, acceptedAt: now, history: hist("Accepted · " + no + " · ⭐ " + names[0] + (x ? " · same time as another booking" : ""), me.name, d.note) });
       after = { to: ids, title: (o.type === "out" ? "▲ Prepare goods: " : "▼ Receive goods: ") + o.customerName, body: o.no + " · " + o.whName + " · " + whenTxt({ date: d.date, time: d.time }) + " · ⭐ " + names[0], href: "#/sched/o/" + sch.id, high: true };
     } else if (d.op === "decline" || d.op === "cancel") {
       only(handle, "Only the supervisor of " + o.whName + " or a manager can do this.");

@@ -3974,3 +3974,15 @@ tr.co-bad td{background:var(--bad-bg);color:var(--bad)}
 .po-search,.po-inr input,.po-inr select{width:100%;height:46px;padding:0 13px}.po-step input,.co-li input{height:44px;font-weight:700}
 .po-search:focus,.po-step input:focus,.po-inr input:focus,.po-inr select:focus,.co-li input:focus{outline:2px solid var(--brand);outline-offset:0;border-color:var(--brand)}
 @media(min-width:700px){.po-pick .grow{flex:1 1 0}}
+
+/* 8.9.205 booked times on the order form */
+.po-bk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.88rem}
+.po-bk span{flex-basis:100%;color:var(--muted)}
+.po-bk i{font-style:normal;font-weight:700;padding:4px 9px;border:1px solid var(--line);background:var(--surface)}
+.po-rq{display:flex;gap:10px;align-items:flex-start;padding:10px 0;cursor:pointer}
+.po-rq[hidden]{display:none}
+.po-rq input{width:20px;height:20px;margin:2px 0 0;flex:none}
+.po-rq small{display:block;color:var(--muted);margin-top:2px}
+.po-sup{display:grid;gap:4px}
+.po-sup>a{color:var(--fg);overflow-wrap:anywhere;justify-self:start}
+.po-sup .row{margin-top:6px;gap:8px}
