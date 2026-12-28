@@ -3986,3 +3986,9 @@ tr.co-bad td{background:var(--bad-bg);color:var(--bad)}
 .po-sup{display:grid;gap:4px}
 .po-sup>a{color:var(--fg);overflow-wrap:anywhere;justify-self:start}
 .po-sup .row{margin-top:6px;gap:8px}
+/* 8.9.214 fuel card payment request */
+.fcr-l { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fcr-l label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.fcr-l label input { width: 20px; height: 20px; flex: none; }
+.fcr-l label b, .fcr-l label small { display: block; }
+.fcr-l > input { width: 96px; flex: none; text-align: right; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }

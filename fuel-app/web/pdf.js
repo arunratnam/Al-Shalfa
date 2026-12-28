@@ -3265,6 +3265,38 @@
     corpFoot(doc, cfg, run);
     return doc;
   }
+  /** 8.9.214 fuel card recharge request (owner: "our fuel card is getting low, I need to submit the PDF report and request a new payment").
+   *  q = {ref no., to, note, by, today, cards [{no, name, put, used, bal, low, last, lastKd, since, ask, bills [{date, driver, plate, station, odo, litres, amount}]}]} */
+  function buildFuelReq(q, cfg) {
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true }), run = "Fuel card recharge request " + d(q.today), k3 = function (n) { return num(n, 3); };
+    var sum = function (f) { return q.cards.reduce(function (s, c) { return s + (Number(f(c)) || 0); }, 0); }, onPage = function (dc) { return corpRun(dc, cfg, run); };
+    doc.setProperties({ title: run, author: cfg.companyName || "" });
+    var ask = sum(function (c) { return c.ask; }), nb = sum(function (c) { return c.bills.length; });
+    var y = corpHead(doc, cfg, "FUEL CARD RECHARGE REQUEST", { ref: corpRef("FCR", q), cells: [["Date", d(q.today)], ["Submitted to", q.to || "-"], ["Requested by", q.by || "-"], ["Cards", String(q.cards.length)]] });
+    y = corpKpi(doc, y, [["Amount requested", k3(ask) + " KD", q.cards.length + (q.cards.length === 1 ? " card" : " cards")], ["Balance now", k3(sum(function (c) { return c.bal; })) + " KD", "left on these cards"],
+      ["Fuel used", k3(sum(function (c) { return c.since; })) + " KD", nb + " bills since the last recharge"], ["Balance after", k3(ask + sum(function (c) { return c.bal; })) + " KD", "when recharged"]]);
+    y = corpSec(doc, "Cards to recharge", y + 2, "All amounts in KD");
+    y = table(doc, y, layCols([["No.", 9, "right"], ["Card number", 40, "left"], ["Vehicle / driver", 40, "left"], ["Put on card", 21, "right"], ["Used", 21, "right"], ["Balance", 21, "right"], ["Request", 23, "right"]], 2, 40),
+      q.cards.map(function (c, i) { return [String(i + 1), c.no, cT(c.name), k3(c.put), k3(c.used), k3(c.bal) + (c.low ? " LOW" : ""), k3(c.ask)]; })
+        .concat([["", "TOTAL", "", k3(sum(function (c) { return c.put; })), k3(sum(function (c) { return c.used; })), k3(sum(function (c) { return c.bal; })), k3(ask)]]), { corp: true, onPage: onPage, boldLast: true });
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text("Amount requested: " + kdWords(ask), M, y + 6); doc.setFont("helvetica", "normal"); y += 8;
+    if (q.note) { doc.setFontSize(9); var nl = doc.splitTextToSize("Note: " + cT(q.note), W); doc.text(nl, M, y + 3); y += nl.length * 4 + 2; }
+    if (y > 245) { doc.addPage(); y = onPage(doc); }
+    y = corpSec(doc, "Fuel used since the last recharge", y + 7, nb + " bills");
+    q.cards.forEach(function (c) {
+      if (y > 252) { doc.addPage(); y = onPage(doc); }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); fit(doc, cT(c.name) + "   |   Card " + c.no, M, y + 2.5, 110, 8.5);
+      doc.setFont("helvetica", "normal"); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+      fit(doc, c.last ? (c.open ? "Opening balance " : "Last recharge ") + d(c.last) + " | " + k3(c.lastKd) + " KD" : "No recharge recorded", M + W, y + 2.5, 68, 8, { align: "right" }); doc.setTextColor(INK[0], INK[1], INK[2]); y += 4.5;
+      if (!c.bills.length) { doc.setFontSize(8.5); doc.text("No fuel bills since the last recharge.", M + 2, y + 4); y += 10; return; }
+      y = table(doc, y, layCols([["Date", 24, "left"], ["Driver", 38, "left"], ["Vehicle", 28, "left"], ["Station", 30, "left"], ["Odometer", 22, "right"], ["Litres", 18, "right"], ["KD", 20, "right"]], 3, 28),
+        c.bills.map(function (b) { return [d(b.date), cT(b.driver || "-"), b.plate || "-", cT(b.station || "-"), b.odo ? num(b.odo, 0) : "-", b.litres ? num(b.litres, 2) : "-", k3(b.amount)]; })
+          .concat([["TOTAL", "", "", "", "", num(c.bills.reduce(function (s, b) { return s + (Number(b.litres) || 0); }, 0), 2), k3(c.since)]]), { corp: true, onPage: onPage, boldLast: true }) + 7;
+    });
+    corpSign(doc, y, q, "Balance = money put on the card less the fuel bills paid with it. Every bill is recorded in the app by the driver with a photo and the odometer.", cfg, run);
+    corpFoot(doc, cfg, run);
+    return doc;
+  }
   function buildStock(dd, cfg, o) {
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -3568,7 +3600,7 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { buildFuelReq: buildFuelReq, buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */

@@ -214,7 +214,7 @@
   function view() {
     if (!live()) return back("#/claims", "Fuel") + '<div class="card empty"><b>Fuel cards</b>Needs the online app.</div>';
     var h = back(off() ? "#/claims" : "#/home", off() ? "Fuel" : "Home") + '<div class="spread"><h1>💳 Fuel cards</h1>' +
-      (off() ? '<span class="row"><button class="btn small" data-fc="xls">⬇ Excel</button>' + (A.isAdmin() ? '<button class="btn small" data-fc="set">⚙ Low alert</button>' : "") + '<button class="btn small primary" data-fc="add">+ Add card</button></span>' : "") + "</div>" +
+      (off() ? '<span class="row"><button class="btn small" data-fc="req">📄 Request payment</button><button class="btn small" data-fc="xls">⬇ Excel</button>' + (A.isAdmin() ? '<button class="btn small" data-fc="set">⚙ Low alert</button>' : "") + '<button class="btn small primary" data-fc="add">+ Add card</button></span>' : "") + "</div>" +
       '<p class="sub">Each company vehicle has its own fuel card; staff who use their own car can have a card too. The office records every recharge; drivers add every fuel bill (photo + odometer) and choose "Fuel card". Low alert at ' + kd3(F.low) + " KD or less.</p>";
     if (F.err) h += '<div class="banner bad">' + e(F.err) + "</div>";
     if (!loaded()) return h + '<div class="card empty">Loading…</div>';
@@ -353,6 +353,45 @@
       });
     });
   }
+  /** 8.9.214 recharge request PDF (nothing is saved; the money counts only when "+ Recharge" is recorded) */
+  function reqSheet() {
+    var cs = activeCards().sort(function (a, b) { return (isLow(b) - isLow(a)) || bal(a) - bal(b); }), anyLow = cs.some(isLow), to = "";
+    if (!cs.length || !loaded()) { A.toast("No fuel cards yet"); return; }
+    try { to = localStorage.getItem("ezstaff-fcreq-to") || ""; } catch (x) {}
+    A.sheet('<h2>📄 Request payment for fuel cards</h2><p class="sub" style="margin:0 0 8px">Tick the cards and check the amounts. You get a PDF to send for approval and payment.</p><form class="stack" id="fc-r">' +
+      '<div class="fcr">' + cs.map(function (c) {
+        return '<div class="fcr-l"><label><input type="checkbox" data-rc="' + e(c.id) + '"' + (isLow(c) || !anyLow ? " checked" : "") + "><span><b>" + e(nameOf(c)) + "</b><small>…" + e(tail(c.no)) + " · " + (noBal(c) ? "balance not set" : kd3(bal(c)) + " KD left" + (isLow(c) ? " · ⚠ low" : "")) + '</small></span></label><input type="number" inputmode="decimal" step="0.001" min="0" data-ra aria-label="Amount KD" value="' + (num(c.load) ? kd3(c.load) : "") + '"></div>';
+      }).join("") + '</div><div class="calc" id="fc-tot"></div><div class="grid2">' + A.field("to", "Submit to (optional)", "text", to, 'autocomplete="off" placeholder="e.g. Accounts"') + A.field("note", "Note (optional)", "text", "", 'autocomplete="off"') + "</div>" +
+      '<div class="banner info">After the money is on the cards, tap <b>+ Recharge</b> on each card. Don’t add it again as an expense.</div>' +
+      '<div id="fc-m" class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn" data-rg="dl">⬇ PDF</button><button type="button" class="btn primary" data-rg="sh">↗ Share PDF</button></div></form>', function (box) {
+      var f = box.querySelector("#fc-r"), m = f.querySelector("#fc-m");
+      function picked() {
+        return [].slice.call(f.querySelectorAll(".fcr-l")).filter(function (l) { return l.querySelector("[data-rc]").checked; }).map(function (l) { return { c: cardById(l.querySelector("[data-rc]").getAttribute("data-rc")), ask: r3(l.querySelector("[data-ra]").value) }; }).filter(function (x) { return x.c; });
+      }
+      function tot() { var p = picked(); f.querySelector("#fc-tot").innerHTML = p.length + " card" + (p.length === 1 ? "" : "s") + " · Total <b>" + kd3(p.reduce(function (s, x) { return s + x.ask; }, 0)) + " KD</b>"; }
+      f.addEventListener("input", tot); f.addEventListener("change", tot); tot();
+      f.addEventListener("submit", function (ev) { ev.preventDefault(); });
+      f.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-rg]"); if (!b) return;
+        var p = picked(), fail = function (t) { m.hidden = false; m.textContent = t; }, bad = p.filter(function (x) { return !(x.ask > 0); })[0];
+        m.hidden = true;
+        if (!p.length) return fail("Tick at least one card.");
+        if (bad) return fail("Type the amount for " + shortName(bad.c) + ".");
+        var to = f.querySelector("[name=to]").value.trim();
+        try { localStorage.setItem("ezstaff-fcreq-to", to); } catch (x) {}
+        try {
+          var blob = A.P.buildFuelReq({ to: to, note: f.querySelector("[name=note]").value.trim(), by: me().name || "", today: A.today(), cards: p.map(reqCard) }, A.C).output("blob"), name = "Fuel card request " + A.today() + ".pdf";
+          if (b.getAttribute("data-rg") === "sh") A.shareFile(blob, name, "Fuel card recharge request"); else A.saveFile(blob, name);
+        } catch (er) { fail("Couldn't make the PDF: " + er.message); }
+      });
+    });
+  }
+  function reqCard(x) {
+    var c = x.c, last = tops(c).sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || num(b.at) - num(a.at); })[0];
+    var bills = billsOf(c).filter(function (b) { return !last || (b.date || "") >= last.date; }).sort(function (a, b) { return (a.date || "").localeCompare(b.date || "") || num(a.odometer) - num(b.odometer); });
+    return { no: c.no || "", name: shortName(c) + (c.kind !== "driver" && c.vname ? " · " + c.vname : ""), put: topSum(c), used: usedSum(c), bal: bal(c), low: isLow(c), last: last ? last.date : "", open: !!last && last.method === OPEN, lastKd: last ? num(last.amount) : 0, ask: x.ask,
+      since: r3(bills.reduce(function (s, b) { return s + num(b.amount); }, 0)), bills: bills.map(function (b) { return { date: b.date, driver: b.driverName, plate: b.plate, station: b.station, odo: num(b.odometer), litres: num(b.litres), amount: num(b.amount) }; }) };
+  }
   function setSheet() {
     A.sheet('<h2>⚙ Low balance alert</h2><form class="stack" id="fc-s"><p class="sub" style="margin:0">When a card has this much or less, the driver and the managers get a pop-up and the card turns red.</p>' +
       A.field("low", "Alert at (KD)", "number", kd3(F.low), 'required inputmode="decimal" step="0.001" min="0"') +
@@ -397,6 +436,7 @@
     else if (k === "top" && off() && cardById(id)) topSheet(cardById(id));
     else if (k === "set" && A.isAdmin()) setSheet();
     else if (k === "xls" && off()) xls();
+    else if (k === "req" && off()) reqSheet();
     else if (k === "ph") { var tx = F.tx.filter(function (x) { return x.id === id; })[0]; if (tx) photos(tx); }
     else if (k === "deltop" && A.isAdmin()) {
       if (!confirm("Delete this recharge? Only if it was recorded by mistake.")) return;
