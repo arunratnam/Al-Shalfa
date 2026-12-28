@@ -1305,6 +1305,7 @@
     }
     // 8.6.12 (owner): the customer moved the booking to another day – new date / time, the reason, history, the team and the office are told
     else if (a === "postpone" && o) {
+      if (o.truckOutAt || o.moveId) { A.toast(o.truckOutAt ? "The truck already left – this job can't be postponed." : "The goods note is already made – this job can't be postponed."); return; }
       var tmr = addDays(o.date > A.today() ? o.date : A.today(), 1);
       A.sheet('<h2 style="margin:0 0 6px">⏩ Postpone</h2><p class="sub">' + e((o.no || "") + " · " + (o.customerName || "")) + " · now " + e(A.fmtDate(o.date)) + (o.time ? " " + e(o.time) : "") + "</p>" +
         '<div class="btn-row" style="margin:0 0 10px"><button type="button" class="chip" data-pp="1">Tomorrow</button><button type="button" class="chip" data-pp="2">In 2 days</button><button type="button" class="chip" data-pp="7">Next week</button></div>' +
@@ -1320,8 +1321,10 @@
           var cb = o.type === "visit" ? null : taken(o.warehouse, d, tm, o.id), me2 = this;
           if (cb && me2.getAttribute("data-cust") !== cb.id + d + tm) { me2.setAttribute("data-cust", cb.id + d + tm); m.hidden = false; m.textContent = "⚠ " + cb.txt + " (1 hour). Choose another time – or tap Postpone again to go on."; return; }
           var what = "Postponed " + A.fmtDate(o.date) + (o.time ? " " + o.time : "") + " → " + A.fmtDate(d) + (tm ? " " + tm : "");
-          db().collection("schedorders").doc(o.id).update({ date: d, time: tm, status: "scheduled", postponedFrom: o.postponedFrom || o.date, postponed: (Number(o.postponed) || 0) + 1, postponeNote: why,
-            postponedAt: now(), postponedBy: user().name, updatedAt: now(), history: (o.history || []).concat([{ what: what, by: user().name, at: now(), note: why }]) })
+          // 8.9.221 a job that already started begins again from the truck arrival on the new day: no old times stay on it
+          var again = o.arrivedAt || o.startedAt || o.workEndAt ? { arrivedAt: null, arrivedBy: "", startedAt: null, startedBy: "", workEndAt: null, workEndBy: "", goodsTemp: null, goodsTempAt: null, goodsTempBy: "" } : {};
+          db().collection("schedorders").doc(o.id).update(Object.assign(again, { date: d, time: tm, status: "scheduled", postponedFrom: o.postponedFrom || o.date, postponed: (Number(o.postponed) || 0) + 1, postponeNote: why,
+            postponedAt: now(), postponedBy: user().name, updatedAt: now(), history: (o.history || []).concat([{ what: what, by: user().name, at: now(), note: why }]) }))
             .then(function () {
               close(); A.toast("Moved to " + A.fmtDate(d));
               var to = (o.team || []).concat(o.leadUid ? [o.leadUid] : []).concat(o.createdByUid ? [o.createdByUid] : []).filter(function (x, i, arr) { return x && x !== user().uid && arr.indexOf(x) === i; });

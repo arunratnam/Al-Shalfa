@@ -1,6 +1,6 @@
 # EZ-STORAGES – handoff for a new chat (updated 2026-12-28, online 8.9.216 / APK 12.2 versionCode 123)
 
-**Live:** 8.9.220 (2026-12-28, cache v234): schedule tracking starts with Truck arrived, offloading / loading time, truck released by the supervisor or above, goods temperature for food / frozen, new customer orders on top of Home with reminders until accepted (`coRemind`); 8.9.219 schedule orders follow the customer order steps (see CLAUDE.md); starts after the owner runs EZ-server-update.bat once (8.9.216 photo guess waits for it too). Next note 8.9.221, cache v235.
+**Live:** 8.9.221 (2026-12-28, cache v235): postponing a started schedule job clears its old times; 8.9.220: schedule tracking starts with Truck arrived, offloading / loading time, truck released by the supervisor or above, goods temperature for food / frozen, new customer orders on top of Home with reminders until accepted (`coRemind`); 8.9.219 schedule orders follow the customer order steps (see CLAUDE.md); starts after the owner runs EZ-server-update.bat once (8.9.216 photo guess waits for it too). Next note 8.9.222, cache v236.
 
 ## START HERE – state on 2026-12-27 (end of the last chat)
 
