@@ -382,26 +382,40 @@ service cloud.firestore {
     }
     // ---- expenses staff paid themselves; approved like fuel claims, never by the person who paid ----
     match /expenses/{id} {
-      function decisionKeys() { return ['verifiedBy', 'verifiedByUid', 'verifiedAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'paidAt', 'paidBy', 'paidByUid', 'paidAmount', 'paidRef', 'paidMethod', 'receivedAt', 'receivedSig', 'receivedName']; }
-      allow read: if mine(resource.data) || isOffice();
+      function decisionKeys() { return ['verifiedBy', 'verifiedByUid', 'verifiedAt', 'mgrBy', 'mgrByUid', 'mgrAt', 'approvedBy', 'approvedByUid', 'approvedAt', 'paidAt', 'paidBy', 'paidByUid', 'paidAmount', 'paidRef', 'paidMethod', 'receivedAt', 'receivedSig', 'receivedName']; }
+      function notEm() { return resource.data.get('em', false) == false; }
+      function expKeys(k) { return changes().hasOnly(['status', 'remarks', 'updatedAt', 'history'].concat(k)); }
+      // 8.9.213 supervisor of that warehouse checks → manager approves (mgrok) → the main owner confirms (approved) → the accountant pays
+      function expSup() {
+        let p = /databases/$(database)/documents/settings/custcfg;
+        let w = resource.data.get('wh', '');
+        return !exists(p) || !(w in get(p).data.get('sup', {})) || get(p).data.sup[w].size() == 0 || request.auth.uid in get(p).data.sup[w];
+      }
+      allow read: if mine(resource.data) || isOffice() || auditOk();
       allow create: if mine(request.resource.data) && request.resource.data.status == 'submitted'
         && num(request.resource.data.amount) && request.resource.data.amount > 0 && request.resource.data.no is string
         && request.resource.data.photoIds is list && request.resource.data.photoIds.size() > 0
         && !request.resource.data.keys().hasAny(decisionKeys());
-      // the owner edits it while it waits or after it was returned, and sends it again; decisions stay as they were
-      allow update: if (mine(resource.data) && (was('submitted') || was('returned')) && now('submitted')
-          && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.no == resource.data.no
-          && !changes().hasAny(decisionKeys()))
-        // after payment the owner signs that they received the money (only these fields, once)
-        || (mine(resource.data) && was('paid') && !('receivedAt' in resource.data)
-          && changes().hasOnly(['receivedAt', 'receivedSig', 'receivedName', 'updatedAt', 'history'])
-          && request.resource.data.receivedSig is string && request.resource.data.receivedSig.size() < 300000)
-        || (isOffice() && resource.data.ownerUid != request.auth.uid
-          && !changes().hasAny(['ownerUid', 'no', 'amount', 'photoIds', 'date', 'category', 'vehicleId', 'receivedAt', 'receivedSig', 'receivedName'])
-          && ((role() == 'supervisor' && was('submitted') && (now('verified') || now('returned')))
-            || (canApprove() && (was('submitted') || was('verified')) && (now('approved') || now('returned') || now('rejected')))
-            || (canApprove() && was('approved') && now('paid'))
-            || isAdmin()));
+      // cheap checks come first in every line: Firebase stops after 1000 expressions
+      // the person who paid edits it while it waits or after it was returned, and sends it again; decisions stay as they were
+      allow update: if resource.data.ownerUid == request.auth.uid && active() && request.resource.data.ownerUid == resource.data.ownerUid && (
+          (now('submitted') && (was('submitted') || was('returned')) && request.resource.data.no == resource.data.no && !changes().hasAny(decisionKeys()))
+          // after payment the person signs that they received the money (only these fields, once)
+          || (was('paid') && !('receivedAt' in resource.data)
+            && changes().hasOnly(['receivedAt', 'receivedSig', 'receivedName', 'updatedAt', 'history'])
+            && request.resource.data.receivedSig is string && request.resource.data.receivedSig.size() < 300000)
+          // 8.9.213 the main owner's own expense needs no approval (someone else pays it)
+          || (was('submitted') && now('approved') && isMainOwner() && request.resource.data.approvedByUid == request.auth.uid
+            && changes().hasOnly(['status', 'approvedBy', 'approvedByUid', 'approvedAt', 'updatedAt', 'history'])));
+      // somebody else decides; the claim itself never changes
+      allow update: if resource.data.ownerUid != request.auth.uid
+        && !changes().hasAny(['ownerUid', 'no', 'amount', 'photoIds', 'date', 'category', 'vehicleId', 'em', 'receivedAt', 'receivedSig', 'receivedName'])
+        && (isMainOwner()
+          // the accountants ticked "Pays and settles" pay an approved one
+          || (was('approved') && now('paid') && auPayer()
+            && changes().hasOnly(['status', 'paidAt', 'paidBy', 'paidByUid', 'paidMethod', 'paidAmount', 'paidRef', 'updatedAt', 'history']))
+          || (was('submitted') && (now('verified') || now('returned')) && notEm() && expKeys(['verifiedBy', 'verifiedByUid', 'verifiedAt']) && role() == 'supervisor' && isOffice() && expSup())
+          || ((was('submitted') || was('verified')) && (now('mgrok') || now('returned') || now('rejected')) && notEm() && expKeys(['mgrBy', 'mgrByUid', 'mgrAt']) && canApprove()));
       allow delete: if (mine(resource.data) && resource.data.status in ['submitted', 'returned']) || isAdmin();
     }
     match /expcounters/{id} {
@@ -458,7 +472,7 @@ service cloud.firestore {
     // receipt and bill photos for expenses and vehicle records
     match /vphotos/{id} {
       // 8.9.171 forUid: the staff member a leave document belongs to
-      allow read: if isOffice() || (signedIn() && (resource.data.ownerUid == request.auth.uid || resource.data.get('forUid', '') == request.auth.uid));
+      allow read: if isOffice() || auditOk() || (signedIn() && (resource.data.ownerUid == request.auth.uid || resource.data.get('forUid', '') == request.auth.uid));
       allow create: if active() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
@@ -691,7 +705,7 @@ service cloud.firestore {
     // 8.9.104: each fund has an approver (pcfunds.approverUid, empty = the owners) – copied onto bills / claims as apprUid
     function pcAppr() { return resource.data.get('apprUid', '') != '' && resource.data.apprUid == request.auth.uid; }
     match /pcbills/{id} {
-      allow read: if canApprove() || isOwner() || (active() && (resource.data.custUid == request.auth.uid || pcAppr()));
+      allow read: if canApprove() || isOwner() || auditOk() || (active() && (resource.data.custUid == request.auth.uid || pcAppr()));
       allow create: if active() && request.resource.data.byUid == request.auth.uid
         && (isOwner() || pcFund(request.resource.data.fundId).custUid == request.auth.uid)
         && request.resource.data.custUid == pcFund(request.resource.data.fundId).custUid
@@ -707,7 +721,7 @@ service cloud.firestore {
       allow delete: if active() && resource.data.claimId == '' && (resource.data.custUid == request.auth.uid || isOwner());
     }
     match /pcclaims/{id} {
-      allow read: if canApprove() || isOwner() || (active() && (resource.data.custUid == request.auth.uid || pcAppr()));
+      allow read: if canApprove() || isOwner() || auditOk() || (active() && (resource.data.custUid == request.auth.uid || pcAppr()));
       allow create: if active() && request.resource.data.custUid == request.auth.uid && request.resource.data.createdByUid == request.auth.uid
         && pcFund(request.resource.data.fundId).custUid == request.auth.uid && request.resource.data.status == 'submitted'
         && request.resource.data.get('apprUid', '') == pcFund(request.resource.data.fundId).get('approverUid', '');
@@ -715,14 +729,17 @@ service cloud.firestore {
         && request.resource.data.lines == resource.data.lines && request.resource.data.get('no', '') == resource.data.get('no', '')
         && request.resource.data.get('apprUid', '') == resource.data.get('apprUid', '')
         && (
-          // the fund's approver (or an owner) checks and approves, or sends it back
-          ((isOwner() || pcAppr()) && resource.data.custUid != request.auth.uid
-            && ((resource.data.status in ['submitted', 'verified'] && request.resource.data.status == 'approved')
-              || (resource.data.status in ['submitted', 'verified', 'approved'] && request.resource.data.status in ['returned', 'rejected'])))
-          // accounts (admins) / the owner pay, or send it back
-          || ((isAdmin() || isOwner()) && resource.data.custUid != request.auth.uid
-            && ((resource.data.status == 'approved' && request.resource.data.status == 'paid')
-              || (resource.data.status in ['submitted', 'verified', 'approved'] && request.resource.data.status in ['returned', 'rejected'])))
+          // 8.9.213 the main owner confirms, pays or sends back; his own claim needs no approval, but somebody else pays it
+          (isMainOwner() && ((resource.data.custUid != request.auth.uid
+              && ((resource.data.status in ['submitted', 'verified'] && now('approved')) || (was('approved') && now('paid'))
+                || (resource.data.status in ['submitted', 'verified', 'approved'] && request.resource.data.status in ['returned', 'rejected'])))
+            || (resource.data.custUid == request.auth.uid && was('submitted') && now('approved'))))
+          // the fund's approver checks the bills, or sends the claim back
+          || (was('submitted') && request.resource.data.status in ['verified', 'returned', 'rejected'] && resource.data.custUid != request.auth.uid && pcAppr()
+            && resource.data.get('em', false) == false && changes().hasOnly(['status', 'verifiedBy', 'verifiedByUid', 'verifiedAt', 'remarks', 'updatedAt', 'history']))
+          // the accountants ticked "Pays and settles" pay a confirmed one
+          || (was('approved') && now('paid') && resource.data.custUid != request.auth.uid && auPayer()
+            && changes().hasOnly(['status', 'paidAt', 'paidAmount', 'paidMethod', 'paidBy', 'paidByUid', 'remarks', 'updatedAt', 'history']))
           || (resource.data.custUid == request.auth.uid && resource.data.status == 'paid' && resource.data.get('receivedAt', 0) == 0
             && changes().hasOnly(['receivedAt', 'receivedSig', 'receivedName', 'updatedAt', 'history']) && request.resource.data.receivedSig is string)
         );
@@ -939,18 +956,18 @@ service cloud.firestore {
         && request.resource.data.history.size() > resource.data.history.size()
         && request.resource.data.history[0:resource.data.history.size()] == resource.data.history
         && (
+          // the main owner approves, returns, rejects or changes it (first: keeps the rules under Firebase's 1000-expression limit)
+          isMainOwner()
           // the person who added it changes it while it waits / after it was returned, and sends it again
-          ((auditOk() || isOffice()) && resource.data.byUid == request.auth.uid && !changes().hasAny(ceDecKeys())
+          || (resource.data.byUid == request.auth.uid && (isOffice() || auditOk()) && !changes().hasAny(ceDecKeys())
             && (was('submitted') || was('returned') || (resource.data.priv == true && was('checked')))
             && ((resource.data.priv == false && now('submitted')) || (resource.data.priv == true && now('checked'))))
           // a manager / admin checks a non-private one (never their own)
-          || (canApprove() && resource.data.priv == false && resource.data.byUid != request.auth.uid && was('submitted')
+          || (was('submitted') && resource.data.byUid != request.auth.uid && resource.data.priv == false && canApprove()
             && (now('checked') || now('returned') || now('rejected'))
             && changes().hasOnly(['status', 'checkedBy', 'checkedByUid', 'checkedAt', 'note', 'history', 'updatedAt']))
-          // the main owner approves, returns, rejects or changes it
-          || isMainOwner()
           // the main owner and the accountants he ticks ("Pays and settles") mark an approved one paid
-          || (auPayer() && was('approved') && now('paid')
+          || (was('approved') && now('paid') && auPayer()
             && changes().hasOnly(['status', 'paidBy', 'paidByUid', 'paidAt', 'paidMethod', 'paidRef', 'paidOn', 'note', 'history', 'updatedAt']))
         );
       allow delete: if false;
@@ -999,17 +1016,17 @@ service cloud.firestore {
         && request.resource.data.history.size() > resource.data.history.size()
         && request.resource.data.history[0:resource.data.history.size()] == resource.data.history
         && (
+          // the main owner approves, returns, rejects or changes it
+          isMainOwner()
           // the person who added it changes it while it waits / after it was returned, and sends it again
-          (lbSee() && resource.data.byUid == request.auth.uid && !changes().hasAny(lbDecKeys())
+          || (lbSee() && resource.data.byUid == request.auth.uid && !changes().hasAny(lbDecKeys())
             && (was('submitted') || was('returned')) && now('submitted'))
           // a manager / admin checks it (never their own)
           || (canApprove() && resource.data.byUid != request.auth.uid && was('submitted')
             && (now('checked') || now('returned') || now('rejected'))
             && changes().hasOnly(['status', 'checkedBy', 'checkedByUid', 'checkedAt', 'note', 'history', 'updatedAt']))
-          // the main owner approves, returns, rejects or changes it
-          || isMainOwner()
           // the main owner and the accountants record one payment at a time on an approved job
-          || (auPayer() && (was('approved') || was('part')) && (now('part') || now('paid'))
+          || ((was('approved') || was('part')) && (now('part') || now('paid')) && auPayer()
             && changes().hasOnly(['status', 'payments', 'paidTotal', 'history', 'updatedAt'])
             && request.resource.data.payments.size() == resource.data.payments.size() + 1
             && (resource.data.payments.size() == 0 || request.resource.data.payments[0:resource.data.payments.size()] == resource.data.payments)

@@ -1503,7 +1503,7 @@
     doc.setTextColor(INK[0], INK[1], INK[2]);
     doc.setFontSize(13);
     doc.text(x.no || "", M + W, 24, { align: "right" });
-    var st = { submitted: "WAITING", verified: "VERIFIED", approved: "APPROVED", paid: "PAID", returned: "RETURNED", rejected: "REJECTED" }[x.status] || "";
+    var st = { submitted: "WAITING", verified: "CHECKED", mgrok: "MANAGER APPROVED", approved: "APPROVED", paid: "PAID", returned: "RETURNED", rejected: "REJECTED" }[x.status] || "";
     doc.setFontSize(10);
     doc.setTextColor(x.status === "paid" || x.status === "approved" ? 21 : x.status === "rejected" || x.status === "returned" ? 185 : 90, x.status === "paid" || x.status === "approved" ? 128 : 40, 61);
     doc.text(st, M + W, 30, { align: "right" });
@@ -1529,8 +1529,8 @@
     section(doc, (x.desc ? "C" : "B") + ". APPROVAL", y);
     y += 2;
     coStamp(doc, M + W - 16, y + 9, 24);
-    [[["Verified by", x.verifiedBy || ""], ["Approved by", x.approvedBy || ""]], [["Paid on", x.paidAt ? dt(x.paidAt) : ""], ["Paid amount", x.paidAt ? kd(x.paidAmount || x.amount) + " " + (cfg.currency || "KD") : ""]],
-      [["Payment method", x.paidAt ? (x.paidMethod || "") : ""], ["Payment ref.", x.paidRef || ""]], [["Paid out by", x.paidBy || ""], ["Receipts", String((x.photoIds || []).length)]]].forEach(function (r) {
+    (x.mgrBy ? [[["Checked by", x.verifiedBy || ""], ["Manager", x.mgrBy]], [["Confirmed by", x.approvedBy || ""], ["", ""]]] : [[["Checked by", x.verifiedBy || ""], ["Approved by", x.approvedBy || ""]]]).concat([[["Paid on", x.paidAt ? dt(x.paidAt) : ""], ["Paid amount", x.paidAt ? kd(x.paidAmount || x.amount) + " " + (cfg.currency || "KD") : ""]],
+      [["Payment method", x.paidAt ? (x.paidMethod || "") : ""], ["Payment ref.", x.paidRef || ""]], [["Paid out by", x.paidBy || ""], ["Receipts", String((x.photoIds || []).length)]]]).forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1], 30, 61], [r[1][0], r[1][1], 30, 61]]);
       y += 8;
     });

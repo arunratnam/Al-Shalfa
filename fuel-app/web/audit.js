@@ -144,7 +144,7 @@
   function locks() { return (U.cfg && U.cfg.locks) || {}; }
   function lockOf(ym) { return locks()[ym] || null; }
   function item(id) { return U.list.filter(function (x) { return x.id === id; })[0] || null; }
-  function stChip(x) { var s = ST[x.status] || [x.status, ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
+  function stChip(x) { var s = x.status === "submitted" && emOf(x) ? ["⏳ Waiting for EZ Management", "warn"] : ST[x.status] || [x.status, ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
   function monName(ym) { return ym && ym.length === 7 ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : ym || ""; }
   function hist(act, note, ch) { var h = { at: Date.now(), by: me().name || "", byUid: me().uid || "", act: act }; if (note) h.note = note; if (ch && ch.length) h.ch = ch.map(function (c) { return { f: c[0], a: c[1], b: c[2] }; }); return h; } // 8.9.191 Firestore refuses a list inside a list
   function chOf(r) { return (r.ch || []).map(function (c) { return Array.isArray(c) ? c : [c.f, c.a, c.b]; }); }
@@ -154,11 +154,19 @@
   function userName(uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? u.name || "" : ""; }
 
   /* ---------- who does what ---------- */
+  /* 8.9.213 (owner): entries of EZ Management (em: true) need no manager check. The second EZ Management account's go straight to the main
+     one for approval; the main account's own are approved at once (selfOk) and go straight to the accountant. */
+  function isEm() { return isMain() || (A.ownerUids ? A.ownerUids() : []).indexOf(me().uid) >= 0; }
+  function emOf(x) { return !!x && (x.em === true || (isMain() && (A.ownerUids ? A.ownerUids() : []).indexOf(x.byUid) >= 0)); }
+  function okFields(history) { var u = me(), t = Date.now(); return { status: "approved", note: "", approvedBy: u.name || "", approvedByUid: u.uid, approvedAt: t, updatedAt: t, history: (history || []).concat([hist("approved", "EZ Management’s own entry – no approval needed")]) }; }
+  /** true when it could be approved at once; false = it stays waiting and the Approve button is there */
+  function selfOk(id, data) { return db().collection("coexp").doc(id).update(okFields(data.history)).then(function () { return true; }).catch(function () { return false; }); }
+  function payTo() { return payUids().filter(function (v) { return v !== me().uid; }); }
   function myStep(x) {
     var mine = x.byUid === me().uid;
     if (x.status === "returned" && mine) return "fix";
-    if (x.status === "submitted" && !x.priv && mgr() && !isMain() && !mine) return "check";
-    if (x.status === "checked" && isMain()) return "approve";
+    if (x.status === "submitted" && !x.priv && !emOf(x) && mgr() && !isMain() && !mine) return "check";
+    if ((x.status === "checked" || (x.status === "submitted" && emOf(x))) && isMain()) return "approve";
     if (x.status === "approved" && payer()) return "pay";
     return "";
   }
@@ -274,7 +282,7 @@
   }
 
   function steps(x) {
-    var s = [["Added", x.byName, x.at], [x.priv ? "Manager check (not needed – private)" : "Checked & approved by manager", x.checkedBy, x.checkedAt], ["Approved by EZ Management", x.approvedBy, x.approvedAt], ["Paid & settled by accountant", x.paidBy, x.paidAt]];
+    var s = [["Added", x.byName, x.at], [x.priv ? "Manager check (not needed – private)" : emOf(x) ? "Manager check (not needed – EZ Management)" : "Checked & approved by manager", x.checkedBy, x.checkedAt], ["Approved by EZ Management", x.approvedBy, x.approvedAt], ["Paid & settled by accountant", x.paidBy, x.paidAt]];
     return '<div class="card au-steps">' + s.map(function (r) {
       return '<div class="au-st' + (r[2] ? " on" : "") + '"><i>' + (r[2] ? "✓" : "○") + "</i><div><b>" + e(r[0]) + "</b><span>" + (r[2] ? e((r[1] || "") + " · " + new Date(r[2]).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })) : "—") + "</span></div></div>";
     }).join("") + "</div>";
@@ -299,7 +307,7 @@
     if (!lk) {
       var b = [];
       if (st === "check") b.push('<button class="btn good" data-au="act" data-a="check" data-v="' + e(x.id) + '">✔ Checked &amp; approved – send to EZ Management</button>');
-      if (st === "approve") b.push('<button class="btn good" data-au="act" data-a="approve" data-v="' + e(x.id) + '">✅ Approve</button>');
+      if (st === "approve" || (isMain() && x.status === "submitted" && !st)) b.push((st ? "" : '<span class="sub">⏳ Waiting for a manager. You can also approve it yourself.</span>') + '<button class="btn good" data-au="act" data-a="approve" data-v="' + e(x.id) + '">✅ Approve</button>');
       if (st === "pay") b.push('<button class="btn good" data-au="act" data-a="pay" data-v="' + e(x.id) + '">💵 Paid &amp; settled</button>');
       if (x.status === "approved" && st !== "pay") b.push('<span class="sub">💵 Waiting for the accountant to pay and settle' + (payUids().length ? " (" + e(payUids().map(function (u) { return ((U.cfg.names || {})[u]) || userName(u); }).join(", ")) + ")" : "") + "</span>");
       if (st === "check" || st === "approve" || (isMain() && ["submitted", "approved"].indexOf(x.status) >= 0)) {
@@ -349,7 +357,7 @@
       '<div class="card stack"><label><b>📷 Bill / receipt photo (required, up to ' + MAXPH + ')</b></label><div class="au-phs" id="au-ph"></div>' +
       '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-auph hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-auph hidden></label></div></div>' +
       '<div id="au-msg" class="banner bad" hidden></div>' +
-      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/au/x/" + e(id) : "#/au") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Send for approval") + "</button></div></form>";
+      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/au/x/" + e(id) : "#/au") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : isMain() ? "Save – send to accountant" : "Send for approval") + "</button></div></form>";
   }
   /* 8.9.194 tick "paid from petty cash" on a new company expense: it is saved as a petty cash bill of the chosen fund (counted once, from there) */
   function pcFunds() { return window.EZPetty && window.EZPetty.addFunds ? window.EZPetty.addFunds() : []; }
@@ -366,7 +374,7 @@
     var on = t.checked, s = f.querySelector("[name=pcFund]"), w = f.querySelector(".wsp [name=wh]").value.split("|")[0];
     f.querySelector(".au-pcb").hidden = !on; f.querySelector("[name=ym]").closest(".field").hidden = on;
     if (on && !s.getAttribute("data-own")) s.value = pcFunds().some(function (x) { return x.id === w; }) ? w : "";
-    f.querySelector("button[type=submit]").textContent = on ? "Save in petty cash" : "Send for approval";
+    f.querySelector("button[type=submit]").textContent = on ? "Save in petty cash" : isMain() ? "Save – send to accountant" : "Send for approval";
   }
   function drawPh() {
     var box = document.getElementById("au-ph");
@@ -433,14 +441,16 @@
         if (!ch.length) return id;
         var again = old.status === "returned";
         if (again) { data.status = priv ? "checked" : "submitted"; data.note = ""; }
+        if (old.byUid === me().uid && isEm()) data.em = true;
         data.history = (old.history || []).concat([hist(again ? "fixed and sent again" : "changed", "", ch)]);
-        return db().collection("coexp").doc(id).update(data).then(function () { if (again) notifyNew(Object.assign({}, old, data, { id: id })); return id; });
+        return db().collection("coexp").doc(id).update(data).then(function () { return again ? sent(Object.assign({}, old, data, { id: id })) : id; });
       }
       var ref = db().collection("coexp").doc(), y = v.date.slice(0, 4);
       Object.assign(data, { status: priv ? "checked" : "submitted", byUid: me().uid, byName: me().name || "", at: Date.now(), history: [hist("added", "")] });
-      return A.S.nextNo("expcounters", "ce-" + y, "CE", y, ref, data).then(function () { notifyNew(Object.assign({}, data, { id: ref.id })); return ref.id; });
-    }).then(function (xid) { U.ph = []; U.keep = []; A.toast("Saved"); location.hash = "#/au/x/" + xid; })
-      .catch(function (er) { btn.disabled = false; btn.textContent = id ? "Save" : "Send for approval"; fail(errText(er)); });
+      if (isEm()) data.em = true;
+      return A.S.nextNo("expcounters", "ce-" + y, "CE", y, ref, data).then(function () { return sent(Object.assign({}, data, { id: ref.id })); });
+    }).then(function (xid) { U.ph = []; U.keep = []; A.toast(isMain() && !id ? "Saved – sent to the accountant" : "Saved"); location.hash = "#/au/x/" + xid; })
+      .catch(function (er) { btn.disabled = false; btn.textContent = id ? "Save" : isMain() ? "Save – send to accountant" : "Send for approval"; fail(errText(er)); });
   }
   function savePc(f, v, sp) {
     if (v.date > A.today()) return fail("The date can't be in the future for petty cash.");
@@ -452,9 +462,17 @@
       .then(function () { U.ph = []; U.keep = []; A.toast("🧾 Saved in petty cash"); location.hash = "#/pc/f/" + v.pcFund; })
       .catch(function (er) { btn.disabled = false; btn.textContent = "Save in petty cash"; fail(errText(er)); });
   }
+  /** new or sent again: the main account's own is approved at once, everything else is announced to whoever is next */
+  function sent(x) {
+    if (!isMain() || x.byUid !== me().uid) { notifyNew(x); return Promise.resolve(x.id); }
+    return selfOk(x.id, x).then(function (ok) {
+      if (ok) pingTo(payTo(), "💵 To pay and settle: " + (x.no || ""), catShort(x.cat) + " · " + kd3(x.amount) + " KD · " + (me().name || ""), x.id);
+      return x.id;
+    });
+  }
   function notifyNew(x) {
     var body = (x.no || "") + " · " + catShort(x.cat) + " · " + whTxt(x) + " · " + kd3(x.amount) + " KD";
-    if (x.priv) pingTo(mainTo(), "🧾 To approve: " + catShort(x.cat) + (x.staffName ? " – " + x.staffName : ""), body, x.id);
+    if (x.priv || x.em) pingTo(mainTo(), "🧾 To approve: " + catShort(x.cat) + (x.staffName ? " – " + x.staffName : ""), body, x.id);
     else pingTo(["_managers"], "🧾 Company expense to check", body + " · by " + (me().name || ""), x.id);
   }
 
@@ -543,12 +561,14 @@
           var data = { cat: "salary", catName: "Salary", sub: "", wh: l.wh, whName: plName(l.wh), date: date, ym: ym, staffUid: l.u.uid, staffName: l.u.name || "", payee: "", invNo: "", amount: l.amount,
             sal: { basic: 0, allow: 0, ot: 0, ded: 0 }, desc: "Salary " + monName(ym), priv: true, photoIds: ids, status: "checked", byUid: me().uid, byName: me().name || "", at: Date.now(), updatedAt: Date.now(),
             history: [hist("added", "salaries for " + monName(ym))] };
-          return A.S.nextNo("expcounters", "ce-" + y, "CE", y, ref, data);
+          if (isEm()) data.em = true;
+          return A.S.nextNo("expcounters", "ce-" + y, "CE", y, ref, data).then(function () { return isMain() ? selfOk(ref.id, data) : false; });
         });
       }, Promise.resolve());
     }).then(function () {
-      U.ph = []; A.toast(lines.length + " salaries saved – waiting for approval");
-      pingTo(mainTo(), "💼 Salaries " + monName(ym) + " to approve", lines.length + " people · " + kd3(A.sum(lines, function (l) { return l.amount; })) + " KD", "");
+      U.ph = []; A.toast(lines.length + " salaries saved – " + (isMain() ? "sent to the accountant" : "waiting for approval"));
+      if (isMain()) pingTo(payTo(), "💵 Salaries " + monName(ym) + " to pay", lines.length + " people · " + kd3(A.sum(lines, function (l) { return l.amount; })) + " KD", "");
+      else pingTo(mainTo(), "💼 Salaries " + monName(ym) + " to approve", lines.length + " people · " + kd3(A.sum(lines, function (l) { return l.amount; })) + " KD", "");
       location.hash = "#/au";
     }).catch(function (er) { btn.disabled = false; btn.textContent = "Save salaries"; fail(errText(er) + " (lines already saved stay – open the page again to see them)"); });
   }
@@ -556,7 +576,7 @@
   /* ---------- access ---------- */
   function viewAccess() {
     var cf = U.cfg || {}, uids = cf.uids || [], names = cf.names || {};
-    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can use Company expenses and the audit report</h3><p class="sub" style="margin:0 0 10px">You, and the people you add here (e.g. the accountant). They see everything incl. salaries and the audit report. Tick <b>💵 Pays and settles</b> for the accountant (Muhasiba) – only they (and you) mark bills paid. Steps: supervisor adds → manager checks &amp; approves → you approve → accountant pays and settles.</p>' +
+    return '<div class="card"><h3 style="margin:0 0 6px">🔒 Who can use Company expenses and the audit report</h3><p class="sub" style="margin:0 0 10px">You, and the people you add here (e.g. the accountant). They see everything incl. salaries and the audit report. Tick <b>💵 Pays and settles</b> for the accountant (Muhasiba) – only they (and you) mark bills paid. Steps: supervisor adds → manager checks &amp; approves → you approve → accountant pays and settles. The second EZ Management account’s entries come straight to you; your own go straight to the accountant.</p>' +
       (uids.length ? uids.map(function (u) { var p = (cf.pay || []).indexOf(u) >= 0; return '<div class="cm-acc"><span>👤 ' + e(names[u] || userName(u) || u) + '</span><span class="row" style="gap:6px"><button class="btn small' + (p ? " good" : "") + '" data-au="accpay" data-v="' + e(u) + '">' + (p ? "✓ 💵 Pays and settles" : "💵 Pays and settles") + '</button><button class="btn small bad" data-au="accdel" data-v="' + e(u) + '">Remove</button></span></div>'; }).join("") : '<p class="sub">Only you for now.</p>') +
       '<button class="btn small primary" data-au="accadd" style="margin-top:10px">+ Allow a person</button></div>' +
       ((cf.log || []).length ? '<details class="card au-log"><summary>🗂 Record (' + cf.log.length + ")</summary>" + cf.log.slice().reverse().map(function (r) { return "<div><b>" + e(A.fmtDate(A.dateOf(r.at))) + "</b> · " + e(r.by || "") + " – " + e(r.text || "") + "</div>"; }).join("") + "</details>" : "");
@@ -652,8 +672,8 @@
     var cos = U.list.filter(function (x) { return (x.ym || "").indexOf(period) === 0; });
     var extra = [
       ["Entries without a warehouse", rows.filter(function (r) { return !r.wh; }), true],
-      ["Company expenses waiting for a manager check", cos.filter(function (x) { return x.status === "submitted"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true],
-      ["Company expenses waiting for EZ Management approval", cos.filter(function (x) { return x.status === "checked"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true],
+      ["Company expenses waiting for a manager check", cos.filter(function (x) { return x.status === "submitted" && !emOf(x); }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true],
+      ["Company expenses waiting for EZ Management approval", cos.filter(function (x) { return x.status === "checked" || (x.status === "submitted" && emOf(x)); }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true],
       ["Company expenses returned (to fix)", cos.filter(function (x) { return x.status === "returned"; }).map(function (x) { return { ref: x.no, amount: num(x.amount) }; }), true]
     ];
     var pcAll = !!(window.EZPetty && window.EZPetty.all && window.EZPetty.all());

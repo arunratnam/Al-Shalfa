@@ -129,7 +129,7 @@
   function balOf(j) { return r3(num(j.total) - paidOf(j)); }
   function live2(j) { return j.status !== "rejected"; }
   function owed(j) { return ["approved", "part", "checked", "submitted"].indexOf(j.status) >= 0 ? Math.max(0, balOf(j)) : 0; }
-  function stChip(j) { var s = ST[j.status] || [j.status, ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
+  function stChip(j) { var s = j.status === "submitted" && emOf(j) ? ["⏳ Waiting for EZ Management", "warn"] : ST[j.status] || [j.status, ""]; return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>"; }
   function kindName(j) { return j.kind === "labour" ? "👷 Outside labour" : "🏗️ Contractor job"; }
   function tradesOf(j) { var t = []; (j.lines || []).forEach(function (l) { if (l.trade && t.indexOf(l.trade) < 0) t.push(l.trade); }); return t; }
   // 8.9.163 day by day (optional) on a work line: days [{date, workers, from, to, qty (hours / days of each worker), rate (empty = the line's rate), amount, note}]
@@ -157,11 +157,27 @@
   function userName(uid) { var u = (A.st.users || []).filter(function (x) { return x.uid === uid; })[0]; return u ? u.name || "" : ""; }
 
   /* ---------- who does what ---------- */
+  // 8.9.213 (owner): no manager check for EZ Management's own jobs (em); the main account's own are approved at once, see audit.js
+  function emUids() { return A.ownerUids ? A.ownerUids() : []; }
+  function isEm() { return isMain() || emUids().indexOf(me().uid) >= 0; }
+  function emOf(j) { return !!j && (j.em === true || (isMain() && emUids().indexOf(j.byUid) >= 0)); }
+  /** new or sent again: tell whoever is next */
+  function sent(j) {
+    var body = (j.no || "") + " · " + j.partyName + " · " + j.title + " · " + kd3(j.total) + " KD · by " + (me().name || ""), what = j.kind === "labour" ? "Outside labour" : "Contractor job";
+    if (isMain() && j.byUid === me().uid) {
+      var t = Date.now();
+      return db().collection("lbjobs").doc(j.id).update({ status: paidOf(j) > 0 ? "part" : "approved", note: "", approvedBy: me().name || "", approvedByUid: me().uid, approvedAt: t, updatedAt: t,
+        history: (j.history || []).concat([hist("approved", "EZ Management’s own entry – no approval needed")]) })
+        .then(function () { pingTo(info().pay.filter(function (u) { return u !== me().uid; }), "💵 To pay: " + (j.no || "") + " " + j.partyName, body, j.id); }).catch(function () {}).then(function () { return j.id; });
+    }
+    pingTo(j.em ? mainTo() : ["_managers"].concat(mainTo()), "👷 " + what + (j.em ? " to approve" : " to check"), body, j.id);
+    return Promise.resolve(j.id);
+  }
   function myStep(j) {
     var mine = j.byUid === me().uid;
     if (j.status === "returned" && mine) return "fix";
     if ((j.status === "submitted" || j.status === "checked") && isMain()) return "approve";
-    if (j.status === "submitted" && mgr() && !mine) return "check";
+    if (j.status === "submitted" && !emOf(j) && mgr() && !mine) return "check";
     if ((j.status === "approved" || j.status === "part") && payer()) return "pay";
     return "";
   }
@@ -394,7 +410,7 @@
       '<div class="card stack"><label><b>📷 Photos – the work, bill / invoice, timesheet (at least one photo here or of the quotation)</b></label><div class="au-phs" data-lbph="work"></div>' +
       '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn small">📷 Take photo<input type="file" accept="image/*" capture="environment" data-lbpick="work" hidden></label><label class="btn small">🖼 Choose<input type="file" accept="image/*" multiple data-lbpick="work" hidden></label></div></div>' +
       '<div id="lb-msg" class="banner bad" hidden></div>' +
-      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/lb/j/" + e(id) : "#/lb") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : "Send for approval") + "</button></div></form>";
+      '<div class="sticky-actions"><a class="btn" href="' + (id ? "#/lb/j/" + e(id) : "#/lb") + '">Cancel</a><button class="btn primary" type="submit">' + (id ? "Save" : isMain() ? "Save – send to accountant" : "Send for approval") + "</button></div></form>";
   }
   function readLines(f) {
     return Array.prototype.map.call(f.querySelectorAll(".lbw-line"), function (r) {
@@ -517,26 +533,25 @@
         quote: quote, quotePhotoIds: qIds, photoIds: wIds, updatedAt: now };
       if (old) {
         data.status = isMain() ? old.status : "submitted";
-        if (!isMain()) data.status = "submitted";
+        if (old.byUid === me().uid && isEm()) data.em = true;
         data.history = (old.history || []).concat([hist(old.status === "returned" ? "fixed and sent again" : "changed", "")]);
         return db().collection("lbjobs").doc(id).update(data).then(function () {
-          if (data.status === "submitted" && old.status === "returned") pingTo(["_managers"], "👷 Outside labour sent again: " + (old.no || ""), data.partyName + " · " + kd3(total) + " KD", id);
-          return id;
+          return old.status === "returned" && old.byUid === me().uid ? sent(Object.assign({}, old, data, { id: id })) : id;
         });
       }
       var ref = db().collection("lbjobs").doc(), y = v.date.slice(0, 4);
       Object.assign(data, { status: "submitted", payments: [], paidTotal: 0, byUid: me().uid, byName: me().name || "", at: now, history: [hist("added", "")] });
+      if (isEm()) data.em = true;
       return A.S.nextNo("expcounters", "lb-" + y, "LB", y, ref, data).then(function (no) {
-        pingTo(["_managers"].concat(mainTo()), "👷 " + (data.kind === "labour" ? "Outside labour" : "Contractor job") + " to check", no + " · " + data.partyName + " · " + data.title + " · " + kd3(total) + " KD · by " + (me().name || ""), ref.id);
-        return ref.id;
+        return sent(Object.assign({}, data, { id: ref.id, no: no }));
       });
     }).then(function (jid) { L.ph = { quote: [], work: [] }; L.formId = null; A.toast("Saved"); location.hash = "#/lb/j/" + jid; })
-      .catch(function (er) { btn.disabled = false; btn.textContent = id ? "Save" : "Send for approval"; fail(errText(er)); });
+      .catch(function (er) { btn.disabled = false; btn.textContent = id ? "Save" : isMain() ? "Save – send to accountant" : "Send for approval"; fail(errText(er)); });
   }
 
   /* ---------- job page ---------- */
   function steps(j) {
-    var s = [["Added", j.byName, j.at], ["Checked by manager", j.checkedBy, j.checkedAt], ["Approved by EZ Management", j.approvedBy, j.approvedAt]];
+    var s = [["Added", j.byName, j.at], [emOf(j) ? "Manager check (not needed – EZ Management)" : "Checked by manager", j.checkedBy, j.checkedAt], ["Approved by EZ Management", j.approvedBy, j.approvedAt]];
     (j.payments || []).forEach(function (p) { s.push(["💵 " + (PTYPE[p.type] || "Payment") + " " + kd3(p.amount) + " KD", p.by, p.at]); });
     if (j.status !== "paid") s.push([j.status === "rejected" ? "❌ Rejected" : j.status === "returned" ? "↩ Returned to fix" : "Paid in full", "", 0]);
     return '<div class="card au-steps">' + s.map(function (r, i) { return '<div class="au-st' + (r[2] ? " on" : "") + '"><i>' + (r[2] ? "✓" : i + 1) + "</i><div><b>" + e(r[0]) + "</b><span>" + (r[2] ? e(r[1] || "") + " · " + e(A.fmtDate(A.dateOf(r[2]))) : "") + "</span></div></div>"; }).join("") + "</div>";
@@ -569,7 +584,7 @@
     if (st === "check" || st === "approve") b.push('<button class="btn" data-lb="act" data-a="return">↩ Return to fix</button><button class="btn bad" data-lb="act" data-a="reject">❌ Reject</button>');
     if (canEdit(j)) b.push('<a class="btn" href="#/lb/edit/' + e(j.id) + '">✏️ ' + (j.status === "returned" ? "Fix and send again" : "Edit") + "</a>");
     if ((j.status === "approved" || j.status === "part") && !payer()) b.push('<span class="sub">💵 Waiting for the accountant to pay' + (info().pay.length ? " (" + e(info().pay.map(function (u) { return info().names[u] || userName(u); }).join(", ")) + ")" : "") + "</span>");
-    if (j.status === "submitted" && !st) b.push('<span class="sub">⏳ Waiting for a manager to check</span>');
+    if (j.status === "submitted" && !st) b.push('<span class="sub">⏳ Waiting for ' + (emOf(j) ? "EZ Management to approve" : "a manager to check") + '</span>');
     if (j.status === "checked" && !st) b.push('<span class="sub">⏳ Waiting for EZ Management to approve</span>');
     h += '<div class="row lb-acts" data-id="' + e(j.id) + '" style="gap:8px;flex-wrap:wrap;margin:10px 0">' + b.join("") + "</div>";
     h += '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 12px"><button class="btn" data-lb="jpdf" data-v="' + e(j.id) + '">⬇ PDF report</button>' + (A.canShare && A.canShare() ? '<button class="btn" data-lb="jpdf" data-share="1" data-v="' + e(j.id) + '">↗ Share PDF</button>' : "") + "</div>";
@@ -699,7 +714,7 @@
       rows: (j.payments || []).map(function (q) { return [sd(q.date), PTYPE[q.type] || "", q.method || "", q.ref || "", q.rcvName || "", q.by || "", kd3(q.amount)]; })
         .concat((j.payments || []).length ? [["", "TOTAL PAID", "", "", "", "", kd3(p)], ["", "STILL TO PAY", "", "", "", "", kd3(Math.max(0, balOf(j)))]] : []), boldLast: true, empty: "No payments yet." });
     secs.push({ title: "APPROVALS", cols: [["Step", 70, "left"], ["By", 60, "left"], ["Date", 50, "left"]],
-      rows: [["Added", j.byName || "", j.at ? A.fmtDate(A.dateOf(j.at)) : ""], ["Checked by manager", j.checkedBy || "", j.checkedAt ? A.fmtDate(A.dateOf(j.checkedAt)) : ""], ["Approved by EZ Management", j.approvedBy || "", j.approvedAt ? A.fmtDate(A.dateOf(j.approvedAt)) : ""]] });
+      rows: [["Added", j.byName || "", j.at ? A.fmtDate(A.dateOf(j.at)) : ""], [emOf(j) ? "Manager check (not needed)" : "Checked by manager", j.checkedBy || "", j.checkedAt ? A.fmtDate(A.dateOf(j.checkedAt)) : ""], ["Approved by EZ Management", j.approvedBy || "", j.approvedAt ? A.fmtDate(A.dateOf(j.approvedAt)) : ""]] });
     return { title: j.kind === "labour" ? "OUTSIDE LABOUR – JOB REPORT" : "CONTRACTOR JOB REPORT", period: (j.no || "") + " · " + sd(j.date), sub: (j.partyName || "") + " · " + (j.whName || ""),
       kpis: kp, sections: secs, by: j.byName || "", foot: j.kind === "labour" ? "Outside labour job" : "Contractor job", photoTitle: "PHOTOS – " + (j.no || "") };
   }

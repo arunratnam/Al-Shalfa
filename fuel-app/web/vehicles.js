@@ -22,7 +22,7 @@
   var CATS = [PANTRY, "Meals / dinner", "Taxi / transport", "Water / drinks", "Office supplies", "Cleaning supplies", "Garbage / waste removal", "Internet", "Mobile recharge", "Fuel card",
     SVC_CAT, "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash", "Tolls / parking", "Small purchase", "Other"];
   var VEH_CATS = [SVC_CAT, "Vehicle emergency repair", "Tyre puncture / tyre", "Battery", "Vehicle wash"];
-  var STATUS = { submitted: ["Waiting", "warn"], verified: ["Verified", "info"], approved: ["Approved, to pay", "good"], paid: ["Paid", "good"],
+  var STATUS = { submitted: ["Waiting", "warn"], verified: ["Checked by supervisor", "info"], approved: ["Approved, to pay", "good"], paid: ["Paid", "good"],
     returned: ["Returned", "bad"], rejected: ["Rejected", "bad"] };
 
   function e(s) { return A.esc(s); }
@@ -44,7 +44,7 @@
   function myVehicle() { var u = user(); return V.vehicles.filter(function (v) { return v.active !== false && v.assignedUid === u.uid; })[0] || null; }
   function vLabel(v) { return v ? v.plate + (v.model ? " · " + v.model : "") : ""; }
   function badge(x) {
-    var s = x.status === "paid" ? (x.receivedAt ? ["Paid ✓ received", "good"] : ["Paid, to confirm", "warn"]) : STATUS[x.status] || [x.status, "muted"];
+    var s = (x.status === "submitted" || x.status === "verified") && emOf(x) ? ["Waiting for EZ Management", "warn"] : x.status === "mgrok" ? ["Manager approved, waiting for EZ Management", "warn"] : x.status === "paid" ? (x.receivedAt ? ["Paid ✓ received", "good"] : ["Paid, to confirm", "warn"]) : STATUS[x.status] || [x.status, "muted"];
     return '<span class="status ' + s[1] + '">' + e(s[0]) + "</span>";
   }
   var METHODS = ["Cash", "Link paid", "WAMD transfer"];
@@ -441,12 +441,68 @@
 
   // ------------------------------------------------------------------ expenses
 
+  // 8.9.213 (owner): EZ Management's own-money expenses (em) need no supervisor / manager step: the second account's go straight to the main one,
+  // the main account's own are approved at once; the accountant (or a manager / admin) pays them – never the person himself
+  function isMainEm() { return !!(A.isMainOwner && A.isMainOwner()); }
+  function emUids() { return A.ownerUids ? A.ownerUids() : []; }
+  function isEm() { return isMainEm() || emUids().indexOf(user().uid) >= 0; }
+  function emOf(x) { return !!x && (x.em === true || (isMainEm() && emUids().indexOf(x.ownerUid) >= 0)); }
+  function auInfo() { return window.EZAudit && window.EZAudit.info ? window.EZAudit.info() : { payer: false, pay: [] }; }
+  function sentExp(x) {
+    var body = x.category + " · KD " + Number(x.amount).toFixed(3), u = user();
+    var m = auInfo().main || emUids()[0] || "", r = role();
+    if (!x.em && r !== "manager" && r !== "admin") {
+      var to = r === "supervisor" ? ["_managers"] : supsOf(x).length ? supsOf(x) : ["_office"];
+      if (A.ping) A.ping(to, { title: "Expense to " + (r === "supervisor" ? "approve" : "check") + ": " + u.name, body: body, href: "#/exp/x/" + x.id });
+      return Promise.resolve("Sent for approval");
+    }
+    if (!isMainEm()) {
+      if (A.ping && m && m !== u.uid) A.ping([m], { title: "Expense to approve: " + u.name, body: body, href: "#/exp/x/" + x.id });
+      return Promise.resolve("Sent for approval");
+    }
+    return db().collection("expenses").doc(x.id).update({ status: "approved", approvedBy: u.name || "", approvedByUid: u.uid, approvedAt: now(), updatedAt: now(),
+      history: (x.history || []).concat([{ what: "Approved", by: u.name || "", at: now(), note: "EZ Management’s own expense – no approval needed" }]) }).then(function () {
+      var p = auInfo().pay.filter(function (v) { return v !== u.uid; });
+      if (A.ping) A.ping(p.length ? p : ["_managers"], { title: "💵 Expense to pay: " + u.name, body: body, href: "#/exp/x/" + x.id });
+      return "Saved – sent to the accountant";
+    }).catch(function () { return "Saved, but not approved by itself: the new Firebase rules are not published yet"; });
+  }
+  /** an accountant who is not a supervisor or above: once EZ Management's list is known, load every expense (to pay them) */
+  function expsForPayer() {
+    if (V.payAll || isOffice() || !auInfo().ok) return;
+    V.payAll = db().collection("expenses").onSnapshot(function (s) { V.exps = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).map(xname); A.refresh(); }, function () { V.payAll = null; });
+  }
   function toAct(x) {
     var me = user().uid;
     if (x.ownerUid === me) return false;
-    if (role() === "supervisor") return x.status === "submitted";
-    if (canApprove()) return x.status === "submitted" || x.status === "verified" || x.status === "approved";
-    return false;
+    if (x.status === "approved") return auInfo().payer;
+    if (x.status === "mgrok") return isMainEm();
+    if (x.status !== "submitted" && x.status !== "verified") return false;
+    if (emOf(x)) return isMainEm();
+    var r = byRole(x);
+    if (isMainEm()) return r === "manager" || r === "admin";
+    if (role() === "supervisor") return x.status === "submitted" && r !== "supervisor" && mySup(x);
+    return canApprove() && (x.status === "verified" || r === "supervisor" || r === "manager" || r === "admin");
+  }
+  /** staff expenses: supervisor of that warehouse checks → manager approves (mgrok) → the main EZ Management account confirms (approved) → the accountant pays */
+  function supsOf(x) { return ((V.csup || {})[x.wh] || []).filter(function (u) { return u !== x.ownerUid; }); }
+  function mySup(x) { var l = supsOf(x); return !l.length || l.indexOf(user().uid) >= 0; }
+  function byRole(x) { return ((A.userById && A.userById(x.ownerUid)) || {}).role || ""; }
+  function btnsFor(x) {
+    if (x.ownerUid === user().uid) return [];
+    var wait = x.status === "submitted" || x.status === "verified", ret = [["return", "Return", ""], ["reject", "Reject", "bad"]];
+    if (x.status === "approved") return auInfo().payer ? [["pay", "Mark as paid", "primary"]].concat(isMainEm() ? [ret[0]] : []) : [];
+    if (isMainEm()) return wait || x.status === "mgrok" ? [["approve", "✅ Confirm – send to accountant", "primary"]].concat(ret) : [];
+    if (!wait || emOf(x)) return [];
+    if (role() === "supervisor") return x.status === "submitted" && mySup(x) ? [["verify", "✔ Checked", "primary"], ret[0]] : [];
+    return canApprove() ? [["mgr", "✔ Approve – send to EZ Management", "primary"]].concat(ret) : [];
+  }
+  function waitText(x) {
+    if (x.status === "approved") return "💵 Waiting for the accountant to pay" + (auInfo().pay.length ? "" : isMainEm() ? ". Nobody is ticked yet: Expenses → Company expenses → 🔒 Access → 💵 Pays and settles" : "") + ".";
+    if (x.status === "mgrok" || emOf(x)) return "⏳ Waiting for EZ Management to confirm.";
+    if (x.status === "verified" || ["supervisor", "manager", "admin"].indexOf(byRole(x)) >= 0) return "⏳ Waiting for a manager to approve.";
+    var nm = supsOf(x).map(function (u) { return (A.userById(u) || {}).name || ""; }).filter(Boolean).join(", ");
+    return "⏳ Waiting for the warehouse supervisor to check" + (nm ? " (" + nm + ")" : "") + ".";
   }
   /** 8.9.190 (owner: "two Expenses tiles, confusing – where do I add?"): one tile; "+ Add expense" asks who paid and opens the right form */
   function addOpts() {
@@ -470,6 +526,7 @@
   }
   /** what waits for me in every part of Expenses (the tile's number) */
   function allTodo() {
+    expsForPayer();
     var n = V.exps.filter(toAct).length;
     ["EZAudit", "EZPetty", "EZLabour"].forEach(function (k) { try { if (window[k] && window[k].todo) n += Number(window[k].todo()) || 0; } catch (x) {} });
     return n;
@@ -503,7 +560,9 @@
       var list = V.tab === "todo" ? todo : V.tab === "mine" ? mine : inMonth;
       return h + expList(list, V.tab === "todo" ? "Nothing waiting for you" : "No expenses");
     }
-    var waiting = mine.filter(function (x) { return ["submitted", "verified", "approved"].indexOf(x.status) >= 0; });
+    var waiting = mine.filter(function (x) { return ["submitted", "verified", "mgrok", "approved"].indexOf(x.status) >= 0; });
+    var pays = auInfo().payer ? V.exps.filter(toAct) : [];
+    if (pays.length) h += '<div class="section-title"><h2>💵 To pay</h2></div>' + expList(pays, "") + '<div class="section-title"><h2>My expenses</h2></div>';
     h += '<div class="kpis">' + A.kpi("Waiting", kd(A.sum(waiting, function (x) { return Number(x.amount) || 0; })), "KD", A.plural(waiting.length, "expense")) +
       A.kpi("Paid this month", kd(A.sum(mine.filter(function (x) { return x.status === "paid" && A.monthOf(A.dateOf(x.paidAt || 0)) === A.monthOf(A.today()); }), function (x) { return Number(x.paidAmount || x.amount) || 0; })), "KD", "") + "</div>";
     return h + expList(mine, "No expenses yet");
@@ -619,7 +678,7 @@
   function expList(list, empty) {
     list = list.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0); });
     return list.length ? '<div class="card flush list">' + list.map(function (x) {
-      return '<a class="item" href="#/exp/x/' + e(x.id) + '"><div class="main"><b>' + e(x.category) + (isOffice() && x.ownerUid !== user().uid ? " · " + e(x.ownerName) : "") + "</b><span>" +
+      return '<a class="item" href="#/exp/x/' + e(x.id) + '"><div class="main"><b>' + e(x.category) + (x.ownerUid !== user().uid ? " · " + e(x.ownerName) : "") + "</b><span>" +
         e([x.no, A.fmtDate(x.date), x.plate].filter(Boolean).join(" · ")) + "</span></div>" +
         '<div class="side"><span class="amt">' + kd(x.amount) + " KD</span>" + badge(x) + "</div></a>";
     }).join("") + "</div>" : '<div class="card empty"><b>' + (V.loaded ? empty : "Loading…") + "</b></div>";
@@ -729,13 +788,13 @@
   function viewExp(id) {
     var x = findX(id);
     if (!x) return back("#/exp", "Expenses") + '<div class="card empty"><b>' + (V.loaded ? "Expense not found" : "Loading…") + "</b></div>";
-    var own = x.ownerUid === user().uid, act = toAct(x);
+    var own = x.ownerUid === user().uid, btns = btnsFor(x), act = btns.length > 0;
     var h = back("#/exp", "Expenses") + '<div class="spread"><h1>' + e(x.no || "Expense") + "</h1>" + badge(x) + "</div>" +
       '<p class="sub">' + e(x.category) + " · " + e(A.fmtDate(x.date)) + "</p>" +
       (x.status === "returned" && x.remarks ? '<div class="banner warn">Returned: ' + e(x.remarks) + "</div>" : "") +
       (x.status === "rejected" && x.remarks ? '<div class="banner bad">Rejected: ' + e(x.remarks) + "</div>" : "") +
       '<div class="card"><div class="kv">' + kv("Paid by", x.ownerName) + kv("Amount", kd(x.amount) + " KD") + kv("Vehicle", x.plate) + kv("Odometer", x.odometer ? Number(x.odometer).toLocaleString() + " km" : "") +
-      kv("Where", x.place) + kv("Verified by", x.verifiedBy) + kv("Approved by", x.approvedBy) + kv("Paid", x.paidAt ? kd(x.paidAmount || x.amount) + " KD · " + A.fmtDate(A.dateOf(x.paidAt)) : "") + (x.paidAt ? kv("Payment", (x.paidMethod || "—") + (x.paidRef ? " · " + x.paidRef : "")) : "") + "</div>" +
+      kv("Where", x.place) + kv("Checked by", x.verifiedBy) + kv("Approved by", x.mgrBy || x.approvedBy) + (x.mgrBy ? kv("Confirmed by", x.approvedBy) : "") + kv("Paid", x.paidAt ? kd(x.paidAmount || x.amount) + " KD · " + A.fmtDate(A.dateOf(x.paidAt)) : "") + (x.paidAt ? kv("Payment", (x.paidMethod || "—") + (x.paidRef ? " · " + x.paidRef : "")) : "") + "</div>" +
       (x.desc ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.desc) + "</p>" : "") + "</div>" +
       receiptPart(x, own) +
       '<div class="section-title"><h2>Receipts</h2></div><div class="card">' + viewPhotos(x.photoIds) + "</div>" +
@@ -745,14 +804,10 @@
     if (act) {
       var tw = x.maintId ? null : V.maint.filter(function (m) { return !m.payerUid && sameCost(m, x); })[0];
       if (tw) h += '<div class="banner warn" style="margin-top:14px">⚠ The same amount is already on this vehicle as an office record (' + e(tw.kind) + ", " + e(A.fmtDate(tw.date)) + '). If it is the same payment, <a class="link" href="#/veh/m/edit/' + e(tw.id) + '">open the record</a> and remove the cost there, so it is not counted twice.</div>';
-      var btns = [];
-      if (x.status === "submitted" && role() === "supervisor") btns = [["verify", "Verify", "primary"], ["return", "Return", ""]];
-      else if ((x.status === "submitted" || x.status === "verified") && canApprove()) btns = [["approve", "Approve", "primary"], ["return", "Return", ""], ["reject", "Reject", "bad"]];
-      else if (x.status === "approved" && canApprove()) btns = [["pay", "Mark as paid", "primary"]];
-      h += '<div class="section-title"><h2>Your decision</h2></div><div class="card stack"><p class="sub" style="margin:0">Check the receipt photos match the amount and date before deciding.</p><div class="btn-row">' +
+      h += '<div class="section-title"><h2>Your decision</h2></div><div class="card stack"><p class="sub" style="margin:0">Check the receipt photos match the amount and date before deciding.' + (toAct(x) ? "" : " " + e(waitText(x))) + '</p><div class="btn-row">' +
         btns.map(function (b) { return '<button class="btn ' + b[2] + '" data-va="decide" data-d="' + b[0] + '" data-id="' + e(x.id) + '">' + b[1] + "</button>"; }).join("") + "</div></div>";
-    } else if (own && isOffice() && ["submitted", "verified", "approved"].indexOf(x.status) >= 0) {
-      h += '<p class="sub">This is your own expense, so someone else must approve it.</p>';
+    } else if (["submitted", "verified", "mgrok", "approved"].indexOf(x.status) >= 0) {
+      h += '<p class="sub">' + e(waitText(x)) + "</p>";
     }
     if ((own && ["submitted", "returned"].indexOf(x.status) >= 0) || A.isAdmin()) h += '<button class="btn bad block" style="margin-top:14px" data-va="exp-del" data-id="' + e(x.id) + '">Delete expense</button>';
     if ((x.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + x.history.map(function (hh) {
@@ -848,20 +903,21 @@
         var x = findX(id);
         data.status = "submitted";
         data.history = (x.history || []).concat([{ what: x.status === "returned" ? "Sent again" : "Changed", by: u.name, at: now() }]);
-        return db().collection("expenses").doc(id).update(A.S.clean(data)).then(function () { return id; });
+        if (isEm()) data.em = true;
+        return db().collection("expenses").doc(id).update(A.S.clean(data)).then(function () { return Object.assign({}, x, data, { id: id }); });
       }
       var ref = db().collection("expenses").doc();
       Object.assign(data, { ownerUid: u.uid, ownerName: u.name, employeeId: u.employeeId || "", maintId: f.getAttribute("data-mid") || "", status: "submitted", createdAt: now(), history: [{ what: "Sent for approval", by: u.name, at: now() }] });
-      return A.S.nextNo("expcounters", v.date.slice(0, 4), "EXP", v.date.slice(0, 4), ref, data).then(function () { return ref.id; });
-    }).then(function (xid) {
-      if (A.ping) A.ping(["_office"], { title: "Expense to verify: " + u.name, body: v.category + " · KD " + Number(v.amount).toFixed(3), href: "#/exp/x/" + xid });
-      A.toast("Sent for approval"); V.ph = []; location.hash = "#/exp/x/" + xid;
+      if (isEm()) data.em = true;
+      return A.S.nextNo("expcounters", v.date.slice(0, 4), "EXP", v.date.slice(0, 4), ref, data).then(function () { return Object.assign({}, data, { id: ref.id }); });
+    }).then(function (y) {
+      return sentExp(y).then(function (msg) { A.toast(msg); V.ph = []; location.hash = "#/exp/x/" + y.id; });
     })
       .catch(function (x) { btn.disabled = false; btn.textContent = id ? "Save and send again" : "Send for approval"; fail(A.S.friendly(x).message || x.message); });
   }
 
   function decide(x, d) {
-    var u = user(), labels = { verify: "Verified", approve: "Approved", "return": "Returned", reject: "Rejected", pay: "Marked paid" };
+    var u = user(), labels = { verify: "Checked", mgr: "Approved by manager", approve: "Confirmed", "return": "Returned", reject: "Rejected", pay: "Marked paid" };
     var needNote = d === "return" || d === "reject", isPay = d === "pay";
     A.sheet('<h2 style="margin:0 0 10px">' + e(labels[d]) + " · " + e(x.no) + "</h2>" +
       (isPay ? '<div class="field"><label>How was it paid?</label><div class="chips" id="pay-how">' + METHODS.map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-v="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" +
@@ -876,6 +932,7 @@
         if (needNote && !note) { var m = box.querySelector("#d-msg"); m.hidden = false; m.textContent = "Please write the reason."; return; }
         var upd = { updatedAt: now(), history: (x.history || []).concat([{ what: labels[d], by: u.name, at: now(), note: note }]) };
         if (d === "verify") Object.assign(upd, { status: "verified", verifiedBy: u.name, verifiedByUid: u.uid, verifiedAt: now() });
+        if (d === "mgr") Object.assign(upd, { status: "mgrok", mgrBy: u.name, mgrByUid: u.uid, mgrAt: now() });
         if (d === "approve") Object.assign(upd, { status: "approved", approvedBy: u.name, approvedByUid: u.uid, approvedAt: now() });
         if (d === "return") Object.assign(upd, { status: "returned", remarks: note });
         if (d === "reject") Object.assign(upd, { status: "rejected", remarks: note });
@@ -887,6 +944,9 @@
           if (A.ping) {
             A.ping([x.ownerUid], isPay ? { title: "Expense " + (x.no || "") + " paid: KD " + kd(upd.paidAmount) + " by " + upd.paidMethod, body: "Please confirm with your signature that you received it.", href: "#/exp/x/" + x.id }
               : { title: "Expense " + (x.no || "") + ": " + labels[d].toLowerCase(), body: note, href: "#/exp/x/" + x.id });
+            var nb = { body: (x.no || "") + " · KD " + Number(x.amount || 0).toFixed(3), href: "#/exp/x/" + x.id }, pl = auInfo().pay.filter(function (v) { return v !== u.uid && v !== x.ownerUid; });
+            if (d === "mgr" && auInfo().main) A.ping([auInfo().main], Object.assign({ title: "Expense to confirm: " + (x.ownerName || "") }, nb));
+            if (d === "approve" && pl.length) A.ping(pl, Object.assign({ title: "💵 Expense to pay: " + (x.ownerName || "") }, nb));
             if (d === "verify") A.ping(["_managers"], { title: "Expense to approve: " + (x.ownerName || ""), body: (x.no || "") + " · KD " + Number(x.amount || 0).toFixed(3), href: "#/exp/x/" + x.id });
           }
           close(); A.toast(labels[d]);
@@ -1088,7 +1148,7 @@
       A = window.EZApp;
       if (!isOffice()) return null;
       var x = V.exps.filter(toAct).length, v = needAttention().length, a = [];
-      if (x) a.push({ n: x, text: "expense" + (x > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "verify" : "approve or pay"), href: "#/exp", tone: "warn", icon: "receipt" });
+      if (x) a.push({ n: x, text: "expense" + (x > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "check" : "approve or pay"), href: "#/exp", tone: "warn", icon: "receipt" });
       if (v) a.push({ n: v, text: "vehicle" + (v > 1 ? "s need" : " needs") + " service or papers", href: "#/veh", tone: "warn", icon: "car" });
       return { actions: a };
     },
@@ -1104,7 +1164,7 @@
         return viewVehicles();
       },
       exp: function (parts) {
-        A = window.EZApp;
+        A = window.EZApp; expsForPayer();
         if (parts[1] === "new") return viewExpForm(parts[2], null);
         if (parts[1] === "edit") return viewExpForm(null, parts[2]);
         if (parts[1] === "x") return viewExp(parts[2]);
@@ -1122,7 +1182,7 @@
       return t;
     },
     banners: function () {
-      A = window.EZApp;
+      A = window.EZApp; expsForPayer();
       var h = "", conf = V.exps.filter(function (x) { return x.ownerUid === user().uid && toConfirm(x); });
       if (conf.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(conf[0].id) + '">💵 You were paid ' + kd(conf[0].paidAmount || conf[0].amount) + " KD for " + e(conf[0].no) + ": confirm and sign →</a>";
       toClaim().slice(0, 3).forEach(function (m) { h += '<a class="banner warn banner-link" href="#/exp/new/r~' + e(m.id) + '">💵 You paid ' + kd(m.cost) + " KD for " + e(m.plate) + " (" + e(m.kind) + "): claim it back →</a>"; });
@@ -1132,6 +1192,8 @@
         // 8.6.16: vehicle service lives in the expiry slider only (no separate banner)
         if (todo.length) h += '<a class="banner info banner-link" href="#/exp">🧾 ' + A.plural(todo.length, "expense") + " waiting for you →</a>";
       } else {
+        var tp = V.exps.filter(toAct); // an accountant who is not office
+        if (tp.length) h += '<a class="banner info banner-link" href="#/exp">💵 ' + A.plural(tp.length, "expense") + " to pay →</a>";
         var ret = V.exps.filter(function (x) { return x.ownerUid === user().uid && x.status === "returned"; });
         if (ret.length) h += '<a class="banner warn banner-link" href="#/exp/x/' + e(ret[0].id) + '">🧾 Your expense ' + e(ret[0].no) + " was returned: please check →</a>";
         var mv = myVehicle(), al = mv ? alerts(mv, true) : []; // papers are in the expiry slider (expiry.js)
@@ -1151,7 +1213,7 @@
       A = window.EZApp;
       var todo = [], events = [], me = user().uid;
       var act = V.exps.filter(toAct).length;
-      if (act) todo.push({ n: act, text: "expense" + (act > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "verify" : "approve or pay"), href: "#/exp" });
+      if (act) todo.push({ n: act, text: "expense" + (act > 1 ? "s" : "") + " to " + (role() === "supervisor" ? "check" : "approve or pay"), href: "#/exp" });
       V.exps.filter(function (x) { return x.ownerUid === me && x.status === "returned"; }).forEach(function (x) { todo.push({ n: 1, text: "expense " + x.no + " was returned to you", href: "#/exp/x/" + x.id }); });
       V.exps.filter(function (x) { return x.ownerUid === me && toConfirm(x); }).forEach(function (x) { todo.push({ n: 1, text: "confirm you received the payment for " + x.no, href: "#/exp/x/" + x.id }); });
       toClaim().forEach(function (m) { todo.push({ n: 1, text: "claim back " + kd(m.cost) + " KD you paid for " + m.plate, href: "#/exp/new/r~" + m.id }); });
@@ -1194,6 +1256,8 @@
     subscribe: function (st, add) {
       A = window.EZApp;
       V.loaded = false; V.maintLoaded = false; V.expsLoaded = false;
+      if (V.payAll) { try { V.payAll(); } catch (x) {} V.payAll = null; }
+      V.csup = {}; add(db().collection("settings").doc("custcfg").onSnapshot(function (s) { V.csup = (s.exists && s.data().sup) || {}; A.refresh(); }, function () {})); // who handles each warehouse
       V.vehicles = []; V.maint = []; V.exps = [];
       var list = function (snap) { return snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); };
       var done = function () { V.loaded = true; A.refresh(); };
@@ -1203,7 +1267,7 @@
         add(db().collection("expenses").onSnapshot(function (s) { V.exps = list(s).map(xname); V.expsLoaded = true; done(); clearTimeout(V.svcT); V.svcT = setTimeout(syncSvc, 1500); }, function () { done(); }));
       } else {
         add(db().collection("vmaint").where("driverUid", "==", user().uid).onSnapshot(function (s) { V.maint = list(s); V.maintLoaded = true; done(); }, function () { done(); }));
-        add(db().collection("expenses").where("ownerUid", "==", user().uid).onSnapshot(function (s) { V.exps = list(s).map(xname); done(); }, function () { done(); }));
+        add(db().collection("expenses").where("ownerUid", "==", user().uid).onSnapshot(function (s) { if (V.payAll) return; V.exps = list(s).map(xname); done(); }, function () { done(); }));
       }
     }
   });
