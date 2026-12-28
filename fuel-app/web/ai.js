@@ -36,7 +36,7 @@
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   /** 8.9.166 (owner: "Auto only, remove the AI"): the work screens say only "Auto"; server messages lose the word too (App settings keep it) */
   function plain(x, o) {
-    if (o.op !== "item" && o.op !== "list" && o.op !== "vehcard" && o.op !== "incident" || !x.message) return x;
+    if (o.op !== "item" && o.op !== "list" && o.op !== "vehcard" && o.op !== "incident" && o.op !== "cbm" || !x.message) return x;
     x.message = x.message.replace(/^AI didn't answer/, "No answer").replace(/^AI couldn't/, "Couldn't").replace(/^AI is/, "Auto is").replace(/\bAI (?=key|account|limit)/g, "").replace(/\bAI\b/g, "Auto");
     return x;
   }
@@ -471,5 +471,14 @@
       return "The photo shows: " + r.shows + (r.reason ? "\nPossible reason: " + r.reason : "") + (r.unsafe.length ? "\nUnsafe: " + r.unsafe.join(", ") : "");
     });
   }
-  window.EZAI = { on: on, incident: incident, autoBox: autoBox, photo: photo, listBox: listBox, itemBox: itemBox, itemWire: itemWire, cardWire: cardWire, card: card };
+  // ------------------------------------------------------------------ 6. calculator: a guess of the sizes from a photo (8.9.216; only with a tap, never saved on a note)
+  function sizes(file) {
+    return A.compressImage(file, 1600, 900000).then(function (d) { return call({ op: "cbm", files: [d] }); }).catch(function (x) {
+      throw /Unknown request/.test(x.message) ? new Error("The server part is old – run EZ-server-update.bat once, then try again.") : x;
+    }).then(function (r) {
+      if (!r.goods.length) throw new Error("No goods seen. Take a clearer photo, or type the sizes.");
+      return r;
+    });
+  }
+  window.EZAI = { on: on, sizes: sizes, incident: incident, autoBox: autoBox, photo: photo, listBox: listBox, itemBox: itemBox, itemWire: itemWire, cardWire: cardWire, card: card };
 })();
