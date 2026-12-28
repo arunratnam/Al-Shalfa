@@ -182,7 +182,7 @@
       box.querySelector("#co-go").onclick = function () { run(this, op, { id: o.id }, ok, close); };
     });
   }
-  function releaseSheet(o) {
+  function releaseSheet(o, op, then) {
     var out = o.type === "out";
     A.sheet("<h2>" + (out ? "✍️ Release the goods" : "✍️ Driver signs") + '</h2><p class="sub">' + e(o.customerName) + " · " + e(o.moveNo) + '</p><div class="card flush list" style="margin-bottom:12px">' + ((C.moves[o.moveId] || {}).items || o.job || []).map(function (i) { return '<div class="item"><div class="grow">' + e(i.desc) + "</div><b>" + qs(i) + "</b></div>"; }).join("") + '</div><div class="stack">' +
       A.field("co-nm", out ? "Name of the person who takes the goods" : "Name of the driver", "text", o.person || "", 'maxlength="80"') + '<div class="grid2">' + A.field("co-ph", "Phone (optional)", "tel", o.phone || "", 'maxlength="30"') + A.field("co-idn", "Civil ID (optional)", "text", "", 'maxlength="30" inputmode="numeric"') + "</div>" + A.field("co-vh", "Vehicle number (optional)", "text", o.vehicle || "", 'maxlength="40"') +
@@ -192,7 +192,7 @@
       box.querySelector("#co-go").onclick = function () {
         var m = box.querySelector(".co-msg"), bad = !g("co-nm") ? "Write the name of the person." : pad.isEmpty() ? "The person must sign with the finger." : "";
         if (bad) { m.hidden = false; m.textContent = bad; return; }
-        run(this, "release", { id: o.id, name: g("co-nm"), phone: g("co-ph"), idNo: g("co-idn"), vehicle: g("co-vh"), sig: pad.toDataURL() }, "🏁 Finished", close);
+        run(this, op || "release", { id: o.id, name: g("co-nm"), phone: g("co-ph"), idNo: g("co-idn"), vehicle: g("co-vh"), sig: pad.toDataURL() }, !op ? "🏁 Finished" : out ? "🏁 Dispatched" : "🏁 Received", close).then(function (ok) { if (ok && then) then(); });
       };
     });
   }
@@ -202,7 +202,7 @@
   function viewWho() {
     if (!owner()) return '<div class="card empty"><b>Only EZ Management</b></div>';
     var l = (A.st.users || []).filter(function (u) { return u.active !== false && !u.pending && ["supervisor", "manager", "admin"].indexOf(u.role) >= 0; });
-    return back("#/co", "Customer orders") + "<h1>Who handles each warehouse</h1>" + '<p class="sub">A new customer order goes to the people you tap here, and the customer sees their name, phone and office email on the order (never the personal email, never EZ Management). Nobody chosen = every supervisor and above gets it. Managers and above can always help and give the final approval.</p>' + whs().map(function (w) {
+    return back("#/co", "Customer orders") + "<h1>Who handles each warehouse</h1>" + '<p class="sub">A new customer order and every new schedule order of that warehouse goes to the people you tap here. For customer orders the customer sees their name, phone and office email on the order (never the personal email, never EZ Management). Nobody chosen = every supervisor and above gets it. Managers and above can always help and give the final approval. Supervisors book only for their own warehouse.</p>' + whs().map(function (w) {
       var s = C.sup[w.id] || [];
       return '<div class="card" style="margin-bottom:12px"><b>🏢 ' + e(w.name) + '</b><div class="chips" style="margin-top:8px;flex-wrap:wrap">' + l.map(function (u) { var on = s.indexOf(u.uid) >= 0; return '<button type="button" class="chip' + (on ? " on" : "") + '" data-co="who" data-w="' + e(w.id) + '" data-u="' + e(u.uid) + '">' + (on ? "✓ " : "") + e(u.name) + "</button>"; }).join("") + "</div></div>";
     }).join("") + '<div class="section-title"><h2>Office email for customers</h2></div><p class="sub">Only this email is shown to customers. Empty = no email. Each supervisor can also type it in Profile.</p><div class="card stack">' + l.filter(function (u) { return u.role === "supervisor" || Object.keys(C.sup).some(function (w) { return C.sup[w].indexOf(u.uid) >= 0; }); }).map(function (u) {
@@ -324,7 +324,7 @@
     A = window.EZApp; b.disabled = true;
     A.S.callFn("custdesk", { op: "file", id: b.getAttribute("data-id"), fid: b.getAttribute("data-cofile") }).then(function (r) { b.disabled = false; A.openData(r.data, r.name); }, function (x) { b.disabled = false; A.toast(x.message); });
   });
-  window.EZCustOrders = { booked: booked, dt: dt, files: files, lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
+  window.EZCustOrders = { handles: handles, mineSup: mineSup, supIds: function (w) { return C.sup[w] || []; }, ui: { reason: reasonSheet, ask: askSheet, release: releaseSheet }, booked: booked, dt: dt, files: files, lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
@@ -346,8 +346,9 @@
     banners: function () {
       A = window.EZApp;
       var l = C.list.filter(todo);
-      if (!l.length) return "";
-      return '<div class="card co-ban"><div class="spread"><b>🛒 Customer orders – waiting for you</b><a href="#/co">See all</a></div>' + l.slice(0, 4).map(function (o) { return '<a href="#/co/o/' + e(o.id) + '"><span><b>' + e(o.customerName) + "</b><small>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.whName) + " · " + e(dt(o)) + "</small></span>" + chip(o) + "</a>"; }).join("") + (l.length > 4 ? "<p>+ " + (l.length - 4) + " more</p>" : "") + "</div>";
+      var sw = window.EZSched && EZSched.waitCard ? EZSched.waitCard() : ""; // 8.9.219 our own schedule jobs waiting for me
+      if (!l.length) return sw;
+      return sw + '<div class="card co-ban"><div class="spread"><b>🛒 Customer orders – waiting for you</b><a href="#/co">See all</a></div>' + l.slice(0, 4).map(function (o) { return '<a href="#/co/o/' + e(o.id) + '"><span><b>' + e(o.customerName) + "</b><small>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.whName) + " · " + e(dt(o)) + "</small></span>" + chip(o) + "</a>"; }).join("") + (l.length > 4 ? "<p>+ " + (l.length - 4) + " more</p>" : "") + "</div>";
     },
     notify: function () { A = window.EZApp; var n = C.list.filter(todo).length; return { todo: n ? [{ n: n, text: n > 1 ? "customer orders waiting for you" : "customer order waiting for you", href: "#/co" }] : [], events: [] }; },
     subscribe: function (st, add) {

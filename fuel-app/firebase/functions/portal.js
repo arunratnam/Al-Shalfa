@@ -271,7 +271,7 @@ async function booked(get, wh, date, but) {
     seen[o.id] = 1;
     if ((o.planDate || o.date) === date) out.push({ at: minOf(o.planDate ? o.planTime : o.time), who: o.customerName + " " + o.no });
   });
-  list(s).forEach((o) => { if (!o.custOrderId && o.warehouse === wh && (o.type === "in" || o.type === "out") && o.status !== "done" && o.status !== "cancelled") out.push({ at: minOf(o.time), who: (o.customerName || "") + " " + (o.no || "") }); });
+  list(s).forEach((o) => { if (!o.custOrderId && o.id !== but && o.warehouse === wh && (o.type === "in" || o.type === "out") && o.status !== "done" && o.status !== "cancelled") out.push({ at: minOf(o.time), who: (o.customerName || "") + " " + (o.no || "") }); });
   return out.filter((x) => x.at >= 0).sort((x, y) => x.at - y.at);
 }
 const hit = (l, m) => l.filter((x) => Math.abs(x.at - m) < SLOT)[0];
@@ -513,6 +513,153 @@ async function step(me, d) {
   return { ok: true };
 }
 
+// ------------------------------------------------------------------ 8.9.219 our own schedule orders follow the same steps
+
+/*
+ * schedorders/{id}.flow (goods IN / OUT booked in the app; site visits and customer orders have none):
+ * new → the supervisor of that warehouse gives the team (assigned) → the team makes the goods note (picked) → cross-check (checked)
+ * → final approval by a manager or above (approved) → signature on the phone (released). "fix" = sent back to the team.
+ * Only this function and coSched change flow, team and the check / approval fields (rules keep them closed for the app).
+ */
+async function schedStep(me, d) {
+  const op = d.op.slice(2);
+  if (op === "ping") return { ok: true, sched: true };
+  const ref = db().collection("schedorders").doc(txt(d.id, 60) || "x"), s0 = await ref.get();
+  if (!s0.exists || !s0.data().flow) stop("Schedule order not found.", "not-found");
+  const wh0 = s0.data().warehouse, handle = await mayHandle(me, wh0), now = Date.now(), whN = ((await warehouses()).filter((w) => w.id === wh0)[0] || {}).name || wh0;
+  const link = "#/sched/o/" + ref.id;
+  let after = null, soft = "";
+  await db().runTransaction(async (tx) => {
+    after = null; soft = "";
+    const o = (await tx.get(ref)).data(), inTeam = o.leadUid === me.uid || (o.team || []).indexOf(me.uid) >= 0, mgr = me.mgr || me.owner;
+    if (o.warehouse !== wh0) stop("The order was changed just now. Open it again.");
+    const need = (st, msg) => { if (o.status === "cancelled" || st.indexOf(o.flow) < 0) stop(msg || "This order has already moved on. Open it again."); };
+    const only = (ok, msg) => { if (!ok) stop(msg, "permission-denied"); };
+    const put = (f) => tx.update(ref, Object.assign({ updatedAt: now }, f));
+    const info = [o.no, whN, whenTxt(o)].join(" · ");
+    const note = async () => {
+      const m = o.moveId ? await tx.get(db().collection("whmoves").doc(o.moveId)) : null;
+      if (m && m.exists && m.data().customerId === o.customerId && m.data().type === o.type) return m;
+      put({ flow: "assigned", status: "working", moveId: "", moveNo: "", doneAt: null, actual: null, history: hist("The goods note was deleted – back to the team", me.name) });
+      soft = "The goods note of this order was deleted. The order went back to the team to make it again.";
+      return null;
+    };
+    const recheck = () => { put({ flow: "picked", history: hist("The goods note was changed after the check", me.name) }); soft = "The goods note was changed after the cross-check. The supervisor must check it again."; };
+
+    if (op === "accept") { // also: change the team while the goods note is not made yet
+      only(handle, "Only the supervisor of " + whN + " or a manager gives the team.");
+      need(["new", "assigned"]);
+      if (o.moveId) stop("The goods note is already made. The team can't be changed any more.");
+      const date = d.date || o.date, time = d.time === undefined ? o.time || "" : String(d.time || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (time && !/^\d{2}:\d{2}$/.test(time))) stop("Choose the date and time.");
+      const moved = date !== o.date || time !== (o.time || "");
+      if (date !== o.date && date < kuwait().date) stop("The new date is in the past.");
+      let same = false;
+      if (moved && time) {
+        const bk = await booked((q) => tx.get(q), wh0, date, ref.id), x = hit(bk, minOf(time));
+        same = !!x;
+        if (x && d.over !== true) { const nx = nextFree(bk, minOf(time)); stop("This time is already booked: " + hm(x.at) + " " + x.who.trim() + ". " + (nx ? "Next free time: " + nx + "." : "Choose another day.")); }
+      }
+      const lead = txt(d.lead, 60), pack = txt(d.pack, 60);
+      if (!lead) stop("Choose the responsible person.");
+      const ids = Array.from(new Set([lead, pack].concat(Array.isArray(d.team) ? d.team.map((x) => txt(x, 60)) : []).filter(Boolean))).slice(0, 20);
+      const us = await tx.getAll(...ids.map((u) => db().collection("users").doc(u)));
+      us.forEach((u) => { if (!u.exists || u.data().active !== true) stop("One of the team is not active any more."); });
+      const L = us[0].data(), nameOf = (id) => us[ids.indexOf(id)].data().name || "";
+      if (!(L.wh === true || ["supervisor", "manager", "admin"].indexOf(L.role) >= 0)) stop((L.name || "The responsible person") + " can't make goods notes. Tick “Warehouse IN/OUT” on People, or choose someone else.");
+      const names = us.map((u) => u.data().name || ""), first = o.flow === "new", say = txt(d.note, 300), old = o.team || [];
+      put(Object.assign({ flow: "assigned", date, time, team: ids, teamNames: names, leadUid: lead, leadName: names[0], packUid: pack, packName: pack ? nameOf(pack) : "", teamNote: say, supUid: me.uid, supName: me.name, acceptedAt: o.acceptedAt || now,
+        history: hist((first ? "Team given · ⭐ " : "Team changed · ⭐ ") + names[0] + (pack ? " · 📦 " + nameOf(pack) : "") + (moved ? " · " + whenTxt({ date, time }) : "") + (same ? " · same time as another booking" : ""), me.name, say) }));
+      after = { to: ids.filter((u) => first || moved || lead !== o.leadUid || old.indexOf(u) < 0), title: (o.type === "out" ? "▲ Prepare goods: " : "▼ Receive goods: ") + o.customerName, body: [o.no, whN, whenTxt({ date, time }), "⭐ " + names[0], pack ? "📦 Packing: " + nameOf(pack) : "", say].filter(Boolean).join(" · "), high: true };
+    } else if (op === "cancel") {
+      only(handle || o.createdByUid === me.uid, "Only the supervisor of " + whN + ", the person who booked it or a manager can cancel.");
+      const reason = txt(d.reason, 300);
+      if (!reason) stop("Write the reason.");
+      need(["new", "assigned"], "It is too late to cancel: the goods note is already made.");
+      if (o.moveId) stop("The goods note is already made. Delete the note first.");
+      put({ status: "cancelled", cancelNote: reason, history: hist("Cancelled", me.name, reason) });
+      after = { to: (o.team || []).concat([o.createdByUid, o.supUid]), title: "✖ Cancelled: " + o.customerName, body: info + " · " + reason };
+    } else if (op === "reopen") {
+      only(handle || o.createdByUid === me.uid, "Only the supervisor of " + whN + ", the person who booked it or a manager can do this.");
+      if (o.status !== "cancelled") stop("This order is not cancelled.");
+      put({ status: "scheduled", flow: "new", cancelNote: "", team: [], teamNames: [], leadUid: "", leadName: "", packUid: "", packName: "", teamNote: "", arrivedAt: null, startedAt: null, doneAt: null, history: hist("Opened again", me.name) });
+      after = { sup: true, title: "🗓️ Give a team: " + o.customerName, body: info, high: true };
+    } else if (op === "check") {
+      only(handle, "Only the supervisor of " + whN + " or a manager cross-checks.");
+      need(["picked"]);
+      const m = await note(); if (!m) return;
+      if (m.data().createdByUid === me.uid && !me.owner) stop("You made this goods note yourself. Someone else must cross-check it.", "permission-denied");
+      if (m.data().warehouse !== wh0) stop("The goods note is for another warehouse. Send it back to the team.");
+      put({ flow: "checked", checkedBy: me.name, checkedByUid: me.uid, checkedAt: now, checkGoods: goods(m.data()), moveNo: m.data().no || o.moveNo, history: hist("Cross-checked", me.name, d.note) });
+      after = { to: ["_managers"], title: "✔ Final approval needed: " + o.customerName, body: info + " · " + (m.data().no || "") + " · checked by " + me.name, high: true };
+    } else if (op === "back") {
+      const up = o.flow === "checked" || o.flow === "approved";
+      only(up ? mgr : handle, up ? "Only a manager or above can send it back now." : "Only the supervisor of " + whN + " or a manager can do this.");
+      need(["picked", "checked", "approved"]);
+      const reason = txt(d.reason, 300);
+      if (!reason) stop("Write what must be corrected.");
+      put({ flow: "fix", fixNote: reason, history: hist("Sent back to the team", me.name, reason) });
+      after = { to: [o.leadUid, o.supUid], title: "↩ Correct the goods note: " + o.customerName, body: o.no + " · " + (o.moveNo || "") + " · " + reason, high: true };
+    } else if (op === "fixed") {
+      only(inTeam || handle, "Only the team or the supervisor can do this.");
+      need(["fix"]);
+      const m = await note(); if (!m) return;
+      put({ flow: "picked", fixNote: "", history: hist("Corrected – check again", me.name) });
+      after = { to: [o.supUid], title: "🔎 Corrected, please check: " + o.customerName, body: o.no + " · " + (m.data().no || ""), high: true };
+    } else if (op === "approve") {
+      only(mgr, "Only a manager or above gives the final approval.");
+      need(["checked"]);
+      if (o.checkedByUid === me.uid && !me.owner) stop("You cross-checked this order yourself. Another manager must approve it.", "permission-denied");
+      const m = await note(); if (!m) return;
+      if (goods(m.data()) !== o.checkGoods) return recheck();
+      put({ flow: "approved", approvedBy: me.name, approvedByUid: me.uid, approvedAt: now, history: hist("Final approval", me.name, d.note) });
+      after = { to: [o.leadUid, o.supUid], title: "✅ Approved – " + (o.type === "out" ? "release the goods: " : "sign with the driver: ") + o.customerName, body: o.no + " · " + (m.data().no || "") + " · approved by " + me.name, high: true };
+    } else if (op === "release") {
+      only(inTeam || handle, "Only the team or the supervisor gets the signature.");
+      need(["approved"], "This is possible only after the final approval.");
+      const name = txt(d.name, 80), sig = String(d.sig || "");
+      if (!name) stop("Write the name of the person.");
+      if (sig.indexOf("data:image/png;base64,") !== 0 || sig.length > 200000 || sig.length < 200) stop("The signature is missing.");
+      const m = await note(); if (!m) return;
+      if (goods(m.data()) !== o.checkGoods) return recheck();
+      tx.update(m.ref, { otherSig: sig, otherName: name, updatedAt: now });
+      put({ flow: "released", relName: name, relPhone: txt(d.phone, 30), relId: txt(d.idNo, 30), relVehicle: txt(d.vehicle, 40), relAt: now, relBy: me.name, relByUid: me.uid, history: hist((o.type === "out" ? "Released to " : "Signed by ") + name, me.name) });
+      after = { to: [o.supUid, o.approvedByUid, o.createdByUid], title: (o.type === "out" ? "🏁 Dispatched: " : "🏁 Received: ") + o.customerName, body: o.no + " · signed by " + name };
+    } else stop("Unknown request.", "invalid-argument");
+  });
+  if (after) await ping(after.sup ? await handlerIds(wh0) : after.to, me, Object.assign({ href: link }, after));
+  if (soft) stop(soft);
+  return { ok: true };
+}
+/** a booking was saved: tell the supervisor of that warehouse; the team saved the goods note: the cross-check starts */
+async function schedFlow(ch, a, b) {
+  const link = "#/sched/o/" + ch.after.id;
+  if (!a || !a.flow || a.status === "cancelled") return null;
+  if (a.flow === "new" && (!b || b.warehouse !== a.warehouse)) {
+    const w = ((await warehouses()).filter((x) => x.id === a.warehouse)[0] || {}).name || a.warehouse;
+    await ping(await handlerIds(a.warehouse), { uid: a.createdByUid || "server", name: a.createdBy || "" }, { title: "🗓️ New job for " + w + ": " + (a.customerName || ""), body: [a.type === "out" ? "▲ Goods OUT" : "▼ Goods IN", a.no, whenTxt(a), "give a team"].filter(Boolean).join(" · "), href: link, high: true });
+    return null;
+  }
+  if (a.flow !== "assigned" || !a.moveId) return null;
+  let o = null, by = "";
+  await db().runTransaction(async (tx) => {
+    o = null;
+    // always the newest version: triggers can arrive late or twice
+    const s = await tx.get(ch.after.ref), n = s.exists ? s.data() : null;
+    if (!n || n.flow !== "assigned" || !n.moveId || n.status === "cancelled") return;
+    const m = await tx.get(db().collection("whmoves").doc(n.moveId));
+    by = (m.exists && m.data().createdByUid) || n.leadUid;
+    tx.update(ch.after.ref, { flow: "picked", pickedAt: Date.now(), noteByUid: by });
+    o = n;
+  });
+  if (o) {
+    const l = await handlerIds(o.warehouse);
+    await ping(o.supUid && o.supUid !== by ? l.filter((i) => i !== "_office").concat([o.supUid]) : l.concat(["_managers"]), { uid: by || "server", name: o.doneBy || o.leadName || "" },
+      { title: "🔎 Please cross-check: " + o.customerName, body: o.no + " · " + (o.moveNo || "") + " · by " + (o.doneBy || o.leadName || ""), href: link, high: true });
+  }
+  return null;
+}
+
 // ------------------------------------------------------------------ our side: customer logins (EZ Management only)
 
 const cleanPerms = (p) => PERMS.reduce((a, k) => { a[k] = hasPerm(p, k); return a; }, {});
@@ -564,6 +711,7 @@ exports.custdesk = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).ht
     if (!o || !(me.office || o.leadUid === me.uid || (o.team || []).indexOf(me.uid) >= 0)) stop("Only the office and the team open the customer's files.", "permission-denied");
     return readFile(d.fid, (f) => f.orderId === d.id);
   }
+  if (/^s_/.test(String(d.op || ""))) return schedStep(me, d);
   return /^login/.test(String(d.op || "")) ? logins(me, d) : step(me, d);
 });
 
@@ -571,7 +719,8 @@ exports.custdesk = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).ht
 
 exports.coSched = functions.firestore.document("schedorders/{id}").onWrite(async (ch) => {
   const a = ch.after.exists ? ch.after.data() : null, b = ch.before.exists ? ch.before.data() : null, x = a || b;
-  if (!x || !x.custOrderId) return null;
+  if (x && !x.custOrderId) return schedFlow(ch, a, b);
+  if (!x) return null;
   const ref = db().collection("custorders").doc(x.custOrderId), sid = ch.after.id;
   const by = { uid: (x.leadUid) || "server", name: x.leadName || "" };
   let msg = null;

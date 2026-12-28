@@ -497,19 +497,48 @@ service cloud.firestore {
       return active() && (resource.data.get('leadUid', '') != '' ? resource.data.get('leadUid', '') == request.auth.uid
         : resource.data.get('createdByUid', '') == request.auth.uid);
     }
+    // 8.9.219 goods IN / OUT booked in the app go through the steps (flow): supervisor gives the team → note → cross-check → approval → signature.
+    // Only the server (custdesk / coSched) changes flow, the team and the check / approval / signature fields.
+    function schSup(w) {
+      let p = /databases/$(database)/documents/settings/custcfg;
+      return canApprove() || !exists(p) || !(w in get(p).data.get('sup', {})) || get(p).data.sup[w].size() == 0 || request.auth.uid in get(p).data.sup[w];
+    }
+    function flowKeys() { return ['flow', 'no', 'type', 'createdBy', 'createdByUid', 'createdAt', 'custOrderId', 'team', 'teamNames', 'leadUid', 'leadName', 'packUid', 'packName', 'teamNote',
+      'supUid', 'supName', 'acceptedAt', 'pickedAt', 'noteByUid', 'checkedBy', 'checkedByUid', 'checkedAt', 'checkGoods', 'approvedBy', 'approvedByUid', 'approvedAt', 'fixNote',
+      'relName', 'relPhone', 'relId', 'relVehicle', 'relAt', 'relBy', 'relByUid']; }
     match /schedorders/{id} {
       // 7.16.5: every active staff member sees the operations schedule; only supervisors, managers and admins add / change them
       allow read: if active();
       allow create: if isOffice() && request.resource.data.createdByUid == request.auth.uid
-        && request.resource.data.type in ['in', 'out', 'visit'] && request.resource.data.no is string && request.resource.data.status == 'scheduled';
+        && request.resource.data.no is string && request.resource.data.status == 'scheduled'
+        && !request.resource.data.keys().hasAny(['custOrderId', 'moveId', 'supUid', 'checkedByUid', 'approvedByUid', 'relAt'])
+        && ((request.resource.data.type == 'visit' && !('flow' in request.resource.data))
+          || (request.resource.data.type in ['in', 'out'] && request.resource.data.flow == 'new' && request.resource.data.leadUid == '' && request.resource.data.team.size() == 0
+            && schSup(request.resource.data.warehouse)));
+      allow update: if resource.data.get('flow', '') in ['new', 'assigned'] && !changes().hasAny(flowKeys()) && (
+          // the booking itself (date, customer, goods …), until the goods note is made; another warehouse only before the team is given
+          (isOffice() && resource.data.status != 'cancelled' && resource.data.get('moveId', '') == '' && !changes().hasAny(['moveId', 'moveNo', 'doneAt', 'doneBy', 'actual'])
+            && (request.resource.data.status == resource.data.status || request.resource.data.status == 'scheduled')
+            && (canApprove() || resource.data.createdByUid == request.auth.uid || schSup(resource.data.warehouse))
+            && (request.resource.data.warehouse == resource.data.warehouse || (resource.data.flow == 'new' && schSup(request.resource.data.warehouse))))
+          // the supervisor of that warehouse may also say that the truck arrived
+          || (isOffice() && resource.data.flow == 'assigned' && resource.data.status == 'scheduled' && request.resource.data.status == 'arrived'
+            && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'history', 'updatedAt']) && schSup(resource.data.warehouse))
+          // the responsible person: truck arrived → working → the goods note is saved
+          || (resource.data.flow == 'assigned' && schedWorker()
+            && resource.data.status in ['scheduled', 'arrived', 'working'] && request.resource.data.status in ['arrived', 'working', 'done']
+            && (request.resource.data.status != 'done' || request.resource.data.get('moveId', '') != '')
+            && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt'])));
       // 7.16.27: only the responsible person, the booker, the owner or people with the schedop tick move the status; other office people
       // may still edit the booking, cancel or reopen it
-      allow update: if (isOffice() && request.resource.data.no == resource.data.no && request.resource.data.createdByUid == resource.data.createdByUid
+      // site visits, jobs booked before 8.9.219 and the jobs made from customer orders
+      allow update: if !('flow' in resource.data) && !('flow' in request.resource.data) && (resource.data.type == 'visit') == (request.resource.data.type == 'visit') && (
+        (isOffice() && request.resource.data.no == resource.data.no && request.resource.data.createdByUid == resource.data.createdByUid
           && (request.resource.data.status == resource.data.status || request.resource.data.status in ['cancelled', 'scheduled'] || schedWorker()))
         || (schedWorker()
           && resource.data.status in ['scheduled', 'arrived', 'working'] && request.resource.data.status in ['arrived', 'working', 'done']
           && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt',
-            'arriveLoc', 'arriveDist', 'check', 'report', 'photoIds', 'signName', 'sig']));
+            'arriveLoc', 'arriveDist', 'check', 'report', 'photoIds', 'signName', 'sig'])));
       allow delete: if isAdmin();
     }
     // 8.10 customer orders: staff read, only the server writes (functions/portal.js). Customers never read the database.

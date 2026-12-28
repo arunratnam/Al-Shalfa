@@ -956,6 +956,10 @@ table.inout td:nth-child(5), table.inout td:nth-child(6), table.inout td:nth-chi
 .sch-day.on i em { background: rgba(255, 255, 255, .25); color: #fff; }
 #sch-form[data-kind="visit"] .sch-wh { display: none; }
 #sch-form:not([data-kind="visit"]) .sch-vis { display: none; }
+.po-steps.sch-trk{gap:0;margin:16px 0;padding:18px 4px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px}.po-steps.sch-trk div{position:relative;font-size:12px;line-height:1.25}@media(max-width:560px){.po-steps.sch-trk{padding-inline:2px}.po-steps.sch-trk div{font-size:10.2px;letter-spacing:-.15px}}
+.po-steps.sch-trk div+div::before{content:"";position:absolute;top:13px;inset-inline-end:calc(50% + 14px);width:calc(100% - 28px);height:3px;background:var(--line)}.po-steps.sch-trk div.done+div::before{background:var(--good)}
+.po-steps.sch-trk i{position:relative;font-size:13px}.po-steps.sch-trk .on i{box-shadow:0 0 0 4px var(--brand-soft)}.po-steps.sch-trk small{display:block;color:var(--muted);font-size:10.5px}
+#sch-form[data-flow="1"]:not([data-kind="visit"]) .sch-tm, #sch-form[data-flow="0"] .sch-fl, #sch-form[data-kind="visit"] .sch-fl { display: none; }
 .sch-type { grid-template-columns: repeat(3, 1fr); }
 .sch-steps.three { grid-template-columns: repeat(3, 1fr); }
 .sch-contact { margin: 0 0 12px; }

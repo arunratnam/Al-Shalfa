@@ -74,7 +74,33 @@
   // 7.16.27 (owner): only the responsible person ⭐, the person who booked it, EZ Management, or people ticked "🗓️ Updates the schedule"
   // 8.7.30 (owner: "only the responsible person opens and works on it, all others only monitor"): ONLY the responsible person ⭐ (leadUid);
   // an order without a responsible person: the person who booked it. Booker, owner and schedop people now only watch (office may still edit / cancel).
-  function canWork(o) { var u = user(); return !!u.uid && (o.leadUid ? o.leadUid === u.uid : o.createdByUid === u.uid); }
+  // 8.9.219 (owner: "follow the customer portal way"): goods IN / OUT booked in the app have a `flow`: the supervisor of that warehouse gives the
+  // team, the team makes the goods note, cross-check, a manager's final approval, signature. The server (custdesk, ops "s_…") does every step.
+  var FL = { "new": ["Needs a team", "bad"], assigned: ["Team given", "on"], picked: ["To cross-check", "warn"], fix: ["Team corrects", "bad"], checked: ["Final approval", "warn"], approved: ["Release + sign", "warn"], released: ["Finished", "ok"] };
+  function cu(o) { return Object.assign({}, o, { wh: o.warehouse, whName: whName(o.warehouse) }); }
+  function co() { return window.EZCustOrders || {}; }
+  function mgr() { return A.canApprove() || isOwnerNow(); }
+  function handles(o) { return !!co().handles && co().handles(cu(o)); }
+  function mineSup(o) { return !!co().mineSup && co().mineSup(cu(o)); }
+  function inTeam(o) { return o.leadUid === user().uid || onTeam(o); }
+  function fdone(o) { return o.flow ? o.flow === "released" : o.status === "done"; }
+  /** this order waits for me now */
+  function todo(o) {
+    var me = user().uid;
+    if (!o.flow || !open(o)) return false;
+    if (o.flow === "new") return mineSup(o);
+    if (o.flow === "picked") return handles(o) && (mineSup(o) || o.supUid === me) && (o.noteByUid !== me || isOwnerNow());
+    if (o.flow === "checked") return mgr() && (o.checkedByUid !== me || isOwnerNow());
+    if (o.flow === "assigned") return o.leadUid === me && o.date <= A.today();
+    return o.leadUid === me;
+  }
+  function call(op, d) { return A.S.callFn("custdesk", Object.assign({ op: "s_" + op }, d || {})); }
+  /** is the new server part there? O.srv true | false; no connection = not known (undefined) */
+  function probe() {
+    if (O.srv === true) return Promise.resolve(true);
+    return call("ping").then(function (r) { O.srv = !!(r && r.sched); return O.srv; }, function (x) { if (/No connection/.test(x.message || "")) return O.srv; O.srv = false; return false; });
+  }
+  function canWork(o) { var u = user(); if (o.flow) return o.flow === "assigned" && !o.moveId && !!u.uid && o.leadUid === u.uid; return !!u.uid && (o.leadUid ? o.leadUid === u.uid : o.createdByUid === u.uid); }
   function viewOnly(o) {
     return '<div class="banner">👁 View only (monitoring) – only ' + (o && o.leadUid ? "⭐ " + e(o.leadName || "the responsible person") + " (responsible)" :
       e((o && o.createdBy) || "the person who booked it")) + " starts and finishes this job.</div>";
@@ -82,11 +108,15 @@
   function whList() { return A.tcfg().warehouses; }
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : ""; }
   function step(s) { return STEPS.filter(function (x) { return x[0] === s; })[0] || STEPS[0]; }
-  function badge(o) { var s = step(o.status); return '<span class="status ' + s[2] + '">' + e(s[1]) + "</span>"; }
+  /** the same names as the customer sees in the portal order tracking, with our truck step */
+  function trk(o) { return ["Sent", "Accepted", "Truck arrived", o.type === "out" ? "Preparing" : "Receiving", "Checking", "Ready", o.type === "out" ? "Dispatched" : "Received"]; }
+  function trkAt(o) { return { "new": 0, assigned: { scheduled: 1, arrived: 2 }[o.status] || 3, picked: 4, fix: 4, checked: 4, approved: 5, released: 6 }[o.flow]; }
+  function stText(o) { return o.flow && o.status !== "cancelled" ? trk(o)[trkAt(o)] : step(o.status)[1]; }
+  function badge(o) { if (o.flow && o.status !== "cancelled") return '<span class="po-st ' + (FL[o.flow] || ["", ""])[1] + '">' + e(stText(o)) + "</span>"; var s = step(o.status); return '<span class="status ' + s[2] + '">' + e(s[1]) + "</span>"; }
   function typeChip(o) { return isVisit(o) ? '<span class="status sch-vchip">📍 VISIT</span>' : o.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>'; }
   function hhmm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function addDays(ds, n) { var d = new Date(ds + "T12:00:00"); d.setDate(d.getDate() + n); return A.dateOf(d.getTime()); }
-  function open(o) { return o.status !== "done" && o.status !== "cancelled"; }
+  function open(o) { return o.status !== "cancelled" && !fdone(o); }
   function late(o) { return open(o) && (o.date < A.today() || (o.date === A.today() && o.time && o.status === "scheduled" && o.time < hhmm(now()) && false)); }
   function customers() { return window.EZWh && window.EZWh.customers ? window.EZWh.customers() : []; }
   function jobsOf(cid) { return window.EZWh && window.EZWh.jobs ? window.EZWh.jobs().filter(function (j) { return j.customerId === cid && j.jobStatus !== "completed" && j.jobStatus !== "cancelled"; }) : []; }
@@ -229,7 +259,8 @@
   // 7.16.27 (owner): the responsible person and the team on every row of the schedule card
   function whoLine(o) {
     var names = o.teamNames || [], ids = o.team || [], others = [];
-    ids.forEach(function (id, i) { if (id !== o.leadUid && names[i]) others.push(names[i]); });
+    ids.forEach(function (id, i) { if (id !== o.leadUid && names[i]) others.push((id === o.packUid ? "📦 " : "") + names[i]); });
+    if (o.flow === "new" && open(o)) return '<small class="ops-sch-who">⏳ Waiting for the ' + e(whName(o.warehouse)) + " supervisor to give a team</small>";
     if (!o.leadName && !others.length) return "";
     var t = others.slice(0, 3).join(", ") + (others.length > 3 ? " +" + (others.length - 3) : "");
     return '<small class="ops-sch-who">' + (o.leadName ? "⭐ " + e(o.leadName) : "") + (o.leadName && t ? " · " : "") + (t ? "👥 " + e(t) : "") + "</small>";
@@ -249,7 +280,7 @@
       h += '<a class="ops-sch-row ' + k.cls + (open(o) ? "" : " done") + '" href="#/sched/o/' + e(o.id) + '"><span class="ops-sch-time">' + e(o.time || "--:--") + "</span>" +
         '<span class="ops-sch-main"><span class="ops-sch-kind">' + e(k.t) + "</span><b>" + e(o.customerName || o.custName || "Customer") + "</b>" +
         '<small>' + e([o.postponedFrom && open(o) ? "⏩ postponed " + A.fmtDate(o.postponedFrom) + " → " + A.fmtDate(o.date) : "", place, (o.totals || {}).qty ? o.totals.qty + " pcs" : "", ctrs(o).length ? ctrs(o).length + " container" + (ctrs(o).length > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")) + "</small>" + whoLine(o) + "</span>" +
-        '<span class="ops-sch-st">' + e(step(o.status)[1]) + "</span></a>";
+        '<span class="ops-sch-st">' + e(stText(o)) + "</span></a>";
     });
     return h + "</div>" + add + '<div class="ops-sch-foot"><a href="#/sched">' + (l.length > max ? "+ " + (l.length - max) + " more · " : "") + "Full schedule →</a></div>";
   }
@@ -299,11 +330,12 @@
     if (!o) return back("#/sched", "Schedule") + '<div class="card empty"><b>' + (O.loaded ? "Order not found" : "Loading…") + "</b></div>";
     if (isVisit(o)) return viewVisit(o);
     var t = o.totals || {}, kv = function (k, v, html) { return "<div><span>" + e(k) + "</span><b>" + (html ? v : e(v || "—")) + "</b></div>"; };
-    var h = back("#/sched", "Schedule") + '<div class="spread"><h1>' + e(o.customerName || "Order") + "</h1>" + typeChip(o) + "</div>" +
+    var h = back("#/sched", "Schedule") + '<div class="spread"><h1>' + e(o.customerName || "Order") + "</h1>" + (o.flow ? badge(o) : typeChip(o)) + "</div>" +
       '<p class="sub" style="margin-top:-4px">' + e(o.no || "") + " · " + (o.type === "out" ? "Dispatch (goods OUT)" : "Receiving (goods IN)") + "</p>" + flags(o);
     // progress
     var idx = ["scheduled", "arrived", "working", "done"].indexOf(o.status);
-    h += o.status === "cancelled" ? '<div class="banner bad">Cancelled' + (o.cancelNote ? ": " + e(o.cancelNote) : "") + "</div>" :
+    if (o.flow && o.status !== "cancelled") h += flowTop(o);
+    else h += o.status === "cancelled" ? '<div class="banner bad">Cancelled' + (o.cancelNote ? ": " + e(o.cancelNote) : "") + "</div>" :
       '<div class="sch-steps">' + STEPS.slice(0, 4).map(function (s, i) {
         var at = { arrived: o.arrivedAt, working: o.startedAt, done: o.doneAt }[s[0]];
         return '<div class="' + (i < idx || o.status === "done" ? "done" : i === idx ? "on" : "") + '"><i>' + (i < idx || o.status === "done" ? "✓" : i + 1) + "</i><span>" + e(s[1]) + (at ? "<small>" + hhmm(at) + "</small>" : "") + "</span></div>";
@@ -315,12 +347,14 @@
       if (o.status === "scheduled") acts.push('<button class="btn primary block big" data-sa="st" data-v="arrived" data-id="' + e(o.id) + '">🚚 Truck arrived</button>');
       if (o.status === "scheduled" || o.status === "arrived") acts.push('<button class="btn' + (o.status === "arrived" ? " primary block big" : " block") + '" data-sa="st" data-v="working" data-id="' + e(o.id) + '">▶ Start working</button>');
       if (A.hasWh()) acts.push('<button class="btn good block big" data-sa="note" data-id="' + e(o.id) + '">✅ Finish: make the Goods ' + (o.type === "out" ? "OUT" : "IN") + " note</button>");
-      else acts.push('<button class="btn good block" data-sa="st" data-v="done" data-id="' + e(o.id) + '">✅ Mark as done</button>');
+      else if (!o.flow) acts.push('<button class="btn good block" data-sa="st" data-v="done" data-id="' + e(o.id) + '">✅ Mark as done</button>');
     }
+    // owner: the supervisor or the responsible person says the truck is here
+    else if (o.flow === "assigned" && o.status === "scheduled" && handles(o)) acts.push('<button class="btn primary block big" data-sa="st" data-v="arrived" data-id="' + e(o.id) + '">🚚 Truck arrived</button>');
     if (acts.length) h += '<div class="t-doit">' + acts.join("") + "</div>";
-    else if (open(o)) h += viewOnly(o);
+    else if (open(o) && !o.flow) h += viewOnly(o);
     // 8.6.12: customer moved it – Postpone right under the day's buttons (office), not only at the bottom
-    if (o.status === "scheduled" && canBook()) h += '<button class="btn block" style="margin:-4px 0 14px" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone to another day</button>';
+    if (o.status === "scheduled" && canEdit(o) && !todo(o)) h += '<button class="btn block" style="margin:-4px 0 14px" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone to another day</button>';
     if (o.postponedFrom && open(o)) h += '<div class="banner warn">⏩ Postponed from ' + e(A.fmtDate(o.postponedFrom)) + " to <b>" + e(A.fmtDate(o.date) + (o.time ? " " + o.time : "")) + "</b>" + (o.postponed > 1 ? " (" + o.postponed + " times)" : "") + (o.postponeNote ? " – " + e(o.postponeNote) : "") + (o.postponedBy ? " · by " + e(o.postponedBy) : "") + "</div>";
     // performance: gate in / out, on time, turnaround, expected vs received
     if (o.arrivedAt || o.moveId) {
@@ -336,8 +370,9 @@
     h += '<div class="card"><div class="kv">' + kv("When", A.fmtDate(o.date) + (o.time ? " · " + o.time : "")) + kv("Warehouse", whName(o.warehouse)) +
       kv("Slot", (o.time ? o.time + " – " + (function () { var m = mins(o.time) + (Number(o.slotMin) || 60); return ("0" + Math.floor(m / 60 % 24)).slice(-2) + ":" + ("0" + m % 60).slice(-2); })() : "") + (o.dock ? " · dock " + o.dock : "")) +
       kv("Customer", o.customerName) + kv("Job order", o.jobNo) + kv("Handling", [o.handling, o.temp && o.temp !== "ambient" ? (o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== "" && o.tempC !== undefined ? " " + o.tempC + "°C" : "") : "", o.dg ? "Dangerous goods" + (o.dgClass ? " class " + o.dgClass : "") : "", o.fragile ? "Fragile" : ""].filter(Boolean).join(" · ")) + kv("Customer ref / DO / B/L", o.customerRef) + kv("Booked by", o.createdBy) +
-      kv("Team", who(o, 8, true) || "—", true) + kv("Equipment", [o.forklifts ? o.forklifts + " forklift" + (o.forklifts > 1 ? "s" : "") : "", o.labour ? o.labour + " labour" : "", o.equipment].filter(Boolean).join(" · ")) + "</div>" +
+      kv("Team", who(o, 8, true) || "—", true) + (o.packName ? kv("📦 Packing supervisor", o.packName) : "") + (o.supName ? kv("Supervisor", o.supName) : "") + (o.checkedBy ? kv("Cross-checked by", o.checkedBy) : "") + (o.approvedBy ? kv("Approved by", o.approvedBy) : "") + (o.relName ? kv(o.type === "out" ? "Received by" : "Signed by", [o.relName, o.relPhone, o.relId, o.relVehicle].filter(Boolean).join(" · ")) : "") + kv("Equipment", [o.forklifts ? o.forklifts + " forklift" + (o.forklifts > 1 ? "s" : "") : "", o.labour ? o.labour + " labour" : "", o.equipment].filter(Boolean).join(" · ")) + "</div>" +
       (o.notes ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(o.notes) + "</p>" : "") + "</div>";
+    if (o.flow && open(o)) h += supCard(o);
     if ((o.containers || []).length) {
       h += '<div class="section-title"><h2>Containers / trucks</h2><span class="sub" style="margin:0">' + o.containers.length + "</span></div>" +
         '<div class="card flush table-wrap"><table class="table"><thead><tr><th>Container</th><th>Size</th><th>Seal</th><th>Truck</th><th>Driver</th><th>Phone</th></tr></thead><tbody>' +
@@ -361,7 +396,7 @@
     h += '<div class="btn-row" style="margin-top:14px">' + (A.canShare() ? '<button class="btn good" data-sa="opdf-share" data-id="' + e(o.id) + '">' + (A.ICON.whatsapp || "") + "Share on WhatsApp</button>" : "") +
       '<button class="btn" data-sa="opdf" data-id="' + e(o.id) + '">⬇ PDF</button></div>';
     if (canBook()) {
-      h += '<div class="btn-row" style="margin-top:10px">' + (open(o) ? '<button class="btn primary" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone</button><a class="btn" href="#/sched/edit/' + e(o.id) + '">Edit</a><button class="btn bad" data-sa="cancel" data-id="' + e(o.id) + '">Cancel order</button>' :
+      h += '<div class="btn-row" style="margin-top:10px">' + (o.flow && !(o.status === "cancelled" && canBook()) && !canEdit(o) ? "" : open(o) ? '<button class="btn primary" data-sa="postpone" data-id="' + e(o.id) + '">⏩ Postpone</button><a class="btn" href="#/sched/edit/' + e(o.id) + '">Edit</a><button class="btn bad" data-sa="cancel" data-id="' + e(o.id) + '">Cancel order</button>' :
         '<button class="btn" data-sa="reopen" data-id="' + e(o.id) + '">Reopen</button>') + '<a class="btn" href="#/sched/new/' + e(o.id) + '">Copy as new</a></div>';
     }
     if ((o.history || []).length) h += '<div class="section-title"><h2>History</h2></div><div class="card stack" style="font-size:13.5px">' + o.history.map(function (x) {
@@ -370,6 +405,87 @@
     if (A.isAdmin()) h += '<button class="btn bad block" style="margin-top:14px" data-sa="del" data-id="' + e(o.id) + '">Delete order</button>';
     return h;
   }
+  /** who changes the booking itself; for the new steps: until the goods note is made */
+  function canEdit(o) { return canBook() && (!o.flow || (o.flow === "new" || o.flow === "assigned") && !o.moveId && o.status !== "cancelled" && (A.canApprove() || o.createdByUid === user().uid || handles(o))); }
+  /** the supervisor of this job: who accepted it, before that the people chosen for the warehouse */
+  function supCard(o) {
+    var ct = A.st.contacts || {}, ids = o.supUid ? [o.supUid] : (co().supIds ? co().supIds(o.warehouse) : []).slice(0, 3);
+    var l = ids.map(function (u) { var c = ct[u] || {}; return { name: c.name || (u === o.supUid ? o.supName : ""), phone: c.phone || "" }; }).filter(function (x) { return x.name; });
+    return l.length ? '<div class="section-title"><h2>Warehouse supervisor</h2></div><div class="card stack">' + l.map(function (s) {
+      var t = s.phone.replace(/[^\d+]/g, "");
+      return '<div class="po-sup"><b>' + e(s.name) + "</b>" + (t ? '<a href="tel:' + e(t) + '" dir="ltr">' + e(s.phone) + '</a><div class="row"><a class="btn small" href="tel:' + e(t) + '">Call</a><a class="btn small" href="https://wa.me/' + e(digits(s.phone)) + '" target="_blank" rel="noopener">WhatsApp</a></div>' : "") + "</div>";
+    }).join("") + "</div>" : "";
+  }
+  /** 8.9.219 the steps and what to do now */
+  function flowTop(o) {
+    // owner: the same tracking as the customer portal, with our truck step in it
+    var at = trkAt(o), out = o.type === "out", hd = handles(o), b = [], wait = "", id = ' data-id="' + e(o.id) + '"', nt = "Goods " + (out ? "OUT" : "IN") + " note";
+    var tm = [o.createdAt, o.acceptedAt, o.arrivedAt, o.startedAt, o.checkedAt, o.approvedAt, o.relAt];
+    var h = '<div class="po-steps sch-trk">' + trk(o).map(function (n, i) { var ok = i < at || at === 6; return '<div class="' + (ok ? "done" : i === at ? "on" : "") + '"><i>' + (ok ? "✓" : i + 1) + "</i><span>" + n + "</span>" + (tm[i] && i <= at && (i < 4 || ok) ? "<small>" + hhmm(tm[i]) + "</small>" : "") + "</div>"; }).join("") + "</div>";
+    var btn = function (cls, a, t) { b.push('<button class="btn block ' + cls + '" data-sf="' + a + '"' + id + ">" + t + "</button>"); };
+    if (o.flow === "new") { if (hd) btn("primary big", "team", "✅ Accept and give a team"); else wait = "Waiting for the supervisor of " + whName(o.warehouse) + " to give a team"; }
+    else if (o.flow === "assigned") {
+      if (o.leadUid !== user().uid) wait = "⭐ " + (o.leadName || "The team") + " does the job and makes the " + nt;
+      if (o.teamNote) h += '<div class="banner info">📝 ' + e(o.teamNote) + "</div>";
+      if (hd && !o.moveId) btn("", "team", "👥 Change the team");
+    } else if (o.flow === "picked") {
+      if (hd && (o.noteByUid !== user().uid || isOwnerNow())) { btn("good big", "check", "✔ Cross-checked – all correct"); btn("", "back", "↩ Send back to correct"); }
+      else wait = hd ? "You made this note yourself – another supervisor or manager cross-checks it" : "Waiting for the supervisor's cross-check";
+    } else if (o.flow === "fix") {
+      h += '<div class="banner bad">↩ To correct: ' + e(o.fixNote || "") + "</div>";
+      if (inTeam(o) || hd) { b.push('<a class="btn primary block big" href="#/wh/edit/' + e(o.moveId) + '">✏️ Correct the goods note</a>'); btn("good", "fixed", "✅ Corrected – check again"); }
+      else wait = "The team corrects the goods note";
+    } else if (o.flow === "checked") {
+      if (mgr() && (o.checkedByUid !== user().uid || isOwnerNow())) { btn("good big", "approve", "✅ Final approval – " + (out ? "release the goods" : "goods accepted")); btn("", "back", "↩ Send back to correct"); }
+      else wait = mgr() ? "You cross-checked it – another manager gives the final approval" : "Waiting for a manager's final approval";
+    } else if (o.flow === "approved") {
+      if (inTeam(o) || hd) btn("primary big", "release", "✍️ " + (out ? "Release the goods – receiver signs" : "Driver signs – finish")); else wait = "⭐ " + (o.leadName || "The team") + (out ? " releases the goods" : " gets the signature");
+      if (mgr()) btn("", "back", "↩ Send back to correct");
+    }
+    return h + (wait ? '<div class="banner info">⏳ ' + e(wait) + "</div>" : "") + (b.length ? '<div class="t-doit stack" style="gap:8px">' + b.join("") + "</div>" : "");
+  }
+  function run(btn, op, d, ok, close) {
+    var t = btn.textContent; btn.disabled = true; btn.textContent = "Saving…";
+    return call(op, d).then(function () { close(); A.toast(ok); }, function (x) {
+      btn.disabled = false; btn.textContent = t;
+      var m = btn.closest(".sheet").querySelector(".co-msg"); m.hidden = false; m.textContent = x.message; m.scrollIntoView({ block: "center" });
+      var ov = btn.closest(".sheet").querySelector("#co-ovl"); if (ov && /already booked/.test(x.message)) ov.hidden = false;
+    });
+  }
+  function teamSheet(o) {
+    var l = A.staffOnly((A.st.users || []).filter(function (u) { return u.active !== false && !u.pending; })).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+    var opt = function (arr, cur) { return arr.map(function (u) { return '<option value="' + e(u.uid) + '"' + (u.uid === cur ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join(""); };
+    var leads = l.filter(function (u) { return u.wh === true || ["supervisor", "manager", "admin"].indexOf(u.role) >= 0; }), first = o.flow === "new", on = (o.team || []).filter(function (x) { return x !== o.leadUid && x !== o.packUid; });
+    A.sheet('<h2 style="margin:0">' + (first ? "Give a team" : "Change the team") + '</h2><p class="sub">' + e([o.customerName, o.type === "out" ? "▲ OUT" : "▼ IN", whName(o.warehouse), o.no].filter(Boolean).join(" · ")) + '</p><div class="stack">' +
+      '<div class="grid2">' + A.field("sf-d", "Date", "date", o.date, "") + A.field("sf-t", "Time", "time", o.time || "") + "</div>" +
+      '<div class="field"><label for="sf-lead">⭐ Responsible person (makes the goods note)</label><select id="sf-lead"><option value="">Choose…</option>' + opt(leads, o.leadUid) + "</select></div>" +
+      '<div class="field"><label for="sf-pack">📦 Packing supervisor (optional)</label><select id="sf-pack"><option value="">None – the team does it</option>' + opt(l, o.packUid) + "</select></div>" +
+      '<details class="co-team"' + (on.length ? " open" : "") + '><summary>👥 Team (optional) <b id="co-n">' + (on.length ? "(" + on.length + ")" : "") + "</b></summary>" + l.map(function (u) { return '<label><input type="checkbox" value="' + e(u.uid) + '"' + (on.indexOf(u.uid) >= 0 ? " checked" : "") + "> " + e(u.name) + "</label>"; }).join("") + "</details>" +
+      A.field("sf-note", "Instruction for the team (optional)", "text", o.teamNote || "", 'maxlength="300"') +
+      '<div class="banner bad co-msg" hidden></div><label class="po-rq" id="co-ovl" hidden><input type="checkbox" id="co-over"><span><b>Do both at the same time</b><small>Only if the team and the place are free for both jobs.</small></span></label>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="sf-go">✅ Give to the team</button></div></div>', function (box, close) {
+      var q = function (s) { return box.querySelector(s); }, tick = function () { return Array.prototype.map.call(box.querySelectorAll(".co-team input:checked"), function (x) { return x.value; }); };
+      q(".co-team").addEventListener("change", function () { var n = tick().length; q("#co-n").textContent = n ? "(" + n + ")" : ""; });
+      q("#sf-go").onclick = function () { run(this, "accept", { id: o.id, date: q("#f-sf-d").value, time: q("#f-sf-t").value, lead: q("#sf-lead").value, pack: q("#sf-pack").value, team: tick(), note: q("#f-sf-note").value, over: q("#co-over").checked }, "✅ Given to the team", close); };
+    });
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-sf]"); if (!b) return;
+    A = window.EZApp;
+    var o = find(b.getAttribute("data-id")), a = b.getAttribute("data-sf"), c = o && cu(o), U = co().ui; if (!o || !U) return;
+    if (a === "team") teamSheet(o);
+    else if (a === "check") U.ask(c, "s_check", "✔ Cross-check", "You checked the goods and the note " + e(o.moveNo || "") + ": items, quantity" + (o.type === "out" ? "" : ", shelf") + " and damage are correct. It goes to a manager for the final approval.", "✔ All correct", "✔ Cross-checked");
+    else if (a === "back") U.reason(c, "s_back", "↩ Send back to correct", "What must be corrected?", "Send back", "Sent back to the team");
+    else if (a === "fixed") U.ask(c, "s_fixed", "✅ Corrected", "The goods note is corrected. The supervisor checks it again.", "✅ Yes, check again", "Sent to the supervisor");
+    else if (a === "approve") U.ask(c, "s_approve", "✅ Final approval", o.type === "out" ? "The goods may leave the warehouse. The receiver signs on the phone." : "The goods are accepted. The driver signs on the phone.", "✅ Approve", "✅ Approved");
+    else if (a === "release") U.release(c, "s_release", function () { if (window.EZWh && EZWh.autoSend) EZWh.autoSend(o.moveId); });
+  });
+  /** Home card: jobs that wait for me */
+  function waitCard() {
+    var l = sortO(O.list.filter(todo)); if (!l.length) return "";
+    return '<div class="card co-ban"><div class="spread"><b>🗓️ Schedule – waiting for you</b><a href="#/sched">See all</a></div>' + l.slice(0, 4).map(function (o) { return '<a href="#/sched/o/' + e(o.id) + '"><span><b>' + e(o.customerName) + "</b><small>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(whName(o.warehouse)) + " · " + e(A.fmtDate(o.date) + (o.time ? " " + o.time : "")) + "</small></span><span class=\"po-st " + FL[o.flow][1] + "\">" + e(FL[o.flow][0]) + "</span></a>"; }).join("") + (l.length > 4 ? "<p>+ " + (l.length - 4) + " more</p>" : "") + "</div>";
+  }
+
   // ------------------------------------------------------------------ site visit page
 
   function contactRow(o) {
@@ -552,12 +668,16 @@
         team: [], fragile: /fragile/i.test(ck.special || ""), dg: /\bDG\b|danger/i.test(ck.special || "") };
     }
     if (id && !o) return '<div class="card empty"><b>Order not found</b></div>';
-    o = o || { type: "in", date: O.day && O.day >= A.today() ? O.day : A.today(), time: "", warehouse: (whList()[0] || {}).id, containers: [{}], items: [{}], team: [] };
+    o = o || { type: "in", date: O.day && O.day >= A.today() ? O.day : A.today(), time: "", warehouse: (whList()[0] || {}).id, containers: [{}], items: [{}], team: [], flow: "new" };
+    if (!id && o.type !== "visit" && !handles({ warehouse: o.warehouse })) o.warehouse = (whList().filter(function (w) { return handles({ warehouse: w.id }); })[0] || { id: o.warehouse }).id;
+    if (id && o.flow && !canEdit(o)) return back("#/sched/o/" + e(id), "Order") + '<div class="card empty"><b>This booking can\'t be changed any more</b></div>';
+    var fl = id ? !!o.flow : O.srv !== false;
+    if (!id) probe().then(function (r) { var f = document.getElementById("sch-form"); if (f && !f.getAttribute("data-id")) f.setAttribute("data-flow", r === false ? "0" : "1"); });
     O.files = (o.fileIds || []).map(function (fid, i) { return { id: fid, name: (o.fileNames || [])[i] || "Document" }; });
     var staff = A.staffOnly(A.st.users).filter(function (u) { return !u.pending && u.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     var cs = customers().filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
     return back(id ? "#/sched/o/" + e(id) : "#/sched", id ? "Order" : "Schedule") + "<h1>" + (id ? "Edit " + e(o.no || "order") : "Schedule order") + "</h1>" +
-      '<form id="sch-form" class="stack" novalidate data-kind="' + (o.type === "visit" ? "visit" : "goods") + '"' + (id ? ' data-id="' + e(id) + '"' : "") + ">" +
+      '<form id="sch-form" class="stack" novalidate data-flow="' + (fl ? 1 : 0) + '" data-kind="' + (o.type === "visit" ? "visit" : "goods") + '"' + (id ? ' data-id="' + e(id) + '"' : "") + ">" +
       '<div class="card stack"><div class="tabs sch-type"><label class="' + (o.type === "in" || !o.type ? "on" : "") + '"><input type="radio" name="type" value="in"' + (o.type === "in" || !o.type ? " checked" : "") + ' hidden>▼ Receiving (IN)</label>' +
       '<label class="' + (o.type === "out" ? "on" : "") + '"><input type="radio" name="type" value="out"' + (o.type === "out" ? " checked" : "") + " hidden>▲ Dispatch (OUT)</label>" +
       '<label class="' + (o.type === "visit" ? "on" : "") + '"><input type="radio" name="type" value="visit"' + (o.type === "visit" ? " checked" : "") + " hidden>📍 Site visit</label></div>" +
@@ -593,10 +713,11 @@
       '<button type="button" class="btn" data-sa="item-add">+ Add line</button></div>' +
       // team
       '<div class="section-title"><h2>Team and equipment</h2></div><div class="card stack">' +
-      '<div class="field"><label for="f-slead">⭐ Responsible person</label><select id="f-slead" name="lead"><option value="">—</option>' + staff.map(function (u) { return '<option value="' + e(u.uid) + '"' + (o.leadUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="sch-fl banner info" style="margin:0">⭐ The supervisor of the warehouse gives the team. They get a message as soon as you save.</div>' +
+      '<div class="sch-tm stack"><div class="field"><label for="f-slead">⭐ Responsible person</label><select id="f-slead" name="lead"><option value="">—</option>' + staff.map(function (u) { return '<option value="' + e(u.uid) + '"' + (o.leadUid === u.uid ? " selected" : "") + ">" + e(u.name) + "</option>"; }).join("") + "</select></div>" +
       '<input type="search" class="wh-search" placeholder="Search staff…" data-sa-find="1" aria-label="Search staff"><div class="pick-list">' + staff.map(function (u) {
         return '<label class="pick"><input type="checkbox" name="team" value="' + e(u.uid) + '"' + ((o.team || []).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><span>" + e(A.roleOf(u)) + "</span></span></label>";
-      }).join("") + "</div>" +
+      }).join("") + "</div></div>" +
       '<div class="grid2">' + A.field("forklifts", "Forklifts", "number", o.forklifts || "", 'min="0" inputmode="numeric"') + A.field("labour", "Labour (people)", "number", o.labour || "", 'min="0" inputmode="numeric"') + "</div>" +
       A.field("equipment", "Other equipment (optional)", "text", o.equipment || "", 'placeholder="e.g. pallet jack, reach truck, stretch wrap"') + "</div>" +
       // documents + notes
@@ -647,7 +768,16 @@
     if (v.lead && team.indexOf(v.lead) < 0) team.unshift(v.lead);
     var bad = [];
     if (!v.date) bad.push("the date");
-    var visit = v.type === "visit";
+    var visit = v.type === "visit", old = id ? find(id) || {} : null, flow = !visit && (old ? !!old.flow : f.getAttribute("data-flow") === "1");
+    if (!old && !visit && O.srv !== true && !f.__pr) {
+      f.__pr = 1; var sb = f.querySelector("button[type=submit]"); sb.disabled = true;
+      probe().then(function (r) { sb.disabled = false; f.setAttribute("data-flow", r === false ? "0" : "1"); save(f); f.__pr = 0; }); return;
+    }
+    var no = function (t) { msg.hidden = false; msg.textContent = t; };
+    if (old && old.type !== v.type && (old.flow || visit || old.type === "visit")) { no("The kind of job can't be changed here. Cancel this one and book a new one."); return; }
+    if (old && old.flow && old.flow !== "new" && old.warehouse !== v.warehouse) { no("The team is already given. To use another warehouse, cancel this one and book a new one."); return; }
+    if (flow && !(old && old.warehouse === v.warehouse) && !handles({ warehouse: v.warehouse })) { no("You book only for your own warehouse. For " + whName(v.warehouse) + " please ask a manager or that supervisor."); return; }
+    if (flow) { team = []; v.lead = ""; }
     if (!v.customerId && !(visit && v.custName)) bad.push("the customer");
     if (visit && !v.siteAddress && !v.mapLink) bad.push("the site address or location pin");
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(" and ") + "."; return; }
@@ -680,6 +810,7 @@
       msg.textContent = "⚠ " + cb.txt + " (1 hour). Choose another time – or tap the button again to book anyway.";
       return;
     }
+    if (flow) { ["team", "teamNames", "leadUid", "leadName"].forEach(function (k) { if (old) delete data[k]; }); if (!old) data.flow = "new"; }
     var btn = f.querySelector("button[type=submit]");
     btn.disabled = true;
     // upload new documents first
@@ -714,10 +845,12 @@
       var kind = data.type === "visit" ? "📍 Site visit (" + purposeName(data.purpose).toLowerCase() + ")" : data.type === "out" ? "▲ Dispatch" : "▼ Receiving";
       if (data.type === "visit") body = A.fmtDate(data.date) + (data.time ? " " + data.time : "") + " · " + (data.customerName || "") + (data.siteAddress ? " · " + data.siteAddress : "");
       if (A.ping && fresh.length) A.ping(fresh, { title: kind + " – you are on the team", body: body, href: "#/sched/o/" + r.id });
-      if (A.ping && !id) A.ping(["_office"], { title: kind + " booked: " + (data.customerName || ""), body: body, href: "#/sched/o/" + r.id });
+      if (A.ping && !id && !flow) A.ping(["_office"], { title: kind + " booked: " + (data.customerName || ""), body: body, href: "#/sched/o/" + r.id });
       O.files = []; O.day = data.date;
       A.toast(id ? "Saved" : "Booked as " + r.no);
       location.hash = "#/sched/o/" + r.id;
+      // the supervisor books for their own warehouse: straight to the team
+      if (flow && !id && mineSup(data) && !isOwnerNow()) setTimeout(function () { var n = find(r.id); if (n && n.flow === "new" && location.hash === "#/sched/o/" + r.id) teamSheet(n); }, 900);
     }).catch(function (x) { btn.disabled = false; btn.textContent = id ? "Save" : "Book order"; msg.hidden = false; msg.textContent = A.S.friendly ? A.S.friendly(x).message || x.message : x.message; });
   }
 
@@ -1000,7 +1133,7 @@
       return;
     }
     try {
-      var blob = A.P.buildSchedOrder(o, { warehouse: whName(o.warehouse), status: step(o.status)[1] }, A.C).output("blob"), nm = (o.no || "Schedule order") + " " + (o.customerName || "") + ".pdf";
+      var blob = A.P.buildSchedOrder(o, { warehouse: whName(o.warehouse), status: stText(o) }, A.C).output("blob"), nm = (o.no || "Schedule order") + " " + (o.customerName || "") + ".pdf";
       if (share) A.shareFile(blob, nm, (o.type === "out" ? "Dispatch " : "Receiving ") + (o.no || "")); else A.saveFile(blob, nm);
     } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
   }
@@ -1013,7 +1146,7 @@
     try {
       var blob = A.P.buildSchedule({ label: label, wh: O.wh === "all" ? "All warehouses" : whName(O.wh), by: user().name, rows: list.map(function (o) {
         return { date: A.fmtDate(o.date), time: o.time || "", type: isVisit(o) ? "VISIT" : o.type === "out" ? "OUT" : "IN", no: o.no || "", customer: o.customerName || "", wh: isVisit(o) ? (o.siteAddress || "site") : whName(o.warehouse),
-          ctrs: isVisit(o) ? purposeName(o.purpose) : ctrs(o).join(", "), qty: (o.totals || {}).qty || 0, cbm: (o.totals || {}).cbm || 0, team: (o.teamNames || []).join(", "), status: step(o.status)[1] };
+          ctrs: isVisit(o) ? purposeName(o.purpose) : ctrs(o).join(", "), qty: (o.totals || {}).qty || 0, cbm: (o.totals || {}).cbm || 0, team: (o.teamNames || []).join(", "), status: stText(o) };
       }) }, A.C).output("blob");
       if (share) A.shareFile(blob, "Schedule " + d[0] + ".pdf", "Schedule · " + label); else A.saveFile(blob, "Schedule " + d[0] + ".pdf");
     } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
@@ -1027,7 +1160,7 @@
     var blob = window.EZBackup.xlsx([{ name: "Schedule", rows: [head1].concat(list.map(function (o) {
       var t = o.totals || {};
       return [o.no || "", o.date, o.time || "", isVisit(o) ? "VISIT" : o.type === "out" ? "OUT" : "IN", isVisit(o) ? "Site: " + (o.siteAddress || "") : whName(o.warehouse), o.customerName || "", o.jobNo || "", o.customerRef || "", isVisit(o) ? purposeName(o.purpose) : ctrs(o).join(", "), t.lines || (o.items || []).length,
-        t.qty || 0, t.cbm || 0, t.weight || 0, (o.teamNames || []).join(", "), o.leadName || "", o.forklifts || "", o.labour || "", step(o.status)[1], o.moveNo || "", o.createdBy || ""];
+        t.qty || 0, t.cbm || 0, t.weight || 0, (o.teamNames || []).join(", "), o.leadName || "", o.forklifts || "", o.labour || "", stText(o), o.moveNo || "", o.createdBy || ""];
     })) }, { name: "Goods lines", rows: lines }]);
     A.saveFile(blob, "Schedule " + ((O.week || [A.today()])[0]) + ".xlsx");
   }
@@ -1065,6 +1198,8 @@
         if (a === "fshare") A.shareFile(b, nm, nm); else A.saveFile(b, nm);
       }).catch(function (x) { A.toast(A.S.friendly(x).message); });
     }
+    else if (a === "cancel" && o && o.flow) co().ui.reason(cu(o), "s_cancel", "Cancel this order?", "Why?", "Cancel order", "Order cancelled");
+    else if (a === "reopen" && o && o.flow) { el.disabled = true; call("reopen", { id: o.id }).then(function () { A.toast("Open again – give a team"); }, function (x) { el.disabled = false; A.toast(x.message, 6000); }); }
     else if (a === "cancel" && o) {
       A.sheet('<h2 style="margin:0 0 8px">Cancel this order?</h2><p class="sub">' + e((o.no || "") + " · " + (o.customerName || "")) + '</p><div class="field"><label for="f-scn">Why (optional)</label><input id="f-scn"></div>' +
         '<div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="sch-cn">Cancel order</button></div>', function (box, close) {
@@ -1200,14 +1335,15 @@
     },
     notify: function () {
       A = window.EZApp;
-      var me = user().uid, todo = [], events = [];
-      var mine = O.list.filter(function (o) { return onTeam(o) && open(o) && o.date <= A.today(); }).length;
-      if (mine) todo.push({ n: mine, text: mine > 1 ? "schedule orders for your team today" : "schedule order for your team today", href: "#/sched" });
+      var me = user().uid, todo_ = [], events = [];
+      var mine = O.list.filter(function (o) { return onTeam(o) && open(o) && o.date <= A.today() && !o.flow; }).length, wt = O.list.filter(todo).length;
+      if (wt) todo_.push({ n: wt, text: wt > 1 ? "schedule jobs waiting for you" : "schedule job waiting for you", href: "#/sched" });
+      if (mine) todo_.push({ n: mine, text: mine > 1 ? "schedule orders for your team today" : "schedule order for your team today", href: "#/sched" });
       O.list.forEach(function (o) {
         if (onTeam(o) && o.createdByUid !== me && o.createdAt) events.push({ at: o.createdAt, icon: o.type === "out" ? "▲" : "▼", text: "You are on the team: " + (o.customerName || "") + " " + A.fmtDate(o.date) + (o.time ? " " + o.time : ""), href: "#/sched/o/" + o.id });
         if (o.doneAt && o.createdByUid === me && o.doneBy !== user().name) events.push({ at: o.doneAt, icon: "✅", text: "Done: " + (o.customerName || "") + " " + (o.no || ""), href: "#/sched/o/" + o.id });
       });
-      return { todo: todo, events: events };
+      return { todo: todo_, events: events };
     },
     afterRender: function () {
       A = window.EZApp; drawFiles(); showTot(); drawVph();
@@ -1217,13 +1353,13 @@
     },
     holdRefresh: function (hash) { return /^#\/sched\/(new|edit|visit)\b/.test(hash); },
     subscribe: function (st, add) {
-      window.EZSched = { hero: hero, canBook: canBook, biz: function (ym) {
+      window.EZSched = { hero: hero, canBook: canBook, waitCard: waitCard, biz: function (ym) {
         // 8.9.136 business dashboard: operations of a month (cancelled left out)
         if (!O.loaded) return null;
         var l = O.list.filter(function (o) { return String(o.date || "").slice(0, 7) === ym && o.status !== "cancelled"; }), k = weekKpis(l.filter(function (o) { return o.type !== "visit"; }));
         var c = function (f) { return l.filter(f).length; };
-        return { n: l.length, inN: c(function (o) { return o.type === "in"; }), outN: c(function (o) { return o.type === "out"; }), visit: c(function (o) { return o.type === "visit"; }), working: c(function (o) { return (o.status === "arrived" || o.status === "working") && !late(o); }), lateM: l.filter(late).length,
-          done: c(function (o) { return o.status === "done"; }), late: O.list.filter(late).length, onTime: k.onTime, avgTurn: k.avgTurn };
+        return { n: l.length, inN: c(function (o) { return o.type === "in"; }), outN: c(function (o) { return o.type === "out"; }), visit: c(function (o) { return o.type === "visit"; }), working: c(function (o) { return open(o) && o.status !== "scheduled" && !late(o); }), lateM: l.filter(late).length,
+          done: c(fdone), late: O.list.filter(late).length, onTime: k.onTime, avgTurn: k.avgTurn };
       } };
       A = window.EZApp;
       O.list = []; O.loaded = false;

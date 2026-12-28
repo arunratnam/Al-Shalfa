@@ -1,6 +1,6 @@
 # EZ-STORAGES – handoff for a new chat (updated 2026-12-28, online 8.9.216 / APK 12.2 versionCode 123)
 
-**Live:** 8.9.218 (2026-12-28, update.json 12.2-0773f19c, cache v232): own columns for item code, MFD and expiry on the goods note (see CLAUDE.md). The owner still has to run EZ-server-update.bat once (8.9.216 needs it). Next note 8.9.219, cache v233.
+**Live:** 8.9.219 (2026-12-29, cache v233): schedule orders follow the customer order steps (see CLAUDE.md); starts after the owner runs EZ-server-update.bat once (8.9.216 photo guess waits for it too). Next note 8.9.220, cache v234.
 
 ## START HERE – state on 2026-12-27 (end of the last chat)
 
