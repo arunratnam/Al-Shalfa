@@ -951,25 +951,53 @@
   /** 8.7.16 (owner): goods table with its own columns – Location, Pallet ID, Pcs, Qty each, Total qty – and each line's photo (when there are photos). */
   /** 8.9.211 floor space of one line (saved, else L x W x qty); 0 = no sizes */
   function lineSqm(it) { return Number(it.sqm) || (Number(it.l) > 0 && Number(it.w) > 0 ? Math.round(Number(it.l) * Number(it.w) / 1e4 * (Number(it.qty) || 0) * 100) / 100 : 0); }
-  function goodsTable(doc, y, items, linePhotos, t, noteDate, noCbm, sqm) {
+  /** 8.9.218 (owner): item code, MFD and expiry have their own columns, only when the goods have them.
+      A production date that is only the automatic one (the day the note was made) is not the goods' MFD, so it is left out.
+      A code typed in front of the description ("ABR-00002 GARLIC PASTE") goes to the code column when it looks like the item codes of this note. */
+  function goodsInfo(m, codes) {
+    var iso = /^\d{4}-\d{2}-\d{2}$/, shape = {}, c = m.createdAt ? new Date(m.createdAt) : null;
+    var made = c && !isNaN(c) ? c.getFullYear() + "-" + ("0" + (c.getMonth() + 1)).slice(-2) + "-" + ("0" + c.getDate()).slice(-2) : "";
+    var sh = function (x) { return String(x).toUpperCase().replace(/\d/g, "#"); };
+    if (codes) (m.items || []).forEach(function (it) { if (it.sku && /[A-Z]/i.test(it.sku) && /\d{2}/.test(it.sku)) shape[sh(it.sku)] = 1; });
+    return (m.items || []).map(function (it) {
+      var code = codes ? String(it.sku || "") : "", desc = String(it.desc || ""), w = /^(\S+)\s+(?:[-–:]\s+)?(\S[\s\S]*)$/.exec(desc.trim());
+      if (codes && w && (code ? w[1].toUpperCase() === code.toUpperCase() : shape[sh(w[1])])) { code = code || w[1]; desc = w[2]; }
+      return { code: code, desc: desc, mfd: iso.test(it.mfg || "") && it.mfg !== m.date && it.mfg !== made ? it.mfg : "", exp: iso.test(it.exp || "") ? it.exp : "" };
+    });
+  }
+  function goodsTable(doc, y, items, linePhotos, t, noteDate, noCbm, sqm, info) {
     linePhotos = linePhotos || {};
+    var anyCode = info.some(function (x) { return x.code; }), anyMfd = info.some(function (x) { return x.mfd; }), anyExp = info.some(function (x) { return x.exp; });
     var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
     var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
     var anyPer = items.some(function (it) { return Number(it.per) > 1; }), anyDmg = items.some(function (it) { return it.dmg; });
     var anyLoose = items.some(function (it) { return Number(it.loose) > 0; });
     // 8.7.17 (owner): Location + Pallet ID share one column; loose pieces their own column; Total qty only when a line has pieces inside
-    var cols = [["No.", 7, "c", "no"], ["Description", 0, "l", "desc"]];
-    if (anyLoc || anyPid) cols.push([anyLoc && anyPid ? "Location / Pallet ID" : anyLoc ? "Location" : "Pallet ID", anyPh ? 24 : 28, "c", "lp"]);
-    cols.push(["Package", anyPh ? 17 : 22, "c", "pkg"]);
-    cols.push(["Qty", anyPh ? 11 : 13, "r", "qty"]);
-    if (anyLoose) cols.push(["Loose pcs", anyPh ? 11 : 13, "r", "loose"]);
-    if (anyPer) cols.push(["Units", anyPh ? 13 : 15, "r", "tot"]);
-    if (!noCbm) cols.push(["CBM", anyPh ? 14 : 16, "r", "cbm"]);
-    if (sqm) cols.push(["SQM", anyPh ? 13 : 16, "r", "sqm"]);
-    cols.push(["Dmg", anyPh ? 9 : 11, "r", "dmg"]);
-    if (anyPh) cols.push(["Photo", 30, "c", "ph"]);
-    var used = cols.reduce(function (a, c) { return a + c[1]; }, 0);
-    cols[1][1] = W - used;
+    // tight: 0 = normal, 1 = narrower columns, 2 = also MFD and expiry in one column and no empty damage column, 3 = also loose pcs under Qty and SQM under CBM
+    var cols, di, lvl = 0, build = function (tight) {
+      lvl = tight;
+      var z = function (a, b) { return tight ? b : a; }, both = tight > 1 && anyMfd && anyExp;
+      cols = [["No.", 7, "c", "no"]];
+      if (anyCode) cols.push(["Item code", z(anyPh ? 21 : 25, 19), "c", "code"]);
+      di = cols.length; cols.push(["Description", 0, "l", "desc"]);
+      if (anyLoc || anyPid) cols.push([anyLoc && anyPid ? "Location / Pallet ID" : anyLoc ? "Location" : "Pallet ID", z(anyPh ? 24 : 28, 21), "c", "lp"]);
+      if (both) cols.push(["MFD / Expiry", 18, "c", "dates"]);
+      else {
+        if (anyMfd) cols.push(["MFD", z(18, 16), "c", "mfd"]);
+        if (anyExp) cols.push(["Expiry", z(18, 16), "c", "exp"]);
+      }
+      cols.push(["Package", z(anyPh ? 17 : 22, tight > 1 ? 16 : anyPh ? 17 : 21), "c", "pkg"]);
+      cols.push(["Qty", z(anyPh ? 11 : 13, 10), "r", "qty"]);
+      if (anyLoose && tight < 3) cols.push(["Loose pcs", z(anyPh ? 11 : 13, 10), "r", "loose"]);
+      if (anyPer) cols.push(["Units", z(anyPh ? 13 : 15, 12), "r", "tot"]);
+      var one = tight > 2 && sqm && !noCbm;
+      if (!noCbm) cols.push([one ? "CBM / SQM" : "CBM", z(anyPh ? 14 : 16, 13), "r", "cbm"]);
+      if (sqm && !one) cols.push(["SQM", z(anyPh ? 13 : 16, 12.5), "r", "sqm"]);
+      if (tight < 2 || anyDmg) cols.push(["Dmg", z(anyPh ? 9 : 11, 9), "r", "dmg"]);
+      if (anyPh) cols.push(["Photo", z(30, 26), "c", "ph"]);
+      return cols[di][1] = W - cols.reduce(function (a, c) { return a + c[1]; }, 0);
+    };
+    if (build(0) < 42 && (anyCode || anyMfd || anyExp) && build(1) < 36 && build(2) < 30) build(3);
     var xs = [], acc = M; cols.forEach(function (c) { xs.push(acc); acc += c[1]; });
     function col(k) { for (var i = 0; i < cols.length; i++) if (cols[i][3] === k) return i; return -1; }
     function head() {
@@ -999,22 +1027,32 @@
       doc.text(lines, x, y + 5.3, { align: c[2] === "l" ? "left" : c[2] === "r" ? "right" : "center" });
       doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
     }
+    // the package name on one line (a little smaller) and "15 each" under it when that fits – shorter rows
+    var pkgSz = 8.5, pw0 = cols[col("pkg")][1] - 2.4;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+    items.forEach(function (it) { var w = doc.getTextWidth(PKG[it.pkg] || it.pkg || "-"); if (w > pw0) pkgSz = Math.min(pkgSz, 8.5 * pw0 / w); });
+    var pkgOne = pkgSz >= 6.8;
+    function pkgLines(name, per) {
+      if (pkgOne) return [name].concat(per ? ["(" + per + " each)"] : []);
+      return doc.splitTextToSize(name, pw0).concat(per ? ["(" + per + " each)"] : []).slice(0, 5);
+    }
     head();
     var sumTot = 0;
     items.forEach(function (it, i) {
       var imgs = linePhotos[i] || [], per = Number(it.per) > 1 ? Number(it.per) : 0;
       var tot = per ? pcsN(it) : (Number(it.qty) || 0); sumTot += tot;
       doc.setFontSize(8.5);
-      var wrap = function (k, v) { var ci = col(k); return ci < 0 ? [] : doc.splitTextToSize(String(v || "-"), cols[ci][1] - 3).slice(0, 5); };
+      var inf = info[i], dmy = function (v) { return v.split("-").reverse().join("/"); };
+      var wrap = function (k, v) { var ci = col(k); return ci < 0 ? [] : doc.splitTextToSize(String(v || "-"), cols[ci][1] - 3).slice(0, k === "desc" ? 9 : 5); };
       // codes are never cut or broken: one code per line, the font shrinks until it fits
       var codes = function (v) { return String(v || "").split(/\s*,\s*/).filter(Boolean).slice(0, 6); };
       doc.setFont("helvetica", "bold");
-      var dl = wrap("desc", it.desc);
+      var dl = wrap("desc", inf.desc);
       doc.setFont("helvetica", "normal");
-      var ll = codes(it.loc), pl = codes(it.pid), kl = wrap("pkg", (PKG[it.pkg] || it.pkg || "-") + (per ? " (" + per + " each)" : ""));
-      var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[1][1] - 3).slice(0, 2) : [];
-      var skuT = (it.sku && window.EZWh && EZWh.itemsOn && EZWh.itemsOn() ? ["Item code: " + it.sku] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.rcv || "") && it.rcv !== noteDate ? ["Received: " + it.rcv.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.mfg || "") ? ["Production: " + it.mfg.split("-").reverse().join("/")] : []).concat(/^\d{4}-\d{2}-\d{2}$/.test(it.exp || "") ? ["Expiry: " + it.exp.split("-").reverse().join("/")] : []).concat(it.dmgRet ? ["DAMAGED - returned to customer"] : []).concat(it.expRet ? ["EXPIRED - returned to customer"] : []); // 8.7.29: only while the item list is on for this person // 8.7.19 item list (SKU)
-      var nLines = Math.max(dl.length + dmgT.length + skuT.length, ll.length + pl.length, kl.length, 1);
+      var ll = codes(it.loc), pl = codes(it.pid), kl = pkgLines(PKG[it.pkg] || it.pkg || "-", per);
+      var dmgT = it.dmg && it.dmgType ? doc.splitTextToSize("Damage: " + it.dmgType, cols[di][1] - 3).slice(0, 2) : [];
+      var skuT = (/^\d{4}-\d{2}-\d{2}$/.test(it.rcv || "") && it.rcv !== noteDate ? ["Received: " + dmy(it.rcv)] : []).concat(it.dmgRet ? ["DAMAGED - returned to customer"] : []).concat(it.expRet ? ["EXPIRED - returned to customer"] : []);
+      var nLines = Math.max(dl.length + dmgT.length + skuT.length, ll.length + pl.length, kl.length, lvl > 1 ? 2 : 1);
       var rh = Math.max(anyPh && imgs.length ? 34 : 8.5, nLines * 3.8 + 4);
       if (y + rh > 282) { doc.addPage(); y = 16; head(); }
       if (i % 2) { doc.setFillColor(248, 248, 250); doc.rect(M, y, W, rh, "F"); }
@@ -1023,8 +1061,8 @@
       doc.setFontSize(8.5);
       txt("no", String(i + 1), true);
       txt("desc", dl, true);
-      if (skuT.length) { doc.setFontSize(7); doc.setTextColor(90, 90, 100); doc.text(skuT, xs[1] + 1.8, y + 5.3 + dl.length * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
-      if (dmgT.length) { doc.setFontSize(7); doc.setTextColor(185, 28, 28); doc.text(dmgT, xs[1] + 1.8, y + 5.3 + (dl.length + skuT.length) * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
+      if (skuT.length) { doc.setFontSize(7); doc.setTextColor(90, 90, 100); doc.text(skuT, xs[di] + 1.8, y + 5.3 + dl.length * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
+      if (dmgT.length) { doc.setFontSize(7); doc.setTextColor(185, 28, 28); doc.text(dmgT, xs[di] + 1.8, y + 5.3 + (dl.length + skuT.length) * 3.8); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(8.5); }
       var code = function (k, list, bold) {
         var ci = col(k); if (ci < 0) return;
         var mw = cols[ci][1] - 2.4;
@@ -1052,8 +1090,16 @@
         if (!n) put("-", false);
         doc.setFontSize(8.5); doc.setFont("helvetica", "normal");
       })();
+      code("code", inf.code ? [inf.code] : [], true);
+      code("mfd", inf.mfd ? [dmy(inf.mfd)] : []);
+      code("exp", inf.exp ? [dmy(inf.exp)] : []);
+      code("dates", [inf.mfd ? "M " + dmy(inf.mfd) : "", inf.exp ? "E " + dmy(inf.exp) : ""].filter(Boolean));
+      if (pkgOne) doc.setFontSize(pkgSz);
       txt("pkg", kl);
+      doc.setFontSize(8.5);
       txt("qty", num(it.qty, 0), true);
+      var under = function (k, v) { var ci = col(k); if (ci < 0 || !v) return; doc.setFontSize(6.8); doc.text(v, xs[ci] + cols[ci][1] - 1.8, y + 9.1, { align: "right" }); doc.setFontSize(8.5); };
+      if (lvl > 2) { under("qty", Number(it.loose) > 0 ? "+" + it.loose + " pcs" : ""); if (sqm && col("sqm") < 0) under("cbm", lineSqm(it) ? num(lineSqm(it), 2) + " m²" : ""); }
       txt("loose", Number(it.loose) > 0 ? String(it.loose) : "-");
       txt("tot", String(tot), true, per ? [22, 128, 61] : null);
       txt("cbm", num(it.cbm, 3));
@@ -1073,11 +1119,18 @@
       }
       y += rh;
     });
-    if (y + 8 > 282) { doc.addPage(); y = 16; head(); }
+    if (y + (lvl > 2 ? 11 : 8) > 282) { doc.addPage(); y = 16; head(); }
     doc.setFillColor(FILL[0], FILL[1], FILL[2]); doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
-    doc.rect(M, y, W, 8, "FD");
+    var th = lvl > 2 ? 11 : 8;
+    doc.rect(M, y, W, th, "FD");
     doc.setFontSize(8.5);
     var yy = y; y = y - 0.5;
+    if (lvl > 2) {
+      doc.setFontSize(6.8);
+      if (t.loose) doc.text("+" + t.loose + " pcs", xs[col("qty")] + cols[col("qty")][1] - 1.8, y + 9.1, { align: "right" });
+      if (sqm && col("sqm") < 0) doc.text(num(items.reduce(function (a, it) { return a + lineSqm(it); }, 0), 2) + " m²", xs[col("cbm")] + cols[col("cbm")][1] - 1.8, y + 9.1, { align: "right" });
+      doc.setFontSize(8.5);
+    }
     txt("desc", "Total · " + items.length + " line" + (items.length === 1 ? "" : "s"), true);
     txt("qty", num(t.qty, 0), true);
     txt("loose", t.loose ? String(t.loose) : "-", true);
@@ -1085,7 +1138,7 @@
     txt("cbm", num(t.cbm, 3), true);
     txt("sqm", num(items.reduce(function (a, it) { return a + lineSqm(it); }, 0), 2), true);
     txt("dmg", t.dmgQty ? num(t.dmgQty, 0) : "-", true);
-    return yy + 10;
+    return yy + th + 2;
   }
 
   function buildWhNote(m, cfg, photos, linePhotos) {
@@ -1143,7 +1196,8 @@
     y += 2;
     var items = m.items || [], t = m.totals || {};
     var letter = 67; // "C"
-    y = goodsTable(doc, y, items, linePhotos, t, m.date, m.noCbm, m.showSqm);
+    // 8.7.29: item codes only while the item list is on for this person
+    y = goodsTable(doc, y, items, linePhotos, t, m.date, m.noCbm, m.showSqm, goodsInfo(m, !!(window.EZWh && EZWh.itemsOn && EZWh.itemsOn())));
     var dmgs = items.filter(function (it) { return it.dmg; });
     if (dmgs.length) {
       if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }
@@ -3600,7 +3654,7 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { buildFuelReq: buildFuelReq, buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { goodsInfo: goodsInfo, buildFuelReq: buildFuelReq, buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */

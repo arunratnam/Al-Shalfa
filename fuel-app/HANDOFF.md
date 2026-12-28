@@ -1,6 +1,6 @@
 # EZ-STORAGES – handoff for a new chat (updated 2026-12-28, online 8.9.216 / APK 12.2 versionCode 123)
 
-**Live:** 8.9.217 (2026-12-28, update.json 12.2-0e9b6653, cache v231): item code on Goods IN + item list filled from Goods IN, no repeated items (see CLAUDE.md). The owner still has to run EZ-server-update.bat once (8.9.216 needs it). Next note 8.9.218, cache v232.
+**Live:** 8.9.218 (2026-12-28, update.json 12.2-0773f19c, cache v232): own columns for item code, MFD and expiry on the goods note (see CLAUDE.md). The owner still has to run EZ-server-update.bat once (8.9.216 needs it). Next note 8.9.219, cache v233.
 
 ## START HERE – state on 2026-12-27 (end of the last chat)
 

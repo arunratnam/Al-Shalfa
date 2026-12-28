@@ -1362,11 +1362,16 @@
     var items = m.items || [], t = m.totals || {}, ph = linePh(m);
     var anyLP = items.some(function (it) { return it.loc || it.pid; }), anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
     var anyPer = items.some(function (it) { return Number(it.per) > 1; }), anyLoose = items.some(function (it) { return Number(it.loose) > 0; });
+    // 8.9.218: item code, MFD and expiry in their own columns, only when the goods have them (same as the PDF)
+    var info = A.P.goodsInfo(m, itemsOn()), anyC = info.some(function (x) { return x.code; }), anyM = info.some(function (x) { return x.mfd; }), anyE = info.some(function (x) { return x.exp; });
     var tot = 0;
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
       return "<tr><td>" + (i + 1) + "</td>" + (ph ? '<td class="wh-lthumb">' + ((it.photoIds || []).length ? '<div class="wh-photos view">' + photoGrid(it.photoIds.slice(0, 1), false) + "</div>" + (it.photoIds.length > 1 ? '<button type="button" class="wh-lmore" data-wa="lph-all" data-id="' + e(m.id) + '" data-i="' + i + '">+' + (it.photoIds.length - 1) + " more</button>" : "") : '<span class="sub" style="margin:0">—</span>') + "</td>" : "") +
-        '<td class="wh-gdesc"><b>' + e(it.desc) + "</b>" + (it.sku && itemsOn() ? '<div class="wh-skuc">📋 ' + e(it.sku) + "</div>" : "") + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.mfg ? '<div class="sub" style="margin:3px 0 0">🏭 Production ' + e(A.fmtDate(it.mfg)) + "</div>" : "") + (it.dmgRet ? '<div class="wh-expret">↩ Damaged – returned to customer</div>' : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : it.exp && window.EZInv ? '<div style="margin-top:3px">' + EZInv.expChip(it.exp) + "</div>" : "") + "</td>" +
+        (anyC ? '<td class="wh-gcode"><b>' + e(info[i].code || "—") + "</b></td>" : "") +
+        '<td class="wh-gdesc"><b>' + e(info[i].desc) + "</b>" + (it.rcv && it.rcv !== m.date ? '<div class="sub" style="margin:3px 0 0">📥 Received ' + e(A.fmtDate(it.rcv)) + "</div>" : "") + (it.dmgRet ? '<div class="wh-expret">↩ Damaged – returned to customer</div>' : "") + (it.expRet ? '<div class="wh-expret">⛔ Expired – returned to customer</div>' : "") + "</td>" +
+        (anyM ? '<td style="white-space:nowrap">' + (info[i].mfd ? e(A.fmtDate(info[i].mfd)) : "—") + "</td>" : "") +
+        (anyE ? "<td>" + (info[i].exp ? (it.expRet || !window.EZInv ? e(A.fmtDate(info[i].exp)) : EZInv.expChip(info[i].exp)) : "—") + "</td>" : "") +
         (anyLP ? '<td class="wh-gcode">' + (it.loc ? '<span class="inv-loc">' + e(it.loc) + "</span>" : "") + (it.pid ? String(it.pid).split(/\s*,\s*/).map(function (x) { return '<div class="wh-pidv">🏷️ ' + e(x) + "</div>"; }).join("") : "") + (!it.loc && !it.pid ? "—" : "") + "</td>" : "") +
         "<td>" + e(pkgName(it.pkg)) + (per ? ' <span class="sub" style="display:inline;margin:0">(' + per + " each)</span>" : "") + "</td>" +
         '<td class="r"><b>' + (it.qty || 0) + "</b></td>" +
@@ -1374,10 +1379,10 @@
         (anyPer ? '<td class="r"><b class="' + (per ? "wh-totq" : "") + '">' + tq + "</b></td>" : "") +
         "<td>" + (it.l || it.w || it.h ? e([it.l || 0, it.w || 0, it.h || 0].join(" × ")) : "—") + '</td><td class="r">' + n3(it.cbm) + '</td><td class="r">' + (it.dmg ? '<b class="warnline">' + (it.dmgQty || 0) + "</b>" : "—") + "</td></tr>";
     }).join("");
-    return '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table class="wh-goods"><thead><tr><th>#</th>' + (ph ? "<th>Photo</th>" : "") + "<th>Description</th>" +
+    return '<div class="section-title"><h2>Goods</h2></div><div class="card flush table-wrap"><table class="wh-goods"><thead><tr><th>#</th>' + (ph ? "<th>Photo</th>" : "") + (anyC ? "<th>Item code</th>" : "") + "<th>Description</th>" + (anyM ? "<th>MFD</th>" : "") + (anyE ? "<th>Expiry</th>" : "") +
       (anyLP ? "<th>" + (anyLoc && anyPid ? "Location / Pallet ID" : anyLoc ? "Location" : "Pallet ID") + "</th>" : "") + '<th>Package</th><th class="r">Qty</th>' +
       (anyLoose ? '<th class="r">Loose pcs</th>' : "") + (anyPer ? '<th class="r">Units</th>' : "") + '<th>L × W × H cm</th><th class="r">CBM</th><th class="r">Damaged</th></tr></thead><tbody>' + rows +
-      '<tr class="tot"><td colspan="' + (ph ? 2 : 1) + '"></td><td><b>Total · ' + items.length + " line" + (items.length === 1 ? "" : "s") + "</b></td>" + (anyLP ? "<td></td>" : "") + '<td></td><td class="r"><b>' + (t.qty || 0) + "</b></td>" +
+      '<tr class="tot"><td colspan="' + (1 + (ph ? 1 : 0) + (anyC ? 1 : 0)) + '"></td><td><b>Total · ' + items.length + " line" + (items.length === 1 ? "" : "s") + "</b></td>" + (anyM ? "<td></td>" : "") + (anyE ? "<td></td>" : "") + (anyLP ? "<td></td>" : "") + '<td></td><td class="r"><b>' + (t.qty || 0) + "</b></td>" +
       (anyLoose ? '<td class="r"><b>' + (t.loose || 0) + "</b></td>" : "") + (anyPer ? '<td class="r"><b class="wh-totq">' + tot + "</b></td>" : "") + '<td></td><td class="r"><b>' + n3(t.cbm) + '</b></td><td class="r"><b>' + (t.dmgQty ? t.dmgQty : "—") + "</b></td></tr></tbody></table></div>";
   }
   function viewMove(id) {
