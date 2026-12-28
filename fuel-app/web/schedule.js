@@ -743,7 +743,7 @@
       window.EZCustOrders.lines(o).then(function (l) { makeNote(o, l); }, function () { A.toast("Couldn't read the stock – check the internet and try again."); });
       return;
     }
-    if (o.custOrderId && !lines) lines = (o.items || []).map(function (it) { return Object.assign({ desc: it.desc, pkg: it.pk || it.pkg, qty: it.qty }, it.sku ? { sku: it.sku, per: it.per > 1 ? it.per : "", l: it.l || "", w: it.w || "", h: it.h || "", cbmEa: it.cbmEa || "" } : {}); });
+    if (o.custOrderId && !lines) lines = (o.items || []).map(function (it) { return Object.assign({ desc: it.desc, pkg: it.pk || it.pkg, qty: it.qty }, it.sku ? { sku: it.sku, per: it.per > 1 ? it.per : "", l: it.l || "", w: it.w || "", h: it.h || "", cbmEa: it.cbmEa || "" } : it.code ? { code: it.code } : {}); });
     if (lines && !lines.length) lines = null; // only a packing list file was sent
     var c0 = (o.containers || [])[0] || {};
     window.EZWh.prefill({ lines: lines || null,  type: o.type === "out" ? "out" : "in", schedId: o.id, schedNo: o.no, warehouse: o.warehouse, customerId: o.customerId, jobId: o.jobId,

@@ -171,6 +171,7 @@
     if (!pick.length) { A.toast("Tick at least one line"); return; }
     EZWh.addLines(pick.map(function (l) {
       var o = { desc: l.desc, pkg: l.pkg || "other", qty: l.qty % 1 ? "" : l.qty || "", exp: l.exp || "" };
+      if (l.code) o.code = l.code; // 8.9.217 the CODE box
       if (l.l && l.w && l.h) { o.l = l.l; o.w = l.w; o.h = l.h; } else if (l.cbm) o.cbmIn = l.cbm;
       // "units inside" lives on our Pcs / Qty package; other packages keep it too when the list gives it
       if (l.per > 1 && l.pkg !== "pcs") o.per = l.per;

@@ -309,7 +309,7 @@
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
     if (!W.lph[key]) W.lph[key] = { keep: (it.photoIds || []).slice(), add: [] };
-    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' + skuPick(it) +
+    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' + skuPick(it) + codeBox(it) +
       '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk || it.sku ? " readonly" : "") + ">" +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
       '<div class="wh-item-grid">' +
@@ -493,7 +493,7 @@
         (dr.photosLost ? ". ⚠ " + A.plural(dr.photosLost, "photo") + " did not fit on the phone – take them again" : "") +
         '.</span><button type="button" class="link" data-wa="draft-drop">Start fresh</button></div>' : "") +
       '<p class="sub wh-autosave">💾 Saved on this phone as you type – if the app closes, open Goods ' + (isIn ? "IN" : "OUT") + ' again and it comes back.</p>' +
-      (isIn && window.EZAI ? EZAI.autoBox() : "") +
+      (isIn && window.EZAI ? EZAI.autoBox() : "") + (isIn ? autoListBox() : "") +
       '<form id="wh-form" class="stack" novalidate data-dk="' + e(dk) + '" data-type="' + type + '"' + (id ? ' data-id="' + e(id) + '"' : "") + (schedId ? ' data-sched="' + e(schedId) + '"' : "") + ">" +
       '<div class="card stack"><div class="grid2">' + A.field("date", "Date", "date", m.date, "required") + A.field("time", "Time", "time", m.time || "", "") + "</div>" +
       '<div class="field" data-f="warehouse"><label for="f-warehouse">Warehouse</label><select id="f-warehouse" name="warehouse">' +
@@ -742,6 +742,7 @@
    */
   /** 8.9.2 (owner): a batch whose expiry date has passed – release skips it; it leaves only as "Expired – returned to customer" */
   function isExpired(b) { return !!(b && b.exp && /^\d{4}-\d{2}-\d{2}$/.test(b.exp) && b.exp < A.today()); }
+  function expWant(x) { return EZInv.expOk && EZInv.expOk(x.exp) ? x.exp : ""; }
   function checkStock(v, items, editId) {
     return EZInv.stockFor(v.customerId, v.warehouse, editId).then(function (stock) {
       var avail = {}, probs = [], need = {};
@@ -756,6 +757,16 @@
           var bs = EZInv.baseOf ? EZInv.baseOf(ik) : ik;
           var c = stock.filter(function (b) { return (b.ik === ik || (ik === bs && (b.base || b.ik) === bs)) && b.qty > 0 && (!loc || b.loc === loc); })
             .sort(function (a, b2) { var da = isExpired(a) !== !!x.expRet ? 1 : 0, db2 = isExpired(b2) !== !!x.expRet ? 1 : 0; return da - db2 || (a.exp || "9999").localeCompare(b2.exp || "9999") || (a.first || "").localeCompare(b2.first || ""); });
+          // 8.9.217 the same goods may be in stock with an item code and (from before) without one: typed by name, they come off where they are
+          var sumQ = function (l) { return l.reduce(function (a, b) { return a + b.qty; }, 0); };
+          if (sumQ(c) < EZInv.units(x) - 1e-9) {
+            var dn = EZInv.itemKey(x.desc, x.pkg), alt = stock.filter(function (b) { return b.qty > 0 && c.indexOf(b) < 0 && (!loc || b.loc === loc) && (!expWant(x) || b.exp === expWant(x)) && EZInv.itemKey(b.desc, b.pkg) === dn && !!b.sku !== !!x.sku; });
+            var skus = alt.map(function (b) { return b.sku || ""; }).filter(function (y, i, a) { return a.indexOf(y) === i; });
+            if (skus.length === 1 && sumQ(alt) > sumQ(c) && (!c.length || sumQ(alt) >= EZInv.units(x) - 1e-9)) {
+              c = alt.sort(function (a, b2) { var da = isExpired(a) !== !!x.expRet ? 1 : 0, db2 = isExpired(b2) !== !!x.expRet ? 1 : 0; return da - db2 || (a.exp || "9999").localeCompare(b2.exp || "9999") || (a.first || "").localeCompare(b2.first || ""); });
+              x.sku = skus[0];
+            }
+          }
           var locs1 = c.length && c.every(function (b) { return b.loc === c[0].loc; });
           if (c.length && locs1) {
             x.stk = c[0].ik; x.loc = c[0].loc; if (c[0].exp) x.exp = c[0].exp;
@@ -1183,6 +1194,22 @@
       if (noExp.length) { msg.hidden = false; msg.textContent = "Please type the 📅 expiry date for " + noExp.join(", ") + " – this item is kept by expiry date (FEFO)."; return; }
     }
     msg.hidden = true;
+    // 8.9.217 item codes: checked against the customer's list as it is now; new goods get a code
+    if (f.getAttribute("data-type") === "in" && codeOn() && !f.getAttribute("data-codeok")) {
+      var lbl = f.getAttribute("data-id") ? "Save changes" : "Save note";
+      btn.disabled = true; btn.textContent = "Checking item codes…";
+      resolveCodes(v.customerId, items, f.getAttribute("data-id") ? findMove(f.getAttribute("data-id")) : null).then(function (x) { return x; }, function (x) {
+        if (x.stop) throw x;
+        return null; // the list can't be read: the goods are saved anyway, the item list stays as it is
+      }).then(function (x) {
+        W.codes = x;
+        btn.disabled = false; btn.textContent = lbl;
+        f.setAttribute("data-codeok", "1"); f.setAttribute("data-pidok", "1");
+        try { submitForm(f); } finally { f.removeAttribute("data-codeok"); f.removeAttribute("data-pidok"); }
+      }).catch(function (x) { btn.disabled = false; btn.textContent = lbl; msg.hidden = false; msg.textContent = x.message; msg.scrollIntoView({ block: "center" }); });
+      return;
+    }
+    var codeInfo = f.getAttribute("data-codeok") ? W.codes : null; W.codes = null;
     if (f.getAttribute("data-type") === "out" && window.EZInv && !f.getAttribute("data-stkok")) {
       btn.disabled = true; btn.textContent = "Checking stock…";
       // 7.16.31 (owner): goods always go out – the stock only fills in details (links lines, sizes / CBM) when it is there; it never blocks the note
@@ -1210,14 +1237,15 @@
         var o = { key: it.key, desc: it.desc, pkg: it.pkg, qty: it.qty || 0, l: it.l || 0, w: it.w || 0, h: it.h || 0, cbm: it.cbm, sqm: it.sqm, dmg: !!it.dmg,
           loc: shelf || (window.EZInv ? EZInv.locOf(it.loc) : String(it.loc || "").trim().toUpperCase()) };
         if (it.stk) o.stk = it.stk;
-        if (it.sku) o.sku = it.sku;
+        var sk = (codeInfo && codeInfo.codes[it.key]) || it.sku || (isInF ? cleanCode(it.code) : "");
+        if (sk) o.sku = sk;
         if (window.EZInv && EZInv.expOk(it.exp)) o.exp = it.exp; // 8.7.32 expiry date (FEFO)
         if (!isInF && (it.expRet === true || it.expRet === "1")) o.expRet = true; // 8.9.2 expired goods returned to the customer
         if (isInF) o.rcv = window.EZInv && EZInv.expOk(it.rcv) ? it.rcv : v.date; // 8.7.34 received date per line
         if (window.EZInv && EZInv.expOk(it.mfg)) o.mfg = it.mfg; // 8.9.28 manufacturing date (information only)
         if (isInF) o.pid = cleanPids(it.pid).join(", ");
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
-        if (isInF && it.sku && Number(it.cbmEa) > 0 && !(it.l * it.w * it.h > 0)) o.cbmEa = Number(it.cbmEa); // 8.9.157 CBM each from the item list, so the CBM follows the qty when edited
+        if (isInF && sk && Number(it.cbmEa) > 0 && !(it.l * it.w * it.h > 0)) o.cbmEa = Number(it.cbmEa); // 8.9.157 CBM each from the item list, so the CBM follows the qty when edited
         if (!isInF && Number(it.cbmStk) > 0) o.cbmStk = Number(it.cbmStk); // 8.9.160 CBM each as received (shared total)
         if (isInF && it.cbmAdd) o.cbmAdd = it.cbmAdd; // 8.9.150 share of the note's total CBM (already inside cbm)
         if (Number(it.per) > 1) o.per = Number(it.per);
@@ -1240,6 +1268,7 @@
     }
     // 8.9.184 job orders set per line: kept when the note is edited, dropped when another job order is chosen for the whole note
     var om = f.getAttribute("data-id") ? findMove(f.getAttribute("data-id")) : null;
+    var omL = om ? { no: om.no, items: om.items } : null; // as it was before this save
     if (om && om.lineJobs && Object.keys(om.lineJobs).length) { if (v.jobId) data.lineJobs = {}; else { data.jobId = om.jobId || ""; data.jobNo = om.jobNo || ""; } }
     var schedId = f.getAttribute("data-sched");
     if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || W.draftSchedNo || ""; }
@@ -1292,7 +1321,7 @@
         var after = allPhotoIds(data);
         before.forEach(function (pid) { if (after.indexOf(pid) < 0) A.S.deleteWhPhoto(pid); });
       }
-      if (f.getAttribute("data-type") === "in") regLocs(data.warehouse, data.items);
+      if (f.getAttribute("data-type") === "in") { regLocs(data.warehouse, data.items); learnItems(data.customerId, codeInfo, data.items, omL, r.no || (omL || {}).no || ""); }
       W.ph = { keep: [], add: [] };
       W.dph = {};
       W.lph = {};
@@ -2018,6 +2047,202 @@
   }
   /** 8.7.32: an item ticked "Has an expiry date (FEFO)" must have the expiry date typed on Goods IN */
   function skuFefo(it) { var x = it && it.sku && itemsOn() ? itemByCode(W.formCust, it.sku) : null; return !!(x && x.fefo); }
+  // ------------------------------------------------------------------ 8.9.217 item CODE on Goods IN + item list filled from Goods IN
+  // EZ Management: "customers give code and qty, no dimensions; when Goods IN gives them the item list must get them, and new goods go to
+  // the item list by themselves". One switch for everybody (settings/appcfg.itemsAuto), changed only by the main account.
+  /** new goods and missing sizes go from Goods IN to the item list ("Only me" demo: only on the main account's notes) */
+  function autoList() { return W.itemsAuto === true && (W.itemsMode === "all" || W.itemsMode === "office" || itemsOn()); }
+  function codeOn() { return itemsOn() || autoList(); }
+  function cleanCode(c) { return String(c || "").trim().toUpperCase().replace(/[|~]/g, "").replace(/\s+/g, "-"); }
+  function codeBox(it) {
+    if (W.formType === "out" || it.stk || !codeOn() || (it.sku && !itemsOn())) return "";
+    return '<label class="wh-code-l">🔢 Item code<input data-k="code" maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="' + (autoList() ? "Type it – empty = our next number" : "Type it (if the goods have one)") + '" value="' + e(it.sku || it.code || "") + '"><small data-codeh></small></label>';
+  }
+  function autoListBox() {
+    if (W.itemsMode === "off" || !W.itemsMode) return "";
+    var a = autoList();
+    if (!(A.isMainOwner && A.isMainOwner())) return a ? '<p class="sub wh-alist-i">📋 New goods and missing sizes go to the customer\'s item list when you save.</p>' : "";
+    return '<label class="card ai-auto wh-alist' + (a ? " on" : "") + '"><span><b>📋 Add to item list</b><small>' + (a ? "ON – new goods and missing sizes go to the customer's item list when a Goods IN is saved (for everyone)" : "OFF – Goods IN changes nothing on the item list") +
+      '</small></span><input type="checkbox" role="switch" data-wh-alist' + (a ? " checked" : "") + "></label>";
+  }
+  function setAutoList(t) {
+    var on = t.checked;
+    A.S.db().collection("settings").doc("appcfg").set({ itemsAuto: on, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true }).then(function () {
+      W.itemsAuto = on;
+      var b = document.querySelector(".wh-alist"); if (b) b.outerHTML = autoListBox();
+      document.querySelectorAll('#wh-items [data-k="code"]').forEach(function (c) { c.placeholder = on ? "Type it – empty = our next number" : "Type it (if the goods have one)"; codeHint(c.closest(".wh-item")); });
+      A.toast(on ? "Goods IN fills the item list now" : "Goods IN no longer changes the item list");
+    }).catch(function (x) { t.checked = !on; A.toast(x.message); });
+  }
+  function codeHint(row) {
+    var c = row.querySelector('[data-k="code"]'), h = row.querySelector("[data-codeh]"); if (!c || !h) return;
+    var v = cleanCode(c.value), x = v && itemsOn() ? itemByCode(W.formCust, v) : null;
+    h.textContent = !v || !itemsOn() || !W.formCust ? "" : x ? (itemCbm(x) > 0 ? "✓ On the item list" : autoList() ? "✓ On the item list – no size yet, type it here once" : "✓ On the item list – no size yet") : autoList() ? "＋ New – goes to the item list when you save" : "Not on the item list";
+  }
+  /** the CODE box and the item picker always say the same item */
+  function syncCode(row) {
+    var c = row.querySelector('[data-k="code"]'), sel = row.querySelector('select[data-k="sku"]'); if (!c) return;
+    var v = c.value = cleanCode(c.value);
+    if (sel && W.formCust) {
+      var x = v ? itemByScan(W.formCust, v) : null;
+      if (x) { if (sel.value !== x.code) { sel.innerHTML = skuOptions(W.formCust, x.code); sel.value = x.code; skuFill(row, x.code, true); } c.value = x.code; }
+      else if (sel.value && String(sel.value).toUpperCase() !== v) {
+        // another code than the item picked before: that item's name and sizes don't belong to it
+        sel.value = ""; skuFill(row, "");
+        ["desc", "l", "w", "h"].forEach(function (k) { var i = row.querySelector('[data-k="' + k + '"]'); if (i) i.value = ""; });
+        c.value = v; updateTotals();
+      }
+    }
+    codeHint(row);
+  }
+  function syncCodes() { document.querySelectorAll("#wh-items .wh-item").forEach(syncCode); }
+  function nm0(x) { return String(x || "").trim().toLowerCase().replace(/\s+/g, " "); }
+  /** Before a Goods IN is saved: reads the customer's item list fresh, checks the codes and gives a code to new goods without one.
+      → {codes: {line key: code}, list: [items]} ; rejects with {stop: true} when the person must change something. */
+  function resolveCodes(cid, items, old) {
+    var stop = function (t) { var x = new Error(t); x.stop = true; throw x; };
+    var oldBy = {}, keyed = true;
+    if (old) (old.items || []).forEach(function (i) { if (i.key) oldBy[i.key] = i; else keyed = false; });
+    return A.S.db().collection("whitems").where("customerId", "==", cid).get().then(function (q) {
+      var list = q.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }), codes = {}, fresh = {}, want = [], same = {}, rep = [];
+      var nk = function (name, pkg, per) { return nm0(name) + "|" + (pkg || "pallet") + "|" + (Number(per) > 1 ? Number(per) : 0); };
+      var byCode = function (c) { return list.filter(function (x) { return String(x.code).toUpperCase() === c; })[0]; };
+      items.forEach(function (it, i) {
+        var c = cleanCode(it.sku || it.code), n = i + 1;
+        if (c) {
+          if (looksPid(c)) stop("Line " + n + ": " + c + " is a Pallet ID, not an item code.");
+          var x = byCode(c), f = fresh[c];
+          if (x) {
+            if (!it.sku && (x.pkg || "pallet") !== it.pkg) stop("Line " + n + ": code " + x.code + " (" + x.name + ") is counted in " + pkgName(x.pkg) + ", this line says " + pkgName(it.pkg) + ". Choose the same package, or use another code.");
+            if (Number(x.per) > 1 && Number(it.per) > 1 && Number(x.per) !== Number(it.per) && !oldBy[it.key]) stop("Line " + n + ": code " + x.code + " has " + x.per + " inside each on the item list, this line says " + it.per + ". Correct it, or use another code.");
+            if (x.fefo && !(window.EZInv && EZInv.expOk(it.exp))) stop("Please type the 📅 expiry date for line " + n + " (" + it.desc + ") – this item is kept by expiry date (FEFO).");
+            c = x.code;
+          } else if (f && (nm0(f.it.desc) !== nm0(it.desc) || f.it.pkg !== it.pkg || (Number(f.it.per) || 0) !== (Number(it.per) || 0))) stop("Code " + c + " is on line " + f.n + " and line " + n + " with a different name or package – one code for one item.");
+          else if (!f) {
+            fresh[c] = { it: it, n: n };
+            // 8.9.217 the same goods are already on the list under another code: never add them twice without asking
+            var o = oldBy[it.key], tw = autoList() && !(o && String(o.sku || "").toUpperCase() === c) ? list.filter(function (x) { return nk(x.name, x.pkg, x.per) === nk(it.desc, it.pkg, it.per); })[0] : null;
+            if (tw) rep.push({ n: n, c: c, x: tw });
+          }
+          codes[it.key] = c;
+        } else if (autoList() && !(old && (!keyed || oldBy[it.key]))) {
+          // new goods without a code: the item of the same name and package, else our next number (saved lines keep what they have)
+          var k = nm0(it.desc) + "|" + it.pkg + "|" + (Number(it.per) > 1 ? Number(it.per) : 0);
+          var hit = list.filter(function (x) { return nm0(x.name) + "|" + (x.pkg || "pallet") + "|" + (Number(x.per) > 1 ? Number(x.per) : 0) === k; });
+          if (hit.length === 1) {
+            if (hit[0].fefo && !(window.EZInv && EZInv.expOk(it.exp))) stop("Please type the 📅 expiry date for line " + n + " (" + it.desc + ") – this item is kept by expiry date (FEFO).");
+            codes[it.key] = hit[0].code;
+          } else if (!hit.length) { if (!same[k]) want.push(same[k] = []); same[k].push(it.key); }
+        }
+      });
+      if (rep.length) {
+        var sig = cid + "|" + rep.map(function (r) { return r.c + ">" + r.x.code; }).join("|");
+        if (W.repOk !== sig) {
+          W.repOk = sig;
+          stop(rep.map(function (r) { return "Line " + r.n + ": “" + r.x.name + "” is already on the item list with code " + r.x.code + "."; }).join(" ") + " Same item? Type that code. Really another item? Tap Save again.");
+        }
+      }
+      // a typed code on this same note for the same goods is used for the line without a code too
+      Object.keys(same).forEach(function (k) {
+        var t = Object.keys(fresh).filter(function (c) { var f = fresh[c].it; return nm0(f.desc) + "|" + f.pkg + "|" + (Number(f.per) > 1 ? Number(f.per) : 0) === k; });
+        if (t.length === 1) { same[k].forEach(function (key) { codes[key] = t[0]; }); want.splice(want.indexOf(same[k]), 1); }
+      });
+      // a line saved before: its code can't change once goods of it went out or were moved (the stock is kept under the old code)
+      var chg = items.filter(function (it) { var o = oldBy[it.key]; return o && String(o.sku || "").toUpperCase() !== String(codes[it.key] || "").toUpperCase(); });
+      var chk = !chg.length || !window.EZInv ? Promise.resolve() : EZInv.stockFor(cid, old.warehouse, old.id).then(function (st) {
+        chg.forEach(function (it) {
+          var ik = EZInv.keyOf(oldBy[it.key]);
+          if (st.some(function (b) { return b.ik === ik && b.qty < -1e-6; })) stop("“" + (oldBy[it.key].desc || it.desc) + "”: some of these goods already went out or were moved, so the item code of this line can't be changed any more.");
+        });
+      });
+      return chk.then(function () {
+        return !want.length ? [] : takeCodes(cid, want.length, list.map(function (x) { return x.code; }).concat(Object.keys(fresh)));
+      }).then(function (nos) {
+        want.forEach(function (keys, i) { keys.forEach(function (k) { codes[k] = nos[i]; }); });
+        return { codes: codes, list: list };
+      });
+    });
+  }
+  /** our own next numbers for a customer (OTIS-001 …), taken from a counter so two phones never get the same one */
+  function takeCodes(cid, n, used) {
+    var ref = A.S.db().collection("whcounters").doc("item-" + cid), p = codePrefix(cid), has = {}, max = 0;
+    used.concat(custItems(cid, true).map(function (x) { return x.code; })).forEach(function (c) {
+      c = String(c).toUpperCase(); has[c] = 1;
+      if (c.indexOf(p + "-") === 0 && /^\d{1,6}$/.test(c.slice(p.length + 1))) max = Math.max(max, Number(c.slice(p.length + 1)));
+    });
+    return A.S.db().runTransaction(function (tx) {
+      return tx.get(ref).then(function (d) {
+        var a = Math.max(max, d.exists ? Number(d.data().n) || 0 : 0), out = [], c;
+        while (out.length < n) { a++; c = p + "-" + ("00" + a).slice(-Math.max(3, String(a).length)); if (!has[c]) out.push(c); }
+        tx.set(ref, { n: a }, { merge: true });
+        return out;
+      });
+    });
+  }
+  /** the size the form fills in by itself for a carton (45 × 35 × 30 …): nobody measured it, so it is never kept as an item's size */
+  function usualSize(it) {
+    var p = PKGS.filter(function (x) { return x[0] === it.pkg; })[0];
+    return !!p && it.pkg !== "c20" && it.pkg !== "c40" && p[2][2] !== "" && Number(it.l) === p[2][0] && Number(it.w) === p[2][1] && Number(it.h) === p[2][2];
+  }
+  function sameSize(a, b) {
+    var f = function (x) { return [Number(x.l) || 0, Number(x.w) || 0, Number(x.h) || 0].sort(function (m, n) { return m - n; }); }, p = f(a), q = f(b);
+    return p.every(function (v, i) { return Math.abs(v - q[i]) < 0.05; });
+  }
+  /** After a Goods IN is saved: new goods and missing sizes go to the item list; a size that is there already is never changed by itself. */
+  function learnItems(cid, info, lines, old, no) {
+    if (!autoList() || !info) return;
+    var col = A.S.db().collection("whitems"), who = { at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, by = {}, todo = {}, diff = {}, nNew = 0, nSize = 0, oldBy = {}, noSize = {};
+    (old ? old.items || [] : []).forEach(function (i) { if (i.key) oldBy[i.key] = i; });
+    info.list.forEach(function (x) { by[String(x.code).toUpperCase()] = Object.assign({}, x); });
+    lines.forEach(function (it) {
+      if (!it.sku) return;
+      var c = String(it.sku).toUpperCase(), x = by[c], sz = sizeCbm(it) > 0;
+      var ea = sz ? sizeCbm(it) : it.qty > 0 ? Math.max(0, (Number(it.cbm) || 0) - (Number(it.cbmAdd) || 0)) / it.qty : 0;
+      ea = Math.round(ea * 1e6) / 1e6;
+      if (!x) {
+        x = by[c] = { isNew: true, customerId: cid, code: c, name: it.desc, pkg: it.pkg, per: Number(it.per) > 1 ? Math.round(Number(it.per)) : 0, l: 0, w: 0, h: 0, cbm: 0, barcode: "", note: "", rcv: "", exp: "", fefo: false, active: true, src: no };
+        todo[c] = x; nNew++;
+      }
+      if (!(ea > 0)) return;
+      if (usualSize(it)) { if (!(itemCbm(x) > 0)) noSize[c] = 1; return; }
+      if (!(itemCbm(x) > 0) || (sz && !(sizeCbm(x) > 0) && Math.abs(itemCbm(x) - ea) <= ea * 0.02)) {
+        if (!x.isNew && !todo[c]) nSize++;
+        x.l = sz ? it.l : x.l || 0; x.w = sz ? it.w : x.w || 0; x.h = sz ? it.h : x.h || 0; x.cbm = ea; todo[c] = x;
+      } else if (sz && !(sizeCbm(x) > 0 ? sameSize(x, it) : false) && !diff[c] && !(oldBy[it.key] && sameSize(oldBy[it.key], it))) diff[c] = { x: x, it: it, ea: ea };
+    });
+    var run = Object.keys(todo).map(function (c) {
+      var x = todo[c], ref = x.isNew ? col.doc("gi_" + cid + "_" + encodeURIComponent(c)) : col.doc(x.id);
+      return A.S.db().runTransaction(function (tx) {
+        return tx.get(ref).then(function (d) {
+          var size = Object.assign({ l: x.l, w: x.w, h: x.h, cbm: x.cbm }, who), now = d.exists ? d.data() : null;
+          if (!now) { if (x.isNew) { var v = Object.assign({}, x, who); delete v.isNew; tx.set(ref, v); } return; }
+          if (x.cbm > 0 && (!(itemCbm(now) > 0) || (!(sizeCbm(now) > 0) && sizeCbm(x) > 0 && Math.abs(itemCbm(now) - x.cbm) <= x.cbm * 0.02))) tx.update(ref, size);
+        });
+      });
+    });
+    var nUs = Object.keys(noSize).filter(function (c) { return !(itemCbm(by[c]) > 0); }).length;
+    Promise.all(run).then(function () {
+      var t = [nNew ? A.plural(nNew, "new item") + " added to the item list" : "", nSize ? "size saved for " + A.plural(nSize, "item") : "", nUs ? A.plural(nUs, "item") + " still without a size (usual carton size is not saved – measure it)" : ""].filter(Boolean).join(" · ");
+      if (t) A.toast("📋 " + t);
+    }, function (x) { A.toast("The note is saved, but the item list was not updated: " + (x.message || "")); });
+    var ds = Object.keys(diff).map(function (c) { return diff[c]; }).filter(function (d) { return d.x.id; });
+    if (ds.length && itemsOn()) setTimeout(function () { diffSheet(ds, who); }, 900);
+  }
+  function diffSheet(ds, who) {
+    var sz = function (o, c) { return (sizeCbm(o) > 0 ? o.l + " × " + o.w + " × " + o.h + " cm · " : "") + cbmTxt(c) + " CBM"; };
+    A.sheet('<h2>📋 Different size</h2><p class="sub" style="margin-top:0">The note is saved with the size you typed. Tick an item only if its size on the item list must change too.</p><div class="stack">' +
+      ds.map(function (d, i) { return '<label class="check card"><input type="checkbox" data-df="' + i + '"><span><b>' + e(d.x.code + " · " + d.x.name) + '</b><br><span class="sub" style="margin:0">Item list: ' + e(sz(d.x, itemCbm(d.x))) + "<br>This note: <b>" + e(sz(d.it, d.ea)) + "</b></span></span></label>"; }).join("") +
+      '</div><div class="btn-row" style="margin-top:12px"><button class="btn" data-close>Keep the list</button><button class="btn primary" data-dfok disabled>Update ticked</button></div>', function (box, close) {
+      var ok = box.querySelector("[data-dfok]"), pick = function () { return ds.filter(function (d, i) { return box.querySelector('[data-df="' + i + '"]').checked; }); };
+      box.addEventListener("change", function () { ok.disabled = !pick().length; });
+      ok.addEventListener("click", function () {
+        ok.disabled = true;
+        Promise.all(pick().map(function (d) { return A.S.db().collection("whitems").doc(d.x.id).update(Object.assign({}, who, { at: Date.now(), l: d.it.l, w: d.it.w, h: d.it.h, cbm: d.ea })); }))
+          .then(function (l) { A.toast(A.plural(l.length, "item") + " updated on the item list"); close(); }).catch(function (x) { ok.disabled = false; A.toast(x.message); });
+      });
+    });
+  }
+
   function skuPick(it) {
     if (!itemsOn() || it.stk) return it.sku ? '<input type="hidden" data-k="sku" value="' + e(it.sku) + '">' : "";
     return '<label class="wh-sku">📋 Item<span class="wh-locrow"><select data-nosearch data-k="sku">' + skuOptions(W.formCust, it.sku) + "</select>" +
@@ -2026,6 +2251,8 @@
   }
   function skuRefresh() {
     document.querySelectorAll('#wh-items select[data-k="sku"]').forEach(function (sel) { var v = sel.value; sel.innerHTML = skuOptions(W.formCust, v); if (sel.value !== v) skuFill(sel.closest(".wh-item"), sel.value); });
+    // 8.9.217 a code typed before the list (or the customer) was there; not while somebody is typing it
+    document.querySelectorAll("#wh-items .wh-item").forEach(function (row) { if (row.querySelector('[data-k="code"]') !== document.activeElement) syncCode(row); });
   }
   /** 8.9.157 CBM of one package from the item list → the line's CBM = that × quantity; a CBM worked out for the item before is cleared */
   function setEa(row, v) {
@@ -2035,15 +2262,17 @@
     if (!h) { h = document.createElement("input"); h.type = "hidden"; h.setAttribute("data-k", "cbmEa"); row.querySelector(".wh-item-grid").appendChild(h); }
     h.value = v;
   }
-  function skuFill(row, code) {
+  function skuFill(row, code, keep) { // keep (8.9.217, a typed code): sizes typed on the line stay
     var x = code ? itemByCode(W.formCust, code) : null, q = function (k) { return row.querySelector('[data-k="' + k + '"]'); };
     var d = q("desc"), pk = q("pkg");
     if (x) {
+      var own = keep && q("l") && (Number(q("l").value) * Number(q("w").value) * Number(q("h").value) > 0) && !usualSize({ pkg: pk && pk.value, l: q("l").value, w: q("w").value, h: q("h").value });
       d.value = x.name || ""; d.readOnly = true;
       if (pk) { pk.value = x.pkg || "pallet"; pk.disabled = true; pk.dispatchEvent(new Event("change", { bubbles: true })); }
-      ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
+      if (!own) ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
       if (q("cbmStk")) q("cbmStk").remove();
-      setEa(row, itemEa(x));
+      setEa(row, own ? "" : itemEa(x));
+      if (q("code")) { q("code").value = x.code; codeHint(row); }
       var per = q("per"), pb = row.querySelector(".wh-per");
       if (per) { per.value = Number(x.per) > 1 ? x.per : ""; if (pb && Number(x.per) > 1) pb.hidden = false; }
       var el = row.querySelector(".wh-exp"); if (el && el.firstChild) el.firstChild.textContent = "📅 Expiry" + (x.fefo ? " *" : "");
@@ -2352,7 +2581,7 @@
     } catch (x) {}
     return out.sort(function (a, b) { return b.at - a.at; });
   }
-  function lineHas(it) { return !!(it.desc || Number(it.qty) || it.stk || it.pid || Number(it.cbmIn) || Number(it.l)); }
+  function lineHas(it) { return !!(it.desc || Number(it.qty) || it.stk || it.pid || it.code || Number(it.cbmIn) || Number(it.l)); }
   function draftLines(d) { return (d.items || []).filter(lineHas).length; }
   function draftTitle(d) {
     var c = findCust((d.f || {}).customerId);
@@ -2680,7 +2909,13 @@
       if (jx && window.EZJobs && EZJobs.isSet(jx) && jx.warehouse && fw && ff && ff.getAttribute("data-type") === "in" && !ff.getAttribute("data-id") && fw.value !== jx.warehouse && [].some.call(fw.options, function (o) { return o.value === jx.warehouse; })) { fw.value = jx.warehouse; fw.dispatchEvent(new Event("change", { bubbles: true })); A.toast("Warehouse: " + whName(jx.warehouse)); }
     }
     var t = ev.target;
-    if (t.getAttribute && t.getAttribute("data-k") === "sku" && t.closest(".wh-item")) { skuFill(t.closest(".wh-item"), t.value); return; }
+    if (t.getAttribute && t.getAttribute("data-k") === "sku" && t.closest(".wh-item")) {
+      skuFill(t.closest(".wh-item"), t.value);
+      var cb = t.closest(".wh-item").querySelector('[data-k="code"]'); if (cb && !t.value) { cb.value = ""; codeHint(t.closest(".wh-item")); }
+      return;
+    }
+    if (t.getAttribute && t.getAttribute("data-k") === "code" && t.closest("#wh-items")) { syncCode(t.closest(".wh-item")); return; }
+    if (t.hasAttribute && t.hasAttribute("data-wh-alist")) { setAutoList(t); return; }
     if (t.getAttribute && t.getAttribute("data-wa-file") === "line" && t.files && t.files.length) {
       var lkey = t.closest(".wh-item").getAttribute("data-key"), lp = W.lph[lkey], lfiles = Array.prototype.slice.call(t.files);
       var lroom = MAX_LINE_PHOTOS - lp.keep.length - lp.add.length;
@@ -2763,8 +2998,9 @@
 
   /** 8.9.153 (AI): goods lines from outside the form – the first empty line is replaced */
   /** 8.9.156: next free code for a customer that has no codes of its own, e.g. OTIS-001 (only a suggestion – the person can type another) */
+  function codePrefix(cid) { return String((findCust(cid) || {}).name || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").trim().split(/\s+/)[0].slice(0, 8) || "ITEM"; }
   function nextCode(cid, skip) {
-    var used = {}, n = 0, c, p = String((findCust(cid) || {}).name || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").trim().split(/\s+/)[0].slice(0, 8) || "ITEM";
+    var used = {}, n = 0, c, p = codePrefix(cid);
     custItems(cid, true).forEach(function (x) { used[String(x.code).toUpperCase()] = 1; });
     (skip || []).forEach(function (x) { used[String(x).toUpperCase()] = 1; });
     do { n++; c = p + "-" + ("00" + n).slice(-Math.max(3, String(n).length)); } while (used[c]);
@@ -2799,6 +3035,7 @@
       if (!used && !d.keep.length && !d.add.length) r.remove();
     });
     box.insertAdjacentHTML("beforeend", list.map(itemRow).join(""));
+    syncCodes();
     updateTotals();
   }
   /** the goods names already used for a customer (newest first), so AI writes the same item the same way */
@@ -2883,7 +3120,7 @@
       W.pad = host && !host.hidden ? A.signaturePad(host) : null;
       if (W.pad && form) host.querySelector("canvas").addEventListener("pointerup", function () { saveSoon(); });
       if (document.getElementById("wh-items")) updateTotals();
-      if (form) W.live = true;
+      if (form) { syncCodes(); W.live = true; }
     },
     // keep a half-filled note on screen while new data arrives
     holdRefresh: function (hash) { return /^#\/wh\/(new|edit|draft)\b/.test(hash); },
@@ -2904,7 +3141,7 @@
         W.pidFmts = Array.isArray(d.pidFmts) ? d.pidFmts : []; W.pidOld = Array.isArray(d.pidOld) ? d.pidOld : []; W.pidMust = d.pidMust === true; // 8.9.173 every Goods IN line needs a Pallet ID
         var ai = JSON.stringify(d.ai || {}), aiNew = ai !== JSON.stringify(W.aiCfg || {}); // 8.9.153 AI on / off (App settings)
         W.aiCfg = d.ai || {};
-        if (f !== W.fmt || im !== W.itemsMode || tl !== !!W.itemsTl || aiNew) { W.fmt = f; W.itemsMode = im; W.itemsTl = tl; watchItems(); A.refresh(); }
+        if (f !== W.fmt || im !== W.itemsMode || tl !== !!W.itemsTl || aiNew || (d.itemsAuto === true) !== !!W.itemsAuto) { W.itemsAuto = d.itemsAuto === true; W.fmt = f; W.itemsMode = im; W.itemsTl = tl; watchItems(); A.refresh(); }
       }, function () {}));
       add(function () { if (W.itemsUnsub) { W.itemsUnsub(); W.itemsUnsub = null; } W.items = []; W.itemsUp = false; });
       add(A.S.db().collection("jobs").onSnapshot(function (s) { W.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); }, function () {}));

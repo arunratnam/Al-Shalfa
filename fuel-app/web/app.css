@@ -4006,3 +4006,11 @@ tr.co-bad td{background:var(--bad-bg);color:var(--bad)}
 .cq-gn { margin: 6px 4px; font-size: 13px; font-weight: 600; color: #b45309; }
 @media (max-width: 400px) { .cq-au > span { font-size: 12.5px; } .cq-au .ai-chip { padding: 7px 8px; font-size: 12px; } }
 .cq .cq-line .cq-step input.ai-guess { color: #d97706; box-shadow: inset 0 -3px 0 #d97706; }
+/* 8.9.217 item code on Goods IN */
+.wh-code-l { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.wh-code-l input { font-weight: 700; letter-spacing: .02em; }
+.wh-code-l input::placeholder { font-weight: 400; letter-spacing: 0; }
+.wh-code-l small { font-weight: 500; color: var(--muted); }
+.wh-code-l small:empty { display: none; }
+.wh-alist.on { border-color: var(--brand); background: transparent; }
+.wh-alist input:checked { background: var(--brand); }

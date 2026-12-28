@@ -1,5 +1,7 @@
 # EZ-STORAGES – handoff for a new chat (updated 2026-12-28, online 8.9.216 / APK 12.2 versionCode 123)
 
+**Built, NOT published yet (waits for the owner's other changes and his yes):** 8.9.217 item code on Goods IN + item list filled from Goods IN (see CLAUDE.md). The owner runs EZ-server-update.bat once after everything (8.9.216 needs it). Next note 8.9.218, cache v232.
+
 ## START HERE – state on 2026-12-27 (end of the last chat)
 
 - **Live:** 8.9.204 (update.json 10.8-7dcc175d), sw.js cache v218, APK 12.0 / versionCode 121 (next 12.1 / 122). Server functions + rules deployed by the owner for 8.9.204 ("Deploy complete!"). 8.9.205 came after it (booked times). 8.9.206 = typed text is no longer wiped by a redraw (web only); 8.9.205 server part deployed by the owner. 8.9.207 = staff incident reports (rules changed: EZ-server-update.bat after publishing). 8.9.213 = expense approval steps (server part deployed by the owner 2026-12-28). 8.9.214 = fuel card payment request PDF (web only). 8.9.215 = SQM calculator tab (web only). 8.9.216 = CBM guess from a photo in the calculator (web + functions/ai.js, zip rebuilt). Next note number 8.9.217, next sw.js cache v231.
