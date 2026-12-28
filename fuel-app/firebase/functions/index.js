@@ -142,3 +142,5 @@ const portal = require("./portal");
 exports.portal = portal.portal;
 exports.custdesk = portal.custdesk;
 exports.coSched = portal.coSched;
+// 8.9.220 customer orders nobody accepted yet: remind the supervisor, then the managers, until somebody acts
+exports.coRemind = portal.coRemind;

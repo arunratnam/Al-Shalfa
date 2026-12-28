@@ -360,7 +360,12 @@ async function cOrder(me, d) {
     fs.forEach((f) => tx.update(f.ref, { orderId: ref.id }));
     return Object.assign({ id: ref.id }, o);
   });
-  if (!out.again) await ping(await handlerIds(out.wh), me, { title: (out.req ? "⏳ Time request – " : "") + (out.type === "out" ? "🛒 New customer order: " : out.goods === "frozen" ? "❄ Customer FROZEN goods coming: " : "🚚 Customer goods coming: ") + out.customerName, body: out.no + " · " + out.whName + " · " + whenTxt(out) + " · " + (out.items.length ? out.items.length + " item(s)" : "packing list attached"), href: href(out.id), high: true });
+  if (!out.again) {
+    const to = await handlerIds(out.wh), it = { title: (out.req ? "⏳ Time request – " : "") + (out.type === "out" ? "🛒 New customer order: " : out.goods === "frozen" ? "❄ Customer FROZEN goods coming: " : "🚚 Customer goods coming: ") + out.customerName, body: out.no + " · " + out.whName + " · " + whenTxt(out) + " · " + (out.items.length ? out.items.length + " item(s)" : "packing list attached"), href: href(out.id), high: true };
+    await ping(to, me, it);
+    // 8.9.220 managers and EZ Management see every customer order at once and may accept it too
+    if (to.indexOf("_office") < 0) await ping(["_managers"], me, Object.assign({}, it, { high: false }));
+  }
   return { id: out.id, no: out.no, req: out.req === true };
 }
 async function cCancel(me, d) {
@@ -451,7 +456,7 @@ async function step(me, d) {
         containers: o.vehicle || o.person ? [{ no: "", size: "", seal: "", truck: o.vehicle || "", driver: o.person || "", phone: o.phone || "" }] : [],
         items: job.map((x) => Object.assign({ desc: x.desc, code: x.code || "", pkg: PKG[x.pkg] || x.pkg, pk: x.pkg, qty: x.qty, loose: x.loose, per: x.per, exp: x.exp, ik: x.ik, l: 0, w: 0, h: 0, cbm: x.cbm, weight: 0 }, o.type === "in" ? dim(x) : {})),
         totals: { qty: job.reduce((a, x) => a + x.qty, 0), cbm: r3(job.reduce((a, x) => a + (x.cbm || 0), 0)), weight: 0, lines: job.length }, team: ids, teamNames: names, leadUid: ids[0], leadName: names[0], forklifts: 0, labour: 0, equipment: "",
-        notes: [o.goods === "frozen" ? "FROZEN goods" : o.goods === "food" ? "FOOD (dry)" : "", o.how === "deliver" ? "Deliver to: " + o.address : "", o.note, txt(d.note, 300)].filter(Boolean).join(" – "), slotMin: 60, dock: "", handling: "", priority: "normal", temp: o.goods === "frozen" ? "frozen" : "ambient", tempC: "", dg: false, dgClass: "", fragile: false,
+        notes: [o.goods === "frozen" ? "FROZEN goods" : o.goods === "food" ? "FOOD (dry)" : "", o.how === "deliver" ? "Deliver to: " + o.address : "", o.note, txt(d.note, 300)].filter(Boolean).join(" – "), slotMin: 60, dock: "", handling: "", priority: "normal", goods: o.goods || "", temp: o.goods === "frozen" ? "frozen" : "ambient", tempC: "", dg: false, dgClass: "", fragile: false,
         fileIds: [], fileNames: [], status: "scheduled", createdAt: now, updatedAt: now, createdBy: me.name, createdByUid: me.uid, custOrderId: o.id, custOrderNo: o.no, custFiles: o.files || [], history: [{ what: "Booked from customer order " + o.no, by: me.name, at: now }] });
       tx.update(ref, { status: "assigned", schedId: sch.id, schedNo: no, planDate: d.date, planTime: d.time, leadUid: ids[0], leadName: names[0], team: ids, teamNames: names, job, jobChanged: cut, supUid: me.uid, supName: me.name, acceptedAt: now, history: hist("Accepted · " + no + " · ⭐ " + names[0] + (x ? " · same time as another booking" : ""), me.name, d.note) });
       after = { to: ids, title: (o.type === "out" ? "▲ Prepare goods: " : "▼ Receive goods: ") + o.customerName, body: o.no + " · " + o.whName + " · " + whenTxt({ date: d.date, time: d.time }) + " · ⭐ " + names[0], href: "#/sched/o/" + sch.id, high: true };
@@ -493,10 +498,17 @@ async function step(me, d) {
       if (o.checkedByUid === me.uid && !me.owner) stop("You cross-checked this order yourself. Another manager must approve it.", "permission-denied");
       const m = await note(); if (!m) return;
       if (goods(m.data()) !== o.checkGoods) return recheck();
+      // 8.9.220 Goods IN: the truck was released after the offloading, so nobody is left to sign – the approval finishes the order
+      const left = o.type === "in" && o.schedId ? await tx.get(db().collection("schedorders").doc(o.schedId)) : null, q = left && left.exists && left.data().truckOutAt ? left.data() : null;
+      if (q) {
+        tx.update(ref, { status: "released", approvedBy: me.name, approvedByUid: me.uid, approvedAt: now, relName: q.drvName || "", relAt: now, relBy: me.name, relByUid: me.uid, history: hist("Final approval – finished", me.name, d.note) });
+        after = { to: [o.leadUid, o.supUid], title: "🏁 Received: " + o.customerName, body: o.no + " · " + (m.data().no || "") + " · approved by " + me.name, href: href(o.id) };
+        return;
+      }
       tx.update(ref, { status: "approved", approvedBy: me.name, approvedByUid: me.uid, approvedAt: now, history: hist("Final approval", me.name, d.note) });
       after = { to: [o.leadUid, o.supUid], title: "✅ Approved – " + (o.type === "out" ? "release the goods: " : "sign with the driver: ") + o.customerName, body: o.no + " · " + (m.data().no || "") + " · approved by " + me.name, href: href(o.id), high: true };
     } else if (d.op === "release") {
-      only(inTeam || handle, "Only the team or the supervisor releases the goods.");
+      only(handle, "Only the supervisor of " + o.whName + " or a manager releases the truck.");
       need(["approved"], "The goods can't be released before the final approval.");
       const name = txt(d.name, 80), sig = String(d.sig || "");
       if (!name) stop("Write the name of the person.");
@@ -525,7 +537,7 @@ async function schedStep(me, d) {
   const op = d.op.slice(2);
   if (op === "ping") return { ok: true, sched: true };
   const ref = db().collection("schedorders").doc(txt(d.id, 60) || "x"), s0 = await ref.get();
-  if (!s0.exists || !s0.data().flow) stop("Schedule order not found.", "not-found");
+  if (!s0.exists || !(s0.data().flow || (op === "truck" && s0.data().custOrderId))) stop("Schedule order not found.", "not-found");
   const wh0 = s0.data().warehouse, handle = await mayHandle(me, wh0), now = Date.now(), whN = ((await warehouses()).filter((w) => w.id === wh0)[0] || {}).name || wh0;
   const link = "#/sched/o/" + ref.id;
   let after = null, soft = "";
@@ -546,7 +558,18 @@ async function schedStep(me, d) {
     };
     const recheck = () => { put({ flow: "picked", history: hist("The goods note was changed after the check", me.name) }); soft = "The goods note was changed after the cross-check. The supervisor must check it again."; };
 
-    if (op === "accept") { // also: change the team while the goods note is not made yet
+    if (op === "truck") { // 8.9.220 Goods IN: the truck goes after the offloading; the team goes on with the inventory
+      only(handle, "Only the supervisor of " + whN + " or a manager releases the truck.");
+      if (o.type !== "in") stop("A dispatch truck is released at the end, with the signature.");
+      if (o.status === "cancelled" || !o.startedAt || !(o.flow ? ["assigned", "picked", "fix", "checked"].indexOf(o.flow) >= 0 : o.status === "working")) stop("The truck can be released after the offloading has started.");
+      if (o.truckOutAt) stop("The truck is already released.");
+      const name = txt(d.name, 80), sig = String(d.sig || "");
+      if (sig && (sig.indexOf("data:image/png;base64,") !== 0 || sig.length > 200000 || !name)) stop("Write the name of the driver and sign again.");
+      const m = sig && o.moveId ? await tx.get(db().collection("whmoves").doc(o.moveId)) : null;
+      if (m && m.exists && !m.data().otherSig) tx.update(m.ref, { otherSig: sig, otherName: name, updatedAt: now });
+      put(Object.assign({ truckOutAt: now, truckOutBy: me.name, drvName: name, drvSig: sig, history: hist("Truck released", me.name, name ? "Driver: " + name + (sig ? " · signed" : "") : "") }, o.workEndAt || o.doneAt ? {} : { workEndAt: now, workEndBy: me.name }));
+      after = { to: [o.leadUid], title: "🚚 Truck released: " + o.customerName, body: o.no + " · by " + me.name };
+    } else if (op === "accept") { // also: change the team while the goods note is not made yet
       only(handle, "Only the supervisor of " + whN + " or a manager gives the team.");
       need(["new", "assigned"]);
       if (o.moveId) stop("The goods note is already made. The team can't be changed any more.");
@@ -582,7 +605,7 @@ async function schedStep(me, d) {
     } else if (op === "reopen") {
       only(handle || o.createdByUid === me.uid, "Only the supervisor of " + whN + ", the person who booked it or a manager can do this.");
       if (o.status !== "cancelled") stop("This order is not cancelled.");
-      put({ status: "scheduled", flow: "new", cancelNote: "", team: [], teamNames: [], leadUid: "", leadName: "", packUid: "", packName: "", teamNote: "", arrivedAt: null, startedAt: null, doneAt: null, history: hist("Opened again", me.name) });
+      put({ status: "scheduled", flow: "new", cancelNote: "", team: [], teamNames: [], leadUid: "", leadName: "", packUid: "", packName: "", teamNote: "", arrivedAt: null, startedAt: null, doneAt: null, goodsTemp: null, workEndAt: null, truckOutAt: null, drvName: "", drvSig: "", history: hist("Opened again", me.name) });
       after = { sup: true, title: "🗓️ Give a team: " + o.customerName, body: info, high: true };
     } else if (op === "check") {
       only(handle, "Only the supervisor of " + whN + " or a manager cross-checks.");
@@ -612,10 +635,15 @@ async function schedStep(me, d) {
       if (o.checkedByUid === me.uid && !me.owner) stop("You cross-checked this order yourself. Another manager must approve it.", "permission-denied");
       const m = await note(); if (!m) return;
       if (goods(m.data()) !== o.checkGoods) return recheck();
+      if (o.type === "in" && o.truckOutAt) { // 8.9.220 the truck already left after the offloading: the approval finishes the job
+        put({ flow: "released", approvedBy: me.name, approvedByUid: me.uid, approvedAt: now, relName: o.drvName || "", relAt: now, relBy: me.name, relByUid: me.uid, history: hist("Final approval – finished", me.name, d.note) });
+        after = { to: [o.leadUid, o.supUid, o.createdByUid], title: "🏁 Received: " + o.customerName, body: o.no + " · " + (m.data().no || "") + " · approved by " + me.name };
+        return;
+      }
       put({ flow: "approved", approvedBy: me.name, approvedByUid: me.uid, approvedAt: now, history: hist("Final approval", me.name, d.note) });
       after = { to: [o.leadUid, o.supUid], title: "✅ Approved – " + (o.type === "out" ? "release the goods: " : "sign with the driver: ") + o.customerName, body: o.no + " · " + (m.data().no || "") + " · approved by " + me.name, high: true };
     } else if (op === "release") {
-      only(inTeam || handle, "Only the team or the supervisor gets the signature.");
+      only(handle, "Only the supervisor of " + whN + " or a manager releases the truck.");
       need(["approved"], "This is possible only after the final approval.");
       const name = txt(d.name, 80), sig = String(d.sig || "");
       if (!name) stop("Write the name of the person.");
@@ -755,4 +783,36 @@ exports.coSched = functions.firestore.document("schedorders/{id}").onWrite(async
   return null;
 });
 
+/**
+ * 8.9.220 (owner: "maybe the supervisor didn't notice"): a customer order nobody has accepted is reminded again and again until somebody acts:
+ * the supervisors of that warehouse every 15 minutes, managers and EZ Management every 30 minutes; 6 am – 10 pm Kuwait time.
+ */
+const REMIND = 15 * 60000;
+async function remind(now) {
+  now = now || Date.now();
+  const k = new Date(now + 3 * 3600000), h = k.getUTCHours(), today = k.toISOString().slice(0, 10);
+  if (h < 6 || h >= 22) return 0;
+  let n = 0;
+  for (const s of (await db().collection("custorders").where("status", "==", "new").get()).docs) {
+    try {
+      const o = s.data();
+      if (!o.at || now - Math.max(o.at, o.remAt || 0) < REMIND - 60000) continue;
+      if (o.date < new Date(now + 3 * 3600000 - 3 * 86400000).toISOString().slice(0, 10)) continue; // forgotten for days: it stays on Home, no more messages
+      const again = await db().runTransaction(async (tx) => {
+        const c = (await tx.get(s.ref)).data();
+        if (!c || c.status !== "new") return 0;
+        tx.update(s.ref, { remAt: now, remN: (c.remN || 0) + 1 });
+        return (c.remN || 0) + 1;
+      });
+      if (!again) continue;
+      const to = await handlerIds(o.wh), m = Math.round((now - o.at) / 60000), w = m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : Math.floor(m / 1440) + " day(s)";
+      if (again % 2 === 0 && to.indexOf("_office") < 0) to.push("_managers");
+      await ping(to, { uid: "server", name: "EZ-STORAGES" }, { title: "⏰ Customer order not accepted yet: " + o.customerName, body: [o.no, o.type === "out" ? "▲ Goods OUT" : "▼ Goods IN", o.whName, whenTxt(o), (o.date < today ? "the date has passed · " : "") + "waiting " + w].join(" · "), href: href(s.id), high: true });
+      n++;
+    } catch (x) { console.error("coRemind", s.id, x.message); } // one bad order never stops the others
+  }
+  return n;
+}
+exports.coRemind = functions.pubsub.schedule("*/5 * * * *").timeZone("Asia/Kuwait").onRun(() => remind());
+exports._remind = remind;
 exports._t = { stockRows, small };

@@ -1271,7 +1271,7 @@
     var omL = om ? { no: om.no, items: om.items } : null; // as it was before this save
     if (om && om.lineJobs && Object.keys(om.lineJobs).length) { if (v.jobId) data.lineJobs = {}; else { data.jobId = om.jobId || ""; data.jobNo = om.jobNo || ""; } }
     var schedId = f.getAttribute("data-sched");
-    if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || W.draftSchedNo || ""; }
+    if (schedId) { data.schedId = schedId; data.schedNo = (W.prefill || {}).schedNo || W.draftSchedNo || ""; var gt = !id && window.EZSched && EZSched.temp ? EZSched.temp(schedId) : null; if (gt !== null) data.goodsTemp = gt; }
     // delivered / collected by: our staff member, the customer's person (typed), or nobody
     var sel = v.driverSel || "";
     if (sel.indexOf("u:") === 0) {
@@ -1287,7 +1287,12 @@
     var id = f.getAttribute("data-id");
     if (W.pad && !W.pad.isEmpty()) data.otherSig = W.pad.toDataURL();
     else if (W.keepSig && document.querySelector("#wh-form .sig-img")) data.otherSig = W.keepSig; // signed before the app closed
-    else if (!id) data.otherSig = "";
+    else if (!id) {
+      // 8.9.220 the driver already signed when the truck was released
+      var dv = schedId && window.EZSched && EZSched.driver ? EZSched.driver(schedId) : null;
+      data.otherSig = dv ? dv.sig : "";
+      if (dv && dv.name) data.otherName = dv.name;
+    }
     if (A.st.user.signature && !id) data.staffSig = A.withStamp(A.st.user.signature);
     btn.disabled = true;
     btn.textContent = "Saving…";
@@ -1401,7 +1406,7 @@
       (damaged(m).length ? '<button class="btn bad" data-wa="dmg-rep" data-id="' + e(m.id) + '">📄 Damage report</button>' : "") +
       (isIn && window.EZScan ? '<button class="btn" data-wa="labels" data-id="' + e(m.id) + '">🏷️ Pallet labels (QR)</button>' : "") + "</div>" +
       '<div class="card"><div class="kv">' + kv("Customer", m.customerName) + kv("Contact", m.customerPhone) + kv("Warehouse", m.warehouseName) +
-      (m.jobNo ? kv("Job order", m.jobNo) : "") + (m.qmNo ? kv("QuickMove no.", m.qmNo) : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
+      (m.jobNo ? kv("Job order", m.jobNo) : "") + (m.qmNo ? kv("QuickMove no.", m.qmNo) : "") + (typeof m.goodsTemp === "number" ? kv("🌡 Goods temperature", m.goodsTemp + " °C") : "") + kv("Vehicle number", m.vehicleNo) + kv("Container number", m.containerNo) + kv("Customer reference", m.customerRef) +
       kv(isIn ? "Delivered by" : "Collected by", driverLabel(m)) + kv(isIn ? "Received by" : "Issued by", m.createdBy) +
       kv("Total", (t.qty || 0) + " pcs" + ((m.items || []).some(function (it) { return Number(it.per) > 1; }) ? " = " + A.sum(m.items, function (it) { return Number(it.per) > 1 ? pcsOf(it) : Number(it.qty) || 0; }) + " units" : "") + " · " + n3(t.cbm) + " CBM") + "</div></div>" +
       (window.EZJobs ? EZJobs.noteBox(m) : "") +

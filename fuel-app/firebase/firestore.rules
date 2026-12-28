@@ -505,7 +505,7 @@ service cloud.firestore {
     }
     function flowKeys() { return ['flow', 'no', 'type', 'createdBy', 'createdByUid', 'createdAt', 'custOrderId', 'team', 'teamNames', 'leadUid', 'leadName', 'packUid', 'packName', 'teamNote',
       'supUid', 'supName', 'acceptedAt', 'pickedAt', 'noteByUid', 'checkedBy', 'checkedByUid', 'checkedAt', 'checkGoods', 'approvedBy', 'approvedByUid', 'approvedAt', 'fixNote',
-      'relName', 'relPhone', 'relId', 'relVehicle', 'relAt', 'relBy', 'relByUid']; }
+      'truckOutAt', 'truckOutBy', 'drvName', 'drvSig', 'relName', 'relPhone', 'relId', 'relVehicle', 'relAt', 'relBy', 'relByUid']; }
     match /schedorders/{id} {
       // 7.16.5: every active staff member sees the operations schedule; only supervisors, managers and admins add / change them
       allow read: if active();
@@ -528,7 +528,7 @@ service cloud.firestore {
           || (resource.data.flow == 'assigned' && schedWorker()
             && resource.data.status in ['scheduled', 'arrived', 'working'] && request.resource.data.status in ['arrived', 'working', 'done']
             && (request.resource.data.status != 'done' || request.resource.data.get('moveId', '') != '')
-            && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt'])));
+            && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'goodsTemp', 'goodsTempAt', 'goodsTempBy', 'workEndAt', 'workEndBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt'])));
       // 7.16.27: only the responsible person, the booker, the owner or people with the schedop tick move the status; other office people
       // may still edit the booking, cancel or reopen it
       // site visits, jobs booked before 8.9.219 and the jobs made from customer orders
@@ -537,7 +537,7 @@ service cloud.firestore {
           && (request.resource.data.status == resource.data.status || request.resource.data.status in ['cancelled', 'scheduled'] || schedWorker()))
         || (schedWorker()
           && resource.data.status in ['scheduled', 'arrived', 'working'] && request.resource.data.status in ['arrived', 'working', 'done']
-          && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt',
+          && changes().hasOnly(['status', 'arrivedAt', 'arrivedBy', 'startedAt', 'startedBy', 'goodsTemp', 'goodsTempAt', 'goodsTempBy', 'workEndAt', 'workEndBy', 'doneAt', 'doneBy', 'moveId', 'moveNo', 'actual', 'history', 'updatedAt',
             'arriveLoc', 'arriveDist', 'check', 'report', 'photoIds', 'signName', 'sig'])));
       allow delete: if isAdmin();
     }

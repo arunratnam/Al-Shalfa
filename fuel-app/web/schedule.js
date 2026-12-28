@@ -85,14 +85,16 @@
   function inTeam(o) { return o.leadUid === user().uid || onTeam(o); }
   function fdone(o) { return o.flow ? o.flow === "released" : o.status === "done"; }
   /** this order waits for me now */
+  /** offloaded, the truck waits for its supervisor */
+  function needTruck(o) { return !!o.workEndAt && canTruck(o) && (mineSup(o) || o.supUid === user().uid); }
   function todo(o) {
     var me = user().uid;
     if (!o.flow || !open(o)) return false;
     if (o.flow === "new") return mineSup(o);
     if (o.flow === "picked") return handles(o) && (mineSup(o) || o.supUid === me) && (o.noteByUid !== me || isOwnerNow());
     if (o.flow === "checked") return mgr() && (o.checkedByUid !== me || isOwnerNow());
-    if (o.flow === "assigned") return o.leadUid === me && o.date <= A.today();
-    return o.leadUid === me;
+    if (o.flow === "assigned") return o.leadUid === me && o.date <= A.today() || needTruck(o);
+    return o.flow === "approved" ? handles(o) && (mineSup(o) || o.supUid === me) : o.leadUid === me; // the supervisor releases the truck
   }
   function call(op, d) { return A.S.callFn("custdesk", Object.assign({ op: "s_" + op }, d || {})); }
   /** is the new server part there? O.srv true | false; no connection = not known (undefined) */
@@ -105,13 +107,90 @@
     return '<div class="banner">👁 View only (monitoring) – only ' + (o && o.leadUid ? "⭐ " + e(o.leadName || "the responsible person") + " (responsible)" :
       e((o && o.createdBy) || "the person who booked it")) + " starts and finishes this job.</div>";
   }
+  // 8.9.220 (owner): the offloading / loading time, and the goods temperature for food and frozen goods (optional)
+  var GK = [["general", "📦 General goods"], ["food", "🍚 Food"], ["frozen", "❄ Frozen"]];
+  function goodsK(o) { return o.goods || (o.temp === "frozen" ? "frozen" : o.temp === "chilled" ? "food" : ""); }
+  function cold(o) { var g = goodsK(o); return !isVisit(o) && (g === "food" || g === "frozen"); }
+  function hasT(o) { return typeof o.goodsTemp === "number"; }
+  function tTxt(n) { return (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(n) + " °C"; }
+  function workN(o) { return o.type === "out" ? "Loading" : "Offloading"; }
+  /** owner: they tap when the offloading / loading is finished; the inventory may go on after that. Not tapped = until the goods note */
+  function workEnd(o) { return o.workEndAt || o.doneAt || 0; }
+  function workMin(o) { return !isVisit(o) && o.startedAt && workEnd(o) >= o.startedAt ? Math.round((workEnd(o) - o.startedAt) / 6e4) : null; }
+  /** when the truck really left: Goods IN = released after the offloading, dispatch = the receiver signed */
+  function gateOut(o) { return isVisit(o) ? o.doneAt : o.truckOutAt || o.relAt || (o.flow ? 0 : o.doneAt) || 0; }
+  function workTxt(o) { var m = workMin(o); return m !== null ? dur(m).trim() + " (" + hhmm(o.startedAt) + " – " + hhmm(workEnd(o)) + ")" + (o.workEndAt ? "" : " · until the goods note") : o.startedAt && !o.doneAt ? "Started " + hhmm(o.startedAt) + " · not finished yet" : ""; }
+  /** start = also start the offloading / loading with it */
+  function tempSheet(o, start) {
+    var w = workN(o).toLowerCase();
+    A.sheet('<h2 style="margin:0">🌡 Goods temperature</h2><p class="sub">' + e([o.customerName, goodsK(o) === "frozen" ? "❄ Frozen" : "🍚 Food", o.no].filter(Boolean).join(" · ")) + '</p><div class="stack"><div class="field"><label for="f-gt">Temperature °C (optional)</label>' +
+      '<div class="row" style="flex-wrap:nowrap"><button type="button" class="btn" id="gt-s" style="font-size:22px;min-width:64px" aria-label="Plus or minus">' + (hasT(o) ? (o.goodsTemp < 0 ? "−" : "+") : goodsK(o) === "frozen" ? "−" : "+") + '</button><input id="f-gt" type="text" inputmode="decimal" autocomplete="off" placeholder="' + (goodsK(o) === "frozen" ? "18" : "20") + '" value="' + (hasT(o) ? Math.abs(o.goodsTemp) : "") + '"></div></div>' +
+      '<div class="banner bad" id="gt-m" hidden></div><button class="btn primary big block" id="gt-go">' + (start ? "▶ Start " + w : "Save") + "</button></div>", function (c, close) {
+      var s = c.querySelector("#gt-s"), f = c.querySelector("#f-gt"), m = c.querySelector("#gt-m"), sure = "";
+      s.onclick = function () { s.textContent = s.textContent === "−" ? "+" : "−"; };
+      c.querySelector("#gt-go").onclick = function () {
+        var b = this, raw = f.value.trim().replace(",", ".").replace(/[−–]/g, "-"), n = null;
+        if (raw) {
+          if (!/^-?\d{1,2}(\.\d{1,2})?$/.test(raw) || Math.abs(Number(raw)) > 60) { m.hidden = false; m.textContent = "Type the temperature as a number, for example 18 or 4.5."; return; }
+          n = raw.charAt(0) === "-" ? Number(raw) : s.textContent === "−" ? -Number(raw) : Number(raw);
+          if (n === 0) n = 0;
+          if (goodsK(o) === "frozen" && n > 0 && sure !== String(n)) { sure = String(n); m.hidden = false; m.textContent = "Frozen goods at " + tTxt(n) + "? Check plus or minus. If it is right, tap again."; return; }
+        }
+        var u = user(), x = n === null ? { goodsTemp: null, goodsTempAt: null, goodsTempBy: "" } : { goodsTemp: n, goodsTempAt: now(), goodsTempBy: u.name };
+        var cur = find(o.id) || o; b.disabled = true;
+        var save = start ? setStatus(cur, "working", n === null ? "" : "🌡 " + tTxt(n), n === null ? null : x).catch(function (er) {
+          // the server update is not run yet: the start time must not be lost
+          if (n === null || !/permission/i.test((er && er.code) + " " + (er && er.message))) throw er;
+          return setStatus(cur, "working").then(function () { return "old"; });
+        }) : db().collection("schedorders").doc(o.id).update(Object.assign(x, { updatedAt: now(), history: (cur.history || []).concat([{ what: n === null ? "🌡 Goods temperature removed" : "🌡 Goods temperature " + tTxt(n), by: u.name, at: now(), note: "" }]) }));
+        save.then(function (r) { close(); A.toast(r === "old" ? workN(o) + " started. The temperature was not saved – EZ-server-update.bat must be run once." : start ? workN(o) + " started" : "Saved"); }, function (er) { b.disabled = false; m.hidden = false; m.textContent = A.S.friendly(er).message; });
+      };
+    });
+  }
+  /** the team: offloading / loading finished, the time stops. The truck is released by the supervisor or above (owner) */
+  function finSheet(o) {
+    var out = o.type === "out", w = workN(o);
+    A.sheet('<h2 style="margin:0">✅ ' + w + ' finished</h2><p class="sub">' + e([o.customerName, o.no].filter(Boolean).join(" · ")) + '</p><div class="stack"><div class="banner info">⏱ ' + w + " started " + hhmm(o.startedAt) + ". The time stops when you tap the button. " + (out ? "The truck leaves only after the final approval, when the supervisor releases it." : "The supervisor releases the truck. You can go on with the inventory.") + '</div><div class="banner bad" id="fin-m" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="fin-go">✅ ' + w + " finished</button></div></div>", function (c, close) {
+      c.querySelector("#fin-go").onclick = function () {
+        var b = this, m = c.querySelector("#fin-m"), cur = find(o.id) || o, u = user(), t = now();
+        b.disabled = true;
+        db().collection("schedorders").doc(o.id).update({ workEndAt: t, workEndBy: u.name, updatedAt: t, history: (cur.history || []).concat([{ what: w + " finished", by: u.name, at: t, note: "" }]) }).then(function () {
+          close(); A.toast(w + " finished");
+          var to = (cur.supUid ? [cur.supUid] : co().supIds ? co().supIds(cur.warehouse) : []).filter(function (x) { return x && x !== u.uid; });
+          if (!out && !cur.truckOutAt && to.length && A.ping) A.ping(to, { title: "🚚 Release the truck: " + (cur.customerName || ""), body: [cur.no, whName(cur.warehouse), "offloading finished " + hhmm(t) + " by " + u.name].join(" · "), href: "#/sched/o/" + cur.id });
+        }, function (er) {
+          b.disabled = false; m.hidden = false;
+          m.textContent = /permission/i.test((er && er.code) + " " + (er && er.message)) ? "Not saved. Either the job changed, or EZ-server-update.bat is not run yet." : A.S.friendly(er).message;
+        });
+      };
+    });
+  }
+  /** Goods IN: supervisor of that warehouse or above lets the truck go after the offloading (a dispatch truck goes at the end, with the signature) */
+  function canTruck(o) {
+    return o.type === "in" && !!o.startedAt && !o.truckOutAt && open(o) && handles(o) && (o.flow ? (o.flow === "assigned" && o.status === "working") || ["picked", "fix", "checked"].indexOf(o.flow) >= 0 : !!o.custOrderId && o.status === "working");
+  }
+  function truckSheet(o) {
+    var dr = (o.containers || [])[0] || {};
+    A.sheet('<h2 style="margin:0">🚚 Release the truck</h2><p class="sub">' + e([o.customerName, o.no].filter(Boolean).join(" · ")) + '</p><div class="stack"><div class="banner info">' + (workEnd(o) ? "⏱ Offloading " + e(workTxt(o)) : "⏱ Offloading started " + hhmm(o.startedAt) + ". Its time stops now.") + "<br>The truck can go. The inventory can go on after that.</div>" +
+      A.field("fin-nm", "Name of the driver (optional)", "text", dr.driver || "", 'maxlength="80"') + '<div class="field"><label>Driver signs (optional)</label><div class="sig" id="fin-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here with your finger</div></div><button type="button" class="link" id="fin-clr">Clear</button></div>' +
+      '<div class="banner bad co-msg" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="fin-go">🚚 Release the truck</button></div></div>', function (c, close) {
+      var pad = A.signaturePad(c.querySelector("#fin-sig")), m = c.querySelector(".co-msg");
+      c.querySelector("#fin-clr").onclick = function () { pad.clear(); };
+      c.querySelector("#fin-go").onclick = function () {
+        var nm = c.querySelector("#f-fin-nm").value.trim(), sg = pad.isEmpty() ? "" : pad.toDataURL();
+        if (sg && !nm) { m.hidden = false; m.textContent = "Write the name of the driver who signed."; return; }
+        run(this, "truck", { id: o.id, name: nm, sig: sg }, "🚚 Truck released", close);
+      };
+    });
+  }
   function whList() { return A.tcfg().warehouses; }
   function whName(id) { var w = whList().filter(function (x) { return x.id === id; })[0]; return w ? w.name : ""; }
   function step(s) { return STEPS.filter(function (x) { return x[0] === s; })[0] || STEPS[0]; }
-  /** the same names as the customer sees in the portal order tracking, with our truck step */
-  function trk(o) { return ["Sent", "Accepted", "Truck arrived", o.type === "out" ? "Preparing" : "Receiving", "Checking", "Ready", o.type === "out" ? "Dispatched" : "Received"]; }
-  function trkAt(o) { return { "new": 0, assigned: { scheduled: 1, arrived: 2 }[o.status] || 3, picked: 4, fix: 4, checked: 4, approved: 5, released: 6 }[o.flow]; }
-  function stText(o) { return o.flow && o.status !== "cancelled" ? trk(o)[trkAt(o)] : step(o.status)[1]; }
+  /** the same names as the customer portal tracking, but ours starts with the truck (8.9.220); -1 = the truck is not here yet, 2 = waiting for the check / approval (never shown as Ready), 3 = Ready.
+   * The inventory is done by the team while offloading / loading, so it is not a step (owner). */
+  function trk(o) { return ["Truck arrived", o.type === "out" ? "Loading" : "Offloading", "Ready", o.type === "out" ? "Dispatched" : "Received"]; }
+  function trkAt(o) { return { picked: 2, fix: 2, checked: 2, approved: 3, released: 4 }[o.flow] || (o.status === "scheduled" ? -1 : o.status === "arrived" ? 0 : o.workEndAt ? 2 : 1); }
+  function stText(o) { return o.flow && o.status !== "cancelled" ? (o.flow === "assigned" && o.status === "working" && o.workEndAt ? (o.type === "out" ? "Loaded" : "Offloaded") : { picked: "Waiting for check", fix: "To correct", checked: "Waiting for approval", approved: "Ready", released: trk(o)[3] }[o.flow] || trk(o)[trkAt(o)] || "Scheduled") : step(o.status)[1]; }
   function badge(o) { if (o.flow && o.status !== "cancelled") return '<span class="po-st ' + (FL[o.flow] || ["", ""])[1] + '">' + e(stText(o)) + "</span>"; var s = step(o.status); return '<span class="status ' + s[2] + '">' + e(s[1]) + "</span>"; }
   function typeChip(o) { return isVisit(o) ? '<span class="status sch-vchip">📍 VISIT</span>' : o.type === "out" ? '<span class="status mv-chip out">▲ OUT</span>' : '<span class="status mv-chip in">▼ IN</span>'; }
   function hhmm(ms) { var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
@@ -142,13 +221,15 @@
   /** minutes the truck came after (+) or before (−) the booked time; null when there is no time or it has not arrived */
   function delay(o) { var s0 = slotMs(o); return s0 && o.arrivedAt ? Math.round((o.arrivedAt - s0) / 6e4) : null; }
   function onTime(o) { var d = delay(o); return d === null ? null : Math.abs(d) <= GRACE || d < 0; }
-  function turnaround(o) { return o.arrivedAt && o.doneAt ? Math.round((o.doneAt - o.arrivedAt) / 6e4) : null; }
+  function turnaround(o) { var g = gateOut(o); return o.arrivedAt && g >= o.arrivedAt ? Math.round((g - o.arrivedAt) / 6e4) : null; }
   function dur(m) { if (m === null || m === undefined) return ""; var a = Math.abs(m); return (a >= 60 ? Math.floor(a / 60) + " h " : "") + (a % 60) + " min"; }
   function delayText(o) { var d = delay(o); if (d === null) return ""; return Math.abs(d) <= GRACE ? "on time" + (d ? " (" + (d > 0 ? "+" : "−") + Math.abs(d) + " min)" : "") : d < 0 ? dur(d) + " early" : dur(d) + " late"; }
   function flags(o) {
     var f = [];
     if (o.priority === "high") f.push('<span class="sch-flag pri">⚡ Priority</span>');
     if (o.temp && o.temp !== "ambient") f.push('<span class="sch-flag cold">❄ ' + e(o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== undefined && o.tempC !== "" ? " " + e(o.tempC) + "°C" : "") + "</span>");
+    if (goodsK(o) === "food") f.push('<span class="sch-flag cold">🍚 Food</span>');
+    if (hasT(o)) f.push('<span class="sch-flag cold">🌡 ' + tTxt(o.goodsTemp) + "</span>");
     if (o.dg) f.push('<span class="sch-flag dg">☢ Dangerous goods' + (o.dgClass ? " class " + e(o.dgClass) : "") + "</span>");
     if (o.fragile) f.push('<span class="sch-flag frag">🍷 Fragile</span>');
     if (o.postponedFrom && o.status !== "cancelled") f.push('<span class="sch-flag pp">⏩ Postponed ' + e(A.fmtDate(o.postponedFrom)) + " → " + e(A.fmtDate(o.date) + (o.time ? " " + o.time : "")) + (o.postponed > 1 ? " (" + o.postponed + "×)" : "") + "</span>");
@@ -345,12 +426,17 @@
     var acts = [];
     if (open(o) && canWork(o)) {
       if (o.status === "scheduled") acts.push('<button class="btn primary block big" data-sa="st" data-v="arrived" data-id="' + e(o.id) + '">🚚 Truck arrived</button>');
-      if (o.status === "scheduled" || o.status === "arrived") acts.push('<button class="btn' + (o.status === "arrived" ? " primary block big" : " block") + '" data-sa="st" data-v="working" data-id="' + e(o.id) + '">▶ Start working</button>');
-      if (A.hasWh()) acts.push('<button class="btn good block big" data-sa="note" data-id="' + e(o.id) + '">✅ Finish: make the Goods ' + (o.type === "out" ? "OUT" : "IN") + " note</button>");
+      // 8.9.220 the time counts from here, so with the new steps the goods note comes only after Start
+      var stp = !!(o.flow || o.custOrderId);
+      if (o.status === "arrived" || (o.status === "scheduled" && !stp)) acts.push('<button class="btn' + (o.status === "arrived" ? " primary block big" : " block") + '" data-sa="st" data-v="working" data-id="' + e(o.id) + '">▶ Start ' + (isVisit(o) ? "working" : workN(o).toLowerCase()) + "</button>");
+      if (!isVisit(o) && o.status === "working" && o.startedAt && !o.workEndAt) acts.push('<button class="btn primary block big" data-sa="fin" data-id="' + e(o.id) + '">' + "✅ " + workN(o) + " finished</button>");
+      if (cold(o) && o.status === "working") acts.push('<button class="btn block" data-sa="gtemp" data-id="' + e(o.id) + '">🌡 ' + (hasT(o) ? "Goods temperature " + tTxt(o.goodsTemp) + " · change" : "Add goods temperature (optional)") + "</button>");
+      if (A.hasWh() && (!stp || o.status === "working")) acts.push('<button class="btn good block big" data-sa="note" data-id="' + e(o.id) + '">📋 Inventory: make the Goods ' + (o.type === "out" ? "OUT" : "IN") + " note</button>");
       else if (!o.flow) acts.push('<button class="btn good block" data-sa="st" data-v="done" data-id="' + e(o.id) + '">✅ Mark as done</button>');
     }
     // owner: the supervisor or the responsible person says the truck is here
     else if (o.flow === "assigned" && o.status === "scheduled" && handles(o)) acts.push('<button class="btn primary block big" data-sa="st" data-v="arrived" data-id="' + e(o.id) + '">🚚 Truck arrived</button>');
+    if (canTruck(o)) acts.push('<button class="btn primary block big" data-sa="truck" data-id="' + e(o.id) + '">🚚 Release the truck</button>');
     if (acts.length) h += '<div class="t-doit">' + acts.join("") + "</div>";
     else if (open(o) && !o.flow) h += viewOnly(o);
     // 8.6.12: customer moved it – Postpone right under the day's buttons (office), not only at the bottom
@@ -361,7 +447,8 @@
       var exp = o.totals || {}, act = o.actual || null;
       h += '<div class="card sch-perf"><div class="kv">' +
         kv("Gate in (truck arrived)", o.arrivedAt ? hhmm(o.arrivedAt) + (delayText(o) ? " · " + delayText(o) : "") : "") +
-        kv("Gate out (done)", o.doneAt ? hhmm(o.doneAt) : "") + kv("Turnaround", turnaround(o) !== null ? dur(turnaround(o)) : "") +
+        kv("Gate out (truck left)", gateOut(o) ? hhmm(gateOut(o)) : "") + (o.drvName ? kv("Driver", o.drvName + (o.drvSig ? " · signed ✓" : "")) : "") + kv("Turnaround", turnaround(o) !== null ? dur(turnaround(o)) : "") +
+        kv("⏱ " + workN(o) + " time", workTxt(o)) + (hasT(o) ? kv("🌡 Goods temperature", tTxt(o.goodsTemp) + (o.goodsTempBy ? " · " + o.goodsTempBy : "")) : "") +
         (act ? kv(o.type === "out" ? "Expected → dispatched" : "Expected → received", (exp.qty || 0) + " → " + (act.qty || 0) + " pcs" + (act.qty !== exp.qty ? " (" + (act.qty - (exp.qty || 0) > 0 ? "+" : "") + (act.qty - (exp.qty || 0)) + ")" : " ✓") +
           " · " + n3(exp.cbm) + " → " + n3(act.cbm) + " CBM" + (act.dmgQty ? " · ⚠ " + act.dmgQty + " damaged" : "")) : "") + "</div>" +
         (act && (act.qty !== exp.qty) && exp.qty ? '<p class="warnline" style="margin:10px 0 0">⚠ ' + Math.abs(act.qty - exp.qty) + " pcs " + (act.qty < exp.qty ? "short" : "over") + " against the advance notice.</p>" : "") + "</div>";
@@ -369,7 +456,7 @@
     if (o.moveId) h += '<a class="banner good banner-link" href="#/wh/m/' + e(o.moveId) + '">✓ Goods ' + (o.type === "out" ? "OUT" : "IN") + " note " + e(o.moveNo || "") + " – open it →</a>";
     h += '<div class="card"><div class="kv">' + kv("When", A.fmtDate(o.date) + (o.time ? " · " + o.time : "")) + kv("Warehouse", whName(o.warehouse)) +
       kv("Slot", (o.time ? o.time + " – " + (function () { var m = mins(o.time) + (Number(o.slotMin) || 60); return ("0" + Math.floor(m / 60 % 24)).slice(-2) + ":" + ("0" + m % 60).slice(-2); })() : "") + (o.dock ? " · dock " + o.dock : "")) +
-      kv("Customer", o.customerName) + kv("Job order", o.jobNo) + kv("Handling", [o.handling, o.temp && o.temp !== "ambient" ? (o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== "" && o.tempC !== undefined ? " " + o.tempC + "°C" : "") : "", o.dg ? "Dangerous goods" + (o.dgClass ? " class " + o.dgClass : "") : "", o.fragile ? "Fragile" : ""].filter(Boolean).join(" · ")) + kv("Customer ref / DO / B/L", o.customerRef) + kv("Booked by", o.createdBy) +
+      kv("Customer", o.customerName) + kv("Job order", o.jobNo) + kv("Kind of goods", goodsK(o) === "food" ? "Food" : goodsK(o) === "frozen" ? "Frozen" : goodsK(o) === "general" ? "General goods" : "") + kv("Handling", [o.handling, o.temp && o.temp !== "ambient" ? (o.temp === "frozen" ? "Frozen" : "Chilled") + (o.tempC !== "" && o.tempC !== undefined ? " " + o.tempC + "°C" : "") : "", o.dg ? "Dangerous goods" + (o.dgClass ? " class " + o.dgClass : "") : "", o.fragile ? "Fragile" : ""].filter(Boolean).join(" · ")) + kv("Customer ref / DO / B/L", o.customerRef) + kv("Booked by", o.createdBy) +
       kv("Team", who(o, 8, true) || "—", true) + (o.packName ? kv("📦 Packing supervisor", o.packName) : "") + (o.supName ? kv("Supervisor", o.supName) : "") + (o.checkedBy ? kv("Cross-checked by", o.checkedBy) : "") + (o.approvedBy ? kv("Approved by", o.approvedBy) : "") + (o.relName ? kv(o.type === "out" ? "Received by" : "Signed by", [o.relName, o.relPhone, o.relId, o.relVehicle].filter(Boolean).join(" · ")) : "") + kv("Equipment", [o.forklifts ? o.forklifts + " forklift" + (o.forklifts > 1 ? "s" : "") : "", o.labour ? o.labour + " labour" : "", o.equipment].filter(Boolean).join(" · ")) + "</div>" +
       (o.notes ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(o.notes) + "</p>" : "") + "</div>";
     if (o.flow && open(o)) h += supCard(o);
@@ -420,10 +507,10 @@
   function flowTop(o) {
     // owner: the same tracking as the customer portal, with our truck step in it
     var at = trkAt(o), out = o.type === "out", hd = handles(o), b = [], wait = "", id = ' data-id="' + e(o.id) + '"', nt = "Goods " + (out ? "OUT" : "IN") + " note";
-    var tm = [o.createdAt, o.acceptedAt, o.arrivedAt, o.startedAt, o.checkedAt, o.approvedAt, o.relAt];
-    var h = '<div class="po-steps sch-trk">' + trk(o).map(function (n, i) { var ok = i < at || at === 6; return '<div class="' + (ok ? "done" : i === at ? "on" : "") + '"><i>' + (ok ? "✓" : i + 1) + "</i><span>" + n + "</span>" + (tm[i] && i <= at && (i < 4 || ok) ? "<small>" + hhmm(tm[i]) + "</small>" : "") + "</div>"; }).join("") + "</div>";
+    var tm = [o.arrivedAt, o.startedAt, o.approvedAt, o.relAt];
+    var h = '<div class="po-steps sch-trk">' + trk(o).map(function (n, i) { var ok = i < at || at === 4; return '<div class="' + (ok ? "done" : i === at && at !== 2 ? "on" : "") + '"><i>' + (ok ? "✓" : i + 1) + "</i><span>" + n + "</span>" + (tm[i] && i <= at && (i < 2 || ok) ? "<small>" + hhmm(tm[i]) + "</small>" : "") + "</div>"; }).join("") + "</div>";
     var btn = function (cls, a, t) { b.push('<button class="btn block ' + cls + '" data-sf="' + a + '"' + id + ">" + t + "</button>"); };
-    if (o.flow === "new") { if (hd) btn("primary big", "team", "✅ Accept and give a team"); else wait = "Waiting for the supervisor of " + whName(o.warehouse) + " to give a team"; }
+    if (o.flow === "new") { if (hd) btn("primary big", "team", "👥 Give a team"); else wait = "Waiting for the supervisor of " + whName(o.warehouse) + " to give a team"; }
     else if (o.flow === "assigned") {
       if (o.leadUid !== user().uid) wait = "⭐ " + (o.leadName || "The team") + " does the job and makes the " + nt;
       if (o.teamNote) h += '<div class="banner info">📝 ' + e(o.teamNote) + "</div>";
@@ -439,7 +526,7 @@
       if (mgr() && (o.checkedByUid !== user().uid || isOwnerNow())) { btn("good big", "approve", "✅ Final approval – " + (out ? "release the goods" : "goods accepted")); btn("", "back", "↩ Send back to correct"); }
       else wait = mgr() ? "You cross-checked it – another manager gives the final approval" : "Waiting for a manager's final approval";
     } else if (o.flow === "approved") {
-      if (inTeam(o) || hd) btn("primary big", "release", "✍️ " + (out ? "Release the goods – receiver signs" : "Driver signs – finish")); else wait = "⭐ " + (o.leadName || "The team") + (out ? " releases the goods" : " gets the signature");
+      if (hd) btn("primary big", "release", out ? "🚚 Release the truck – receiver signs" : "✍️ Driver signs – finish"); else wait = "Ready – waiting for the supervisor to release the truck";
       if (mgr()) btn("", "back", "↩ Send back to correct");
     }
     return h + (wait ? '<div class="banner info">⏳ ' + e(wait) + "</div>" : "") + (b.length ? '<div class="t-doit stack" style="gap:8px">' + b.join("") + "</div>" : "");
@@ -477,13 +564,13 @@
     else if (a === "check") U.ask(c, "s_check", "✔ Cross-check", "You checked the goods and the note " + e(o.moveNo || "") + ": items, quantity" + (o.type === "out" ? "" : ", shelf") + " and damage are correct. It goes to a manager for the final approval.", "✔ All correct", "✔ Cross-checked");
     else if (a === "back") U.reason(c, "s_back", "↩ Send back to correct", "What must be corrected?", "Send back", "Sent back to the team");
     else if (a === "fixed") U.ask(c, "s_fixed", "✅ Corrected", "The goods note is corrected. The supervisor checks it again.", "✅ Yes, check again", "Sent to the supervisor");
-    else if (a === "approve") U.ask(c, "s_approve", "✅ Final approval", o.type === "out" ? "The goods may leave the warehouse. The receiver signs on the phone." : "The goods are accepted. The driver signs on the phone.", "✅ Approve", "✅ Approved");
+    else if (a === "approve") U.ask(c, "s_approve", "✅ Final approval", o.type === "out" ? "The goods may leave the warehouse. The receiver signs on the phone." : o.truckOutAt ? "The goods are accepted. The truck has already left, so the job is finished." : "The goods are accepted. The driver signs on the phone.", "✅ Approve", o.type !== "out" && o.truckOutAt ? "🏁 Received" : "✅ Approved", function () { if (o.type !== "out" && o.truckOutAt && window.EZWh && EZWh.autoSend) EZWh.autoSend(o.moveId); });
     else if (a === "release") U.release(c, "s_release", function () { if (window.EZWh && EZWh.autoSend) EZWh.autoSend(o.moveId); });
   });
   /** Home card: jobs that wait for me */
   function waitCard() {
     var l = sortO(O.list.filter(todo)); if (!l.length) return "";
-    return '<div class="card co-ban"><div class="spread"><b>🗓️ Schedule – waiting for you</b><a href="#/sched">See all</a></div>' + l.slice(0, 4).map(function (o) { return '<a href="#/sched/o/' + e(o.id) + '"><span><b>' + e(o.customerName) + "</b><small>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(whName(o.warehouse)) + " · " + e(A.fmtDate(o.date) + (o.time ? " " + o.time : "")) + "</small></span><span class=\"po-st " + FL[o.flow][1] + "\">" + e(FL[o.flow][0]) + "</span></a>"; }).join("") + (l.length > 4 ? "<p>+ " + (l.length - 4) + " more</p>" : "") + "</div>";
+    return '<div class="card co-ban"><div class="spread"><b>🗓️ Schedule – waiting for you</b><a href="#/sched">See all</a></div>' + l.slice(0, 4).map(function (o) { return '<a href="#/sched/o/' + e(o.id) + '"><span><b>' + e(o.customerName) + "</b><small>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(whName(o.warehouse)) + " · " + e(A.fmtDate(o.date) + (o.time ? " " + o.time : "")) + "</small></span><span class=\"po-st " + FL[o.flow][1] + "\">" + e(needTruck(o) && o.flow === "assigned" ? "Release the truck" : FL[o.flow][0]) + "</span></a>"; }).join("") + (l.length > 4 ? "<p>+ " + (l.length - 4) + " more</p>" : "") + "</div>";
   }
 
   // ------------------------------------------------------------------ site visit page
@@ -681,6 +768,7 @@
       '<div class="card stack"><div class="tabs sch-type"><label class="' + (o.type === "in" || !o.type ? "on" : "") + '"><input type="radio" name="type" value="in"' + (o.type === "in" || !o.type ? " checked" : "") + ' hidden>▼ Receiving (IN)</label>' +
       '<label class="' + (o.type === "out" ? "on" : "") + '"><input type="radio" name="type" value="out"' + (o.type === "out" ? " checked" : "") + " hidden>▲ Dispatch (OUT)</label>" +
       '<label class="' + (o.type === "visit" ? "on" : "") + '"><input type="radio" name="type" value="visit"' + (o.type === "visit" ? " checked" : "") + " hidden>📍 Site visit</label></div>" +
+      '<div class="field sch-wh"><label>Kind of goods</label><div class="tabs sch-gk">' + GK.map(function (g) { var on = (goodsK(o) || "general") === g[0]; return '<label class="' + (on ? "on" : "") + '"><input type="radio" name="goods" value="' + g[0] + '"' + (on ? " checked" : "") + " hidden>" + g[1] + "</label>"; }).join("") + "</div></div>" +
       '<div class="grid2">' + A.field("date", "Date", "date", o.date || "", "required") + A.field("time", "Time slot (expected arrival)", "time", o.time || "", "") + "</div>" +
       // 7.16.6 (owner): time reserved, dock, customer ref and temperature removed from the form; values of older orders are kept
       '<input type="hidden" name="slotMin" value="' + (Number(o.slotMin) || 60) + '"><input type="hidden" name="dock" value="' + e(o.dock || "") + '">' +
@@ -790,7 +878,7 @@
       totals: { qty: t.qty, cbm: Math.round(t.cbm * 1000) / 1000, weight: Math.round(t.weight * 10) / 10, lines: items.length },
       team: team, teamNames: names, leadUid: v.lead || "", leadName: v.lead ? names[team.indexOf(v.lead)] : "",
       forklifts: Number(v.forklifts) || 0, labour: Number(v.labour) || 0, equipment: v.equipment, notes: v.notes, updatedAt: now(),
-      slotMin: Number(v.slotMin) || 60, dock: v.dock, handling: v.handling, priority: v.priority === "high" ? "high" : "normal", temp: v.temp || "ambient",
+      slotMin: Number(v.slotMin) || 60, dock: v.dock, handling: v.handling, priority: v.priority === "high" ? "high" : "normal", goods: visit ? "" : v.goods || "general", temp: visit ? "ambient" : v.goods === "frozen" ? "frozen" : v.goods === "food" && v.temp === "chilled" ? "chilled" : "ambient",
       tempC: v.tempC === "" || v.tempC === undefined ? "" : Number(v.tempC), dg: !!f.querySelector('[name="dg"]').checked, dgClass: v.dgClass, fragile: !!f.querySelector('[name="fragile"]').checked };
     if (visit) {
       var ll = parseLL(v.mapLink);
@@ -1133,7 +1221,7 @@
       return;
     }
     try {
-      var blob = A.P.buildSchedOrder(o, { warehouse: whName(o.warehouse), status: stText(o) }, A.C).output("blob"), nm = (o.no || "Schedule order") + " " + (o.customerName || "") + ".pdf";
+      var blob = A.P.buildSchedOrder(o, { warehouse: whName(o.warehouse), status: stText(o), out: gateOut(o), turn: turnaround(o), work: workMin(o), workEnd: workEnd(o) }, A.C).output("blob"), nm = (o.no || "Schedule order") + " " + (o.customerName || "") + ".pdf";
       if (share) A.shareFile(blob, nm, (o.type === "out" ? "Dispatch " : "Receiving ") + (o.no || "")); else A.saveFile(blob, nm);
     } catch (x) { A.toast("Couldn't make the PDF: " + x.message); }
   }
@@ -1153,14 +1241,14 @@
   }
   function weekXlsx() {
     if (!window.EZBackup) { A.toast("Excel writer not loaded"); return; }
-    var list = weekList(), head1 = ["No", "Date", "Time", "IN/OUT", "Warehouse", "Customer", "Job order", "Customer ref", "Containers / trucks", "Lines", "Qty", "CBM", "kg", "Team", "Responsible", "Forklifts", "Labour", "Status", "Goods note", "Booked by"];
+    var list = weekList(), head1 = ["No", "Date", "Time", "IN/OUT", "Warehouse", "Customer", "Job order", "Customer ref", "Containers / trucks", "Lines", "Qty", "CBM", "kg", "Team", "Responsible", "Forklifts", "Labour", "Status", "Goods note", "Booked by", "Kind of goods", "Goods temp °C", "Truck arrived", "Loading / offloading start", "Loading / offloading finished", "Loading / offloading min", "Truck left"];
     var head2 = ["Order no", "Date", "Customer", "#", "Description", "Package", "Qty", "L cm", "W cm", "H cm", "CBM", "kg"];
     var lines = [head2];
     list.forEach(function (o) { (o.items || []).forEach(function (it, i) { lines.push([o.no || "", o.date, o.customerName || "", i + 1, it.desc || "", it.pkg || "", it.qty || 0, it.l || "", it.w || "", it.h || "", it.cbm || 0, it.weight || ""]); }); });
     var blob = window.EZBackup.xlsx([{ name: "Schedule", rows: [head1].concat(list.map(function (o) {
       var t = o.totals || {};
       return [o.no || "", o.date, o.time || "", isVisit(o) ? "VISIT" : o.type === "out" ? "OUT" : "IN", isVisit(o) ? "Site: " + (o.siteAddress || "") : whName(o.warehouse), o.customerName || "", o.jobNo || "", o.customerRef || "", isVisit(o) ? purposeName(o.purpose) : ctrs(o).join(", "), t.lines || (o.items || []).length,
-        t.qty || 0, t.cbm || 0, t.weight || 0, (o.teamNames || []).join(", "), o.leadName || "", o.forklifts || "", o.labour || "", stText(o), o.moveNo || "", o.createdBy || ""];
+        t.qty || 0, t.cbm || 0, t.weight || 0, (o.teamNames || []).join(", "), o.leadName || "", o.forklifts || "", o.labour || "", stText(o), o.moveNo || "", o.createdBy || "", goodsK(o), hasT(o) ? o.goodsTemp : "", o.arrivedAt ? hhmm(o.arrivedAt) : "", o.startedAt ? hhmm(o.startedAt) : "", o.startedAt && workEnd(o) ? hhmm(workEnd(o)) : "", workMin(o) === null ? "" : workMin(o), gateOut(o) ? hhmm(gateOut(o)) : ""];
     })) }, { name: "Goods lines", rows: lines }]);
     A.saveFile(blob, "Schedule " + ((O.week || [A.today()])[0]) + ".xlsx");
   }
@@ -1180,6 +1268,10 @@
     else if (a === "item-add") { document.getElementById("sch-items").insertAdjacentHTML("beforeend", itemRow({})); }
     else if (a === "item-del") { el.closest(".sch-item").remove(); showTot(); }
     else if (a === "f-del") { O.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
+    else if (a === "st" && o && v === "working" && cold(o)) tempSheet(o, true);
+    else if (a === "gtemp" && o) tempSheet(o);
+    else if (a === "fin" && o) finSheet(o);
+    else if (a === "truck" && o) truckSheet(o);
     else if (a === "st" && o) { setStatus(o, v).then(function () { A.toast(step(v)[1]); }).catch(function (x) { A.toast(A.S.friendly(x).message); }); }
     else if (a === "note" && o) makeNote(o);
     else if (a === "v-arrive" && o) arriveVisit(o);
@@ -1257,6 +1349,7 @@
     if (t.getAttribute("data-sa-wh")) { O.wh = t.value; A.route(); }
     else if (t.getAttribute("data-sa-file") && t.files && t.files.length) { addFiles(t.files); t.value = ""; }
     else if (t.getAttribute("data-sa-xl") && t.files && t.files[0]) { loadSheet(t.files[0]); t.value = ""; }
+    else if (t.name === "goods" && t.form && t.form.id === "sch-form") t.form.querySelectorAll(".sch-gk label").forEach(function (l) { l.classList.toggle("on", l.querySelector("input").checked); });
     else if (t.name === "type" && t.form && t.form.id === "sch-form") {
       t.form.querySelectorAll(".sch-type label").forEach(function (l) { l.classList.toggle("on", l.querySelector("input").checked); });
       t.form.setAttribute("data-kind", t.value === "visit" ? "visit" : "goods");
@@ -1353,7 +1446,7 @@
     },
     holdRefresh: function (hash) { return /^#\/sched\/(new|edit|visit)\b/.test(hash); },
     subscribe: function (st, add) {
-      window.EZSched = { hero: hero, canBook: canBook, waitCard: waitCard, biz: function (ym) {
+      window.EZSched = { hero: hero, canBook: canBook, waitCard: waitCard, temp: function (id) { var o = find(id); return o && hasT(o) ? o.goodsTemp : null; }, driver: function (id) { var o = find(id); return o && o.drvSig ? { name: o.drvName || "", sig: o.drvSig } : null; }, biz: function (ym) {
         // 8.9.136 business dashboard: operations of a month (cancelled left out)
         if (!O.loaded) return null;
         var l = O.list.filter(function (o) { return String(o.date || "").slice(0, 7) === ym && o.status !== "cancelled"; }), k = weekKpis(l.filter(function (o) { return o.type !== "visit"; }));

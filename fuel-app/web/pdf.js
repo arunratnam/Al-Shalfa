@@ -1186,7 +1186,7 @@
         var cb = tt.cbm != null ? Number(tt.cbm) : its.reduce(function (a, it) { return a + (Number(it.cbm) || 0); }, 0);
         var qt = num(q, 0) + (lo ? " + " + num(lo, 0) + " loose pcs" : "") + (hasPer ? "  (= " + num(un, 0) + " units)" : "") + "  ·  " + its.length + (its.length === 1 ? " line" : " lines");
         return [["Total Qty", qt], m.noCbm && !m.showSqm ? ["", ""] : [m.noCbm ? "Total SQM" : m.showSqm ? "CBM / SQM" : "Total CBM", [m.noCbm ? "" : num(cb, 3) + " CBM", m.showSqm ? num(its.reduce(function (a, it) { return a + lineSqm(it); }, 0), 2) + " SQM" : ""].filter(Boolean).join("  ·  ")]];
-      })()].concat(m.jobNo ? [[["Job Order No.", m.jobNo], ["", ""]]] : []).forEach(function (r) {
+      })()].concat(m.jobNo || typeof m.goodsTemp === "number" ? [[m.jobNo ? ["Job Order No.", m.jobNo] : ["Goods temp.", m.goodsTemp + " °C"], m.jobNo && typeof m.goodsTemp === "number" ? ["Goods temp.", m.goodsTemp + " °C"] : ["", ""]]] : []).forEach(function (r) {
       pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
       y += 8;
     });
@@ -1906,9 +1906,10 @@
       y += 6;
       section(doc, "B. GATE AND PERFORMANCE", y);
       y += 2;
-      var turn = o.arrivedAt && o.doneAt ? Math.round((o.doneAt - o.arrivedAt) / 6e4) : null, act = o.actual || null;
-      [[["Gate in", mm(o.arrivedAt) + (o.arrivedBy ? " (" + o.arrivedBy + ")" : "")], ["Gate out", mm(o.doneAt) + (o.doneBy ? " (" + o.doneBy + ")" : "")]],
+      var turn = info.turn === undefined ? null : info.turn, act = o.actual || null, wk = info.work === undefined ? null : info.work;
+      [[["Gate in", mm(o.arrivedAt) + (o.arrivedBy ? " (" + o.arrivedBy + ")" : "")], ["Gate out", mm(info.out) + (o.truckOutAt && o.drvName ? " (" + o.drvName + ")" : "")]],
         [["Turnaround", turn === null ? "" : (turn >= 60 ? Math.floor(turn / 60) + " h " : "") + (turn % 60) + " min"], ["Goods note", o.moveNo || ""]],
+        [[(o.type === "out" ? "Loading" : "Offloading") + " time", wk === null ? "" : (wk >= 60 ? Math.floor(wk / 60) + " h " : "") + (wk % 60) + " min (" + mm(o.startedAt) + " - " + mm(info.workEnd) + ")"], typeof o.goodsTemp === "number" ? ["Goods temp.", o.goodsTemp + " °C"] : ["", ""]],
         [["Expected", (t.qty || 0) + " pcs / " + num(t.cbm || 0, 3) + " CBM"], ["Actual", act ? act.qty + " pcs / " + num(act.cbm || 0, 3) + " CBM" + (act.dmgQty ? " / " + act.dmgQty + " damaged" : "") : ""]]].forEach(function (r) {
         pairRow(doc, y, 8, [[r[0][0], r[0][1] || "", 30, 61], [r[1][0], r[1][1] || "", 30, 61]]);
         y += 8;

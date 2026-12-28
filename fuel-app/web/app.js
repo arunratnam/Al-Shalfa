@@ -2911,7 +2911,8 @@
     // 7.16.27 (owner): supervisors, managers and admins clock in / out too – their own card right under the schedule (management ticks stay out)
     // 8.9.144 (owner): people allowed on the business dashboard see only the BI card (+ their own clock in / out card) on Home
     if (window.EZBiz && EZBiz.only && EZBiz.only()) return EZBiz.home() + myCorner();
-    var h = head + (window.EZBiz && window.EZBiz.home ? window.EZBiz.home() : "") + myCorner() + payBanner() + banners();
+    // 8.9.220 (owner): a new customer order stays at the very top until somebody accepts it
+    var h = (window.EZCustOrders && EZCustOrders.top ? EZCustOrders.top() : "") + head + (window.EZBiz && window.EZBiz.home ? window.EZBiz.home() : "") + myCorner() + payBanner() + banners();
     // needs your action
     h += '<div class="section-title" id="ops-act"><h2>Needs your action</h2></div>';
     h += acts.length ? '<div class="ops-acts">' + acts.map(function (a) {
@@ -6108,7 +6109,9 @@
     if (st.portal) return;
     // don't redraw while the person is filling in the claim form or a dialog is open
     var page = (location.hash || "").slice(2).split("/")[0];
-    if (page === "new" || page === "edit" || page === "make-claim" || page === "settings" || document.querySelector(".scrim, .crp")) return;
+    if (page === "new" || page === "edit" || page === "make-claim" || page === "settings") return;
+    // 8.9.220 a pop-up or sheet is open: draw as soon as it is closed (before, new data that came meanwhile was not shown until the next change)
+    if (document.querySelector(".scrim, .crp")) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 250); return; }
     if (mapState.map && document.getElementById("map")) { drawMap(); return; }
     if (mods().some(function (md) { return md.holdRefresh && md.holdRefresh(location.hash); })) return;
     clearTimeout(refreshTimer);

@@ -41,19 +41,30 @@
     if (o.status === "new") return mineSup(o);
     if (o.status === "picked") return handles(o) && (mineSup(o) || o.supUid === me().uid);
     if (o.status === "checked") return (A.canApprove() || owner()) && (o.checkedByUid !== me().uid || owner());
-    if (["assigned", "working", "fix", "approved"].indexOf(o.status) >= 0) return o.leadUid === me().uid;
+    if (o.status === "approved") return handles(o) && mineSup(o); // the supervisor releases the truck
+    if (["assigned", "working", "fix"].indexOf(o.status) >= 0) return o.leadUid === me().uid;
     return false;
+  }
+  /** 8.9.220 managers and EZ Management also see every order its supervisor has not accepted yet, and may accept it themselves */
+  function watchNew(o) { return o.status === "new" && !todo(o) && (A.canApprove() || owner()); }
+  function ago(ms) { var m = Math.max(0, Math.round((Date.now() - ms) / 6e4)); return m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : Math.floor(m / 1440) + " day(s)"; }
+  function supNames(w) { var c = A.st.contacts || {}; return (C.sup[w] || []).map(function (u) { return (c[u] && c[u].name) || ((A.st.users || []).filter(function (x) { return x.uid === u; })[0] || {}).name || ""; }).filter(Boolean).join(", "); }
+  /** the red card at the very top of the office Home: stays until the order is accepted or refused */
+  function newBanner() {
+    if (!C.list.length || !A) return "";
+    var l = C.list.filter(function (o) { return o.status === "new" && (todo(o) || watchNew(o)); }); if (!l.length) return "";
+    return '<div class="card co-ban co-new"><div class="spread"><b>🛒 New customer order' + (l.length > 1 ? "s" : "") + ' – not accepted yet</b><a href="#/co">See all</a></div>' + l.slice(0, 4).map(function (o) { var s = supNames(o.wh); return '<a href="#/co/o/' + e(o.id) + '"><span><b>' + e(o.customerName) + "</b><small>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.whName) + " · " + e(dt(o)) + (s ? " · supervisor " + e(s) : "") + '</small></span><span class="po-st bad">⏳ ' + ago(o.at) + "</span></a>"; }).join("") + (l.length > 4 ? "<p>+ " + (l.length - 4) + " more</p>" : "") + "</div>";
   }
   function can() { return A.isOffice() || C.list.some(inTeam); }
 
   // ------------------------------------------------------------------ list
 
   function row(o) {
-    return '<a class="card po-or ' + o.type + (todo(o) ? " todo" : "") + '" href="#/co/o/' + e(o.id) + '"><div class="spread"><b>' + e(o.customerName) + "</b>" + chip(o) + "</div><p>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.no) + " · " + e(o.whName) + " · " + e(dt(o)) + (asks(o) ? " · <b>⏳ time request</b>" : "") + (o.leadName ? " · ⭐ " + e(o.leadName) : "") + "</p><small>" +
+    return '<a class="card po-or ' + o.type + (todo(o) || watchNew(o) ? " todo" : "") + '" href="#/co/o/' + e(o.id) + '"><div class="spread"><b>' + e(o.customerName) + "</b>" + chip(o) + "</div><p>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.no) + " · " + e(o.whName) + " · " + e(dt(o)) + (asks(o) ? " · <b>⏳ time request</b>" : "") + (o.leadName ? " · ⭐ " + e(o.leadName) : "") + "</p><small>" +
       e((o.job || o.items || []).slice(0, 3).map(function (i) { return qs(i) + " " + i.desc; }).join(" · ")) + ((o.items || []).length > 3 ? " +" + (o.items.length - 3) : "") + "</small></a>";
   }
   function viewList() {
-    var t = C.list.filter(todo), op = C.list.filter(openO), l = C.tab === "todo" ? t : C.tab === "open" ? op : C.list.filter(function (o) { return !openO(o); });
+    var t = C.list.filter(function (o) { return todo(o) || watchNew(o); }), op = C.list.filter(openO), l = C.tab === "todo" ? t : C.tab === "open" ? op : C.list.filter(function (o) { return !openO(o); });
     return "<h1>Customer orders</h1>" + '<p class="sub">Customer orders → supervisor gives the team → goods note → cross-check → final approval → signature.</p>' +
       (owner() ? '<div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap"><a class="btn small primary" href="#/co/logins">👤 Customer logins</a><a class="btn small" href="#/co/who">🏢 Who handles each warehouse</a></div>' : "") +
       '<div class="chips po-chips">' + [["todo", "For me", t.length], ["open", "Open", op.length], ["done", "Finished", 0]].map(function (x) { return '<button type="button" class="chip' + (C.tab === x[0] ? " on" : "") + '" data-co="tab" data-v="' + x[0] + '">' + x[1] + (x[2] ? ' <span class="n">' + x[2] + "</span>" : "") + "</button>"; }).join("") + "</div>" +
@@ -112,7 +123,7 @@
       if (mgr && (o.checkedByUid !== me().uid || owner())) b.push('<button class="btn good block big" data-co="approve"' + id2 + ">✅ Final approval – " + (out ? "release the goods" : "goods accepted") + "</button>", '<button class="btn block" data-co="back"' + id2 + ">↩ Send back to correct</button>");
       else wait = mgr ? "You cross-checked it – another manager gives the final approval" : "Waiting for a manager's final approval";
     } else if (o.status === "approved") {
-      if (inTeam(o) || hd) b.push('<button class="btn primary block big" data-co="release"' + id2 + ">✍️ " + (out ? "Release the goods – receiver signs" : "Driver signs – finish") + "</button>"); else wait = "⭐ " + (o.leadName || "The team") + (out ? " releases the goods" : " gets the signature");
+      if (hd) b.push('<button class="btn primary block big" data-co="release"' + id2 + ">" + (out ? "🚚 Release the truck – receiver signs" : "✍️ Driver signs – finish") + "</button>"); else wait = "Ready – waiting for the supervisor to release the truck";
       if (mgr) b.push('<button class="btn block" data-co="back"' + id2 + ">↩ Send back to correct</button>");
     }
     if (wait) h += '<div class="banner info">⏳ ' + e(wait) + "</div>";
@@ -177,9 +188,9 @@
       box.querySelector("#co-go").onclick = function () { run(this, op, { id: o.id, reason: box.querySelector("#co-r").value }, ok, close); };
     });
   }
-  function askSheet(o, op, title, text, btn, ok) {
+  function askSheet(o, op, title, text, btn, ok, then) {
     A.sheet("<h2>" + title + '</h2><p>' + text + '</p><div class="banner bad co-msg" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn good" id="co-go">' + btn + "</button></div>", function (box, close) {
-      box.querySelector("#co-go").onclick = function () { run(this, op, { id: o.id }, ok, close); };
+      box.querySelector("#co-go").onclick = function () { run(this, op, { id: o.id }, ok, close).then(function (r) { if (r && then) then(); }); };
     });
   }
   function releaseSheet(o, op, then) {
@@ -324,7 +335,7 @@
     A = window.EZApp; b.disabled = true;
     A.S.callFn("custdesk", { op: "file", id: b.getAttribute("data-id"), fid: b.getAttribute("data-cofile") }).then(function (r) { b.disabled = false; A.openData(r.data, r.name); }, function (x) { b.disabled = false; A.toast(x.message); });
   });
-  window.EZCustOrders = { handles: handles, mineSup: mineSup, supIds: function (w) { return C.sup[w] || []; }, ui: { reason: reasonSheet, ask: askSheet, release: releaseSheet }, booked: booked, dt: dt, files: files, lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
+  window.EZCustOrders = { top: function () { A = window.EZApp; return newBanner(); }, handles: handles, mineSup: mineSup, supIds: function (w) { return C.sup[w] || []; }, ui: { reason: reasonSheet, ask: askSheet, release: releaseSheet }, booked: booked, dt: dt, files: files, lines: lines, card: custCard, addLogin: function (cust) { if (owner()) loginSheet(null, cust); }, canLogin: function () { return !!A && owner(); } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",
@@ -340,17 +351,17 @@
     menu: function () {
       A = window.EZApp;
       if (!owner() && !(C.list.length && can())) return [];
-      return [{ href: "#/co", label: "Customer orders", icon: A.ICON.list || A.ICON.grid, note: "Orders from customers" + (owner() ? " · customer logins" : ""), badge: C.list.filter(todo).length || "" }];
+      return [{ href: "#/co", label: "Customer orders", icon: A.ICON.list || A.ICON.grid, note: "Orders from customers" + (owner() ? " · customer logins" : ""), badge: C.list.filter(function (o) { return todo(o) || watchNew(o); }).length || "" }];
     },
     bannersHigh: true,
     banners: function () {
       A = window.EZApp;
-      var l = C.list.filter(todo);
+      var l = C.list.filter(function (o) { return todo(o) && o.status !== "new"; }); // new ones: top() on Home
       var sw = window.EZSched && EZSched.waitCard ? EZSched.waitCard() : ""; // 8.9.219 our own schedule jobs waiting for me
       if (!l.length) return sw;
       return sw + '<div class="card co-ban"><div class="spread"><b>🛒 Customer orders – waiting for you</b><a href="#/co">See all</a></div>' + l.slice(0, 4).map(function (o) { return '<a href="#/co/o/' + e(o.id) + '"><span><b>' + e(o.customerName) + "</b><small>" + (o.type === "out" ? "▲ OUT" : "▼ IN") + " · " + e(o.whName) + " · " + e(dt(o)) + "</small></span>" + chip(o) + "</a>"; }).join("") + (l.length > 4 ? "<p>+ " + (l.length - 4) + " more</p>" : "") + "</div>";
     },
-    notify: function () { A = window.EZApp; var n = C.list.filter(todo).length; return { todo: n ? [{ n: n, text: n > 1 ? "customer orders waiting for you" : "customer order waiting for you", href: "#/co" }] : [], events: [] }; },
+    notify: function () { A = window.EZApp; var n = C.list.filter(todo).length, r = { todo: n ? [{ n: n, text: n > 1 ? "customer orders waiting for you" : "customer order waiting for you", href: "#/co" }] : [], events: [] }; var w = C.list.filter(watchNew).length; if (w) r.todo.push({ n: w, text: w > 1 ? "new customer orders not accepted yet" : "new customer order not accepted yet", href: "#/co" }); return r; },
     subscribe: function (st, add) {
       A = window.EZApp;
       (C.off || []).forEach(function (f) { f(); });
