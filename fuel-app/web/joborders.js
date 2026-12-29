@@ -239,10 +239,28 @@
     return h + '<div class="list card flush">' + l.slice(0, 150).map(function (j) {
       var t = jobText(j), c = cust(j.customerId);
       return '<button type="button" class="item jo-i" data-jo="edit" data-v="' + e(j.id) + '"><div class="main"><b>' + e(j.jobNo || "—") + "</b><span>" + e((c && c.name) || j.company || "") + '</span><span class="jo-t">' + (t ? e(t) : '<i class="jo-w">⚠ Not set up: 2PL / 3PL and how it is charged</i>') + "</span><span>" +
-        [j.warehouse ? whName(j.warehouse) : "", j.startDate ? "received " + dmy(j.startDate) : "", j.endDate ? "ended " + dmy(j.endDate) : "", j.source === "quickmove" ? "from QuickMove" : ""].filter(Boolean).map(e).join(" · ") + '</span></div><div class="side">' + (j.svc ? '<span class="jo-svc ' + e(j.svc) + '">' + SVC[j.svc] + "</span>" : "") + "</div></button>";
+        [j.warehouse ? whName(j.warehouse) + (j.goods && j.goods !== "general" ? " · " + GOODS[j.goods] : "") : "", j.startDate ? "received " + dmy(j.startDate) : "", j.endDate ? "ended " + dmy(j.endDate) : "", j.source === "quickmove" ? "from QuickMove" : ""].filter(Boolean).map(e).join(" · ") + '</span></div><div class="side">' + (j.svc ? '<span class="jo-svc ' + e(j.svc) + '">' + SVC[j.svc] + "</span>" : "") + "</div></button>";
     }).join("") + "</div>" + (l.length > 150 ? '<p class="sub">Showing 150 of ' + l.length + " – search to find the others.</p>" : "");
   }
   function opt(l, v) { return l.map(function (x) { return '<option value="' + e(x[0]) + '"' + (x[0] === v ? " selected" : "") + ">" + e(x[1]) + "</option>"; }).join(""); }
+  // 8.9.226 (owner: "first select the warehouse; Ardiya = food (dry) or frozen, the other three = general; we give the first number, the next is counted
+  // from the previous one"; numbers counted per warehouse, Ardiya dry and frozen apart): jobs.goods "food" | "frozen" | "general"
+  var GOODS = { food: "Food (dry)", frozen: "Frozen", general: "General" };
+  function isArd(wh) { return /ardiya/i.test(wh + " " + whName(wh)); }
+  function noParts(no) { var m = /^(.*?)(\d{1,9})$/.exec(String(no || "").trim()); return m ? { a: m[1], n: Number(m[2]), w: m[2].length } : null; }
+  function noPlus(p, n) { var t = String(n); while (t.length < p.w) t = "0" + t; return p.a + t; }
+  /** the next free number of this warehouse + kind of goods; "" = none yet (the first one is typed). used = numbers just taken by somebody else */
+  function nextNo(wh, goods, used) {
+    var l = jobs().filter(function (j) { return j.source === "joborder" && j.goods === goods && (j.noWh || j.warehouse) === wh && noParts(j.jobNo); })
+      .sort(function (a, b) { return num(b.createdAt) - num(a.createdAt); });
+    if (!l.length) return "";
+    var p = noParts(l[0].jobNo), n = p.n, have = {};
+    l.forEach(function (j) { var x = noParts(j.jobNo); if (low(x.a) === low(p.a) && x.n > n) n = x.n; });
+    jobs().forEach(function (j) { have[low(j.jobNo)] = 1; }); (used || []).forEach(function (x) { have[low(x)] = 1; });
+    do n++; while (have[low(noPlus(p, n))]);
+    return noPlus(p, n);
+  }
+  function firstNo(wh, goods) { var t = whName(wh); return (isArd(wh) ? "ARD-" + (goods === "frozen" ? "FRZ" : "DRY") : /yard/i.test(wh + t) ? "YRD" : t.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase() || "JO") + "-001"; }
   /** open / change one job order */
   function jobSheet(id, cid, after) {
     var j = id ? jobById(id) || {} : { customerId: cid || "", per: "month", bill: [{ k: "cbm" }] }, own = !id || j.source === "joborder";
@@ -250,12 +268,13 @@
     var cl = custs().filter(function (c) { return c.active !== false || c.id === j.customerId; }).slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
     var mc = j.customerId || (cl.filter(function (c) { return j.company && low(c.name) === low(j.company); })[0] || {}).id || "";
     A.sheet("<h2>" + (id ? "✏️ " + e(j.jobNo) : "+ Open job order") + '</h2><div class="stack">' +
+      '<div class="field"><label>Warehouse</label><select id="jo-wh" data-nosearch><option value="">' + (id ? "Any" : "Choose…") + "</option>" + opt(whs().map(function (w) { return [w.id, w.name]; }), j.warehouse || "") + "</select></div>" +
+      '<div class="field" id="jo-gf" hidden><label>Kind of goods</label><div class="chips" id="jo-g"></div></div>' +
       '<div class="field"><label>Customer</label><select id="jo-c"' + (id && mc ? " disabled" : "") + '><option value="">Choose…</option>' + cl.map(function (c) { return '<option value="' + e(c.id) + '"' + (c.id === mc ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field"><label>Job order number</label><input id="jo-no" maxlength="60" autocapitalize="characters" value="' + e(j.jobNo || "") + '"' + (own ? "" : " disabled") + ' placeholder="As on your paper"></div>' +
+      '<div class="field"><label>Job order number</label><input id="jo-no" maxlength="60" autocapitalize="characters" value="' + e(j.jobNo || "") + '"' + (own ? "" : " disabled") + ' placeholder="' + (id ? "As on your paper" : "Choose the warehouse first") + '"><span class="sub jo-h" id="jo-noh"></span></div>' +
       '<div class="field"><label>Service</label><div class="chips" id="jo-svc">' + ["2pl", "3pl"].map(function (s) { return '<button type="button" class="chip' + (j.svc === s ? " on" : "") + '" data-s="' + s + '">' + SVC[s] + "</button>"; }).join("") + "</div></div>" +
       '<div class="field"><label>Charged by</label><div id="jo-rows">' + (isSet(j) ? j.bill : [{ k: "cbm" }]).map(row).join("") + '</div><button type="button" class="btn small" id="jo-add">+ Add another</button></div>' +
       '<div class="field"><label>For each</label><select id="jo-per" data-nosearch>' + opt([["month", "Month"], ["week", "Week"], ["day", "Day"]], j.per || "month") + "</select></div>" +
-      '<div class="field"><label>Warehouse</label><select id="jo-wh" data-nosearch><option value="">Any</option>' + opt(whs().map(function (w) { return [w.id, w.name]; }), j.warehouse || "") + "</select></div>" +
       '<div class="field"><label>Received date (optional)</label><input id="jo-sd" type="date" value="' + e(j.startDate || "") + '"><span class="sub jo-h">Empty = the date of its first Goods IN note.</span></div>' +
       '<details class="jo-more"' + (num(j.startCbm) || j.note || j.endDate ? " open" : "") + '><summary>More (goods from before the app, note, finished)</summary><div class="stack">' +
       '<div class="field"><label>Starting CBM (only goods with no Goods IN note)</label><div class="grid2"><input id="jo-sc" type="number" step="0.001" inputmode="decimal" placeholder="CBM" value="' + (num(j.startCbm) || "") + '"><input id="jo-scd" type="date" aria-label="Starting CBM date" value="' + e(j.startCbmDate || "") + '"></div></div>' +
@@ -269,13 +288,36 @@
         g("#jo-rows").classList.toggle("one", el.querySelectorAll(".jo-row").length === 1);
       };
       g("#jo-svc").onclick = function (ev) { var b = ev.target.closest("[data-s]"); if (!b) return; svc = b.getAttribute("data-s"); [].forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); };
-      g("#jo-add").onclick = function () { g("#jo-rows").insertAdjacentHTML("beforeend", row({ k: "c40" })); if (!g("#jo-wh").value) g("#jo-wh").value = yardId(); sync(); };
+      g("#jo-add").onclick = function () { g("#jo-rows").insertAdjacentHTML("beforeend", row({ k: "c40" })); if (!g("#jo-wh").value) { g("#jo-wh").value = yardId(); place(); } sync(); };
       g("#jo-rows").addEventListener("click", function (ev) { var x = ev.target.closest(".jb-x"); if (x && el.querySelectorAll(".jo-row").length > 1) { x.closest(".jo-row").remove(); sync(); } });
-      g("#jo-rows").addEventListener("change", function (ev) { if (ev.target.classList.contains("jb-k")) { if (kindOf(ev.target.value)[2] === "cont" && yardId()) g("#jo-wh").value = yardId(); sync(); } });
+      g("#jo-rows").addEventListener("change", function (ev) { if (ev.target.classList.contains("jb-k")) { if (kindOf(ev.target.value)[2] === "cont" && yardId() && g("#jo-wh").value !== yardId()) { g("#jo-wh").value = yardId(); place(); A.toast("Containers stand in " + whName(yardId()) + ": the warehouse" + (auto ? " and the number are" : " is") + " changed"); } sync(); } });
       sync();
+      var goods = j.goods || "", auto = !id, used = [];
+      var hint = function () {
+        if (id) return;
+        var wh = g("#jo-wh").value, no = g("#jo-no").value.trim(), ok = wh && goods, nx = ok ? nextNo(wh, goods, used) : "", p = noParts(no), nm = ok ? whName(wh) + (isArd(wh) ? " · " + GOODS[goods] : "") : "";
+        g("#jo-no").placeholder = ok ? "e.g. " + firstNo(wh, goods) : isArd(wh) ? "Choose dry or frozen first" : "Choose the warehouse first";
+        g("#jo-noh").textContent = !ok ? "" : nx ? (low(no) === low(nx) ? "Counted by the app: next number of " + nm : "Next number of " + nm + " is " + nx) :
+          "First job order of " + nm + ": type the number. " + (p ? "The next one will be " + noPlus(p, p.n + 1) + "." : "End it with a number (like 001), then the app counts the next ones.");
+      };
+      var place = function () {
+        var wh = g("#jo-wh").value, ard = !!wh && isArd(wh);
+        if (ard) { if (goods === "general") goods = ""; } else goods = wh ? "general" : "";
+        g("#jo-gf").hidden = !wh;
+        g("#jo-g").innerHTML = (ard ? ["food", "frozen"] : ["general"]).map(function (k) { return '<button type="button" class="chip' + (goods === k ? " on" : "") + '" data-g="' + k + '">' + GOODS[k] + "</button>"; }).join("");
+        if (auto) g("#jo-no").value = wh && goods ? nextNo(wh, goods, used) : "";
+        hint();
+      };
+      g("#jo-wh").onchange = place;
+      g("#jo-g").onclick = function (ev) { var b = ev.target.closest("[data-g]"); if (b) { goods = b.getAttribute("data-g"); place(); } };
+      g("#jo-no").oninput = function () { auto = !id && !this.value.trim(); hint(); };
+      place();
       g("#jo-save").onclick = function () {
         var msg = g("#jo-msg"), bad = function (t) { msg.hidden = false; msg.textContent = t; }, c = mc && id ? mc : g("#jo-c").value, no = own ? g("#jo-no").value.trim().replace(/\s+/g, " ") : j.jobNo;
         msg.hidden = true;
+        var wh = g("#jo-wh").value;
+        if (!id && !wh) return bad("Choose the warehouse.");
+        if (wh && isArd(wh) && !goods && (!id || wh !== j.warehouse)) return bad("Choose Food (dry) or Frozen.");
         if (!c) return bad("Choose the customer.");
         if (!no) return bad("Type the job order number.");
         var dup = jobs().filter(function (x) { return x.id !== id && low(x.jobNo) === low(no); })[0];
@@ -297,14 +339,32 @@
         if (sd && ed && ed < sd) return bad("“Finished on” is before the received date.");
         if (sd && bill.some(function (b) { return b.to && b.to < sd; })) return bad("“Left on” is before the received date.");
         var cu = cust(c) || {}, now = Date.now(), wasDone = j.jobStatus === "completed" && !!j.endDate;
-        var data = { svc: svc, bill: bill, per: g("#jo-per").value, warehouse: g("#jo-wh").value, startDate: sd, startCbm: sc, startCbmDate: scd, note: g("#jo-n").value.trim(), customerId: c, company: cu.name || j.company || "", updatedAt: now };
+        var data = { svc: svc, bill: bill, per: g("#jo-per").value, warehouse: wh, goods: goods, startDate: sd, startCbm: sc, startCbmDate: scd, note: g("#jo-n").value.trim(), customerId: c, company: cu.name || j.company || "", updatedAt: now };
         if (id) { data.endDate = ed; if (ed && ed <= A.today()) data.jobStatus = "completed"; else if (!ed && wasDone) data.jobStatus = "confirmed"; }
-        else { data.jobNo = no; data.jobStatus = "confirmed"; data.source = "joborder"; data.createdAt = now; data.endDate = ""; }
+        else { data.jobNo = no; data.jobStatus = "confirmed"; data.source = "joborder"; data.createdAt = now; data.endDate = ""; data.noWh = wh; }
         if (id && own) data.jobNo = no;
-        data.log = (j.log || []).slice(-30).concat([{ at: now, by: me().name || "", byUid: me().uid || "", t: (id ? "Changed: " : "Opened: ") + no + " · " + jobText(data) + (ed ? " · finished " + dmy(ed) : "") }]);
-        var btn = this; btn.disabled = true;
-        var ref = id ? db().collection("jobs").doc(id) : db().collection("jobs").doc();
-        ref.set(A.S.clean(data), { merge: true }).then(function () { close(); A.toast(id ? "Job order saved" : "Job order " + no + " is open"); if (after) after(ref.id, data); A.refresh(); }).catch(function (x) { btn.disabled = false; bad(errText(x)); });
+        var logIt = function () { data.log = (j.log || []).slice(-30).concat([{ at: now, by: me().name || "", byUid: me().uid || "", t: (id ? "Changed: " : "Opened: ") + no + " · " + jobText(data) + (ed ? " · finished " + dmy(ed) : "") }]); };
+        var btn = this, col = db().collection("jobs"), ref = id ? col.doc(id) : null; btn.disabled = true;
+        // the number is asked from the server again before saving; the document of a new job order is named after its number, so two people
+        // at the same moment can never get the same one (the second gets the next number, or is told when it was typed by hand)
+        var taken = function () { return col.where("jobNo", "==", no).get({ source: "server" }).then(function (s) { return s.docs.some(function (d) { return d.id !== id; }); }); };
+        var put = function (left) {
+          return taken().then(function (t) {
+            if (t) return false;
+            logIt();
+            if (id) return ref.set(A.S.clean(data), { merge: true }).then(function () { return true; });
+            ref = col.doc("jo_" + encodeURIComponent(low(no)));
+            return db().runTransaction(function (tx) { return tx.get(ref).then(function (d) { if (d.exists) return false; tx.set(ref, A.S.clean(data)); return true; }); });
+          }).then(function (ok) {
+            if (ok) return;
+            used.push(no);
+            if (!auto || !left) throw new Error("Job order " + no + " was just opened by somebody else. " + (auto ? "Try again." : "Type another number."));
+            no = data.jobNo = nextNo(wh, goods, used); g("#jo-no").value = no;
+            return put(left - 1);
+          });
+        };
+        (id && (!own || low(no) === low(j.jobNo)) ? (logIt(), ref.set(A.S.clean(data), { merge: true })) : put(20)).then(function () { close(); A.toast(id ? "Job order saved" : "Job order " + no + " is open"); if (after) after(ref.id, data); A.refresh(); })
+          .catch(function (x) { btn.disabled = false; bad(x && (x.code === "unavailable" || /offline|from server/i.test(x.message || "")) ? "No connection: the number needs internet. Try again when online." : errText(x)); });
       };
     });
   }
