@@ -205,7 +205,7 @@
   }
   function lineCbm(it) {
     var l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0, q = Number(it.qty) || 0;
-    return l && w && h ? Math.round(l * w * h / 1e6 * q * 1000) / 1000 : Number(it.cbm) || 0;
+    return l && w && h ? Math.round(l * w * h / 1e6 * q * 1000 + 1e-6) / 1000 : Number(it.cbm) || 0;
   }
   function who(o, max, bare) {
     var a = o.team || [], n = o.teamNames || [], k = max || 6;

@@ -39,7 +39,7 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(K)); } catch (e) {} }
   function e(s) { return A.esc(s); }
   function num(v) { var n = parseFloat(String(v == null ? "" : v).replace(",", ".")); return isFinite(n) && n > 0 ? n : 0; }
-  function f(n, d) { return (Math.round((Number(n) || 0) * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function f(n, d) { return (Math.round((Number(n) || 0) * Math.pow(10, d) + 1e-6) / Math.pow(10, d)).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function i0(n) { return Math.round(n || 0).toLocaleString("en-US"); }
   function cbmOf(c) { return c.L * c.W * c.H / 1e6; }
 

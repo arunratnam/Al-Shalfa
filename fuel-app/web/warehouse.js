@@ -37,11 +37,13 @@
   function e(s) { return A.esc(s); }
   function n3(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toFixed(3); }
   function n2(x) { return (Math.round((Number(x) || 0) * 100) / 100).toFixed(2); }
+  // 8.9.225 round to 0.001 CBM: the computer keeps 1041.9695 as 1041.96949999…, so a tiny step up makes an exact half always round up
+  function r3(x) { return Math.round(x * 1000 + 1e-6) / 1000; }
   function calc(it) {
     var q = (Number(it.qty) || 0) + (Number(it.per) > 1 && Number(it.loose) > 0 ? Number(it.loose) / Number(it.per) : 0), l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0;
-    if (Number(it.cbmStk) > 0) it.cbm = Math.round(Number(it.cbmStk) * q * 1000) / 1000; // 8.9.160 goods out of a shipment with a shared total CBM: the CBM they came in with
-    else if (l * w * h > 0) it.cbm = Math.round(l * w * h / 1e6 * q * 1000) / 1000;
-    else if (Number(it.cbmEa) > 0) it.cbm = Math.round(Number(it.cbmEa) * q * 1000) / 1000;
+    if (Number(it.cbmStk) > 0) it.cbm = r3(Number(it.cbmStk) * q); // 8.9.160 goods out of a shipment with a shared total CBM: the CBM they came in with
+    else if (l * w * h > 0) it.cbm = r3(l * w * h / 1e6 * q);
+    else if (Number(it.cbmEa) > 0) it.cbm = r3(Number(it.cbmEa) * q);
     else if ("cbmIn" in it) it.cbm = Math.round((Number(it.cbmIn) || 0) * 1000) / 1000; // typed straight in (no sizes)
     else it.cbm = Number(it.cbm) || 0;
     it.sqm = Math.round(l * w / 1e4 * q * 100) / 100;
@@ -301,7 +303,7 @@
     return '<span>' + (Number(it.qty) || 0) + " × " + per + (Number(it.loose) > 0 ? " + " + it.loose : "") + " =</span> <b>" + n + "</b> <span>units</span>";
   }
   function itemRow(it) {
-    it = it || {};
+    it = Object.assign({}, it); // 8.9.225 a copy: opening Edit must never change the saved note's own lines (calc below)
     if (W.dmgMode && W.formType === "out" && it.dmg === undefined) { it.dmg = true; it.dmgRet = true; } // 8.9.40 damage return: every new line is damaged + returned
     if (Number(it.cbmAdd) && !("cbmIn" in it) && !(Number(it.l) * Number(it.w) * Number(it.h) > 0) && !(Number(it.cbmEa) > 0)) it.cbmIn = Math.round(((Number(it.cbm) || 0) - Number(it.cbmAdd)) * 1000) / 1000; // 8.9.150 saved CBM includes its share
     if (W.formType !== "out" && it.mfg === undefined && !it.key) it.mfg = A.today(); // 8.9.172 (owner): a new line starts with today, can be changed
@@ -309,7 +311,7 @@
     var key = it.key || "k" + Math.random().toString(36).slice(2, 9);
     if (!W.dph[key]) W.dph[key] = { keep: (it.dmgPhotoIds || []).slice(), add: [] };
     if (!W.lph[key]) W.lph[key] = { keep: (it.photoIds || []).slice(), add: [] };
-    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '">' + skuPick(it) + codeBox(it) +
+    return '<div class="wh-item' + (it.dmg ? " damaged" : "") + '" data-key="' + key + '"' + (it.auto === true ? " data-usz" : "") + ">" + skuPick(it) + codeBox(it) +
       '<div class="wh-item-top"><input data-k="desc" placeholder="Description (goods, marks)" aria-label="Description" value="' + e(it.desc || "") + '"' + (it.stk || it.sku ? " readonly" : "") + ">" +
       '<button type="button" class="wh-x" data-wa="item-del" aria-label="Remove line">×</button></div>' +
       '<div class="wh-item-grid">' +
@@ -440,6 +442,7 @@
     if (dkey && !dr) return back("#/wh", "Warehouse") + '<div class="card empty"><b>This unsaved note is no longer on this phone</b></div>';
     if (dr) { type = dr.type; id = dr.id || null; }
     var m = id ? findMove(id) : null;
+    W.savedLines = {}; if (m) (m.items || []).forEach(function (i) { if (i.key) W.savedLines[i.key] = i; });
     if (id && !m) return '<div class="card empty"><b>Note not found</b></div>';
     if (m && !canEdit(m)) return '<div class="card empty"><b>Only the person who made this note, or the office, can change it.</b></div>';
     W.dph = {}; // damage photos of this form's lines, filled by itemRow
@@ -768,7 +771,7 @@
             }
           }
           // 8.9.224 the usual carton size the form fills in by itself is not measured: the goods in stock say their real size / CBM
-          if (c.length && usualSize(x) && c.some(function (b) { return b.qty > 0 && b.cbm > 0; })) { x.l = x.w = x.h = ""; x.cbm = 0; delete x.cbmIn; x.byStk = true; }
+          if (c.length && x.auto && c.some(function (b) { return b.qty > 0 && b.cbm > 0; })) { x.l = x.w = x.h = ""; x.cbm = 0; delete x.cbmIn; x.byStk = true; }
           var locs1 = c.length && c.every(function (b) { return b.loc === c[0].loc; });
           if (c.length && locs1) {
             x.stk = c[0].ik; x.loc = c[0].loc; if (c[0].exp) x.exp = c[0].exp;
@@ -783,7 +786,7 @@
             if (u0 > 0 && cb > 0) { x.cbmStk = cb / u0; calc(x); }
           }
         }
-        delete x.byStk;
+        delete x.byStk; delete x.auto;
         if (x.stk) { var k = x.stk + "|" + EZInv.locOf(x.loc); need[k] = (need[k] || 0) + EZInv.units(x); }
         return x;
       });
@@ -809,6 +812,13 @@
           var p = k.split("|");
           probs.push("Only " + EZInv.fq(have, pers[k]) + " in stock of “" + (names[p[0] + "|" + p[1]] || p[0]) + "”" + (p[2] ? " at " + p[2] : "") + " – the note takes " + EZInv.fq(need[k], pers[k]) + ".");
         }
+      });
+      // 8.9.225 lines of a saved note that were not changed keep their CBM (keepCbm)
+      linked.forEach(function (x, i) {
+        var s = items[i].kept; delete x.kept;
+        if (!s) return;
+        x.l = s.l; x.w = s.w; x.h = s.h; x.sqm = Number(s.sqm) || 0; x.cbm = items[i].cbm;
+        if (Number(s.cbmStk) > 0) x.cbmStk = s.cbmStk; else delete x.cbmStk;
       });
       W.linked = linked;
       if (!probs.length) return { ok: true };
@@ -1091,12 +1101,24 @@
       if (it.pkg === "pcs") { delete it.per; delete it.loose; }
       ["qty", "l", "w", "h", "dmgQty", "per", "loose", "cbmIn", "cbmEa", "cbmStk"].forEach(function (k) { if (k in it) it[k] = it[k] === "" ? "" : Number(it[k]); });
       it.key = row.getAttribute("data-key");
-      calc(it);
+      if (row.hasAttribute("data-usz")) it.auto = true; // 8.9.225 the carton size was filled in by the form, nobody typed it
+      calc(it); keepCbm(it);
       it.cbmBase = it.cbm; it.cbmAdd = 0;
       out.push(it);
     });
     shareCbm(out);
     return out;
+  }
+  /** 8.9.225 (owner: "we adjust the CBM on purpose – keep it that way"): editing a saved note keeps the CBM of every line whose goods,
+   *  quantity and sizes were not changed, also when it does not match L × W × H. */
+  function keepCbm(it) {
+    var s = (W.savedLines || {})[it.key], n = function (a) { return Number(a) || 0; };
+    if (!s) return;
+    var was = Math.round((n(s.cbm) - n(s.cbmAdd)) * 1000) / 1000;
+    if (!(was > 0) || ["qty", "loose", "per", "l", "w", "h"].some(function (k) { return n(s[k]) !== n(it[k]); }) || s.pkg !== it.pkg) return;
+    if ((s.stk || "") !== (it.stk || "") || (s.sku || "") !== (it.sku || "") || nm0(s.desc) !== nm0(it.desc)) return;
+    if (!(n(it.l) * n(it.w) * n(it.h) > 0 || n(it.cbmStk) > 0 || n(it.cbmEa) > 0) && Math.abs(n(it.cbm) - was) > 0.0006) return; // another CBM was typed
+    it.cbm = was; it.kept = s;
   }
   /** 8.9.150 (owner): a total CBM typed for the whole note – (total − the lines' CBM) shared equally over the lines with goods. */
   function shareCbm(items) {
@@ -2296,6 +2318,7 @@
       var own = keep && q("l") && (Number(q("l").value) * Number(q("w").value) * Number(q("h").value) > 0) && !usualSize({ pkg: pk && pk.value, l: q("l").value, w: q("w").value, h: q("h").value });
       d.value = x.name || ""; d.readOnly = true;
       if (pk) { pk.value = x.pkg || "pallet"; pk.disabled = true; pk.dispatchEvent(new Event("change", { bubbles: true })); }
+      row.removeAttribute("data-usz");
       if (!own) ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
       if (q("cbmStk")) q("cbmStk").remove();
       setEa(row, own ? "" : itemEa(x));
@@ -2641,6 +2664,7 @@
       if (el) v[n] = el.value;
     });
     var items = readItems().map(function (it) {
+      delete it.kept; // the saved line itself (8.9.225) is not part of the copy
       if (typeof it.put === "string") { try { it.put = JSON.parse(it.put); } catch (x) { delete it.put; } }
       return it;
     });
@@ -2908,6 +2932,7 @@
   });
   document.addEventListener("input", function (ev) {
     var t = ev.target;
+    if (t.closest && t.closest("#wh-items") && /^(l|w|h|cbmIn)$/.test(t.getAttribute("data-k") || "")) t.closest(".wh-item").removeAttribute("data-usz");
     if (t.closest && (t.closest("#wh-items") || t.id === "wh-cbmtot")) updateTotals();
     else if (t.getAttribute && t.getAttribute("data-wf") === "q") {
       W.f.q = t.value;
@@ -3000,6 +3025,7 @@
     if (t.getAttribute && t.getAttribute("data-k") === "pkg" && t.closest("#wh-items")) {
       // fill the usual size for this package when the boxes are empty
       var p = PKGS.filter(function (x) { return x[0] === t.value; })[0], row = t.closest(".wh-item");
+      if (p && p[2][2] !== "" && ["l", "w", "h", "cbmIn"].every(function (k) { return !row.querySelector('[data-k="' + k + '"]').value; })) row.setAttribute("data-usz", "");
       if (p) ["l", "w", "h"].forEach(function (k, i) { var inp = row.querySelector('[data-k="' + k + '"]'); if (!inp.value && p[2][i] !== "") inp.value = p[2][i]; });
       var perL = row.querySelector(".wh-per"); if (perL) { perL.hidden = t.value !== "pq"; if (perL.hidden) perL.querySelector("input").value = ""; else perL.querySelector("input").focus(); }
       var ql = row.querySelector("[data-qlab]"); if (ql) ql.textContent = t.value === "pq" ? "Pcs" : "Qty";

@@ -439,7 +439,7 @@
     }
     drawSheet();
   }
-  function sizeCbm(l) { return l.l && l.w && l.h ? Math.round(l.l * l.w * l.h / 1e6 * l.qty * 1000) / 1000 : 0; }
+  function sizeCbm(l) { return l.l && l.w && l.h ? Math.round(l.l * l.w * l.h / 1e6 * l.qty * 1000 + 1e-6) / 1000 : 0; }
   /** our own checks (not AI's): sizes against the printed CBM, line sums against the printed totals */
   function flags(l) {
     var f = [], c = sizeCbm(l);
