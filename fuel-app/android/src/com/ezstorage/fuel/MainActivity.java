@@ -55,6 +55,8 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA = 4;
     private static final int REQ_FILE_CAMERA = 5;
     private boolean fileCapture;
+    /** 8.9.222: the page also takes PDF / Excel here, so the picker must show every file, not only pictures */
+    private boolean fileDocs;
     private PermissionRequest camRequest;
     private String geoOrigin;
     private GeolocationPermissions.Callback geoCallback;
@@ -208,6 +210,7 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (pendingFiles != null) pendingFiles.onReceiveValue(null);
                 pendingFiles = cb;
+                fileDocs = takesDocs(p.getAcceptTypes());
                 // the app lists the CAMERA permission (7.14, EZ Scan), so Android lets the camera app take photos only once it is allowed
                 if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                     fileCapture = p.isCaptureEnabled();
@@ -273,6 +276,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static boolean takesDocs(String[] types) {
+        if (types == null) return false;
+        for (String t : types) {
+            if (t == null) continue;
+            for (String x : t.split(",")) if (x.trim().length() > 0 && !x.trim().startsWith("image/")) return true;
+        }
+        return false;
+    }
+
     /** Photo picker: the camera straight away (capture) or a chooser of camera + gallery; gallery only without the camera permission. */
     private boolean openChooser(boolean capture, boolean withCamera) {
         Intent camera = withCamera ? cameraIntent() : null;
@@ -284,8 +296,8 @@ public class MainActivity extends Activity {
                 // no camera app: fall through to the picker
             }
         }
-        Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-        Intent go = Intent.createChooser(pick, withCamera ? "Take or choose a photo" : "Choose a photo");
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(fileDocs ? "*/*" : "image/*");
+        Intent go = Intent.createChooser(pick, fileDocs ? "Choose a file" : withCamera ? "Take or choose a photo" : "Choose a photo");
         if (camera != null) go.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
         try {
             startActivityForResult(go, REQ_FILE);

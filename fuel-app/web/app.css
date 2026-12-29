@@ -3809,6 +3809,7 @@ input.ai-in{box-shadow:0 0 0 3px rgba(139,92,246,.35);transition:box-shadow .4s}
 .card.ai-list{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-inline-start:4px solid #8b5cf6;margin-bottom:12px}
 .ai-list b{display:block}.ai-list span{font-size:13px;color:var(--muted)}
 .ai-lines{max-height:46vh;overflow:auto;margin:10px 0}
+.ai-cols{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 10px}.ai-cols summary{cursor:pointer}.ai-cols summary small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}.ai-cols .sch-map{margin-top:10px}.ai-xl .banner{margin:0 0 8px;padding:9px 12px}.ai-cols select{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--surface);color:var(--ink,inherit);font-size:14px}.ai-body .banner.ok{background:rgba(22,163,74,.12);color:#15803d}
 .ai-line{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)}
 .ai-line input{width:20px;height:20px;flex:none;margin-top:2px}.ai-line b,.ai-line small,.ai-line em{display:block;overflow-wrap:anywhere}
 .ai-line small{color:var(--muted);font-size:13px}.ai-line em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red,#c8102e)}

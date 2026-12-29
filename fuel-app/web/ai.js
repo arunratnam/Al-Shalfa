@@ -108,9 +108,9 @@
   // ------------------------------------------------------------------ 2. packing list → goods lines
   function listBox(cid) {
     var at = cid ? ' data-cid="' + e(cid) + '"' : "";
-    return on() ? '<div class="card ai-list' + (auto() ? "" : " off") + '"><div>' + (cid ? "<b>✨ Read an item list</b><span>Photo or PDF of the customer’s list – the items are made for you, you check and save.</span>" : "<b>✨ Read a packing list</b><span>Photo or PDF – the goods lines fill by themselves, you check them.</span>") + '</div><div class="row">' +
+    return on() ? '<div class="card ai-list' + (auto() ? "" : " off") + '"><div>' + (cid ? "<b>✨ Read an item list</b><span>Photo, PDF or Excel of the customer’s list – the items are made for you, you check and save.</span>" : "<b>✨ Read a packing list</b><span>Photo, PDF or Excel – the goods lines fill by themselves, you check them.</span>") + '</div><div class="row">' +
       '<label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-ai-file' + at + ' hidden></label>' +
-      '<label class="btn small">Choose photo / PDF<input type="file" accept="image/*,application/pdf" multiple data-ai-file' + at + ' hidden></label></div></div>' : "";
+      '<label class="btn small">Choose photo / PDF / Excel<input type="file" accept="image/*,application/pdf,.xlsx,.xls,.csv,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple data-ai-file' + at + ' hidden></label></div></div>' : "";
   }
   function asUrl(f) {
     if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return A.compressImage(f, 2200, 1400000);
@@ -124,6 +124,7 @@
   }
   function readList(files, cid) {
     if (Z.busy) return;
+    if (files.some(isSheet)) { readSheet(files, cid); return; }
     if (files.length > 6) { A.toast("Up to 6 pages at one time"); return; }
     Z.busy = true;
     var form = cid ? document.body : document.getElementById("wh-form"), body, close, gone = false;
@@ -142,6 +143,173 @@
       if (body.isConnected) body.innerHTML = '<div class="banner bad">' + e(x.message) + '</div><div class="btn-row"><button class="btn" data-close>Close</button></div>';
     });
   }
+  // ---- 8.9.222 (owner: "packing list also from Excel"): Excel / CSV / Word tables are read by the app itself – no server, no cost.
+  // The columns are found from their headings and shown, so the person can put a wrong one right before anything goes on the form.
+  function isSheet(f) { return /\.(xlsx|xlsm|xls|csv|docx|doc)$/i.test(f.name || "") || /spreadsheet|excel|csv|wordprocessing|msword/i.test(f.type || ""); }
+  var XF = [["desc", "Description"], ["code", "Item code"], ["pkg", "Package"], ["qty", "Quantity"], ["per", "Units in each"], ["l", "Length"], ["w", "Width"], ["h", "Height"], ["dim", "Size (L × W × H in one column)"], ["cbm", "CBM"], ["mfg", "Production date"], ["exp", "Expiry date"]];
+  var PK = "ctns?|cartons?|cases?|box(?:es)?|pallets?|plts?|packages?|pkgs?|packs?|crates?|bags?|drums?|rolls?|bundles?";
+  var TOTAL = /^\s*((grand|sub|net|over\s*all)[\s-]*)?total\b/i;
+  function numOf(v) { var m = /^\s*(-?\d+(?:\.\d+)?|-?\.\d+)(?:\s*[a-z³".]*)?\s*$/i.exec(String(v === undefined ? "" : v).replace(/,(?=\d{3})/g, "")); return m ? Number(m[1]) : NaN; }
+  function iso(y, m, d) { var x = new Date(Date.UTC(y, m - 1, d)); return y > 2000 && y < 2100 && x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? x.toISOString().slice(0, 10) : ""; }
+  /** a date cell → yyyy-mm-dd; Excel's own number, or text (day first unless the column shows month first); "" = not clear */
+  function dateOf(v, mdy) {
+    var s = String(v || "").trim(), m;
+    if (/^\d{5}(\.\d+)?$/.test(s) && Number(s) > 36526 && Number(s) < 73050) return new Date(Math.floor(Number(s) - 25569) * 86400000).toISOString().slice(0, 10);
+    if ((m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(s))) return iso(+m[1], +m[2], +m[3]);
+    if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})$/.exec(s))) return iso(+m[3] < 100 ? 2000 + +m[3] : +m[3], mdy ? +m[1] : +m[2], mdy ? +m[2] : +m[1]);
+    if ((m = /^(\d{1,2})[-\/. ]*([a-z]{3})[a-z]*[-\/., ]*(\d{4}|\d{2})$/i.exec(s))) { var k = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase()); return k >= 0 && k % 3 === 0 ? iso(+m[3] < 100 ? 2000 + +m[3] : +m[3], k / 3 + 1, +m[1]) : ""; }
+    return "";
+  }
+  /** headings of row `at` → {map, qtys: other quantity columns} */
+  function colsAt(rows, at) {
+    var hd = rows[at], map = {}, used = {}, n = 0, qtys = [];
+    var vals = function (c) { return rows.slice(at + 1, at + 41).map(function (r) { return String(r[c] === undefined ? "" : r[c]).trim(); }).filter(Boolean); };
+    var share = function (c) { var v = vals(c); return v.length ? v.filter(function (x) { return !isNaN(numOf(x)); }).length / v.length : 0; };
+    var serial = function (c) { var v = vals(c).map(numOf); return v.length > 1 && v[0] <= 1 && v.slice(0, 5).every(function (x, i) { return !i || x === v[i - 1] + 1; }); };
+    // score of heading h for each field (0 = not this column)
+    var per = new RegExp("(\\/|\\bper\\b|\\bin(?:side)?\\b|\\beach\\b|\\bx\\b)\\s*(each\\s*|one\\s*|1\\s*)?(" + PK + ")\\b", "i"), pk = new RegExp("\\b(" + PK + ")\\b", "i");
+    var S = {
+      exp: function (h) { return /\bexp|best before|\bbbd?\b|use by/i.test(h) ? 1 : 0; },
+      mfg: function (h) { return /\b(mfg|mfd|dom)\b|production|manufactur\w* *date/i.test(h) && !/line|manager/i.test(h) ? 1 : 0; },
+      code: function (h, c) { return serial(c) || /\b(hs|hsn|zip|post|bar|tariff|country)\s*-?code|barcode/i.test(h) ? 0 : /\bsku\b|code\b/i.test(h) ? 3 : /\b(item|part|article|art|product|material|model|style)\.?\s*(no|num|number|#|ref)/i.test(h) ? 2 : 0; },
+      per: function (h, c) { return share(c) < 0.6 || /cbm|m3|m³|kg|weight|price|cost/i.test(h) ? 0 : per.test(h) || /units? (inside|in each|each)|pack(ing)? size|inner qty|pcs each/i.test(h) ? 1 : 0; },
+      cbm: function (h, c) { return share(c) < 0.6 ? 0 : /cbm|\bm3\b|m³|cu\.?\s*m|cubic|volume/i.test(h) ? (/total|line/i.test(h) ? 3 : /unit|each|per\b|\//i.test(h) ? 1 : 2) : 0; },
+      dim: function (h, c) { return vals(c).some(function (v) { return dims(v); }) && /dim|size|measure|l\s*[x×*]\s*w/i.test(h) ? 1 : 0; },
+      l: function (h, c) { return share(c) >= 0.6 && /^\s*l\b|length|\blen\b/i.test(h) ? 1 : 0; },
+      w: function (h, c) { return share(c) >= 0.6 && /^\s*w\b|width|\bwid\b/i.test(h) && !/weight|wt/i.test(h) ? 1 : 0; },
+      h: function (h, c) { return share(c) >= 0.6 && /^\s*h\b|height|\bhgt\b/i.test(h) && !/\bhs\b/i.test(h) ? 1 : 0; },
+      qty: function (h, c) { return share(c) < 0.6 || serial(c) && !/qty|quantity/i.test(h) || /cbm|m3|m³|kg|weight|\bwt\b|price|amount|value|cost|usd|kwd|rate|\bkd\b/i.test(h) || new RegExp("(" + PK + ")\\.?\\s*(no|num|number|#|id)\\b", "i").test(h) ? 0 : pk.test(h) ? 4 : /qty|quantity/i.test(h) ? 3 : /\bpcs\b|pieces?|units?|\bnos\b|count/i.test(h) ? 2 : 0; },
+      pkg: function (h, c) { return share(c) > 0.4 || !vals(c).length ? 0 : /pack|pkg|uom|\bunit\b|\btype\b/i.test(h) ? 1 : 0; },
+      desc: function (h, c) { return !vals(c).length || share(c) > 0.6 ? 0 : /desc/i.test(h) ? 5 : /goods|commodity|particular/i.test(h) ? 4 : /name/i.test(h) && !/customer|company|shipper|consignee|brand/i.test(h) ? 3 : /item|product|material|article/i.test(h) ? 2 : 0; }
+    };
+    ["exp", "mfg", "code", "per", "cbm", "dim", "l", "w", "h", "qty", "pkg", "desc"].forEach(function (f) {
+      var best = 0, pick = -1;
+      for (var c = 0; c < hd.length; c++) {
+        var h = String(hd[c] || "").replace(/\s+/g, " ").trim(), s = !h || h.length > 45 || used[c] || !isNaN(numOf(h)) ? 0 : S[f](h, c);
+        if (f === "qty" && s) qtys.push(c);
+        if (s > best) { best = s; pick = c; }
+      }
+      if (pick >= 0) { map[f] = pick; used[pick] = 1; n++; }
+    });
+    if (map.l === undefined || map.w === undefined || map.h === undefined) ["l", "w", "h"].forEach(function (k) { if (map[k] !== undefined) n--; delete map[k]; });
+    else if (map.dim !== undefined) { delete map.dim; n--; }
+    if (map.desc === undefined && map.code === undefined) n = 0;
+    return { map: map, n: n, qtys: qtys.filter(function (c) { return c !== map.qty; }) };
+  }
+  function dims(v) { var m = /^\D{0,3}(\d+(?:\.\d+)?)\s*(?:cm|mm|m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:cm|mm|m)?\s*[x×*]\s*(\d+(?:\.\d+)?)/i.exec(String(v || "")); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; }
+  /** the heading row is the best one of the first 25 rows, on the best sheet */
+  function findTable(sheets) {
+    var best = null;
+    sheets.forEach(function (sh, i) {
+      sh.rows.slice(0, 25).forEach(function (r, at) {
+        var c = colsAt(sh.rows, at); c.si = i; c.at = at;
+        if (c.n >= 2 && (!best || c.n > best.n)) best = c;
+      });
+    });
+    return best;
+  }
+  function pkgOf(t) { return t ? EZWh.pkgKey(t) : "other"; }
+  /** the chosen columns → {lines, totalQty, totalCbm, left} in the same shape as a list read from a photo */
+  function sheetLines(X, item) {
+    var rows = X.sheets[X.si].rows, M = X.map, hd = rows[X.at] || [], has = function (k) { return M[k] !== undefined; }, out = [], left = [], tq = 0, tc = 0, sumQ = 0;
+    var cell = function (r, k) { return has(k) ? String(r[M[k]] === undefined ? "" : r[M[k]]).trim() : ""; }, pos = function (r, k) { var x = numOf(cell(r, k)); return x > 0 ? x : 0; };
+    var mdy = {}; ["mfg", "exp"].forEach(function (k) { mdy[k] = rows.slice(X.at + 1).some(function (r) { var m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.]\d{2,4}$/.exec(cell(r, k)); return m && +m[2] > 12; }); });
+    var f = { cm: 1, mm: 0.1, m: 100, "in": 2.54 }[X.unit] || 1, qh = String(hd[M.qty] || "");
+    rows.slice(X.at + 1).forEach(function (r) {
+      if (r.some(function (c) { return TOTAL.test(String(c || "")); })) { if (pos(r, "qty")) tq = pos(r, "qty"); if (pos(r, "cbm")) tc = pos(r, "cbm"); return; }
+      var ds = cell(r, "desc"), cd = cell(r, "code"), qt = cell(r, "qty"), q = pos(r, "qty"), c = pos(r, "cbm"), d = has("dim") ? dims(cell(r, "dim")) : [pos(r, "l"), pos(r, "w"), pos(r, "h")];
+      if (!d || !(d[0] && d[1] && d[2])) d = [0, 0, 0];
+      if (!ds && !cd) {
+        if (!q && !c) return;
+        if (q && Math.abs(q - sumQ) < 0.001 && out.length > 1) { tq = q; if (c) tc = c; return; } // a total line without the word
+      }
+      if (!item && !q && !qt && !c && !d[0]) { left.push(ds || cd); return; } // a heading or a remark between the lines
+      if (item && !has("code") && !q && !c && !d[0] && has("qty")) { left.push(ds); return; }
+      if (String(ds).toLowerCase() === String(hd[M.desc] || "").trim().toLowerCase() && !q) return; // the heading again on the next page
+      var w = [], ex = cell(r, "exp"), mf = cell(r, "mfg"), pkgT = cell(r, "pkg") || (/[a-z]/i.test(qt) ? qt.replace(/[\d.,\s]+/g, "") : "") || qh;
+      var l = { desc: ds || cd, name: ds || cd, code: cd.slice(0, 40), pkg: pkgOf(pkgT), qty: Math.round(q * 1000) / 1000, per: Math.round(pos(r, "per")), l: Math.round(d[0] * f * 100) / 100, w: Math.round(d[1] * f * 100) / 100, h: Math.round(d[2] * f * 100) / 100,
+        cbm: Math.round(c * (X.each ? q : 1) * 1000) / 1000, exp: dateOf(ex, mdy.exp), mfg: dateOf(mf, mdy.mfg), unsure: false, warn: w };
+      if (!ds && !cd) w.push("no description");
+      if (qt && !q) w.push("quantity not clear: " + qt.slice(0, 20));
+      if (ex && !l.exp) w.push("expiry not clear: " + ex.slice(0, 20) + " – type it");
+      if (mf && !l.mfg) w.push("production date not clear: " + mf.slice(0, 20) + " – type it");
+      sumQ += q; out.push(l);
+    });
+    return { lines: out, totalQty: tq, totalCbm: tc, left: left };
+  }
+  /** sizes in cm / mm / m / inch, and is the CBM for one package or for the whole line? Headings first, then the numbers. */
+  function autoUnits(X) {
+    var hd = X.sheets[X.si].rows[X.at] || [], M = X.map, h = String(hd[M.dim !== undefined ? M.dim : M.l] || "");
+    X.unit = "cm"; X.each = false;
+    if (/\bmm\b/i.test(h)) X.unit = "mm"; else if (/\bcms?\b/i.test(h)) X.unit = "cm"; else if (/inch|\bin\b|"/i.test(h)) X.unit = "in"; else if (/\bm\b|\bmtrs?\b|met(er|re)/i.test(h)) X.unit = "m";
+    else {
+      var a = sheetLines(X).lines.filter(function (l) { return l.l; }), mx = Math.max.apply(null, a.map(function (l) { return Math.max(l.l, l.w, l.h); }).concat(0));
+      if (a.length && mx <= 13) X.unit = "m"; else if (a.length && a.every(function (l) { return Math.min(l.l, l.w, l.h) >= 100; }) && mx > 1300) X.unit = "mm";
+    }
+    if (M.cbm === undefined) return;
+    var ch = String(hd[M.cbm] || ""), r = sheetLines(X), L = r.lines.filter(function (l) { return l.cbm && l.qty > 1; }), near = function (x, y) { return Math.abs(x - y) <= Math.max(0.01, y * 0.03); };
+    var one = L.filter(function (l) { return l.l && near(l.cbm, l.l * l.w * l.h / 1e6); }).length, line = L.filter(function (l) { return l.l && near(l.cbm, sizeCbm(l)); }).length;
+    if (one !== line) X.each = one > line;
+    else if (r.totalCbm && L.length && !near(r.lines.reduce(function (a, l) { return a + l.cbm; }, 0), r.totalCbm) && near(r.lines.reduce(function (a, l) { return a + l.cbm * l.qty; }, 0), r.totalCbm)) X.each = true;
+    else X.each = !/total|line/i.test(ch) && /unit|each|\bper\b|\//i.test(ch);
+  }
+  function readSheet(files, cid) {
+    var f = files[0], nm = f.name || "";
+    if (files.length > 1) { A.toast("One Excel file at a time, please"); return; }
+    if (/\.xls$/i.test(nm)) { A.toast("This is an old Excel file (.xls). Open it, Save as → Excel Workbook (.xlsx), then choose it again."); return; }
+    if (/\.doc$/i.test(nm)) { A.toast("This is an old Word file (.doc). Save it as .docx, then choose it again."); return; }
+    if (!window.EZSheet) { A.toast("Excel reader not loaded – reopen the app"); return; }
+    Z.busy = true;
+    f.arrayBuffer().then(function (b) {
+      return /\.csv$/i.test(nm) || /csv/i.test(f.type) ? [{ name: nm, rows: EZSheet.csv(new TextDecoder().decode(new Uint8Array(b)).replace(/^\uFEFF/, "")) }] :
+        /\.docx$/i.test(nm) || /wordprocessing/i.test(f.type) ? EZSheet.docx(b).then(function (r) { return [{ name: nm, rows: r }]; }) : EZSheet.book(b);
+    }).then(function (sheets) {
+      Z.busy = false;
+      sheets = sheets.filter(function (s) { return s.rows.length; });
+      if (!sheets.length) throw new Error("The file is empty.");
+      var X = findTable(sheets);
+      if (!X) { var big = 0; sheets.forEach(function (s, i) { if (s.rows.length > sheets[big].rows.length) big = i; }); X = { si: big, at: 0, map: {}, qtys: [], none: true }; }
+      X.sheets = sheets; X.file = nm; autoUnits(X);
+      A.sheet('<h2>✨ ' + (cid ? "Item list" : "Packing list") + '</h2><div class="ai-body ai-xl"></div>', function (el, c) { Z.list = { x: X, close: c, cid: cid, body: el.querySelector(".ai-body") }; drawSheet(); });
+    }).catch(function (x) { Z.busy = false; A.toast("Couldn't read " + nm + ": " + x.message); });
+  }
+  function drawSheet() {
+    var s = Z.list, X = s.x, rows = X.sheets[X.si].rows, hd = rows[X.at] || [], n = rows.reduce(function (a, r) { return Math.max(a, r.length); }, 0), cols = [];
+    for (var i = 0; i < n; i++) cols.push(String(hd[i] || "").replace(/\s+/g, " ").trim().slice(0, 40) || "Column " + (i < 26 ? String.fromCharCode(65 + i) : i + 1));
+    var r = s.r = sheetLines(X, !!s.cid), M = X.map;
+    var opt = function (v, t, on) { return '<option value="' + e(v) + '"' + (on ? " selected" : "") + ">" + e(t) + "</option>"; };
+    var used = XF.filter(function (f) { return M[f[0]] !== undefined; }).map(function (f) { return f[1] + " = “" + cols[M[f[0]]] + "”"; });
+    if (M.l !== undefined || M.dim !== undefined) used.push("sizes in " + (X.unit === "in" ? "inch" : X.unit));
+    if (M.cbm !== undefined) used.push(X.each ? "CBM is for 1 package" : "CBM is for the whole line");
+    var need = M.desc === undefined && M.code === undefined || !s.cid && M.qty === undefined;
+    s.body.innerHTML = '<p class="sub" data-notr>' + e(X.file) + (X.sheets.length > 1 ? " · " + e(X.sheets[X.si].name) : "") + "</p>" +
+      (need ? '<div class="banner warn">Choose which column is the description' + (s.cid ? "" : " and which is the quantity") + ".</div>" : "") +
+      '<details class="ai-cols"' + (need || X.open ? " open" : "") + "><summary><b>Columns – change if wrong</b><small>" + e(used.join(" · ")) + '</small></summary><div class="sch-map">' +
+      (X.sheets.length > 1 ? '<label>Excel sheet<select data-nosearch data-ai-x="si">' + X.sheets.map(function (h, i) { return opt(i, h.name, i === X.si); }).join("") + "</select></label>" : "") +
+      '<label>Headings are in row<select data-nosearch data-ai-x="at">' + rows.slice(0, 25).map(function (h, i) { return opt(i, h.filter(Boolean).join(" | ").slice(0, 40), i === X.at); }).join("") + "</select></label>" +
+      XF.map(function (f) { return "<label>" + e(f[1]) + '<select data-nosearch data-ai-x="' + f[0] + '">' + opt("", "— none —", M[f[0]] === undefined) + cols.map(function (c, i) { return opt(i, c, M[f[0]] === i); }).join("") + "</select></label>"; }).join("") +
+      '<label>Sizes are in<select data-nosearch data-ai-x="unit">' + [["cm", "cm"], ["mm", "mm"], ["m", "metres"], ["in", "inches"]].map(function (u) { return opt(u[0], u[1], X.unit === u[0]); }).join("") + "</select></label>" +
+      '<label>CBM is for<select data-nosearch data-ai-x="each">' + opt("", "the whole line", !X.each) + opt("1", "1 package", X.each) + "</select></label></div></details>" +
+      (!s.cid && !need && X.qtys.length ? '<div class="banner warn">⚠ This list has more than one quantity column. We used “' + e(cols[M.qty]) + "”, not “" + e(X.qtys.map(function (c) { return cols[c]; }).join("”, “")) + "”. Change it above if it is wrong.</div>" : "") +
+      (r.left.length ? '<div class="banner">Left out, no quantity: ' + e(r.left.slice(0, 6).map(function (t) { return t.slice(0, 40); }).join(" · ")) + (r.left.length > 6 ? " + " + (r.left.length - 6) + " more" : "") + "</div>" : "") +
+      (need || !r.lines.length ? (need ? "" : '<div class="banner bad">No lines found. Check the columns above.</div>') + '<div class="btn-row"><button class="btn" data-close>Cancel</button></div>' : s.cid ? reviewItems(r, s.cid) : review(r));
+  }
+  function pickCol(t) {
+    var s = Z.list, X = s && s.x, k = t.getAttribute("data-ai-x"), v = t.value; if (!X) return;
+    X.open = true;
+    if (k === "si" || k === "at") {
+      if (k === "si") { X.si = Number(v); var b = findTable([X.sheets[X.si]]); X.at = b ? b.at : 0; } else X.at = Number(v);
+      var c = colsAt(X.sheets[X.si].rows, X.at); X.map = c.map; X.qtys = c.qtys; autoUnits(X);
+    } else if (k === "unit") X.unit = v;
+    else if (k === "each") X.each = !!v;
+    else {
+      if (v === "") delete X.map[k];
+      else { XF.forEach(function (f) { if (X.map[f[0]] === Number(v)) delete X.map[f[0]]; }); X.map[k] = Number(v); }
+      if (k === "qty") X.qtys = [];
+      if (k === "cbm" || k === "l" || k === "dim") { var u = X.unit; autoUnits(X); if (k === "cbm") X.unit = u; }
+    }
+    drawSheet();
+  }
   function sizeCbm(l) { return l.l && l.w && l.h ? Math.round(l.l * l.w * l.h / 1e6 * l.qty * 1000) / 1000 : 0; }
   /** our own checks (not AI's): sizes against the printed CBM, line sums against the printed totals */
   function flags(l) {
@@ -149,6 +317,7 @@
     if (!l.qty) f.push("no quantity");
     else if (l.qty % 1) f.push("quantity is not a whole number");
     if (l.unsure) f.push("hard to read");
+    if (l.warn) f = f.concat(l.warn);
     if (c && l.cbm && Math.abs(c - l.cbm) > Math.max(0.02, l.cbm * 0.05)) f.push("sizes give " + n3(c) + " CBM, the list says " + n3(l.cbm));
     return f;
   }
@@ -161,8 +330,8 @@
       (bad ? '<div class="banner warn">⚠ ' + A.plural(bad, "line") + " to check (marked below)</div>" : "") +
       '<div class="ai-lines">' + r.lines.map(function (l, i) {
         var f = flags(l);
-        return '<label class="ai-line' + (f.length ? " chk" : "") + '"><input type="checkbox" data-ai-l="' + i + '" checked><span><b>' + e(l.desc || "(no description)") + "</b><small>" +
-          e([l.qty + " × " + (l.pkg ? EZWh.pkgName(l.pkg) : "package?"), l.per > 1 ? l.per + " in each" : "", l.l && l.w && l.h ? l.l + " × " + l.w + " × " + l.h + " cm" : "", sizeCbm(l) || l.cbm ? n3(sizeCbm(l) || l.cbm) + " CBM" : "", l.exp ? "Expiry " + A.fmtDate(l.exp) : ""].filter(Boolean).join(" · ")) +
+        return '<label class="ai-line' + (f.length ? " chk" : "") + '"><input type="checkbox" data-ai-l="' + i + '" checked><span><b>' + e((l.code && l.code !== l.desc ? l.code + " · " : "") + (l.desc || "(no description)")) + "</b><small>" +
+          e([l.qty + " × " + (l.pkg ? EZWh.pkgName(l.pkg) : "package?"), l.per > 1 ? l.per + " in each" : "", l.l && l.w && l.h ? l.l + " × " + l.w + " × " + l.h + " cm" : "", sizeCbm(l) || l.cbm ? n3(sizeCbm(l) || l.cbm) + " CBM" : "", l.mfg ? "Production " + A.fmtDate(l.mfg) : "", l.exp ? "Expiry " + A.fmtDate(l.exp) : ""].filter(Boolean).join(" · ")) +
           "</small>" + (f.length ? "<em>⚠ " + e(f.join(" · ")) + "</em>" : "") + "</span></label>";
       }).join("") + '</div><div class="btn-row"><button class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ai="use">Add to the form</button></div>';
   }
@@ -172,6 +341,7 @@
     EZWh.addLines(pick.map(function (l) {
       var o = { desc: l.desc, pkg: l.pkg || "other", qty: l.qty % 1 ? "" : l.qty || "", exp: l.exp || "" };
       if (l.code) o.code = l.code; // 8.9.217 the CODE box
+      if (l.mfg) o.mfg = l.mfg;
       if (l.l && l.w && l.h) { o.l = l.l; o.w = l.w; o.h = l.h; } else if (l.cbm) o.cbmIn = l.cbm;
       // "units inside" lives on our Pcs / Qty package; other packages keep it too when the list gives it
       if (l.per > 1 && l.pkg !== "pcs") o.per = l.per;
@@ -460,6 +630,7 @@
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (t.hasAttribute && t.hasAttribute("data-ai-auto")) { setAuto(t); return; }
+    if (t.hasAttribute && t.hasAttribute("data-ai-x")) { pickCol(t); return; }
     if (!t.hasAttribute || !t.hasAttribute("data-ai-file") || !t.files.length) return;
     var f = Array.prototype.slice.call(t.files);
     t.value = "";
