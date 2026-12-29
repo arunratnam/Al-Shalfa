@@ -43,7 +43,9 @@
   function back(h, l) { return '<a class="link back-link" href="' + h + '">← ' + l + "</a>"; }
   function call(op, d) { return A.S.callFn("portal", Object.assign({ op: op }, d || {})); }
   function openO(o) { return ["released", "declined", "cancelled"].indexOf(o.status) < 0; }
-  function chip(o) { var s = ST[o.status] || ["", ""]; return '<span class="po-st ' + s[1] + '">' + s[0] + "</span>"; }
+  // 8.9.228 (owner: "goods in = Goods received, goods out = Dispatched, not Sign / Finished")
+  function lastTxt(o) { return o.type === "out" ? "Dispatched" : "Goods received"; }
+  function chip(o) { var s = ST[o.status] || ["", ""]; return '<span class="po-st ' + s[1] + '">' + (o.status === "released" ? lastTxt(o) : s[0]) + "</span>"; }
   function days(d) { return Math.round((new Date(d + "T12:00:00") - new Date(P.d.today + "T12:00:00")) / 864e5); }
   function expChip(x) {
     if (!x) return "";
@@ -276,7 +278,7 @@
   function viewOrder(id) {
     var o = P.d.orders.filter(function (x) { return x.id === id; })[0];
     if (!o) return back("#/orders", "Orders") + '<div class="card empty"><b>Order not found</b></div>';
-    var at = { "new": 0, assigned: 1, working: 2, picked: 3, fix: 3, checked: 3, approved: 4, released: 5 }[o.status], names = ["Sent", "Accepted", "Preparing", "Checking", "Ready", "Finished"];
+    var at = { "new": 0, assigned: 1, working: 2, picked: 3, fix: 3, checked: 3, approved: 4, released: 5 }[o.status], names = ["Sent", "Accepted", "Preparing", "Checking", "Ready", lastTxt(o)];
     var kv = function (k, v) { return v ? "<div><span>" + k + "</span><b data-notr>" + e(v) + "</b></div>" : ""; };
     var ch = o.job && JSON.stringify(o.job.map(function (i) { return [i.ik, i.qty, i.loose]; })) !== JSON.stringify(o.items.map(function (i) { return [i.ik, i.qty, i.loose]; }));
     return back("#/orders", "Orders") + '<div class="spread"><h1 data-notr>' + e(o.no) + "</h1>" + chip(o) + "</div>" +

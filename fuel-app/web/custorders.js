@@ -22,7 +22,9 @@
   function small(it) { var p = Number(it.per) > 1 ? Number(it.per) : 0; return p ? Math.round((Number(it.qty) || 0) * p) + (Number(it.loose) || 0) : Number(it.qty) || 0; }
   function dt(o) { var d = o.planDate || o.date, t = o.planDate ? o.planTime : o.time; return A.fmtDate(d) + (t ? " · " + t : ""); }
   function back(h, l) { return '<a class="link back-link" href="' + h + '">← ' + l + "</a>"; }
-  function chip(o) { var s = ST[o.status] || ["", ""]; return '<span class="po-st ' + s[1] + '">' + s[0] + "</span>"; }
+  // 8.9.228 (owner: "goods in = Goods received, goods out = Dispatched, not Sign / Finished")
+  function lastTxt(o) { return o.type === "out" ? "Dispatched" : "Goods received"; }
+  function chip(o) { var s = ST[o.status] || ["", ""]; return '<span class="po-st ' + s[1] + '">' + (o.status === "released" ? lastTxt(o) : s[0]) + "</span>"; }
   function openO(o) { return ["released", "declined", "cancelled"].indexOf(o.status) < 0; }
   function find(id) { return C.list.filter(function (o) { return o.id === id; })[0]; }
   /** 8.9.205 the customer asked for a time that another booking already has */
@@ -99,7 +101,7 @@
   function viewOne(id) {
     var o = find(id);
     if (!o) return back("#/co", "Customer orders") + (C.loaded ? '<div class="card empty"><b>Order not found</b></div>' : '<div class="spinner"></div>');
-    var m = loadMove(o), at = { "new": 0, assigned: 1, working: 1, picked: 2, fix: 2, checked: 3, approved: 4, released: 5 }[o.status], names = ["Ordered", "Team", "Cross-check", "Approve", "Sign"], h = "", b = [], id2 = ' data-id="' + e(o.id) + '"';
+    var m = loadMove(o), at = { "new": 0, assigned: 1, working: 1, picked: 2, fix: 2, checked: 3, approved: 4, released: 5 }[o.status], names = ["Ordered", "Team", "Cross-check", "Approve", lastTxt(o)], h = "", b = [], id2 = ' data-id="' + e(o.id) + '"';
     var kv = function (k, v) { return v ? "<div><span>" + k + "</span><b>" + e(v) + "</b></div>" : ""; }, mgr = A.canApprove() || owner(), hd = handles(o), out = o.type === "out";
     h += back("#/co", "Customer orders") + '<div class="spread"><h1>' + e(o.customerName) + "</h1>" + chip(o) + '</div><p class="sub">' + (out ? "▲ Goods OUT" : "▼ Goods IN") + " · " + e(o.no) + " · " + e(o.whName) + "</p>";
     h += at === undefined ? '<div class="banner bad">' + (ST[o.status] || [""])[0] + (o.reason ? ": " + e(o.reason) : "") + "</div>" :
