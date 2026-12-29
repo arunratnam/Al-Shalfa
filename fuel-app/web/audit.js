@@ -293,6 +293,7 @@
     var st = myStep(x), lk = lockOf(x.ym);
     var rows = [["No.", x.no], ["Status", null], ["Type", catShort(x.cat) + (x.sub ? " · " + x.sub : "")], ["Warehouse", x.whSplit && x.whSplit.length > 1 ? x.whSplit.map(function (s) { return s.name + "  " + kd3(s.amount) + " KD"; }).join("\n") : plName(x.wh)], ["For month", monName(x.ym)], ["Date", A.fmtDate(x.date)],
       [x.priv ? "Staff member" : "Paid to / supplier", x.staffName || x.payee || "—"], ["Bill / invoice no.", x.invNo || "—"]];
+    if (x.incId) rows.push(["Pay to", x.payTo || "Paid by the company"], ["Incident report", x.incNo]);
     if (x.forName) rows.push(["For staff member", x.forName]);
     if (x.sal) rows.push(["Salary", "Basic " + kd3(x.sal.basic) + " + allowances " + kd3(x.sal.allow) + " + overtime " + kd3(x.sal.ot) + " − deductions " + kd3(x.sal.ded)]);
     rows.push(["Amount", kd3(x.amount) + " KD"]);
@@ -462,6 +463,37 @@
       .then(function () { U.ph = []; U.keep = []; A.toast("🧾 Saved in petty cash"); location.hash = "#/pc/f/" + v.pcFund; })
       .catch(function (er) { btn.disabled = false; btn.textContent = "Save in petty cash"; fail(errText(er)); });
   }
+  /* 8.9.230 medical costs of a staff incident report (incident.js): a normal private "Staff costs" entry, so it is approved, paid and counted like every other.
+     The entry only names the report, never the injury. payTo = who gets the money back ("" = the company paid the hospital itself). */
+  function byInc(iid) { return U.list.filter(function (x) { return x.incId === iid; }); }
+  function addStaff(v, photos) {
+    var ym = v.date.slice(0, 7), y = v.date.slice(0, 4), wh = places().some(function (p) { return p[0] === v.wh; }) ? v.wh : "office", ids = [];
+    if (!aOk()) return Promise.reject(new Error("Only EZ Management and the people he allows can add this."));
+    if (lockOf(ym)) return Promise.reject(new Error(monName(ym) + " is closed – ask EZ Management to reopen it."));
+    return photos.reduce(function (pr, d) {
+      return pr.then(function () { var r = db().collection("coexpphotos").doc(); return r.set({ data: d, ownerUid: me().uid, createdAt: Date.now(), priv: true }).then(function () { ids.push(r.id); U.phC[r.id] = d; }); });
+    }, Promise.resolve()).then(function () {
+      var ref = db().collection("coexp").doc(), t = Date.now(), data = { cat: "staff", catName: catShort("staff"), sub: "Medical / insurance", wh: wh, whName: plName(wh), whSplit: [], date: v.date, ym: ym, staffUid: v.staffUid || "", staffName: v.staffName || "",
+        payee: "", payTo: v.payTo || "", payToUid: v.payToUid || "", forUid: "", forName: "", invNo: v.invNo || "", amount: r3(v.amount), desc: v.desc || "", priv: true, updatedAt: t, photoIds: ids, incId: v.incId, incNo: v.incNo || "",
+        status: "checked", byUid: me().uid, byName: me().name || "", at: t, history: [hist("added", "from incident report " + (v.incNo || ""))] };
+      if (isEm()) data.em = true;
+      return A.S.nextNo("expcounters", "ce-" + y, "CE", y, ref, data).then(function () { return sent(Object.assign({}, data, { id: ref.id })).catch(function () { return ref.id; }); });
+    }).catch(function (er) { throw new Error(errText(er)); });
+  }
+  /** not paid yet and the cash comes from petty cash instead: the same bill goes into the petty cash, this entry is closed (not counted) */
+  function toPetty(id, fid) {
+    var x = item(id), f = pcFunds().filter(function (q) { return q.id === fid; })[0];
+    if (!x || !isMain() || !f || ["checked", "approved"].indexOf(x.status) < 0) return Promise.reject(new Error("This cost can no longer be moved."));
+    if (lockOf(x.ym)) return Promise.reject(new Error(monName(x.ym) + " is closed."));
+    return Promise.all((x.photoIds || []).map(photo)).then(function (ph) {
+      ph = ph.filter(Boolean); if (!ph.length) throw new Error("The receipt photo could not be loaded. Please try again.");
+      return window.EZPetty.addBill(fid, { date: x.date, vno: x.invNo || "", payee: x.payTo || "Hospital", purpose: x.desc || "Medical cost", account: "Staff medical", amount: x.amount, whSplit: [{ wh: x.wh, name: plName(x.wh), amount: r3(x.amount) }], forUid: x.staffUid || "", forName: x.staffName || "", incId: x.incId || "" }, ph);
+    }).then(function (ref) {
+      return db().collection("coexp").doc(id).update({ status: "rejected", note: "Moved to petty cash", updatedAt: Date.now(), history: (x.history || []).concat([hist("moved to petty cash", f.whName || "")]) }).catch(function (er) {
+        return ref.delete().catch(function () {}).then(function () { throw new Error(errText(er)); }); // never counted in both places
+      });
+    });
+  }
   /** new or sent again: the main account's own is approved at once, everything else is announced to whoever is next */
   function sent(x) {
     if (!isMain() || x.byUid !== me().uid) { notifyNew(x); return Promise.resolve(x.id); }
@@ -481,7 +513,7 @@
     var x = item(id); if (!x) return;
     var L = { check: "✔ Checked & approved – send to EZ Management", approve: "✅ Approve", pay: "💵 Paid & settled", "return": "↩ Return", reject: "❌ Reject" };
     var need = a === "return" || a === "reject";
-    A.sheet('<h2 style="margin:0 0 6px">' + e(L[a]) + "</h2><p class=\"sub\">" + e(x.no + " · " + catShort(x.cat) + " · " + (x.staffName || x.payee || "") + " · " + kd3(x.amount) + " KD") + "</p>" +
+    A.sheet('<h2 style="margin:0 0 6px">' + e(L[a]) + "</h2><p class=\"sub\">" + e(x.no + " · " + catShort(x.cat) + " · " + (x.staffName || x.payee || "") + " · " + kd3(x.amount) + " KD") + "</p>" + (a === "pay" && x.payTo ? '<div class="banner info">Give the money back to: <b>' + e(x.payTo) + "</b></div>" : "") +
       (a === "pay" ? '<div class="field"><label>How was it paid?</label><div class="chips" id="au-how">' + METHODS.filter(function (m) { return !x.priv || m !== "Petty cash"; }).map(function (m, i) { return '<button type="button" class="chip' + (i === 0 ? " on" : "") + '" data-m="' + e(m) + '">' + e(m) + "</button>"; }).join("") + "</div></div>" + '<div class="banner warn" id="au-ppc" hidden>💵 The person who holds the cash adds the same bill in Petty cash. The audit counts the money from there, once.</div>' +
         '<div class="grid2">' + A.field("au-pon", "Paid on", "date", A.today(), "") + A.field("au-pref", "Reference / cheque no. (optional)", "text", "", "") + "</div>" : "") +
       '<div class="field"><label for="au-note">' + (need ? "Reason (required)" : "Note (optional)") + '</label><textarea id="au-note"></textarea></div><div id="au-dm" class="banner bad" hidden></div>' +
@@ -830,7 +862,7 @@
     else if (f.id === "au-salf") { ev.preventDefault(); saveSal(f); }
   });
 
-  window.EZAudit = { split: { html: function (x) { A = window.EZApp; return spHtml(x); }, draw: spDraw, read: spRead, text: whTxt }, card: card, fresh: function () { U.newOpen = false; }, reportHtml: function () { A = window.EZApp; if (!can() || !aOk()) return ""; start(); return viewReport(); }, report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; },
+  window.EZAudit = { byInc: byInc, addStaff: addStaff, toPetty: toPetty, stChip: stChip, main: function () { return isMain(); }, split: { html: function (x) { A = window.EZApp; return spHtml(x); }, draw: spDraw, read: spRead, text: whTxt }, card: card, fresh: function () { U.newOpen = false; }, reportHtml: function () { A = window.EZApp; if (!can() || !aOk()) return ""; start(); return viewReport(); }, report: function (p) { A = window.EZApp; start(); loadSrc(); return U.loaded && U.src.at ? reportData(p) : null; }, can: function () { return can(); }, todo: function () { A = window.EZApp; return can() ? todo().length : 0; },
     // 8.9.138 outside labour & contractors use the same access list, accountants and month locks
     info: function () { A = window.EZApp; if (!A || !live()) return { ok: false, payer: false, pay: [], names: {}, main: "" }; start(); return { ok: aOk(), payer: payer(), pay: payUids(), names: (U.cfg && U.cfg.names) || {}, main: U.mainUid || ((A.ownerUids && A.ownerUids()[0]) || ""), locked: function (ym) { return !!lockOf(ym); } }; } };
   (window.EZModules = window.EZModules || []).push({

@@ -2406,6 +2406,12 @@
       wide("Leave", extra.leave ? extra.leave.status.toUpperCase() + ", " + d(extra.leave.from) + " - " + d(extra.leave.end) : "Not made yet");
       y += 8;
     }
+    if ((extra.costs || []).length) { // 8.9.230 only when ticked
+      sec("MEDICAL COSTS");
+      extra.costs.forEach(function (c) { wide(d(c.date), c.amount.toFixed(3) + " KD" + (c.payTo ? ", paid by " + c.payTo : ", paid by the company")); });
+      wide("Total", extra.costs.reduce(function (t, c) { return t + c.amount; }, 0).toFixed(3) + " KD");
+      y += 8;
+    }
     // 8.9.210 not typed = empty lines, the manager writes it with a pen
     if (!x.fix) room(70);
     sec("HOW WE PREVENT IT");

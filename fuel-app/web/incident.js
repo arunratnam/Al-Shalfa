@@ -312,7 +312,7 @@
     var lg = (x.log || []).slice().sort(function (a, b) { return b.at - a.at; });
     if (lg.length) h += '<div class="section-title"><h2>Follow-up</h2></div><div class="card stack">' + lg.map(function (l) {
       return "<div><b>" + (l.kind === "visit" ? "🏥 " + e(ADV[l.advice] || "") : "📝 Note") + '</b> <span class="sub" style="margin:0">' + e(A.fmtDate(l.date) + (l.hospital ? " · " + l.hospital : "") + " · " + l.by) + "</span>" + (l.from ? "<div>Rest: " + e(restTxt(l)) + "</div>" : "") + (l.next ? "<div>Next visit: " + e(A.fmtDate(l.next)) + "</div>" : "") + (l.note ? '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + e(l.note) + "</div>" : "") + "</div>"; }).join("") + "</div>";
-    h += docsCard(x, open);
+    h += costCard(x, open) + docsCard(x, open);
     h += '<div class="section-title"><h2>How we prevent it</h2></div><div class="card stack">' + (x.cause || x.fix ? '<div class="kv">' + (x.cause ? kv("Why it happened", x.cause) : "") + kv("What we do", x.fix) + (x.fixName ? kv("Who does it", x.fixName) : "") + (x.fixDue ? kv("By", A.fmtDate(x.fixDue)) : "") + (x.fix ? kv("Done", x.fixDone ? A.fmtDate(x.fixDone) : "Not yet") : "") + "</div>" : '<p class="sub" style="margin:0">Optional. The manager can type it here, or write it with a pen: the printed report has empty lines for it.</p>') +
       (open ? '<div class="btn-row"><button class="btn" data-ia="prev"' + D + ">" + (x.cause || x.fix ? "✏️ Change" : "🛡️ Write it") + "</button>" + (x.fix && !x.fixDone ? '<button class="btn good" data-ia="fixed"' + D + ">✅ It is done</button>" : "") + "</div>" : "") + "</div>";
     if (!open) h += '<div class="card" style="margin-top:12px"><div class="kv">' + kv("Closed by", x.closedBy) + kv("Date", A.fmtDate(A.dateOf(x.closedAt))) + "</div>" + (x.closeNote ? para(x.closeNote) : "") + (x.closedSig === "pen" ? '<p style="margin:8px 0 0">🖊️ Signed with pen on paper</p>' : x.closedSig ? '<img class="sig-img" alt="Signature" src="' + e(x.closedSig) + '">' : "") + "</div>";
@@ -475,7 +475,7 @@
     var ds = x.docs || [], ph = ds.filter(function (d) { return d.k === "photo"; }), pf = ds.filter(function (d) { return d.k === "pdf"; }), lv = leaveOf(x), name = "Incident " + x.no + ".pdf", title = "Incident report " + x.no;
     var u = userOf(x.uid) || {};
     var make = function (docs, bad, more) {
-      return A.P.buildIncident(x, { department: u.department || "", duty: DUTY[x.duty], to: toNames(x), adv: ADV, days: days, leave: lv && !lv.gone ? lv : null, docs: docs, bad: bad, more: more,
+      return A.P.buildIncident(x, { department: u.department || "", duty: DUTY[x.duty], to: toNames(x), adv: ADV, days: days, leave: lv && !lv.gone ? lv : null, costs: I.kd === x.id ? costs(x) : [], docs: docs, bad: bad, more: more,
         proof: [ph.length ? A.plural(ph.length, "photo") : "", pf.length - bad.length ? A.plural(pf.length - bad.length, "PDF file") : ""].filter(Boolean).join(" + ") });
     };
     Promise.all(ph.map(function (d) { return part(d.id).then(function (s) { return { img: s, cap: d.cat }; }); })).then(function (docs) {
@@ -496,6 +496,86 @@
         var s = box.querySelector("#ir-sh"); if (s) s.onclick = function () { A.shareFile(r.blob, name, title); close(); };
       });
     }).catch(function (er) { I.making = false; A.toast("Couldn't make the PDF: " + A.S.friendly(er).message); });
+  }
+
+  // ------------------------------------------------------------------ 8.9.230 medical costs. The KD is never on the report (many people read it):
+  // the amount lives only in Expenses (coexp, private) or in the petty cash; costs [{id, date, hospital, by, at}] on the report just says one was added
+  function au() { var E = window.EZAudit; return E && E.addStaff && E.info().ok ? E : null; }
+  function kd(n) { return (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
+  function funds() { return window.EZPetty && window.EZPetty.addFunds ? window.EZPetty.addFunds() : []; }
+  function costs(x) {
+    var E = au(); if (!E) return [];
+    return E.byInc(x.id).filter(function (c) { return c.status !== "rejected"; }).map(function (c) { return { id: c.id, date: c.date, amount: Number(c.amount) || 0, payTo: c.payTo, chip: E.stChip(c), href: "#/au/x/" + c.id, no: c.no, move: E.main() && (c.status === "checked" || c.status === "approved") }; })
+      .concat((window.EZPetty && window.EZPetty.byInc ? window.EZPetty.byInc(x.id) : []).map(function (b) { return { id: b.id, date: b.date, amount: b.amount, payTo: b.payTo, chip: '<span class="status">💵 Petty cash · ' + e(b.state) + "</span>", href: "#/pc/f/" + b.fundId, no: "Petty cash " + b.whName }; }))
+      .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  }
+  function costCard(x, open) {
+    var E = au(), l = costs(x), said = x.costs || [], D = ' data-id="' + e(x.id) + '"';
+    if (!E) return said.length ? '<div class="section-title"><h2>Medical costs</h2></div><div class="card stack">' + said.map(function (c) { return "<div>💊 Cost added · " + e(A.fmtDate(c.date) + (c.hospital ? " · " + c.hospital : "")) + "</div>"; }).join("") + '<p class="sub" style="margin:0">🔒 The amount is only for EZ Management and accounts.</p></div>' : "";
+    if (!l.length && !open) return "";
+    return '<div class="section-title"><h2>💊 Medical costs</h2>' + (l.length ? "<b>" + kd(A.sum(l, function (c) { return c.amount; })) + " KD</b>" : "") + '</div><div class="card stack">' + l.map(function (c) {
+      return '<div class="in-cost"><a href="' + e(c.href) + '"><span><b>' + e(A.fmtDate(c.date)) + '</b><b data-notr>' + kd(c.amount) + " KD</b></span><small>" + e(c.no + " · " + (c.payTo ? "give back to " + c.payTo : "paid by the company")) + "</small>" + c.chip + "</a>" +
+        (c.move && funds().length ? '<button type="button" class="btn small" data-ia="cost-pc"' + D + ' data-c="' + e(c.id) + '">💵 Pay from petty cash instead</button>' : "") + "</div>";
+    }).join("") + (l.length ? '<label class="check"><input type="checkbox" data-in-kd="' + e(x.id) + '"' + (I.kd === x.id ? " checked" : "") + "><span>Show these costs on the report PDF</span></label>" : "") +
+      (open ? '<button type="button" class="btn primary" data-ia="cost"' + D + ">💊 Add medical cost</button>" : '<p class="sub" style="margin:0">The report is closed. Open it again to add a cost.</p>') +
+      '<p class="sub" style="margin:0">Goes to Expenses by itself. Don\'t add the same receipt there again. Only EZ Management and accounts see the KD here.</p></div>';
+  }
+  function fundSel(x) {
+    var fs = funds(), d = fs.some(function (f) { return f.id === x.wh; }) ? x.wh : fs.length === 1 ? fs[0].id : "";
+    return '<div class="field"><label for="in-fund">Which petty cash?</label><select id="in-fund" name="fund" data-nosearch><option value="">Choose…</option>' + fs.map(function (f) { return '<option value="' + e(f.id) + '"' + (f.id === d ? " selected" : "") + ">" + e((f.whName || f.id) + " · " + (f.custName || "") + " · " + kd(f.bal) + " KD on hand") + "</option>"; }).join("") + "</select></div>";
+  }
+  function tellHolder(fid, x, amount, payTo) {
+    var f = funds().filter(function (q) { return q.id === fid; })[0];
+    if (f && f.custUid && f.custUid !== me().uid) A.ping([f.custUid], { title: "💵 Give " + kd(amount) + " KD from petty cash", body: (payTo ? "To " + payTo + " · " : "") + "medical cost · " + x.no, href: "#/pc/f/" + fid, prio: "high" });
+  }
+  function cost(x) {
+    var E = au(), lv = visits(x).slice(-1)[0] || {}, used = {}; if (!E) return;
+    (x.costs || []).forEach(function (c) { (c.docs || []).forEach(function (d) { used[d] = 1; }); });
+    var old = (x.docs || []).filter(function (d) { return d.k === "photo" && d.cat === CATS[2] && !used[d.id]; }), again = "";
+    form("💊 Add medical cost", '<div class="grid2">' + A.field("amount", "Amount (KD)", "number", "", 'inputmode="decimal" step="0.001" min="0"') + A.field("date", "Date on the receipt", "date", A.today(), 'max="' + A.today() + '"') + "</div>" +
+      A.field("hospital", "Hospital or clinic", "text", lv.hospital || x.hosp && x.hosp.name || "", 'maxlength="120"') + A.field("inv", "Receipt no. (optional)", "text", "", 'maxlength="60"') +
+      '<div class="field"><label>Who paid the hospital?</label>' + chips("payer", [["self", x.name], ["other", "Another person"], ["co", "The company"]], "self") + '</div><div class="field" id="in-payer" hidden><label for="in-puid">Who?</label><select id="in-puid" name="puid"><option value="">Choose…</option>' +
+      staff().filter(function (u) { return u.uid !== x.uid; }).map(function (u) { return '<option value="' + e(u.uid) + '">' + e(u.name) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label>How is the money given back?</label>' + chips("via", [["co", "🏦 By the accountant"]].concat(funds().length ? [["pc", "💵 From petty cash"]] : []), "co") + '</div><div id="in-pcf" hidden>' + (funds().length ? fundSel(x) : "") + "</div>" +
+      '<div class="eyebrow">📷 Receipt photo (required)</div>' + (old.length ? '<label class="check"><input type="checkbox" name="old" checked><span>Use the receipt already in this report (' + A.plural(old.length, "photo") + ")</span></label>" : "") +
+      '<div class="wh-photos" id="in-ph"></div><div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small primary">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-in-file="1" hidden></label><label class="btn small">Choose photo<input type="file" accept="image/*" multiple data-in-file="1" hidden></label></div>',
+    "Save", function (f, b) {
+      var V = function (k) { return f[k] ? f[k].value.trim() : ""; }, am = Math.round((Number(V("amount")) || 0) * 1000) / 1000, use = f.old && f.old.checked ? old : [], pc = V("via") === "pc", p = userOf(V("puid"));
+      if (!(am > 0)) throw new Error("Type the amount.");
+      if (!V("date")) throw new Error("Choose the date on the receipt.");
+      if (V("date") > A.today()) throw new Error("The date can't be in the future.");
+      if (V("date") < x.date) throw new Error("The date can't be before the incident (" + A.fmtDate(x.date) + ").");
+      if (V("payer") === "other" && !p) throw new Error("Choose who paid the hospital.");
+      if (pc && !V("fund")) throw new Error("Choose which petty cash.");
+      if (I.ph.some(function (q) { return typeof q.d !== "string"; })) throw new Error("Please add the receipt as a photo.");
+      if (!use.length && !I.ph.length) throw new Error("Add a photo of the receipt.");
+      var most = pc ? 4 : MAX;
+      if (use.length + I.ph.length > most) throw new Error("Up to " + most + " receipt photos.");
+      var key = V("date") + "|" + am;
+      if (again !== key && costs(x).some(function (c) { return c.date === V("date") && Math.abs(c.amount - am) < 0.0005; })) { again = key; throw new Error("A cost of " + kd(am) + " KD on this date is already here. If this is a second receipt, tap Save again."); }
+      var to = V("payer") === "co" ? "" : V("payer") === "self" ? x.name : p.name, txt = b.textContent, desc = "Medical cost · " + x.no;
+      b.disabled = true; b.textContent = "Saving…";
+      return Promise.all(use.map(function (d) { return part(d.id); })).then(function (ds) {
+        var ph = ds.concat(I.ph.map(function (q) { return q.d; }));
+        return pc ? window.EZPetty.addBill(V("fund"), { date: V("date"), vno: V("inv"), payee: to || V("hospital") || "Hospital", purpose: desc, account: "Staff medical", amount: am, whSplit: [{ wh: x.wh === "road" ? V("fund") : x.wh, name: x.wh === "road" ? whName(V("fund")) : x.whName, amount: am }], forUid: x.uid || "", forName: x.name, incId: x.id }, ph).then(function (r) { tellHolder(V("fund"), x, am, to); return r.id; })
+          : E.addStaff({ date: V("date"), invNo: V("inv"), amount: am, wh: x.wh, staffUid: x.uid || "", staffName: x.name, payTo: to, payToUid: V("payer") === "self" ? x.uid || "" : V("payer") === "other" ? p.uid : "", desc: desc, incId: x.id, incNo: x.no }, ph);
+      }).then(function (id) {
+        I.ph = [];
+        // the expense is saved: a problem here must not make the person save it twice (EZ Management sees it from Expenses anyway)
+        return db().collection("incidents").doc(x.id).update({ updatedAt: now(), costs: FV().arrayUnion({ id: id, date: V("date"), hospital: V("hospital"), docs: use.map(function (d) { return d.id; }), by: me().name || "", at: now() }), history: FV().arrayUnion(hist("Medical cost added", V("hospital"))) })
+          .then(function () { step(x, "medical cost added"); }).catch(function () {});
+      }).then(function () { A.toast("✅ Saved, also in " + (pc ? "petty cash" : "Expenses")); }).catch(function (er) { b.disabled = false; b.textContent = txt; throw new Error(errTxt(er)); });
+    }, function (f) {
+      f.addEventListener("in-chip", function () { document.getElementById("in-payer").hidden = f.payer.value !== "other"; document.getElementById("in-pcf").hidden = f.via.value !== "pc"; });
+    });
+  }
+  function costPc(x, id) {
+    var c = costs(x).filter(function (q) { return q.id === id; })[0]; if (!c) return;
+    form("💵 Pay from petty cash", '<p class="sub" style="margin:0">' + e(kd(c.amount) + " KD" + (c.payTo ? " to " + c.payTo : "")) + ". It moves from the accountant's list to the petty cash, so it is counted once.</p>" + fundSel(x), "Move to petty cash", function (f, b) {
+      var fid = f.fund.value, txt = b.textContent; if (!fid) throw new Error("Choose which petty cash.");
+      b.disabled = true; b.textContent = "Saving…";
+      return au().toPetty(id, fid).then(function () { tellHolder(fid, x, c.amount, c.payTo); A.toast("✅ Moved to petty cash"); }).catch(function (er) { b.disabled = false; b.textContent = txt; throw er; });
+    });
   }
 
   // ------------------------------------------------------------------ events
@@ -522,6 +602,8 @@
     else if (a === "auto-old") autoOld(x);
     else if (a === "visit") visit(x);
     else if (a === "note") note(x);
+    else if (a === "cost") cost(x);
+    else if (a === "cost-pc") costPc(x, b.dataset.c);
     else if (a === "docs") addDocs(x);
     else if (a === "doc-x") delDoc(x, b.dataset.doc);
     else if (a === "doc-open") { var d = (x.docs || []).filter(function (y) { return y.id === b.dataset.doc; })[0]; if (d) L().files.open(d, "incfiles"); }
@@ -538,7 +620,8 @@
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (!A || !t.getAttribute) return;
-    if (t.getAttribute("data-in-sign")) setSign(t.getAttribute("data-in-sign"), t.value);
+    if (t.getAttribute("data-in-kd")) I.kd = t.checked ? t.getAttribute("data-in-kd") : "";
+    else if (t.getAttribute("data-in-sign")) setSign(t.getAttribute("data-in-sign"), t.value);
     else if (t.getAttribute("data-in-file") && t.files && t.files.length) pick(t);
     else if (t.id === "f-uid" && t.closest("#inc-form")) document.getElementById("in-oth").hidden = t.value !== "_o";
     else if (t.id === "f-wh" && t.closest("#inc-form")) document.getElementById("in-to").textContent = goes(t.value);
@@ -547,6 +630,8 @@
 
   // ------------------------------------------------------------------ registration (no tile of its own: the button is on the Leave page)
   window.EZIncident = {
+    // 8.9.230 on the sick leave page: back to the report it belongs to (only who may see that report has it in the list)
+    forLeave: function (ids) { if (!can()) return ""; var x = I.list.filter(function (q) { return q.leaveId && ids.indexOf(q.leaveId) >= 0; })[0]; return x ? '<a class="btn block" style="margin-top:12px" href="#/inc/x/' + e(x.id) + '">🩹 Incident report: hospital visits' + (au() ? " and costs" : "") + "</a>" : ""; },
     button: function () { if (!can()) return ""; var n = due().length; return '<a class="btn block" style="margin-bottom:12px" href="#/inc">🩹 Staff incident reports' + (n ? " (" + n + " to do)" : "") + "</a>"; }
   };
   (window.EZModules = window.EZModules || []).push({
