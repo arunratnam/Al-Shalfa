@@ -1063,9 +1063,13 @@
           else if (t === "inlineStr" && is) val = is.textContent;
           else if (v) val = v.textContent;
           var ci = colNo(c.getAttribute("r")); if (ci < 0) ci = line.length;
+          // 8.9.223: a formula whose result was not saved in the file (made by another program) – ai.js gives it to Auto
+          var fx = c.getElementsByTagName("f")[0];
+          if (fx && val === "" && fx.textContent) (line.fx = line.fx || {})[ci] = "=" + fx.textContent;
           line[ci] = String(val).trim();
         });
         for (var i = 0; i < line.length; i++) if (line[i] === undefined) line[i] = "";
+        line.no = Number(r.getAttribute("r")) || 0;
         if (line.some(function (x) { return x; })) rows.push(line);
       });
       return rows;

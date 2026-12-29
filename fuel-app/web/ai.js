@@ -179,7 +179,7 @@
       w: function (h, c) { return share(c) >= 0.6 && /^\s*w\b|width|\bwid\b/i.test(h) && !/weight|wt/i.test(h) ? 1 : 0; },
       h: function (h, c) { return share(c) >= 0.6 && /^\s*h\b|height|\bhgt\b/i.test(h) && !/\bhs\b/i.test(h) ? 1 : 0; },
       qty: function (h, c) { return share(c) < 0.6 || serial(c) && !/qty|quantity/i.test(h) || /cbm|m3|m³|kg|weight|\bwt\b|price|amount|value|cost|usd|kwd|rate|\bkd\b/i.test(h) || new RegExp("(" + PK + ")\\.?\\s*(no|num|number|#|id)\\b", "i").test(h) ? 0 : pk.test(h) ? 4 : /qty|quantity/i.test(h) ? 3 : /\bpcs\b|pieces?|units?|\bnos\b|count/i.test(h) ? 2 : 0; },
-      pkg: function (h, c) { return share(c) > 0.4 || !vals(c).length ? 0 : /pack|pkg|uom|\bunit\b|\btype\b/i.test(h) ? 1 : 0; },
+      pkg: function (h, c) { return /kg|weight/i.test(h) || share(c) > 0.4 || !vals(c).length ? 0 : /pack|pkg|uom|\bunit\b|\btype\b/i.test(h) ? 1 : 0; },
       desc: function (h, c) { return !vals(c).length || share(c) > 0.6 ? 0 : /desc/i.test(h) ? 5 : /goods|commodity|particular/i.test(h) ? 4 : /name/i.test(h) && !/customer|company|shipper|consignee|brand/i.test(h) ? 3 : /item|product|material|article/i.test(h) ? 2 : 0; }
     };
     ["exp", "mfg", "code", "per", "cbm", "dim", "l", "w", "h", "qty", "pkg", "desc"].forEach(function (f) {
@@ -211,7 +211,7 @@
   function pkgOf(t) { return t ? EZWh.pkgKey(t) : "other"; }
   /** the chosen columns → {lines, totalQty, totalCbm, left} in the same shape as a list read from a photo */
   function sheetLines(X, item) {
-    var rows = X.sheets[X.si].rows, M = X.map, hd = rows[X.at] || [], has = function (k) { return M[k] !== undefined; }, out = [], left = [], tq = 0, tc = 0, sumQ = 0;
+    var rows = X.sheets[X.si].rows, M = X.map, hd = rows[X.at] || [], has = function (k) { return M[k] !== undefined; }, out = [], left = [], odd = 0, tq = 0, tc = 0, sumQ = 0;
     var cell = function (r, k) { return has(k) ? String(r[M[k]] === undefined ? "" : r[M[k]]).trim() : ""; }, pos = function (r, k) { var x = numOf(cell(r, k)); return x > 0 ? x : 0; };
     var mdy = {}; ["mfg", "exp"].forEach(function (k) { mdy[k] = rows.slice(X.at + 1).some(function (r) { var m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.]\d{2,4}$/.exec(cell(r, k)); return m && +m[2] > 12; }); });
     var f = { cm: 1, mm: 0.1, m: 100, "in": 2.54 }[X.unit] || 1, qh = String(hd[M.qty] || "");
@@ -223,7 +223,7 @@
         if (!q && !c) return;
         if (q && Math.abs(q - sumQ) < 0.001 && out.length > 1) { tq = q; if (c) tc = c; return; } // a total line without the word
       }
-      if (!item && !q && !qt && !c && !d[0]) { left.push(ds || cd); return; } // a heading or a remark between the lines
+      if (!item && !q && !qt && !c && !d[0]) { left.push(ds || cd); if (r.some(function (c) { return numOf(c) > 0; }) || r.fx) odd++; return; } // a heading or a remark between the lines
       if (item && !has("code") && !q && !c && !d[0] && has("qty")) { left.push(ds); return; }
       if (String(ds).toLowerCase() === String(hd[M.desc] || "").trim().toLowerCase() && !q) return; // the heading again on the next page
       var w = [], ex = cell(r, "exp"), mf = cell(r, "mfg"), pkgT = cell(r, "pkg") || (/[a-z]/i.test(qt) ? qt.replace(/[\d.,\s]+/g, "") : "") || qh;
@@ -235,7 +235,7 @@
       if (mf && !l.mfg) w.push("production date not clear: " + mf.slice(0, 20) + " – type it");
       sumQ += q; out.push(l);
     });
-    return { lines: out, totalQty: tq, totalCbm: tc, left: left };
+    return { lines: out, totalQty: tq, totalCbm: tc, left: left, odd: odd };
   }
   /** sizes in cm / mm / m / inch, and is the CBM for one package or for the whole line? Headings first, then the numbers. */
   function autoUnits(X) {
@@ -267,13 +267,140 @@
       Z.busy = false;
       sheets = sheets.filter(function (s) { return s.rows.length; });
       if (!sheets.length) throw new Error("The file is empty.");
+      sheets.forEach(function (s) { solve(s.rows); });
       var X = findTable(sheets);
       if (!X) { var big = 0; sheets.forEach(function (s, i) { if (s.rows.length > sheets[big].rows.length) big = i; }); X = { si: big, at: 0, map: {}, qtys: [], none: true }; }
       X.sheets = sheets; X.file = nm; autoUnits(X);
-      A.sheet('<h2>✨ ' + (cid ? "Item list" : "Packing list") + '</h2><div class="ai-body ai-xl"></div>', function (el, c) { Z.list = { x: X, close: c, cid: cid, body: el.querySelector(".ai-body") }; drawSheet(); });
+      A.sheet('<h2>✨ ' + (cid ? "Item list" : "Packing list") + '</h2><div class="ai-body ai-xl"></div>', function (el, c) {
+        Z.list = { x: X, close: c, cid: cid, body: el.querySelector(".ai-body") };
+        if (clearly(X, !!cid)) drawSheet(); else smart();
+      });
     }).catch(function (x) { Z.busy = false; A.toast("Couldn't read " + nm + ": " + x.message); });
   }
+  // ---- 8.9.223 (owner: "Excel asks me for the columns, but a photo of the printout comes all correct"): when the columns are not clear,
+  // the whole sheet goes to Auto as text, like the printout. Then our own check compares every line with its Excel row.
+  function clearly(X, item) {
+    var M = X.map, r = sheetLines(X, item), n = r.lines.length, seen = {}, twice = false;
+    if (M.desc === undefined || !item && M.qty === undefined || !n) return false;
+    if (r.odd) return false; // goods with numbers, but no quantity where we looked
+    var rows = X.sheets[X.si].rows.slice(X.at + 1), hd = X.sheets[X.si].rows[X.at], w = rows.reduce(function (a, x) { return Math.max(a, x.length); }, 0);
+    for (var c = 0; c < w; c++) if (!hd[c] && rows.filter(function (x) { return x[c]; }).length > n * 0.5) return false; // a column without a heading (headings on two rows)
+    if (r.lines.filter(function (l) { return !item && !l.qty; }).length > n * 0.2 || r.left.length > Math.max(3, n * 0.25)) return false;
+    var q = r.lines.reduce(function (a, l) { return a + l.qty; }, 0);
+    if (!item && r.totalQty && Math.abs(q - r.totalQty) > 0.001 || !item && X.qtys.length && !r.totalQty) return false;
+    r.lines.forEach(function (l) { var k = (l.code + "|" + l.desc + "|" + l.exp + "|" + l.per + "|" + l.l).toLowerCase(); if (seen[k]) twice = true; seen[k] = 1; });
+    return !twice; // the same name again = the difference stands in a column we don't know
+  }
+  /** Files made by another program keep only the formula, not its result: + − × ÷ ( ) SUM PRODUCT ROUND are worked out here (exact), the rest stays open */
+  function solve(rows) {
+    var by = {}, busy = {};
+    if (!rows.some(function (r) { return r.fx; })) return;
+    rows.forEach(function (r, i) { by[rowNo(rows, i)] = r; });
+    var val = function (ref) { // a cell → number (empty = 0); throws when it is not clear
+      var m = /^([A-Z]{1,3})(\d+)$/.exec(ref), c = -1, r;
+      if (!m) throw 0;
+      c = m[1].split("").reduce(function (a, x) { return a * 26 + x.charCodeAt(0) - 64; }, 0) - 1; r = by[m[2]];
+      if (!r) return null;
+      if (r.fx && r.fx[c] && !r[c]) { var k = m[1] + m[2]; if (busy[k]) throw 0; busy[k] = 1; try { r[c] = String(Math.round(calc(r.fx[c]) * 1e6) / 1e6); } finally { busy[k] = 0; } delete r.fx[c]; }
+      if (!r[c]) return null;
+      if (!/^-?\d+(\.\d+)?(e-?\d+)?$/i.test(r[c])) throw 0;
+      return Number(r[c]);
+    };
+    var calc = function (f) {
+      var t = f.slice(1).replace(/\$/g, "").toUpperCase().match(/[A-Z]{1,3}\d+|[A-Z]+|\d+(?:\.\d+)?|\.\d+|[-+*\/():,]|\S/g) || [], i = 0;
+      var cell = function (x) { return /^[A-Z]{1,3}\d+$/.test(x || ""); };
+      var args = function () { // inside SUM( … ): numbers, cells and ranges
+        var o = [];
+        do {
+          if (cell(t[i]) && t[i + 1] === ":" && cell(t[i + 2])) {
+            var a = /^([A-Z]+)(\d+)$/.exec(t[i]), b = /^([A-Z]+)(\d+)$/.exec(t[i + 2]), n = function (x) { return x.split("").reduce(function (p, q) { return p * 26 + q.charCodeAt(0) - 64; }, 0); }; i += 3;
+            if ((n(b[1]) - n(a[1]) + 1) * (b[2] - a[2] + 1) > 20000) throw 0;
+            for (var y = +a[2]; y <= +b[2]; y++) for (var x = n(a[1]) - 1; x < n(b[1]); x++) { var q = by[y]; if (q && (q.fx && q.fx[x] || numOf(q[x]) === Number(q[x]) && q[x])) o.push(val(colName(x) + y)); } // text in a range counts as nothing, as in Excel
+          } else if (cell(t[i]) && /^[,)]$/.test(t[i + 1])) { var v = val(t[i++]); if (v !== null) o.push(v); } else o.push(sum());
+        } while (t[i] === "," && ++i);
+        if (t[i++] !== ")") throw 0;
+        return o;
+      };
+      var one = function () {
+        var x = t[i++];
+        if (x === "-") return -one();
+        if (x === "+") return one();
+        if (x === "(") { var v = sum(); if (t[i++] !== ")") throw 0; return v; }
+        if (/^[\d.]/.test(x || "")) return Number(x);
+        if (cell(x)) return val(x) || 0;
+        if (t[i++] !== "(") throw 0;
+        var a = args();
+        if (x === "SUM") return a.reduce(function (p, q) { return p + q; }, 0);
+        if (x === "PRODUCT" && a.length) return a.reduce(function (p, q) { return p * q; }, 1);
+        if (x === "ROUND" && a.length === 2) { var k = Math.pow(10, a[1]); return Math.round(a[0] * k) / k; }
+        throw 0;
+      };
+      var mul = function () { var v = one(); while (t[i] === "*" || t[i] === "/") v = t[i++] === "*" ? v * one() : v / one(); return v; };
+      var sum = function () { var v = mul(); while (t[i] === "+" || t[i] === "-") v = t[i++] === "+" ? v + mul() : v - mul(); return v; };
+      var r = sum();
+      if (i !== t.length || !isFinite(r)) throw 0;
+      return r;
+    };
+    rows.forEach(function (r, i) { Object.keys(r.fx || {}).forEach(function (c) { try { val(colName(+c) + rowNo(rows, i)); } catch (x) { /* stays open */ } }); if (r.fx && !Object.keys(r.fx).length) delete r.fx; });
+  }
+  function colName(i) { return (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26); }
+  function rowNo(rows, i) { return rows[i].no || i + 1; }
+  function rowText(rows, i) { var r = rows[i], fx = r.fx || {}; return "R" + rowNo(rows, i) + " | " + r.map(function (c, k) { return String(c || fx[k] || "").replace(/\s+/g, " ").replace(/\|/g, "/").slice(0, 300); }).join(" | "); }
+  var XL_PART = 70, XL_MAX = 560;
+  function smart() {
+    var s = Z.list, X = s.x, sh = X.sheets[X.si], rows = sh.rows, n = rows.reduce(function (a, r) { return Math.max(a, r.length); }, 0), cols = [], parts = [];
+    if (Z.busy) return;
+    if (rows.length > XL_MAX) { s.msg = "This sheet is too long to read by itself (" + rows.length + " rows). Check the columns below."; drawSheet(); return; }
+    for (var i = 0; i < n; i++) cols.push(colName(i));
+    for (i = 0; i < rows.length; i += XL_PART) parts.push([i, Math.min(rows.length, i + XL_PART)]);
+    if (parts.length > 1 && rows.length - parts[parts.length - 1][0] < 12) { parts.pop(); parts[parts.length - 1][1] = rows.length; }
+    var text = function (a, b) { var o = []; for (var k = a; k < b; k++) o.push(rowText(rows, k)); return o.join("\n"); };
+    Z.busy = true;
+    s.body.innerHTML = '<p class="sub" data-notr>' + e(X.file) + '</p><p class="ai-wait"><i></i>Reading the list… this can take up to a minute.</p><div class="btn-row"><button class="btn" data-close>Cancel</button></div>';
+    Promise.all(parts.map(function (p, k) {
+      return call({ op: "list", sheet: { file: X.file, name: sh.name, cols: cols.join(" | "), head: k ? text(0, Math.min(20, p[0])) : "", rows: text(p[0], p[1]) } }).then(function (r) {
+        var ok = {}; for (var j = p[0]; j < p[1]; j++) ok[rowNo(rows, j)] = 1;
+        r.lines = r.lines.filter(function (l) { return ok[l.row]; }); // a line of another part, or of no row at all, is not taken
+        return r;
+      });
+    })).then(function (a) {
+      Z.busy = false;
+      if (Z.list !== s || !s.body.isConnected) return;
+      var o = { lines: [], totalQty: 0, totalCbm: 0, containerNo: "", vehicleNo: "", ref: "" };
+      a.forEach(function (r) { o.lines = o.lines.concat(r.lines); ["totalQty", "totalCbm", "containerNo", "vehicleNo", "ref"].forEach(function (k) { o[k] = r[k] || o[k]; }); });
+      if (!o.lines.length) throw new Error("Couldn't find goods lines in this sheet.");
+      proof(o, rows);
+      s.smart = o; s.msg = ""; drawSheet();
+    }).catch(function (x) {
+      Z.busy = false;
+      if (Z.list !== s || !s.body.isConnected) return;
+      s.smart = null; s.msg = (/^Add 1 to/.test(x.message) ? "The server part is old – run EZ-server-update.bat once, then try again." : x.message) + " You can also choose the columns below."; drawSheet();
+    });
+  }
+  /** our own check: the numbers of every line must really stand in its Excel row; rows with goods that were not taken are named */
+  function proof(o, rows) {
+    var by = {}, used = {}, first = 1e9, last = 0;
+    rows.forEach(function (r, i) { by[rowNo(rows, i)] = r; });
+    o.lines.forEach(function (l) {
+      var r = by[l.row], nums = [], w = l.warn = [], near = function (v) { return nums.some(function (x) { return Math.abs(x - v) < 0.0051; }); };
+      used[l.row] = 1; first = Math.min(first, l.row); last = Math.max(last, l.row);
+      r.forEach(function (c) { (String(c).replace(/,(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) || []).forEach(function (x) { nums.push(Number(x)); }); });
+      if (l.qty && !near(l.qty)) w.push("quantity " + l.qty + (r.fx ? " worked out from a formula" : " is not written") + " in Excel row " + l.row);
+      if (l.cbm && !near(l.cbm) && !near(l.cbm / (l.qty || 1)) && !r.fx) w.push("CBM " + n3(l.cbm) + " is not written in Excel row " + l.row);
+    });
+    o.left = rows.filter(function (r, i) {
+      var no = rowNo(rows, i);
+      return no > first && !used[no] && !r.some(function (c) { return TOTAL.test(String(c || "")); }) && r.some(function (c) { return /[a-z\u0600-\u06ff]{3}/i.test(c); }) && (no < last ? true : r.some(function (c) { return numOf(c) > 0; }));
+    }).map(function (r) { return r.filter(Boolean).join(" ").slice(0, 60); });
+  }
+  function drawSmart() {
+    var s = Z.list, r = s.r = s.smart;
+    s.body.innerHTML = '<p class="sub" data-notr>' + e(s.x.file) + (s.x.sheets.length > 1 ? " · " + e(s.x.sheets[s.x.si].name) : "") + "</p>" +
+      (r.left.length ? '<div class="banner">Not taken as goods: ' + e(r.left.slice(0, 6).join(" · ")) + (r.left.length > 6 ? " + " + (r.left.length - 6) + " more" : "") + "</div>" : "") +
+      (s.cid ? reviewItems(r, s.cid) : review(r)) + '<p><button type="button" class="link" data-ai="xlcols">Choose the columns myself</button></p>';
+  }
   function drawSheet() {
+    if (Z.list.smart) { drawSmart(); return; }
     var s = Z.list, X = s.x, rows = X.sheets[X.si].rows, hd = rows[X.at] || [], n = rows.reduce(function (a, r) { return Math.max(a, r.length); }, 0), cols = [];
     for (var i = 0; i < n; i++) cols.push(String(hd[i] || "").replace(/\s+/g, " ").trim().slice(0, 40) || "Column " + (i < 26 ? String.fromCharCode(65 + i) : i + 1));
     var r = s.r = sheetLines(X, !!s.cid), M = X.map;
@@ -283,6 +410,8 @@
     if (M.cbm !== undefined) used.push(X.each ? "CBM is for 1 package" : "CBM is for the whole line");
     var need = M.desc === undefined && M.code === undefined || !s.cid && M.qty === undefined;
     s.body.innerHTML = '<p class="sub" data-notr>' + e(X.file) + (X.sheets.length > 1 ? " · " + e(X.sheets[X.si].name) : "") + "</p>" +
+      (s.msg ? '<div class="banner bad">' + e(s.msg) + "</div>" : "") +
+      '<p><button type="button" class="btn small" data-ai="xlsmart">✨ Read it for me</button></p>' +
       (need ? '<div class="banner warn">Choose which column is the description' + (s.cid ? "" : " and which is the quantity") + ".</div>" : "") +
       '<details class="ai-cols"' + (need || X.open ? " open" : "") + "><summary><b>Columns – change if wrong</b><small>" + e(used.join(" · ")) + '</small></summary><div class="sch-map">' +
       (X.sheets.length > 1 ? '<label>Excel sheet<select data-nosearch data-ai-x="si">' + X.sheets.map(function (h, i) { return opt(i, h.name, i === X.si); }).join("") + "</select></label>" : "") +
@@ -296,7 +425,7 @@
   }
   function pickCol(t) {
     var s = Z.list, X = s && s.x, k = t.getAttribute("data-ai-x"), v = t.value; if (!X) return;
-    X.open = true;
+    X.open = true; s.msg = "";
     if (k === "si" || k === "at") {
       if (k === "si") { X.si = Number(v); var b = findTable([X.sheets[X.si]]); X.at = b ? b.at : 0; } else X.at = Number(v);
       var c = colsAt(X.sheets[X.si].rows, X.at); X.map = c.map; X.qtys = c.qtys; autoUnits(X);
@@ -603,6 +732,8 @@
     if (!el || !app()) return;
     var a = el.getAttribute("data-ai"), row = el.closest(".wh-item");
     if (a === "use") { useList(el); return; }
+    if (a === "xlsmart") { smart(); return; }
+    if (a === "xlcols") { Z.list.smart = null; Z.list.x.open = true; drawSheet(); return; }
     if (a === "saveitems") { saveItems(el); return; }
     if (a === "reload") { load(); return; }
     if (a === "pick" || (a === "who" && el.getAttribute("data-v") === "some")) { pick(); return; }
