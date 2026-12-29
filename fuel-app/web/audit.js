@@ -314,6 +314,7 @@
       if (st === "check" || st === "approve" || (isMain() && ["submitted", "approved"].indexOf(x.status) >= 0)) {
         b.push('<button class="btn" data-au="act" data-a="return" data-v="' + e(x.id) + '">↩ Return</button><button class="btn bad" data-au="act" data-a="reject" data-v="' + e(x.id) + '">❌ Reject</button>');
       }
+      if (canFixAmt(x)) b.push('<button class="btn" data-au="fixamt" data-v="' + e(x.id) + '">✏️ Correct the amount</button>');
       if (st === "fix") b.push('<a class="btn primary" href="#/au/edit/' + e(x.id) + '">✏️ Fix and send again</a>');
       if (b.length) h += '<div class="btn-row au-btns">' + b.join("") + "</div>";
     }
@@ -539,6 +540,51 @@
           if (a === "approve") pingTo(payUids().filter(function (v) { return v !== u.uid; }), "💵 To pay and settle: " + x.no, body, id);
           else pingTo([x.byUid].filter(function (v) { return v !== u.uid; }), { approve: "✅ Approved", pay: "💵 Paid", "return": "↩ Returned", reject: "❌ Rejected" }[a] + ": " + x.no, body, id, a === "return");
         }).catch(function (er) { btn.disabled = false; m.hidden = false; m.textContent = errText(er); });
+      });
+    });
+  }
+
+  /* 8.9.231 a typing mistake in the amount of a PAID entry (10,500 instead of 10.500): only the main account, only the amount, with a reason; the old amount stays in the record of changes.
+     Salaries keep their sheet (the amount comes from basic + allowances …). A closed month has to be reopened first. */
+  function canFixAmt(x) { return !!x && isMain() && x.status === "paid" && !x.sal && x.cat !== "salary" && !lockOf(x.ym); }
+  /** "10.5" → 10.5; a comma is never guessed (10,500 could be ten and a half or ten thousand) */
+  function amtOf(t) { t = String(t || "").trim(); return /^\d+(\.\d{1,3})?$/.test(t) && Number(t) > 0 ? r3(t) : null; }
+  function fixAmt(id) {
+    var x = item(id); if (!canFixAmt(x)) return;
+    var sp = x.whSplit && x.whSplit.length > 1 ? x.whSplit : [{ name: "Correct amount (KD)", amount: x.amount }], many = sp.length > 1;
+    A.sheet('<h2 style="margin:0 0 6px">✏️ Correct the amount</h2><p class="sub">' + e(x.no + " · " + catShort(x.cat) + " · " + (x.staffName || x.payee || "")) + "</p>" +
+      '<div class="banner info">Saved now: <b>' + kd3(x.amount) + " KD</b>. Only the amount changes. It stays paid.</div>" +
+      sp.map(function (s, i) { return '<div class="field"><label for="au-fx' + i + '">' + e(many ? s.name + " (KD)" : s.name) + '</label><input id="au-fx' + i + '" data-fx type="text" inputmode="decimal" autocomplete="off" placeholder="10.500" value="' + (many ? num(s.amount).toFixed(3) : "") + '"></div>'; }).join("") +
+      '<div class="banner" id="au-fxp">Use a dot for fils, for example 10.500</div>' +
+      '<div class="field"><label for="au-fxn">Reason (required)</label><textarea id="au-fxn">Typing mistake</textarea></div><div id="au-fxm" class="banner bad" hidden></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="au-fxgo">Save the correct amount</button></div>', function (box, close) {
+      var inp = [].slice.call(box.querySelectorAll("[data-fx]")), p = box.querySelector("#au-fxp"), m = box.querySelector("#au-fxm");
+      function read() { var v = inp.map(function (i) { return amtOf(i.value); }); return v.indexOf(null) >= 0 ? null : v; }
+      function total(v) { return r3(v.reduce(function (t, n) { return t + n; }, 0)); }
+      function show() { var v = read(); m.hidden = true; p.textContent = v ? "New amount: " + kd3(total(v)) + " KD (was " + kd3(x.amount) + " KD)" : "Use a dot for fils, no comma. For example 10.500"; }
+      inp.forEach(function (i) { i.addEventListener("input", show); });
+      box.querySelector("#au-fxgo").addEventListener("click", function () {
+        var v = read(), why = box.querySelector("#au-fxn").value.trim(), btn = this, u = me();
+        function bad(t) { m.hidden = false; m.textContent = t; }
+        if (!v) return bad("Please type the amount with a dot, for example 10.500 (no comma).");
+        if (many ? sp.every(function (s, i) { return r3(s.amount) === v[i]; }) : total(v) === r3(x.amount)) return bad("This is the same amount as now.");
+        if (!why) return bad("Please write the reason.");
+        btn.disabled = true;
+        var ref = db().collection("coexp").doc(id);
+        db().runTransaction(function (tx) {
+          return tx.get(ref).then(function (s) {
+            var c = s.data() || {};
+            if (c.status !== "paid" || r3(c.amount) !== r3(x.amount) || JSON.stringify(c.whSplit || []) !== JSON.stringify(x.whSplit || [])) throw new Error("This entry was changed in the meantime. Please close this window and try again.");
+            var h = hist("corrected the amount", why), d = { amount: total(v), updatedAt: Date.now() };
+            h.ch = [{ f: "Amount", a: kd3(x.amount) + " KD", b: kd3(d.amount) + " KD" }];
+            if (many) { d.whSplit = sp.map(function (q, i) { return Object.assign({}, q, { amount: v[i] }); }); h.ch.push({ f: "Warehouse", a: whTxt(x), b: whTxt({ whSplit: d.whSplit }) }); }
+            d.history = (c.history || []).concat([h]);
+            tx.update(ref, d);
+          });
+        }).then(function () {
+          close(); A.toast("✓ Amount corrected: " + kd3(total(v)) + " KD");
+          pingTo([x.paidByUid, x.byUid].filter(function (q, i, l) { return q && q !== u.uid && l.indexOf(q) === i; }), "✏️ Amount corrected: " + x.no, kd3(x.amount) + " KD → " + kd3(total(v)) + " KD · " + why, id);
+        }).catch(function (er) { btn.disabled = false; bad(errText(er)); });
       });
     });
   }
@@ -826,6 +872,7 @@
     else if (a === "wh") { U.wh = v; A.refresh(); }
     else if (a === "rep") { U.rep = v; A.refresh(); }
     else if (a === "act") actSheet(el.getAttribute("data-a"), v);
+    else if (a === "fixamt") fixAmt(v);
     else if (a === "accadd" && isMain()) accAdd();
     else if (a === "accpay" && isMain()) { var on = payUids().indexOf(v) >= 0, nm = (U.cfg && U.cfg.names && U.cfg.names[v]) || userName(v); cfgSet({ pay: on ? FV().arrayRemove(v) : FV().arrayUnion(v) }, (on ? "removed pay / settle from " : "pays and settles: ") + nm); }
     else if (a === "accdel" && isMain()) cfgSet({ uids: FV().arrayRemove(v), pay: FV().arrayRemove(v) }, "removed " + ((U.cfg && U.cfg.names && U.cfg.names[v]) || userName(v)));
