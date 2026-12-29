@@ -767,6 +767,8 @@
               x.sku = skus[0];
             }
           }
+          // 8.9.224 the usual carton size the form fills in by itself is not measured: the goods in stock say their real size / CBM
+          if (c.length && usualSize(x) && c.some(function (b) { return b.qty > 0 && b.cbm > 0; })) { x.l = x.w = x.h = ""; x.cbm = 0; delete x.cbmIn; x.byStk = true; }
           var locs1 = c.length && c.every(function (b) { return b.loc === c[0].loc; });
           if (c.length && locs1) {
             x.stk = c[0].ik; x.loc = c[0].loc; if (c[0].exp) x.exp = c[0].exp;
@@ -774,13 +776,14 @@
             if (Number(x.cbmEa) > 0 && c[0].cbm > 0) { x.cbmEa = ""; x.cbm = 0; delete x.cbmIn; } // 8.9.157 the goods in stock decide, not the item list
             if (!(x.cbm > 0) && c[0].l) { x.l = c[0].l; x.w = c[0].w; x.h = c[0].h; calc(x); } // sizes from the goods in stock, so the CBM is right
             else if (!(x.cbm > 0) && c[0].qty > 0 && c[0].cbm > 0) { x.cbmEa = c[0].cbm / c[0].qty; calc(x); }
-          } else if (c.some(stkEa)) { // 8.9.160 on several shelves: the CBM of the batches it comes off (same order as the stock does)
+          } else if (x.byStk || c.some(stkEa)) { // 8.9.160 on several shelves: the CBM of the batches it comes off (same order as the stock does)
             var u0 = EZInv.units(x), rem = u0, cb = 0;
             c.forEach(function (b) { var t = Math.min(rem, b.qty); cb += b.cbm * t / b.qty; rem -= t; });
             if (rem > 1e-9) cb += c[c.length - 1].cbm / c[c.length - 1].qty * rem;
             if (u0 > 0 && cb > 0) { x.cbmStk = cb / u0; calc(x); }
           }
         }
+        delete x.byStk;
         if (x.stk) { var k = x.stk + "|" + EZInv.locOf(x.loc); need[k] = (need[k] || 0) + EZInv.units(x); }
         return x;
       });
@@ -1193,6 +1196,11 @@
       var noExp = items.map(function (it, i) { return skuFefo(it) && !(window.EZInv && EZInv.expOk(it.exp)) ? "line " + (i + 1) + " (" + (it.desc || it.sku) + ")" : ""; }).filter(Boolean);
       if (noExp.length) { msg.hidden = false; msg.textContent = "Please type the 📅 expiry date for " + noExp.join(", ") + " – this item is kept by expiry date (FEFO)."; return; }
     }
+    // 8.9.224 a code nobody knows would not find the goods in stock
+    if (f.getAttribute("data-type") === "out" && itemsOn()) {
+      var noCode = items.map(function (it, i) { return it.code && !it.sku && !it.stk ? "line " + (i + 1) + " (" + it.code + ")" : ""; }).filter(Boolean);
+      if (noCode.length) { msg.hidden = false; msg.textContent = "This item code is not on the customer's item list: " + noCode.join(", ") + ". Correct it, or clear the code box, or use 📦 Pick from stock."; msg.scrollIntoView({ block: "center" }); return; }
+    }
     msg.hidden = true;
     // 8.9.217 item codes: checked against the customer's list as it is now; new goods get a code
     if (f.getAttribute("data-type") === "in" && codeOn() && !f.getAttribute("data-codeok")) {
@@ -1368,7 +1376,7 @@
     var anyLP = items.some(function (it) { return it.loc || it.pid; }), anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
     var anyPer = items.some(function (it) { return Number(it.per) > 1; }), anyLoose = items.some(function (it) { return Number(it.loose) > 0; });
     // 8.9.218: item code, MFD and expiry in their own columns, only when the goods have them (same as the PDF)
-    var info = A.P.goodsInfo(m, itemsOn()), anyC = info.some(function (x) { return x.code; }), anyM = info.some(function (x) { return x.mfd; }), anyE = info.some(function (x) { return x.exp; });
+    var info = A.P.goodsInfo(m, itemsOn()), anyC = itemsOn() || info.some(function (x) { return x.code; }), anyM = info.some(function (x) { return x.mfd; }), anyE = info.some(function (x) { return x.exp; });
     var tot = 0;
     var rows = items.map(function (it, i) {
       var per = Number(it.per) > 1 ? Number(it.per) : 0, tq = per ? pcsOf(it) : (Number(it.qty) || 0); tot += tq;
@@ -1731,7 +1739,7 @@
 
   /** 8.9.211 op = what this copy shows (EZInv.repOpts; none = everything, as before). Only the PDF, the saved note never changes; damage is always shown */
   function pdfOf(m, op) {
-    if (op) m = Object.assign({}, m, { noCbm: op.vol !== "cbm" && op.vol !== "both", showSqm: op.vol === "sqm" || op.vol === "both", photoIds: op.photos ? m.photoIds : [],
+    if (op) m = Object.assign({}, m, { noCbm: op.vol !== "cbm" && op.vol !== "both", showSqm: op.vol === "sqm" || op.vol === "both", noCode: !op.codes.sku, photoIds: op.photos ? m.photoIds : [],
       items: (m.items || []).map(function (it) { return Object.assign({}, it, op.codes.sku ? {} : { sku: "" }, op.codes.pid ? {} : { pid: "" }, op.loc ? {} : { loc: "" }, op.photos ? {} : { photoIds: [] }); }) });
     // damage photos first (with the line they prove), then the note's other photos
     var list = [];
@@ -2070,7 +2078,10 @@
   function codeOn() { return itemsOn() || autoList(); }
   function cleanCode(c) { return String(c || "").trim().toUpperCase().replace(/[|~]/g, "").replace(/\s+/g, "-"); }
   function codeBox(it) {
-    if (W.formType === "out" || it.stk || !codeOn() || (it.sku && !itemsOn())) return "";
+    // 8.9.224 (owner): Goods OUT has the same box – typed code picks the item; goods from stock show their own code (it can't be changed)
+    if (it.stk) return W.formType === "out" && itemsOn() ? '<label class="wh-code-l">🔢 Item code<input readonly aria-label="Item code" value="' + e(it.sku || "") + '" placeholder="These goods have no code"></label>' : "";
+    if (W.formType === "out") return itemsOn() ? '<label class="wh-code-l">🔢 Item code<input data-k="code" maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="Type it (if the goods have one)" value="' + e(it.sku || it.code || "") + '"><small data-codeh></small></label>' : "";
+    if (!codeOn() || (it.sku && !itemsOn())) return "";
     return '<label class="wh-code-l">🔢 Item code<input data-k="code" maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="' + (autoList() ? "Type it – empty = our next number" : "Type it (if the goods have one)") + '" value="' + e(it.sku || it.code || "") + '"><small data-codeh></small></label>';
   }
   function autoListBox() {
@@ -2092,6 +2103,7 @@
   function codeHint(row) {
     var c = row.querySelector('[data-k="code"]'), h = row.querySelector("[data-codeh]"); if (!c || !h) return;
     var v = cleanCode(c.value), x = v && itemsOn() ? itemByCode(W.formCust, v) : null;
+    if (W.formType === "out") { h.textContent = !v || !W.formCust || !W.itemsUp ? "" : x ? "✓ On the item list" : "Not on the item list – use 📦 Pick from stock"; return; }
     h.textContent = !v || !itemsOn() || !W.formCust ? "" : x ? (itemCbm(x) > 0 ? "✓ On the item list" : autoList() ? "✓ On the item list – no size yet, type it here once" : "✓ On the item list – no size yet") : autoList() ? "＋ New – goes to the item list when you save" : "Not on the item list";
   }
   /** the CODE box and the item picker always say the same item */

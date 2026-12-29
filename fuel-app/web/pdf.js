@@ -965,9 +965,9 @@
       return { code: code, desc: desc, mfd: iso.test(it.mfg || "") && it.mfg !== m.date && it.mfg !== made ? it.mfg : "", exp: iso.test(it.exp || "") ? it.exp : "" };
     });
   }
-  function goodsTable(doc, y, items, linePhotos, t, noteDate, noCbm, sqm, info) {
+  function goodsTable(doc, y, items, linePhotos, t, noteDate, noCbm, sqm, info, codesOn) {
     linePhotos = linePhotos || {};
-    var anyCode = info.some(function (x) { return x.code; }), anyMfd = info.some(function (x) { return x.mfd; }), anyExp = info.some(function (x) { return x.exp; });
+    var anyCode = codesOn || info.some(function (x) { return x.code; }), anyMfd = info.some(function (x) { return x.mfd; }), anyExp = info.some(function (x) { return x.exp; });
     var anyPh = items.some(function (it, i) { return (linePhotos[i] || []).length; });
     var anyLoc = items.some(function (it) { return it.loc; }), anyPid = items.some(function (it) { return it.pid; });
     var anyPer = items.some(function (it) { return Number(it.per) > 1; }), anyDmg = items.some(function (it) { return it.dmg; });
@@ -1197,7 +1197,8 @@
     var items = m.items || [], t = m.totals || {};
     var letter = 67; // "C"
     // 8.7.29: item codes only while the item list is on for this person
-    y = goodsTable(doc, y, items, linePhotos, t, m.date, m.noCbm, m.showSqm, goodsInfo(m, !!(window.EZWh && EZWh.itemsOn && EZWh.itemsOn())));
+    var codesOn = !m.noCode && !!(window.EZWh && EZWh.itemsOn && EZWh.itemsOn()); // 8.9.224 (owner): always its own column
+    y = goodsTable(doc, y, items, linePhotos, t, m.date, m.noCbm, m.showSqm, goodsInfo(m, codesOn), codesOn);
     var dmgs = items.filter(function (it) { return it.dmg; });
     if (dmgs.length) {
       if (y + 30 > 280) { doc.addPage(); y = 16; } else { y += 8; }
