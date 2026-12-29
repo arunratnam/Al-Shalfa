@@ -148,7 +148,7 @@
           parts(it, q).forEach(function (p) {
             var b = bucket(m, it, wh, ik, p.loc), pc = c * p.q / q;
             b.qty += p.q; b.cbm += pc; b.inQ += p.q; b.inC += pc;
-            if (Number(it.cbmAdd)) b.shared = true; // 8.9.160 came in with a share of the note's total CBM
+            if (Number(it.cbmAdd) || Number(it.cbmFix)) b.shared = true; // 8.9.160 came in with a share of the note's total CBM, 8.9.229 or a CBM changed by hand: the same CBM goes out
             var d0 = expOk(it.rcv) ? it.rcv : m.date; // 8.7.34 the line's received date
             if (!b.first || d0 < b.first) b.first = d0;
             if (expOk(it.mfg) && (!b.mfg || it.mfg < b.mfg)) b.mfg = it.mfg; // 8.9.28 MFG date (information only)

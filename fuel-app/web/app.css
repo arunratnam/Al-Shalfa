@@ -3794,6 +3794,9 @@ button.cd-cs{font:inherit;cursor:pointer;width:100%}button.cd-cc{font:inherit;cu
 /* 8.9.150 total CBM for all lines, shared equally */
 .wh-cbmtot input { font-size: 18px; font-weight: 700; }
 .wh-share { font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
+/* 8.9.229 CBM of a Goods IN line changed by hand */
+.wh-fix.far { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 8px 10px; margin: 4px 0 8px; }
+.wh-fix button { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 700; text-decoration: underline; padding: 8px 4px; cursor: pointer; }
 .wh-share b { color: var(--in-fg); background: var(--in-chip); padding: 2px 8px; border-radius: 999px; }
 
 /* 8.9.153 AI on Goods IN */

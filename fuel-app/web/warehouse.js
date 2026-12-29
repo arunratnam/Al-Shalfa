@@ -42,6 +42,7 @@
   function calc(it) {
     var q = (Number(it.qty) || 0) + (Number(it.per) > 1 && Number(it.loose) > 0 ? Number(it.loose) / Number(it.per) : 0), l = Number(it.l) || 0, w = Number(it.w) || 0, h = Number(it.h) || 0;
     if (Number(it.cbmStk) > 0) it.cbm = r3(Number(it.cbmStk) * q); // 8.9.160 goods out of a shipment with a shared total CBM: the CBM they came in with
+    else if (Number(it.cbmFix) > 0) it.cbm = r3(Number(it.cbmFix)); // 8.9.229 adjusted by hand, the sizes stay as they are
     else if (l * w * h > 0) it.cbm = r3(l * w * h / 1e6 * q);
     else if (Number(it.cbmEa) > 0) it.cbm = r3(Number(it.cbmEa) * q);
     else if ("cbmIn" in it) it.cbm = Math.round((Number(it.cbmIn) || 0) * 1000) / 1000; // typed straight in (no sizes)
@@ -326,9 +327,11 @@
       '<label>L cm<input data-k="l" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.l || "") + '"' + (Number(it.cbmStk) > 0 ? " readonly" : "") + "></label>" +
       '<label>W cm<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.w || "") + '"' + (Number(it.cbmStk) > 0 ? " readonly" : "") + "></label>" +
       '<label>H cm<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="' + e(it.h || "") + '"' + (Number(it.cbmStk) > 0 ? " readonly" : "") + "></label>" +
-      '<label>CBM<input data-k="cbmIn" type="number" inputmode="decimal" min="0" step="any" placeholder="or type" title="Worked out from L × W × H, or type the CBM when there are no sizes" value="' + (it.cbm > 0 ? n3(it.cbm) : "") + '"' + ((Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0 || Number(it.cbmStk) > 0) ? " readonly" : "") + "></label>" +
+      '<label>CBM<input data-k="cbmIn" type="number" inputmode="decimal" min="0" step="any" placeholder="or type" title="Worked out from L × W × H – you can change it, the sizes stay" value="' + (it.cbm > 0 ? n3(it.cbm) : "") + '"' + (W.formType === "out" && (Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0 || Number(it.cbmStk) > 0) ? " readonly" : "") + "></label>" +
       (Number(it.cbmEa) > 0 ? '<input type="hidden" data-k="cbmEa" value="' + e(it.cbmEa) + '">' : "") +
+      (Number(it.cbmFix) > 0 ? '<input type="hidden" data-k="cbmFix" value="' + e(it.cbmFix) + '">' : "") +
       (Number(it.cbmStk) > 0 ? '<input type="hidden" data-k="cbmStk" value="' + e(it.cbmStk) + '">' : "") + "</div>" +
+      (W.formType !== "out" ? '<div class="wh-share wh-fix" data-fix hidden></div>' : "") +
       (Number(it.cbmStk) > 0 ? '<div class="wh-share">📦 Same CBM as received (with the shared total)</div>' : "") +
       (W.formType !== "out" ? '<div class="wh-share" data-share hidden></div>' : "") +
       (W.formType !== "out" ? '<div class="wh-per"' + (it.pkg === "pq" || Number(it.per) > 1 ? "" : " hidden") + '><label>Qty inside each pcs<input data-k="per" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 5" value="' + e(it.per || "") + '"></label><div class="wh-pcs-tot" data-pcs>' + pcsLine(it) + "</div></div>"
@@ -1055,7 +1058,7 @@
         var b = stock.filter(function (x) { return x.ik === t.ik && x.loc === t.loc; })[0];
         var inStock = !!b, outEa = "";
         if (!b) { var li = t.item || {}; b = { desc: li.desc || "", pkg: li.pkg || "", loc: t.loc, ik: t.ik, qty: 0, cbm: 0, per: Number(li.per) || 0, l: li.l || "", w: li.w || "", h: li.h || "", custName: t.custName };
-          if (Number(li.cbmAdd) && li.cbm > 0 && EZInv.units(li) > 0) outEa = Math.round(li.cbm / EZInv.units(li) * 1e9) / 1e9; }
+          if ((Number(li.cbmAdd) || Number(li.cbmFix)) && li.cbm > 0 && EZInv.units(li) > 0) outEa = Math.round(li.cbm / EZInv.units(li) * 1e9) / 1e9; }
         var row = null, have = 0;
         f.querySelectorAll("#wh-items .wh-item").forEach(function (r) {
           var st = r.querySelector('[data-k="stk"]');
@@ -1099,7 +1102,7 @@
       var it = {};
       row.querySelectorAll("[data-k]").forEach(function (i) { it[i.getAttribute("data-k")] = i.type === "checkbox" ? i.checked : i.value.trim(); });
       if (it.pkg === "pcs") { delete it.per; delete it.loose; }
-      ["qty", "l", "w", "h", "dmgQty", "per", "loose", "cbmIn", "cbmEa", "cbmStk"].forEach(function (k) { if (k in it) it[k] = it[k] === "" ? "" : Number(it[k]); });
+      ["qty", "l", "w", "h", "dmgQty", "per", "loose", "cbmIn", "cbmEa", "cbmStk", "cbmFix"].forEach(function (k) { if (k in it) it[k] = it[k] === "" ? "" : Number(it[k]); });
       it.key = row.getAttribute("data-key");
       if (row.hasAttribute("data-usz")) it.auto = true; // 8.9.225 the carton size was filled in by the form, nobody typed it
       calc(it); keepCbm(it);
@@ -1116,6 +1119,7 @@
     if (!s) return;
     var was = Math.round((n(s.cbm) - n(s.cbmAdd)) * 1000) / 1000;
     if (!(was > 0) || ["qty", "loose", "per", "l", "w", "h"].some(function (k) { return n(s[k]) !== n(it[k]); }) || s.pkg !== it.pkg) return;
+    if (n(s.cbmFix) !== n(it.cbmFix)) return; // 8.9.229 the CBM was changed by hand now
     if ((s.stk || "") !== (it.stk || "") || (s.sku || "") !== (it.sku || "") || nm0(s.desc) !== nm0(it.desc)) return;
     if (!(n(it.l) * n(it.w) * n(it.h) > 0 || n(it.cbmStk) > 0 || n(it.cbmEa) > 0) && Math.abs(n(it.cbm) - was) > 0.0006) return; // another CBM was typed
     it.cbm = was; it.kept = s;
@@ -1138,12 +1142,46 @@
     W.cbmShare = { tot: tot, base: base, diff: diff, each: each, n: n, bad: bad };
   }
 
+  /** 8.9.229 (owner: "the dimension has to stay, only a minor change on the CBM"): Goods IN – the worked-out CBM can be changed by hand.
+   *  The typed value is kept on the line as cbmFix (CBM of the whole line); emptied or the same as worked out = no adjustment. */
+  function autoCbm(it) { return calc(Object.assign({}, it, { cbmFix: "", cbmStk: "" })).cbm; }
+  function setFix(row, v) {
+    var h = row.querySelector('[data-k="cbmFix"]');
+    if (!(Number(v) > 0)) { if (h) h.remove(); return; }
+    if (!h) { h = document.createElement("input"); h.type = "hidden"; h.setAttribute("data-k", "cbmFix"); row.querySelector(".wh-item-grid").appendChild(h); }
+    h.value = r3(Number(v));
+  }
+  function fixTyped(row, k, ci) {
+    if (W.formType === "out") return;
+    var q = function (x) { var i = row.querySelector('[data-k="' + x + '"]'); return i ? i.value : ""; };
+    if (k !== "cbmIn") { if (q("cbmFix")) { setFix(row, ""); row.setAttribute("data-fixoff", "1"); } return; } // other quantity / size: worked out again
+    row.removeAttribute("data-fixoff");
+    var it = { qty: q("qty"), l: q("l"), w: q("w"), h: q("h"), cbmEa: q("cbmEa") };
+    if (!(Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0)) { setFix(row, ""); return; } // no sizes: typed straight in, as before
+    var s = (W.savedLines || {})[row.getAttribute("data-key")], v = r3(Number(ci.value) || 0);
+    setFix(row, v === autoCbm(it) && !s ? "" : v);
+  }
+  function fixNote(row, it) {
+    var b = row.querySelector("[data-fix]"), a, d;
+    if (!b) return;
+    if (Number(it.cbmFix) > 0) {
+      a = autoCbm(it); d = r3(it.cbmBase - a);
+      b.hidden = d === 0;
+      b.className = "wh-share wh-fix" + (a > 0 && Math.abs(d) > a * 0.2 ? " far" : "");
+      b.innerHTML = "✏️ CBM changed by hand: <b>" + n3(it.cbmBase) + "</b> · sizes give " + n3(a) + " (" + (d > 0 ? "+" : "−") + n3(Math.abs(d)) + ")" + (a > 0 && Math.abs(d) > a * 0.2 ? " – big difference, please check" : "") +
+        ' <button type="button" class="linkbtn" data-wa="fix-off">↺ Use ' + n3(a) + "</button>";
+    } else if (row.hasAttribute("data-fixoff")) {
+      b.hidden = false; b.className = "wh-share wh-fix far"; b.textContent = "Quantity or size changed – the CBM was worked out again. Type your CBM again if needed.";
+    } else b.hidden = true;
+  }
+
   function updateTotals() {
     if (W.live) saveSoon();
     var items = readItems(), t = totals(items), box = document.getElementById("wh-total");
     document.querySelectorAll("#wh-items .wh-item").forEach(function (row, i) {
       var it = items[i], ci = row.querySelector('[data-k="cbmIn"]'), auto = Number(it.l) * Number(it.w) * Number(it.h) > 0 || Number(it.cbmEa) > 0 || Number(it.cbmStk) > 0;
-      if (ci) { ci.readOnly = auto; if (auto && document.activeElement !== ci) ci.value = it.cbmBase > 0 ? n3(it.cbmBase) : ""; }
+      if (ci) { ci.readOnly = auto && W.formType === "out"; if (auto && document.activeElement !== ci) ci.value = it.cbmBase > 0 ? n3(it.cbmBase) : ""; }
+      fixNote(row, it);
       var sh = row.querySelector("[data-share]");
       if (sh) { sh.hidden = !it.cbmAdd; if (it.cbmAdd) sh.innerHTML = (it.cbmAdd > 0 ? "+ " : "− ") + n3(Math.abs(it.cbmAdd)) + " CBM shared from the total → line CBM <b>" + n3(it.cbm) + "</b>"; }
       var pt = row.querySelector("[data-pcs]"); if (pt) pt.innerHTML = pcsLine(it);
@@ -1277,6 +1315,7 @@
         if (isInF && it.put && !shelf) { try { o.put = JSON.parse(it.put); } catch (er) {} }
         if (isInF && sk && Number(it.cbmEa) > 0 && !(it.l * it.w * it.h > 0)) o.cbmEa = Number(it.cbmEa); // 8.9.157 CBM each from the item list, so the CBM follows the qty when edited
         if (!isInF && Number(it.cbmStk) > 0) o.cbmStk = Number(it.cbmStk); // 8.9.160 CBM each as received (shared total)
+        if (isInF && Number(it.cbmFix) > 0) o.cbmFix = Number(it.cbmFix); // 8.9.229 the line's CBM changed by hand
         if (isInF && it.cbmAdd) o.cbmAdd = it.cbmAdd; // 8.9.150 share of the note's total CBM (already inside cbm)
         if (Number(it.per) > 1) o.per = Number(it.per);
         if (Number(it.per) > 1 && Number(it.loose) > 0) o.loose = Number(it.loose);
@@ -2246,7 +2285,7 @@
     lines.forEach(function (it) {
       if (!it.sku) return;
       var c = String(it.sku).toUpperCase(), x = by[c], sz = sizeCbm(it) > 0;
-      var ea = sz ? sizeCbm(it) : it.qty > 0 ? Math.max(0, (Number(it.cbm) || 0) - (Number(it.cbmAdd) || 0)) / it.qty : 0;
+      var ea = sz ? sizeCbm(it) : Number(it.cbmFix) > 0 && Number(it.cbmEa) > 0 ? Number(it.cbmEa) : it.qty > 0 ? Math.max(0, (Number(it.cbm) || 0) - (Number(it.cbmAdd) || 0)) / it.qty : 0;
       ea = Math.round(ea * 1e6) / 1e6;
       if (!x) {
         x = by[c] = { isNew: true, customerId: cid, code: c, name: it.desc, pkg: it.pkg, per: Number(it.per) > 1 ? Math.round(Number(it.per)) : 0, l: 0, w: 0, h: 0, cbm: 0, barcode: "", note: "", rcv: "", exp: "", fefo: false, active: true, src: no };
@@ -2321,6 +2360,7 @@
       row.removeAttribute("data-usz");
       if (!own) ["l", "w", "h"].forEach(function (k) { if (q(k)) q(k).value = Number(x[k]) > 0 ? x[k] : ""; });
       if (q("cbmStk")) q("cbmStk").remove();
+      if (!own) setFix(row, "");
       setEa(row, own ? "" : itemEa(x));
       if (q("code")) { q("code").value = x.code; codeHint(row); }
       var per = q("per"), pb = row.querySelector(".wh-per");
@@ -2824,6 +2864,8 @@
       box.insertAdjacentHTML("beforeend", itemRow({ pkg: lastPkg }));
       box.lastElementChild.querySelector('[data-k="desc"]').focus();
       updateTotals();
+    } else if (a === "fix-off") {
+      var fr = el.closest(".wh-item"); setFix(fr, (W.savedLines || {})[fr.getAttribute("data-key")] ? autoCbm(readItems().filter(function (x) { return x.key === fr.getAttribute("data-key"); })[0]) : ""); W.dirty = true; fr.querySelector('[data-k="cbmIn"]').value = ""; updateTotals();
     } else if (a === "item-del") {
       var rowsAll = document.querySelectorAll("#wh-items .wh-item");
       if (rowsAll.length > 1) el.closest(".wh-item").remove();
@@ -2933,6 +2975,7 @@
   document.addEventListener("input", function (ev) {
     var t = ev.target;
     if (t.closest && t.closest("#wh-items") && /^(l|w|h|cbmIn)$/.test(t.getAttribute("data-k") || "")) t.closest(".wh-item").removeAttribute("data-usz");
+    if (t.closest && t.closest("#wh-items") && /^(qty|l|w|h|cbmIn)$/.test(t.getAttribute("data-k") || "")) fixTyped(t.closest(".wh-item"), t.getAttribute("data-k"), t);
     if (t.closest && (t.closest("#wh-items") || t.id === "wh-cbmtot")) updateTotals();
     else if (t.getAttribute && t.getAttribute("data-wf") === "q") {
       W.f.q = t.value;
