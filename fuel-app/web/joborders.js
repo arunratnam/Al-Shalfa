@@ -217,6 +217,7 @@
   function ensure() {
     if (!can() || (J.un && J.un.length)) return;
     J.un = [db().collection("jobs").onSnapshot(function (s) { J.jobs = s.docs.map(function (d) { var j = d.data(); j.id = d.id; return j; }); A.refresh(); }, function () { J.jobs = J.jobs || []; }),
+      db().collection("settings").doc("jobcfg").onSnapshot(function (d) { J.cfg = d.exists ? d.data() : {}; A.refresh(); }, function () { }),
       A.S.watchCustomers(function (l) { J.custs = l; A.refresh(); })];
   }
   /** notes whose goods are still (partly) in store */
@@ -232,7 +233,7 @@
       .filter(function (j) { return !q || low([j.jobNo, j.company, (cust(j.customerId) || {}).name, jobText(j)].join(" ")).indexOf(q) >= 0; })
       .sort(function (a, b) { return num(b.createdAt || b.updatedAt) - num(a.createdAt || a.updatedAt); });
     var h = back("#/more", "More") + '<div class="page-head"><h1>📑 Job orders</h1><p class="sub">Open the job order once. Then on Goods IN and Goods OUT the warehouse only chooses it. Prices are never shown here.</p></div>' +
-      '<div class="btn-row jo-top"><button class="btn primary" data-jo="new">+ Open job order</button><a class="btn" href="#/jo/old">Goods without job order' + (ms.length ? ' <b class="jo-n">' + ms.length + "</b>" : "") + "</a></div>";
+      '<div class="btn-row jo-top"><button class="btn primary" data-jo="new">+ Open job order</button><a class="btn" href="#/jo/old">Goods without job order' + (ms.length ? ' <b class="jo-n">' + ms.length + "</b>" : "") + "</a>" + (A.canPeople() ? '<button class="btn" data-jo="man">🔢 Who can type the number</button>' : "") + "</div>";
     h += '<input type="search" id="jo-f" class="jo-s" placeholder="Search job order or customer" value="' + e(J.f) + '"><div class="chips"><button class="chip' + (J.done ? "" : " on") + '" data-jo="tab" data-v="0">Open</button><button class="chip' + (J.done ? " on" : "") + '" data-jo="tab" data-v="1">Finished</button></div>';
     if (!J.jobs) return h + '<div class="card"><p class="sub">Loading…</p></div>';
     if (!l.length) return h + '<div class="card empty"><b>' + (J.f ? "Nothing found" : J.done ? "No finished job orders" : "No open job orders") + "</b></div>";
@@ -261,9 +262,28 @@
     return noPlus(p, n);
   }
   function firstNo(wh, goods) { var t = whName(wh); return (isArd(wh) ? "ARD-" + (goods === "frozen" ? "FRZ" : "DRY") : /yard/i.test(wh + t) ? "YRD" : t.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase() || "JO") + "-001"; }
+  // 8.9.227 (owner: "I can set it manual also – only me and Hari, in Ardiya Safdar"): the number is typed only by the owners and the people chosen
+  // for that warehouse: settings/jobcfg {man {whId: [uid]}, names {uid: name}}; everybody else takes the number the app counts
+  function manOf(wh) { return ((J.cfg && J.cfg.man) || {})[wh] || []; }
+  function mayType(wh) { return A.canPeople() || (!!wh && manOf(wh).indexOf(me().uid) >= 0); }
+  function typers(wh) { var n = (J.cfg && J.cfg.names) || {}; return ["EZ Management"].concat(manOf(wh).map(function (u) { return n[u] || ""; }).filter(Boolean)).join(" or "); }
+  function manSheet() {
+    var us = (A.st.users || []).filter(function (u) { return u.jobop === true && !u.pending && u.active !== false; }).sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
+    A.sheet('<h2>🔢 Who can type the number?</h2><p class="sub">The app counts the numbers. EZ Management can always type or change one. Tick who else may do it, for each warehouse.</p><div class="stack">' + (us.length ? whs().map(function (w) {
+      return '<div class="field"><label>' + e(w.name) + '</label><div class="ai-ppl">' + us.map(function (u) { return '<label><input type="checkbox" data-w="' + e(w.id) + '" value="' + e(u.uid) + '"' + (manOf(w.id).indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><small>" + e(A.roleOf(u)) + "</small></span></label>"; }).join("") + "</div></div>"; }).join("") : "") +
+      '<p class="sub">Name not here? Tick “📑 Opens job orders” for that person on the People page first.</p><div class="error-text" id="jm-msg" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="jm-save"' + (us.length ? "" : " disabled") + ">Save</button></div></div>", function (el, close) {
+      el.querySelector("#jm-save").onclick = function () {
+        var b = this, man = {}, names = {}; b.disabled = true;
+        whs().forEach(function (w) { man[w.id] = []; });
+        [].forEach.call(el.querySelectorAll("input:checked"), function (i) { var u = us.filter(function (x) { return x.uid === i.value; })[0]; man[i.getAttribute("data-w")].push(i.value); names[i.value] = u.name || ""; });
+        db().collection("settings").doc("jobcfg").set({ man: man, names: names, at: Date.now(), by: me().name || "", byUid: me().uid }).then(function () { close(); A.toast("Saved"); })
+          .catch(function (x) { b.disabled = false; var m = el.querySelector("#jm-msg"); m.hidden = false; m.textContent = errText(x); });
+      };
+    });
+  }
   /** open / change one job order */
   function jobSheet(id, cid, after) {
-    var j = id ? jobById(id) || {} : { customerId: cid || "", per: "month", bill: [{ k: "cbm" }] }, own = !id || j.source === "joborder";
+    var j = id ? jobById(id) || {} : { customerId: cid || "", per: "month", bill: [{ k: "cbm" }] }, own = !id || j.source === "joborder", typ = mayType(j.noWh || j.warehouse);
     var row = function (b) { b = b || {}; return '<div class="jo-row"><select class="jb-k" data-nosearch aria-label="Charged by">' + opt(KINDS, b.k || "cbm") + '</select><input class="jb-q" type="number" step="0.01" min="0" inputmode="decimal" placeholder="How many" aria-label="How many" value="' + (num(b.q) || "") + '"><button type="button" class="btn small jb-x" aria-label="Remove">×</button><label class="jb-tl">Left on (optional)<input class="jb-t" type="date" value="' + e(b.to || "") + '"></label></div>'; };
     var cl = custs().filter(function (c) { return c.active !== false || c.id === j.customerId; }).slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
     var mc = j.customerId || (cl.filter(function (c) { return j.company && low(c.name) === low(j.company); })[0] || {}).id || "";
@@ -271,7 +291,7 @@
       '<div class="field"><label>Warehouse</label><select id="jo-wh" data-nosearch><option value="">' + (id ? "Any" : "Choose…") + "</option>" + opt(whs().map(function (w) { return [w.id, w.name]; }), j.warehouse || "") + "</select></div>" +
       '<div class="field" id="jo-gf" hidden><label>Kind of goods</label><div class="chips" id="jo-g"></div></div>' +
       '<div class="field"><label>Customer</label><select id="jo-c"' + (id && mc ? " disabled" : "") + '><option value="">Choose…</option>' + cl.map(function (c) { return '<option value="' + e(c.id) + '"' + (c.id === mc ? " selected" : "") + ">" + e(c.name) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field"><label>Job order number</label><input id="jo-no" maxlength="60" autocapitalize="characters" value="' + e(j.jobNo || "") + '"' + (own ? "" : " disabled") + ' placeholder="' + (id ? "As on your paper" : "Choose the warehouse first") + '"><span class="sub jo-h" id="jo-noh"></span></div>' +
+      '<div class="field"><label>Job order number</label><input id="jo-no" maxlength="60" autocapitalize="characters" value="' + e(j.jobNo || "") + '"' + (own && (!id || typ) ? "" : " disabled") + ' placeholder="' + (id ? "As on your paper" : "Choose the warehouse first") + '"><span class="sub jo-h" id="jo-noh">' + (id && own && !typ ? "Only " + e(typers(j.noWh || j.warehouse)) + " can change the number." : "") + '</span></div>' +
       '<div class="field"><label>Service</label><div class="chips" id="jo-svc">' + ["2pl", "3pl"].map(function (s) { return '<button type="button" class="chip' + (j.svc === s ? " on" : "") + '" data-s="' + s + '">' + SVC[s] + "</button>"; }).join("") + "</div></div>" +
       '<div class="field"><label>Charged by</label><div id="jo-rows">' + (isSet(j) ? j.bill : [{ k: "cbm" }]).map(row).join("") + '</div><button type="button" class="btn small" id="jo-add">+ Add another</button></div>' +
       '<div class="field"><label>For each</label><select id="jo-per" data-nosearch>' + opt([["month", "Month"], ["week", "Week"], ["day", "Day"]], j.per || "month") + "</select></div>" +
@@ -295,9 +315,11 @@
       var goods = j.goods || "", auto = !id, used = [];
       var hint = function () {
         if (id) return;
-        var wh = g("#jo-wh").value, no = g("#jo-no").value.trim(), ok = wh && goods, nx = ok ? nextNo(wh, goods, used) : "", p = noParts(no), nm = ok ? whName(wh) + (isArd(wh) ? " · " + GOODS[goods] : "") : "";
+        var may = mayType(g("#jo-wh").value), wh = g("#jo-wh").value, no = g("#jo-no").value.trim(), ok = wh && goods, nx = ok ? nextNo(wh, goods, used) : "", p = noParts(no), nm = ok ? whName(wh) + (isArd(wh) ? " · " + GOODS[goods] : "") : "";
         g("#jo-no").placeholder = ok ? "e.g. " + firstNo(wh, goods) : isArd(wh) ? "Choose dry or frozen first" : "Choose the warehouse first";
-        g("#jo-noh").textContent = !ok ? "" : nx ? (low(no) === low(nx) ? "Counted by the app: next number of " + nm : "Next number of " + nm + " is " + nx) :
+        g("#jo-no").readOnly = !may;
+        if (!may && ok) g("#jo-no").placeholder = "";
+        g("#jo-noh").textContent = !ok ? "" : !may ? (nx ? "Counted by the app: next number of " + nm + ". Only " + typers(wh) + " can type another one." : "The first number of " + nm + " is typed by " + typers(wh) + ". After that the app counts.") : nx ? (low(no) === low(nx) ? "Counted by the app: next number of " + nm : "Next number of " + nm + " is " + nx) :
           "First job order of " + nm + ": type the number. " + (p ? "The next one will be " + noPlus(p, p.n + 1) + "." : "End it with a number (like 001), then the app counts the next ones.");
       };
       var place = function () {
@@ -305,6 +327,7 @@
         if (ard) { if (goods === "general") goods = ""; } else goods = wh ? "general" : "";
         g("#jo-gf").hidden = !wh;
         g("#jo-g").innerHTML = (ard ? ["food", "frozen"] : ["general"]).map(function (k) { return '<button type="button" class="chip' + (goods === k ? " on" : "") + '" data-g="' + k + '">' + GOODS[k] + "</button>"; }).join("");
+        if (!id && !mayType(wh)) auto = true;
         if (auto) g("#jo-no").value = wh && goods ? nextNo(wh, goods, used) : "";
         hint();
       };
@@ -319,7 +342,7 @@
         if (!id && !wh) return bad("Choose the warehouse.");
         if (wh && isArd(wh) && !goods && (!id || wh !== j.warehouse)) return bad("Choose Food (dry) or Frozen.");
         if (!c) return bad("Choose the customer.");
-        if (!no) return bad("Type the job order number.");
+        if (!no) return bad(!id && !mayType(wh) ? "The first number is typed by " + typers(wh) + ". Ask them to open the first job order." : "Type the job order number.");
         var dup = jobs().filter(function (x) { return x.id !== id && low(x.jobNo) === low(no); })[0];
         if (dup) return bad("Job order " + no + " is already open for " + (dup.company || "another customer") + ".");
         if (!svc) return bad("Choose 2PL or 3PL.");
@@ -547,6 +570,7 @@
     A = window.EZApp; var a = el.getAttribute("data-jo"), v = el.getAttribute("data-v") || "";
     if (a === "price") return priceSheet(v);
     if (!can()) return;
+    if (a === "man") { if (A.canPeople()) manSheet(); return; }
     if (a === "new") jobSheet("", v, function (id, d) { var s = document.getElementById("f-jobId"), c = document.getElementById("f-customerId"); if (s && c && c.value === d.customerId) { if (![].some.call(s.options, function (o) { return o.value === id; })) { var o = document.createElement("option"); o.value = id; o.textContent = d.jobNo; s.appendChild(o); } setTimeout(function () { s.value = id; s.dispatchEvent(new Event("change", { bubbles: true })); }, 400); } });
     else if (a === "edit") jobSheet(v);
     else if (a === "tab") { J.done = v === "1"; A.refresh(); }
@@ -583,7 +607,7 @@
       return n ? '<a class="card jo-ban" href="#/jo/old"><b>📑 ' + n + " goods note" + (n === 1 ? "" : "s") + " without a job order</b><span>Add the job order so it can be charged →</span></a>" : "";
     },
     subscribe: function (st, add) {
-      A = window.EZApp; J.jobs = null; J.custs = []; J.old = null; J.un = [];
+      A = window.EZApp; J.jobs = null; J.cfg = null; J.custs = []; J.old = null; J.un = [];
       add(function () { (J.un || []).forEach(function (f) { try { f(); } catch (x) {} }); J.un = []; });
     },
     holdRefresh: function (h) { return /^#\/jo\/old\//.test(h || "") && !!document.querySelector(".jo-ck:checked"); }
