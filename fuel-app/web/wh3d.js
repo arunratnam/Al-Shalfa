@@ -2,7 +2,7 @@
  * 3D live warehouse – DEMO (owner: "Yes build the 3D demo of Shuaiba, only me"). More → "3D warehouse (demo)", #/w3.
  * Only the MAIN EZ Management account. It only READS: the shelf list (EZLocs.codes: section, level, rack, shelf, size) and the live stock
  * (EZInv.live; an earlier day = the same stock engine with the notes and moves up to that day). Nothing is stored or changed.
- * Where each rack stands is NOT in the location Excel. Shuaiba: from the owner's racking drawing + his numbering (LAY below). A warehouse without
+ * Where each rack stands is NOT in the location Excel. Shuaiba and Mina Abdulla: from the owner's racking drawings + his numbering (LAY below). A warehouse without
  * a layout: the racks are drawn in two blocks in the order of the list (first guess, said on the screen).
  * vendor/three.min.js (three.js r149, MIT) loads only when the page opens. The stage hangs on <body>, so a redraw of the page never touches it.
  */
@@ -26,9 +26,11 @@
   // ------------------------------------------------------------------ which warehouse, which shelves
 
   function listOf(id) { return window.EZLocs && EZLocs.codes ? EZLocs.codes(id) : {}; }
-  function theWh() {
-    var l = (A.tcfg().warehouses || []).slice().sort(function (a, b) { return (b.id === "shuaiba") - (a.id === "shuaiba"); });
-    return l.filter(function (w) { var c = listOf(w.id); return Object.keys(c).some(function (k) { return c[k] && c[k].sec && !c[k].area; }); })[0] || null;
+  function hasList(w) { var c = listOf(w.id); return Object.keys(c).some(function (k) { return c[k] && c[k].sec && !c[k].area; }); }
+  function whs() { return (A.tcfg().warehouses || []).filter(function (w) { return LAY[w.id] && hasList(w); }).sort(function (a, b) { return (b.id === "shuaiba") - (a.id === "shuaiba"); }); }
+  function theWh() { // the one opened last on this phone, else Shuaiba
+    var l = whs(), last = ""; try { last = localStorage.getItem("ezstaff-w3wh") || ""; } catch (x) {}
+    return l.filter(function (w) { return w.id === last; })[0] || l[0] || (A.tcfg().warehouses || []).filter(hasList)[0] || null;
   }
   /** A … Z, then A1, B2 … R18 – the order of the location Excel */
   function rackKey(r) { var m = /^([A-Z]+)(\d+)$/i.exec(r); return m ? 1000 + num(m[2]) : r.length * 26 + (r.toUpperCase().charCodeAt(0) || 0) - 64; }
@@ -38,11 +40,47 @@
   // I … R18 = the 36 standing racks of the drawing (their stairs fall exactly on K and E5, the two short racks of the Excel).
   // A … H: the drawing shows 12 racks 0.9 deep, the Excel has 8 racks 1.25 deep – shared over the same space (A | BC | DE | FG | H).
   var LAY = { shuaiba: {
-    len: 86.6, wid: 22.7, left: 1.28, bay: 2.8, right: 13.21, aisle: 2, gate: [9.4, 13.4],
+    len: 86.6, wid: 22.7, left: 1.28, bay: 2.8, right: 13.21, aisle: 2, road: 12.21, max: 7, gates: [[9.4, 13.4]], racks: racksAt, at: bayAt,
+    bays: function (r, ground, n, list) { var b = baysOf(r, ground, n); return list.map(function (c, i) { return b ? b[i] : String(i + 1); }); },
+    cam: { p: { x: 2, y: 0, z: 3, r: 152, a: 0.3, p: 0.8 }, l: { x: 0, y: -2, z: 3, r: 88, a: 0.95, p: 0.92 } }, // a long building: seen from the staging corner
     s: [28.12, 29.07, 31.37, 32.32, 34.62, 35.56, 37.87, 38.82, 41.14, 42.08, 44.38, 46.69, 47.63, 49.93, 50.88, 53.18, 54.13, 56.43, 57.38, 59.69, 60.62, 62.94, 63.89, 66.78, 67.71, 70.02, 70.96, 73.27, 74.22, 76.51, 77.47, 79.78, 80.73, 83.03, 83.97, 85.87],
     y: { "GR|1": [0, 2.25], "M1|1": [2.47, 1.03], "M1|2": [3.7, 1.03], "M2|1": [4.93, 1.03], "M2|2": [6.16, 1.3] },
     stairs: [["K", 3], ["E5", 3], ["C", 6]]
   } };
+
+  // Mina Abdulla in metres (drawing: 38.65 × 41.70, two gates in front). Racks A … T stand across the building, A nearest the loading area; bays 1-5 are
+  // left of the walking way, 6-12 right. Beside a stair a bay is half; upstairs the stair bay itself has no shelf, so the numbers after it move up by one.
+  // The first pair with a stair is B / C in the Excel (B has 11 shelves upstairs and the area MA-GR-B-LA) but D / E in the drawing: the Excel is followed.
+  var MB = { F: 5, R: 5, B: 6, J: 6, L: 1, N: 12 }, MH = { 2: 6.55, 4: 10.78, 6: 18.26, 7: 22.39, 11: 32.2 }; // stair bay of a rack; middle of the half bays
+  function mBay(b) { return b < 6 ? 3.1 + (b - 1) * 2.79 : 18.94 + (b - 6) * 2.79; }
+  LAY.mina = {
+    len: 41.7, wid: 38.65, aisle: 1.9, road: 16.62, max: 12, gates: [[6.93, 12.13], [26.45, 31.45]],
+    racks: function () { // pairs back to back: [racks, start from the front wall, depth of the pair]
+      var o = {};
+      [["A", 6.71, 0.9], ["BC", 9.02, 1.9], ["DE", 12.33, 1.9], ["FG", 15.64, 2.1], ["HI", 19.25, 1.95], ["JK", 22.71, 2], ["LM", 26.12, 2.02], ["NO", 29.65, 1.96], ["PQ", 33.12, 1.95], ["RS", 36.48, 1.95], ["T", 39.84, 0.9]].forEach(function (g) {
+        o[g[0][0]] = [g[1] + 0.45, 0.9]; if (g[0][1]) o[g[0][1]] = [g[1] + g[2] - 0.45, 0.9];
+      });
+      return o;
+    },
+    bays: function (r, ground, n, list) {
+      var st = MB[r], skip = st && n === 11;
+      return list.map(function (c, i) {
+        var s = parseInt(c.shelf, 10) || i + 1;
+        if (skip && st === 5 && r === "F") return s === 5 ? "6h" : s < 5 ? s + (c.half ? "h" : "") : String(s + 1); // F: the half bay beside the post comes after the stair
+        if (skip && r === "L") return s === 1 ? "2h" : s === 5 ? "6h" : String(s + 1);
+        if (skip && r === "N") return s === 11 ? "11h" : String(s);
+        if (skip && s >= st) s++;
+        return s + (c.half && MH[s] ? "h" : c.len === 170 ? "u" : "");
+      });
+    },
+    at: function (Y, b) { var n = parseInt(b, 10), k = b.slice(-1); return k === "h" ? [MH[n], 1.3] : k === "u" ? [mBay(n), 1.7] : [mBay(n), 2.68]; },
+    cam: { p: { x: 0, y: -2, z: 1, r: 150, a: 0.42, p: 0.8 }, l: { x: 0, y: 0, z: 2, r: 68, a: 0.62, p: 0.95 } },
+    y: { "GR|1": [0, 1.42], "GR|2": [1.55, 1.25], "M1|1": [3, 1.05], "M1|2": [4.2, 1.15], "M2|1": [5.5, 1.35], "M2|2": [7, 1.35] },
+    stairs: Object.keys(MB).map(function (r) { return [r, MB[r]]; }),
+    areas: { // small loading areas beside the stairs: middle from the left wall, width, racks they cover
+      "B-LA": [21.03, 1.26, "B"], "F-LA-01": [19.65, 1.24, "F"], "F-LA-02": [12.19, 1.24, "FG"], "J-LA": [21.03, 1.26, "JK"], "L-LA-01": [5.19, 1.26, "LM"], "L-LA-02": [19.65, 1.24, "L"], "N-LA": [33.6, 1.24, "NO"], "R-LA": [12.19, 1.24, "RS"]
+    }
+  };
   function racksAt(Y) { // rack → [metres from the front wall, depth]
     var o = {}, z = 8.04, i = 0, gapA = (Y.s[0] - 0.45 - 8.04 - 8 * 1.25) / 5;
     ["A", "BC", "DE", "FG", "H"].forEach(function (g) { g.split("").forEach(function (r) { o[r] = [z + 0.625, 1.25]; z += 1.25; }); z += gapA; });
@@ -71,10 +109,10 @@
       var x = C[code] || {};
       if (x.area) { areas.push({ code: code, x: x }); return; }
       if (!x.sec) { other[code] = 1; return; }
-      var k = x.sec + "|" + x.lvl, v = lv[k] || (lv[k] = { key: k, sec: x.sec, lvl: x.lvl, name: floorOf(x.sec) ? x.sec + " · Level " + x.lvl : "Ground floor", f: floorOf(x.sec), list: [], h: 0 });
+      var k = x.sec + "|" + x.lvl, v = lv[k] || (lv[k] = { key: k, sec: x.sec, lvl: x.lvl, name: (floorOf(x.sec) ? x.sec : "Ground") + " · Level " + x.lvl, f: floorOf(x.sec), list: [], h: 0 });
       var s = String(x.size || "").split("×").map(Number);
       v.list.push({ code: code, rack: x.rack || "?", shelf: x.shelf, h: num(s[2]) / 100 || num(x.cbm) / 3.3, // no size in the Excel: from its CBM
-        half: num(s[0]) === 135, un: x.un });
+        len: num(s[0]), half: num(s[0]) === 135 || (wh === "mina" && num(s[0]) > 0 && num(s[0]) < 140), un: x.un });
       racks[x.rack || "?"] = 1;
     });
     stockCodes.forEach(function (c) { if (!C[c]) other[c] = 1; });
@@ -89,10 +127,11 @@
     });
     var depth = rows * (2 * D + AISLE) - AISLE;
     rl.forEach(function (r) { at[r].z -= depth / 2; });
-    var Y = LAY[wh], ra = Y && racksAt(Y);
-    if (Y && !(rl.every(function (r) { return ra[r]; }) && Object.keys(lv).every(function (k) { return Y.y[k]; }) && n <= 7)) Y = null; // another list than the drawing: the simple plan
+    var Y = LAY[wh], ra = Y && Y.racks(Y);
+    if (Y && !(rl.every(function (r) { return ra[r]; }) && Object.keys(lv).every(function (k) { return Y.y[k]; }) && n <= Y.max)) Y = null; // another list than the drawing: the simple plan
     if (Y) depth = Y.len;
     var levels = Object.keys(lv).map(function (k) { return lv[k]; }).sort(function (a, b) { return a.f - b.f || nat(a.lvl, b.lvl); }), y = 0, lf = 0;
+    var gr = levels.filter(function (v) { return !v.f; }); if (gr.length === 1) gr[0].name = "Ground floor";
     levels.forEach(function (v) {
       var hs = v.list.map(function (c) { return c.h; }).filter(function (h) { return h > 0; }).sort(function (a, b) { return a - b; });
       v.h = hs.length ? hs[Math.floor(hs.length / 2)] : 1.6;
@@ -101,11 +140,12 @@
       v.y = y; y += v.h + 0.22;
       v.cells = [];
       Object.keys(v.by).forEach(function (r) {
-        var bays = Y && baysOf(r, !v.f, v.by[r].length);
-        v.by[r].sort(function (a, b) { return nat(a.shelf, b.shelf); }).forEach(function (c, i) {
+        v.by[r].sort(function (a, b) { return nat(a.shelf, b.shelf); });
+        var bays = Y && Y.bays(r, !v.f, v.by[r].length, v.by[r]);
+        v.by[r].forEach(function (c, i) {
           var p = { code: c.code, rack: r, w: SW, d: D, h: v.h, x: at[r].x + i * SW + SW / 2, z: at[r].z + D / 2, un: c.un, cap: EZLocs.capOf(wh, c.code), lv: v };
           if (Y) {
-            var bn = bays ? bays[i] : String(i + 1), q = bayAt(Y, bn);
+            var q = Y.at(Y, bays[i]);
             p.w = c.half && q[1] > 1.4 ? q[1] / 2 : q[1]; p.d = ra[r][1]; p.x = q[0] - Y.wid / 2; p.z = Y.len / 2 - ra[r][0];
           }
           v.cells.push(p); cells[c.code] = p;
@@ -117,10 +157,12 @@
     // loading areas: painted on the floor in front (2 m high goods) – the ones of a mezzanine on its own floor
     var zg = depth / 2 + 5, zf = {}; // next free place on every floor
     areas.sort(function (a, b) { return num(b.x.cbm) - num(a.x.cbm); }).forEach(function (a) {
-      var f = floorOf(/^sh-m\d/i.test(a.code) ? a.code.split("-")[1] : a.x.lvl || "G"), v = levels.filter(function (q) { return q.f === f; })[0] || levels[0], s = num(a.x.cbm) / 2;
+      var sg = a.code.split("-")[1] || "", f = floorOf(/^(m\d|gr)/i.test(sg) ? sg : a.x.lvl || "G"), v = levels.filter(function (q) { return q.f === f; })[0] || levels[0], s = num(a.x.cbm) / 2;
       var w = Math.min(W0, Math.max(3, Math.sqrt(s * 3.5))), d = Math.max(1.4, s / w), big = d > 6, st = zf[v.key] || (zf[v.key] = { x: -W0 / 2, z: zg });
       var p = { code: a.code, name: a.x.type || "Loading area", rack: "", area: true, w: w, d: d, h: 2, x: big ? 0 : st.x + w / 2, z: st.z + d / 2, cap: EZLocs.capOf(wh, a.code), lv: v };
-      if (Y && v.f) { p.w = 1.8; p.d = Math.min(17.6, s / 1.8); p.x = Y.right - Y.aisle / 2 - Y.wid / 2; p.z = Y.len / 2 - ra.E5[0]; } // on the main aisle at E5
+      var ya = Y && Y.areas && Y.areas[a.code.split("-").slice(2).join("-")];
+      if (ya) { var z1 = ra[ya[2][0]][0], z2 = ra[ya[2].slice(-1)][0]; p.w = ya[1]; p.d = z2 - z1 + 0.9; p.x = ya[0] - Y.wid / 2; p.z = Y.len / 2 - (z1 + z2) / 2; p.h = 2.7; }
+      else if (Y && v.f && ra.E5) { p.w = 1.8; p.d = Math.min(17.6, s / 1.8); p.x = Y.road - Y.wid / 2; p.z = Y.len / 2 - ra.E5[0]; } // on the main aisle at E5
       else if (Y && big) { p.w = Y.wid - 2; p.d = 6; p.x = 0; p.z = Y.len / 2 - 3.4; p.h = 3; } // the staging area behind the gate
       else if (Y) { p.w = 1.35; p.d = 0.92; p.h = 1.8; p.x = -Y.wid / 2 + 2.5 + small++ * 2; p.z = Y.len / 2 - 7.2; }
       if (big) st.z += d + 2; else st.x += w + 2;
@@ -135,10 +177,10 @@
     var stairs = [];
     if (Y) {
       rl.forEach(function (r) { at[r] = { l: -Y.wid / 2 - 0.9, r: Y.wid / 2 + 0.9, z: Y.len / 2 - ra[r][0] }; });
-      stairs = Y.stairs.map(function (t) { var q = bayAt(Y, String(t[1])); return { x: q[0] - Y.wid / 2, z: Y.len / 2 - ra[t[0]][0], w: q[1], d: ra[t[0]][1] - 0.1, h: Y.y["M1|1"][0], h2: Y.y["M2|1"][0] }; });
+      stairs = Y.stairs.map(function (t) { var q = Y.at(Y, String(t[1])); return { x: q[0] - Y.wid / 2, z: Y.len / 2 - ra[t[0]][0], w: q[1], d: ra[t[0]][1] - 0.1, h: Y.y["M1|1"][0], h2: Y.y["M2|1"][0] }; });
     }
     var front = Y ? Y.len / 2 : Math.max.apply(null, [depth / 2 + 4].concat(levels[0].cells.map(function (c) { return c.z + c.d / 2; }))), back = oc.length ? depth / 2 + 6 + Math.ceil(oc.length / Math.max(1, Math.floor(W0 / 3.2))) * 2.6 : depth / 2 + 3;
-    return { real: Y || null, stairs: stairs, road: Y ? Y.right - Y.aisle / 2 - Y.wid / 2 : 0, levels: levels, cells: cells, racks: rl, at: at, L: L, W: W0, D: depth, top: y, front: front, back: back, nOther: oc.length };
+    return { real: Y || null, stairs: stairs, road: Y ? Y.road - Y.wid / 2 : 0, levels: levels, cells: cells, racks: rl, at: at, L: L, W: W0, D: depth, top: y, front: front, back: back, nOther: oc.length };
   }
 
   // ------------------------------------------------------------------ stock on a day (the app's one stock engine)
@@ -218,14 +260,14 @@
     var grid = new T.GridHelper(Math.max(P.W, P.front + P.back) * 1.6, 60, "#3a4560", "#252d40"); grid.position.set(0, -0.04, 0); S.add(grid);
     var road = new T.Mesh(new T.PlaneGeometry(P.real ? P.real.aisle : 3.4, P.D + (P.real ? 0 : 6)), lam("#2b3449")); road.rotation.x = -Math.PI / 2; road.position.set(P.road, -0.03, 0);
     if (P.real) { // low outside walls with the gate, and the stairs
-      var Y = P.real, X = Y.wid / 2, Z = Y.len / 2, wm = lam("#64748b", { transparent: true, opacity: 0.55 }), g0 = Y.gate[0] - X, g1 = Y.gate[1] - X, st = [];
-      S.add(boxes([{ x: -X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: 0, y: 0.6, z: -Z, w: Y.wid, h: 1.2, d: 0.2 },
-        { x: (g0 - X) / 2, y: 0.6, z: Z, w: g0 + X, h: 1.2, d: 0.2 }, { x: (g1 + X) / 2, y: 0.6, z: Z, w: X - g1, h: 1.2, d: 0.2 }], wm));
+      var Y = P.real, X = Y.wid / 2, Z = Y.len / 2, wm = lam("#64748b", { transparent: true, opacity: 0.55 }), st = [], fw = [], x0 = -X;
+      Y.gates.concat([[Y.wid, Y.wid]]).forEach(function (g) { var a = g[0] - X; fw.push({ x: (x0 + a) / 2, y: 0.6, z: Z, w: a - x0, h: 1.2, d: 0.2 }); x0 = g[1] - X; });
+      S.add(boxes([{ x: -X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: 0, y: 0.6, z: -Z, w: Y.wid, h: 1.2, d: 0.2 }].concat(fw), wm));
       P.stairs.forEach(function (t) { [[0, t.h, 1], [t.h, t.h2, -1]].forEach(function (f) { for (var i = 0; i < 9; i++) st.push({ x: t.x + f[2] * (-t.w / 2 + t.w * (i + 0.5) / 9), y: f[0] + (f[1] - f[0]) * (i + 1) / 9 - 0.05, z: t.z, w: t.w / 9 + 0.04, h: 0.09, d: t.d }); }); });
       P.stairM = boxes(st, lam("#facc15")); S.add(P.stairM);
-      var gl = label("GATE", "#0b1220", 1.1, "#facc15"); gl.position.set((g0 + g1) / 2, 1.2, Z + 3); S.add(gl);
+      Y.gates.forEach(function (g) { var gl = label("GATE", "#0b1220", 1.1, "#facc15"); gl.position.set((g[0] + g[1]) / 2 - X, 1.2, Z + 3); S.add(gl); });
     }
- S.add(road);
+    S.add(road);
     P.levels.forEach(function (v, i) {
       var g = v.g = new T.Group(); g.position.y = v.y; S.add(g);
       var deck = [], un = [], posts = [], beams = [], hit = [], cellsR = v.cells.filter(function (c) { return !c.area && !c.other; }), seen = {};
@@ -309,7 +351,7 @@
 
   function home() {
     var P = W.P, r = Math.max(P.W, P.D * 0.8) * (W.cam.aspect < 1 ? 2.8 : 1.32) + 12;
-    if (P.real) return W.cam.aspect < 1 ? { x: 2, y: 0, z: 3, r: 152, a: 0.3, p: 0.8 } : { x: 0, y: -2, z: 3, r: 88, a: 0.95, p: 0.92 }; // a long building: seen from the staging corner
+    if (P.real) return Object.assign({}, W.cam.aspect < 1 ? P.real.cam.p : P.real.cam.l);
     return { x: 0, y: P.top * 0.4 - (W.cam.aspect < 1 ? 3 : 0), z: (P.front - P.back) / 2, r: r, a: W.cam.aspect < 1 ? 0.32 : 0.62, p: 0.98 };
   }
   function fly(g) { Object.assign(W.goal, g); W.tour = false; mark(); W.wake = Date.now() + 2500; }
@@ -380,7 +422,7 @@
   function q(s) { return W.el.querySelector(s); }
   function skin() {
     var modes = [["cust", "🎨 Customers"], ["free", "🟢 Free"], ["fill", "📦 How full"], ["age", "⏳ Age"]];
-    return '<canvas class="w3-cv"></canvas><div class="w3-top"><button class="w3-b" data-w3="close" aria-label="Close">✕</button><div class="w3-ti"><b>' + e(W.wh.name) + ' 3D</b><small class="w3-live"></small></div>' +
+    return '<canvas class="w3-cv"></canvas><div class="w3-top"><button class="w3-b" data-w3="close" aria-label="Close">✕</button><div class="w3-ti"><b>' + e(W.wh.name) + ' 3D</b><small class="w3-live"></small></div>' + (whs().length > 1 ? '<button class="w3-b" data-w3="wh" aria-label="Another warehouse">🏭</button><div class="w3-wh" hidden>' + whs().map(function (w) { return '<button data-w3="gowh" data-v="' + e(w.id) + '"' + (w.id === W.wh.id ? ' class="on"' : "") + ">" + e(w.name) + "</button>"; }).join("") + "</div>" : "") +
       '<div class="w3-s"><input type="search" class="w3-q" placeholder="Find a customer, item, pallet or shelf" autocomplete="off"><div class="w3-sg"></div></div></div>' +
       '<div class="w3-k"></div><div class="w3-row w3-m">' + modes.map(function (m) { return '<button data-w3="mode" data-v="' + m[0] + '">' + m[1] + "</button>"; }).join("") + "</div>" +
       '<div class="w3-row w3-l"><button data-w3="lv" data-v="">All floors</button>' + W.P.levels.map(function (v) { return '<button data-w3="lv" data-v="' + e(v.key) + '">' + e(v.name) + "</button>"; }).join("") + "</div>" +
@@ -392,7 +434,7 @@
     if (!W || !W.el) return;
     [].forEach.call(W.el.querySelectorAll("[data-w3]"), function (b) {
       var k = b.getAttribute("data-w3"), v = b.getAttribute("data-v");
-      b.classList.toggle("on", k === "mode" ? v === W.mode : k === "lv" ? v === W.lv : k === "tour" ? W.tour : k === "lift" ? W.lift : k === "time" ? !q(".w3-t").hidden : k === "cust" ? !!(W.find && W.find.k === "cust" && W.find.v === v) : false);
+      b.classList.toggle("on", k === "mode" ? v === W.mode : k === "lv" ? v === W.lv : k === "tour" ? W.tour : k === "gowh" ? v === W.wh.id : k === "lift" ? W.lift : k === "time" ? !q(".w3-t").hidden : k === "cust" ? !!(W.find && W.find.k === "cust" && W.find.v === v) : false);
     });
   }
   function panel() {
@@ -518,7 +560,10 @@
   function click(ev) {
     var b = ev.target.closest("[data-w3]"); if (!b) { if (!ev.target.closest(".w3-s")) q(".w3-sg").innerHTML = ""; return; }
     var k = b.getAttribute("data-w3"), v = b.getAttribute("data-v"), i = q(".w3-q");
+    if (q(".w3-wh") && k !== "wh") q(".w3-wh").hidden = true;
     if (k === "close") location.hash = "#/more";
+    else if (k === "wh") q(".w3-wh").hidden = !q(".w3-wh").hidden;
+    else if (k === "gowh") { var nw = whs().filter(function (w) { return w.id === v; })[0]; if (!nw || nw.id === W.wh.id) return; try { localStorage.setItem("ezstaff-w3wh", nw.id); } catch (x) {} close(); open(nw); }
     else if (k === "mode") { W.mode = v; if (v === "free") { W.find = null; W.sel = null; } goods(); place(); panel(); }
     else if (k === "lv") level(v);
     else if (k === "cust") find(W.find && W.find.v === v ? null : { k: "cust", v: v, t: (W.S.cust[v] || {}).name || "" });
@@ -556,7 +601,7 @@
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { w3: view },
-    menu: function () { A = window.EZApp; return can() && window.EZLocs && EZLocs.codes && theWh() ? [{ href: "#/w3", label: "3D warehouse (demo)", icon: A.ICON.pin, note: "🔒 Only you · Shuaiba in 3D with the live stock" }] : []; },
+    menu: function () { A = window.EZApp; return can() && window.EZLocs && EZLocs.codes && theWh() ? [{ href: "#/w3", label: "3D warehouse (demo)", icon: A.ICON.pin, note: "🔒 Only you · " + (whs().map(function (w) { return w.name; }).join(" and ") || theWh().name) + " in 3D with the live stock" }] : []; },
     afterRender: after
   });
 })();
