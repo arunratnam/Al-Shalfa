@@ -144,3 +144,8 @@ exports.custdesk = portal.custdesk;
 exports.coSched = portal.coSched;
 // 8.9.220 customer orders nobody accepted yet: remind the supervisor, then the managers, until somebody acts
 exports.coRemind = portal.coRemind;
+
+// 8.9.241 EZ Guard: every morning it checks expenses, petty cash and fuel (only warns, only the main owner), guard = "Check now"
+const eg = require("./guard");
+exports.guardScan = eg.guardScan;
+exports.guard = eg.guard;

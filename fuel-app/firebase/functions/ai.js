@@ -293,3 +293,5 @@ function cleanList(x) {
 
 exports.ai = functions.runWith({ memory: "512MB", timeoutSeconds: 240 }).https.onCall((data, ctx) => run(ctx.auth && ctx.auth.uid, data));
 exports._run = run;
+exports._ask = ask;     // also used by guard.js (EZ Guard)
+exports._month = month;

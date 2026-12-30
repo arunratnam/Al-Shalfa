@@ -860,6 +860,20 @@ service cloud.firestore {
       allow read: if waOk();
       allow write: if false;
     }
+    // ---- 8.9.241 EZ Guard: the server writes the list; only the main owner sees it, and may only mark a point as correct / open again ----
+    match /guard/{id} {
+      allow read: if isMainOwner();
+      allow update: if isMainOwner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'okAt'])
+        && request.resource.data.status in ['open', 'ok'];
+      allow create, delete: if false;
+    }
+    match /guardrun/{id} {
+      allow read: if isMainOwner();
+      allow write: if false;
+    }
+    match /guardcfg/{id} {
+      allow read, write: if isMainOwner();
+    }
     match /qmkeys/{id} {
       allow read, write: if isMainOwner();
     }

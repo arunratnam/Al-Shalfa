@@ -4098,3 +4098,12 @@ tr.co-bad td{background:var(--bad-bg);color:var(--bad)}
 /* 8.9.236 the customer's 3D warehouse: entry on the customer's Home */
 .po-3d { display: flex; align-items: center; gap: 14px; margin: 14px 0; padding: 16px 18px; background: linear-gradient(120deg, #141a28, #2b3858); color: #fff; text-decoration: none; }
 .po-3d > b { background: #c8102e; font-size: 20px; padding: 8px 12px; letter-spacing: .5px; } .po-3d span { flex: 1; min-width: 0; } .po-3d strong, .po-3d small { display: block; } .po-3d strong { font-size: 17px; } .po-3d small { color: #b9c4dc; margin-top: 2px; } .po-3d svg { width: 22px; height: 22px; flex: 0 0 22px; }
+/* 8.9.241 EZ Guard */
+.eg-hero { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 16px; color: #fff; background: linear-gradient(145deg, #15503b, #12281f); }
+.eg-hero.need { background: linear-gradient(145deg, #8d1524, #34111a); }
+.eg-hero em { font-style: normal; font-size: 34px; } .eg-hero div { flex: 1; min-width: 0; } .eg-hero b { display: block; font-size: 20px; line-height: 1.2; } .eg-hero span { font-size: 13.5px; color: #e6e9ec; }
+.eg-c { border-left: 5px solid var(--good); margin-bottom: 12px; } .eg-c.bad { border-left-color: #c8102e; } .eg-c.warn { border-left-color: #d98200; }
+.eg-c h3 { margin: 8px 0 4px; font-size: 17px; } .eg-c p { margin: 0 0 6px; } .eg-c .eg-m { margin: 0; }
+.eg-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--muted); } .eg-top b { color: var(--fg); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eg-ph { display: flex; gap: 8px; margin-top: 10px; } .eg-ph img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: zoom-in; }
+.eg-b { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; } .eg-set { margin-top: 16px; } .eg-info { margin-top: 12px; } .eg-info p { margin: 2px 0 10px; }
