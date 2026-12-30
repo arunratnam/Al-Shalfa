@@ -1,5 +1,5 @@
 /*
- * 3D live warehouse – DEMO (owner: "Yes build the 3D demo of Shuaiba, only me"). More → "3D warehouse (demo)", #/w3.
+ * 3D live warehouse (owner: "Yes build the 3D demo of Shuaiba, only me"; not shown to anybody else until he says so). More → "3D warehouse", #/w3[/<warehouse>[/cap]] ("cap" = opened from Warehouse capacity, ✕ goes back there).
  * Only the MAIN EZ Management account. It only READS: the shelf list (EZLocs.codes: section, level, rack, shelf, size) and the live stock
  * (EZInv.live; an earlier day = the same stock engine with the notes and moves up to that day). Nothing is stored or changed.
  * Where each rack stands is NOT in the location Excel. Shuaiba and Mina Abdulla: from the owner's racking drawings + his numbering (LAY below). A warehouse without
@@ -29,7 +29,7 @@
   function hasList(w) { var c = listOf(w.id); return Object.keys(c).some(function (k) { return c[k] && c[k].sec && !c[k].area; }); }
   function whs() { return (A.tcfg().warehouses || []).filter(function (w) { return LAY[w.id] && hasList(w); }).sort(function (a, b) { return (b.id === "shuaiba") - (a.id === "shuaiba"); }); }
   function theWh() { // the one opened last on this phone, else Shuaiba
-    var l = whs(), last = ""; try { last = localStorage.getItem("ezstaff-w3wh") || ""; } catch (x) {}
+    var l = whs(), last = (location.hash || "").split("/")[2] || ""; if (!last) try { last = localStorage.getItem("ezstaff-w3wh") || ""; } catch (x) {}
     return l.filter(function (w) { return w.id === last; })[0] || l[0] || (A.tcfg().warehouses || []).filter(hasList)[0] || null;
   }
   /** A … Z, then A1, B2 … R18 – the order of the location Excel */
@@ -45,7 +45,7 @@
     cam: { p: { x: 2, y: 0, z: 3, r: 152, a: 0.3, p: 0.8 }, l: { x: 0, y: -2, z: 3, r: 88, a: 0.95, p: 0.92 } }, // a long building: seen from the staging corner
     s: [28.12, 29.07, 31.37, 32.32, 34.62, 35.56, 37.87, 38.82, 41.14, 42.08, 44.38, 46.69, 47.63, 49.93, 50.88, 53.18, 54.13, 56.43, 57.38, 59.69, 60.62, 62.94, 63.89, 66.78, 67.71, 70.02, 70.96, 73.27, 74.22, 76.51, 77.47, 79.78, 80.73, 83.03, 83.97, 85.87],
     y: { "GR|1": [0, 2.25], "M1|1": [2.47, 1.03], "M1|2": [3.7, 1.03], "M2|1": [4.93, 1.03], "M2|2": [6.16, 1.3] },
-    stairs: [["K", 3], ["E5", 3], ["C", 6]]
+    stairs: [["K", 3, -1], ["E5", 3, -1], ["C", 6, 1]] // 1 = goes up to the right, -1 = to the left: all start at the main aisle (owner, 2026-12-30)
   } };
 
   // Mina Abdulla in metres (drawing: 38.65 × 41.70, two gates in front). Racks A … T stand across the building, A nearest the loading area; bays 1-5 are
@@ -76,7 +76,7 @@
     at: function (Y, b) { var n = parseInt(b, 10), k = b.slice(-1); return k === "h" ? [MH[n], 1.3] : k === "u" ? [mBay(n), 1.7] : [mBay(n), 2.68]; },
     cam: { p: { x: 0, y: -2, z: 1, r: 150, a: 0.42, p: 0.8 }, l: { x: 0, y: 0, z: 2, r: 68, a: 0.62, p: 0.95 } },
     y: { "GR|1": [0, 1.42], "GR|2": [1.55, 1.25], "M1|1": [3, 1.05], "M1|2": [4.2, 1.15], "M2|1": [5.5, 1.35], "M2|2": [7, 1.35] },
-    stairs: Object.keys(MB).map(function (r) { return [r, MB[r]]; }),
+    stairs: Object.keys(MB).map(function (r) { return [r, MB[r], /[FRN]/.test(r) ? -1 : 1]; }), par: true, // the arrows of the drawing; both flights go the same way
     areas: { // small loading areas beside the stairs: middle from the left wall, width, racks they cover
       "B-LA": [21.03, 1.26, "B"], "F-LA-01": [19.65, 1.24, "F"], "F-LA-02": [12.19, 1.24, "FG"], "J-LA": [21.03, 1.26, "JK"], "L-LA-01": [5.19, 1.26, "LM"], "L-LA-02": [19.65, 1.24, "L"], "N-LA": [33.6, 1.24, "NO"], "R-LA": [12.19, 1.24, "RS"]
     }
@@ -177,7 +177,7 @@
     var stairs = [];
     if (Y) {
       rl.forEach(function (r) { at[r] = { l: -Y.wid / 2 - 0.9, r: Y.wid / 2 + 0.9, z: Y.len / 2 - ra[r][0] }; });
-      stairs = Y.stairs.map(function (t) { var q = Y.at(Y, String(t[1])); return { x: q[0] - Y.wid / 2, z: Y.len / 2 - ra[t[0]][0], w: q[1], d: ra[t[0]][1] - 0.1, h: Y.y["M1|1"][0], h2: Y.y["M2|1"][0] }; });
+      stairs = Y.stairs.map(function (t) { var q = Y.at(Y, String(t[1])); return { x: q[0] - Y.wid / 2, z: Y.len / 2 - ra[t[0]][0], w: q[1], d: ra[t[0]][1] - 0.1, up: t[2], back: Y.par ? 1 : -1, h: Y.y["M1|1"][0], h2: Y.y["M2|1"][0] }; });
     }
     var front = Y ? Y.len / 2 : Math.max.apply(null, [depth / 2 + 4].concat(levels[0].cells.map(function (c) { return c.z + c.d / 2; }))), back = oc.length ? depth / 2 + 6 + Math.ceil(oc.length / Math.max(1, Math.floor(W0 / 3.2))) * 2.6 : depth / 2 + 3;
     return { real: Y || null, stairs: stairs, road: Y ? Y.road - Y.wid / 2 : 0, levels: levels, cells: cells, racks: rl, at: at, L: L, W: W0, D: depth, top: y, front: front, back: back, nOther: oc.length };
@@ -263,7 +263,7 @@
       var Y = P.real, X = Y.wid / 2, Z = Y.len / 2, wm = lam("#64748b", { transparent: true, opacity: 0.55 }), st = [], fw = [], x0 = -X;
       Y.gates.concat([[Y.wid, Y.wid]]).forEach(function (g) { var a = g[0] - X; fw.push({ x: (x0 + a) / 2, y: 0.6, z: Z, w: a - x0, h: 1.2, d: 0.2 }); x0 = g[1] - X; });
       S.add(boxes([{ x: -X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: 0, y: 0.6, z: -Z, w: Y.wid, h: 1.2, d: 0.2 }].concat(fw), wm));
-      P.stairs.forEach(function (t) { [[0, t.h, 1], [t.h, t.h2, -1]].forEach(function (f) { for (var i = 0; i < 9; i++) st.push({ x: t.x + f[2] * (-t.w / 2 + t.w * (i + 0.5) / 9), y: f[0] + (f[1] - f[0]) * (i + 1) / 9 - 0.05, z: t.z, w: t.w / 9 + 0.04, h: 0.09, d: t.d }); }); });
+      P.stairs.forEach(function (t) { [[0, t.h, t.up], [t.h, t.h2, t.up * t.back]].forEach(function (f) { for (var i = 0; i < 9; i++) st.push({ x: t.x + f[2] * (-t.w / 2 + t.w * (i + 0.5) / 9), y: f[0] + (f[1] - f[0]) * (i + 1) / 9 - 0.05, z: t.z, w: t.w / 9 + 0.04, h: 0.09, d: t.d }); }); });
       P.stairM = boxes(st, lam("#facc15")); S.add(P.stairM);
       Y.gates.forEach(function (g) { var gl = label("GATE", "#0b1220", 1.1, "#facc15"); gl.position.set((g[0] + g[1]) / 2 - X, 1.2, Z + 3); S.add(gl); });
     }
@@ -422,8 +422,9 @@
   function q(s) { return W.el.querySelector(s); }
   function skin() {
     var modes = [["cust", "🎨 Customers"], ["free", "🟢 Free"], ["fill", "📦 How full"], ["age", "⏳ Age"]];
-    return '<canvas class="w3-cv"></canvas><div class="w3-top"><button class="w3-b" data-w3="close" aria-label="Close">✕</button><div class="w3-ti"><b>' + e(W.wh.name) + ' 3D</b><small class="w3-live"></small></div>' + (whs().length > 1 ? '<button class="w3-b" data-w3="wh" aria-label="Another warehouse">🏭</button><div class="w3-wh" hidden>' + whs().map(function (w) { return '<button data-w3="gowh" data-v="' + e(w.id) + '"' + (w.id === W.wh.id ? ' class="on"' : "") + ">" + e(w.name) + "</button>"; }).join("") + "</div>" : "") +
+    return '<canvas class="w3-cv"></canvas><div class="w3-top"><button class="w3-b" data-w3="close" aria-label="Close">✕</button><div class="w3-ti"><b>' + e(W.wh.name) + ' 3D</b><small class="w3-live"></small></div>' + "" +
       '<div class="w3-s"><input type="search" class="w3-q" placeholder="Find a customer, item, pallet or shelf" autocomplete="off"><div class="w3-sg"></div></div></div>' +
+      (whs().length > 1 ? '<div class="w3-row w3-wh">' + whs().map(function (w) { return '<button data-w3="gowh" data-v="' + e(w.id) + '">🏭 ' + e(w.name) + "</button>"; }).join("") + "</div>" : "") +
       '<div class="w3-k"></div><div class="w3-row w3-m">' + modes.map(function (m) { return '<button data-w3="mode" data-v="' + m[0] + '">' + m[1] + "</button>"; }).join("") + "</div>" +
       '<div class="w3-row w3-l"><button data-w3="lv" data-v="">All floors</button>' + W.P.levels.map(function (v) { return '<button data-w3="lv" data-v="' + e(v.key) + '">' + e(v.name) + "</button>"; }).join("") + "</div>" +
       '<div class="w3-side"><button class="w3-b" data-w3="tour" aria-label="Turn by itself">🎬</button><button class="w3-b" data-w3="lift" aria-label="Lift the floors apart">↕</button><button class="w3-b" data-w3="time" aria-label="Go back in time">⏪</button><button class="w3-b" data-w3="home" aria-label="Whole warehouse">⌂</button></div>' +
@@ -449,7 +450,7 @@
       W.mode === "fill" ? [["#2a9d8f", "Up to 50 % full"], ["#e9c46a", "50–85 %"], ["#fb8500", "85–100 %"], ["#ff2d3d", "Over the limit"]].map(lg).join("") :
       W.mode === "free" ? [["#27d17f", "Free shelf"], ["#9b5de5", "Locked / booked"]].map(lg).join("") :
       cl.map(function (c) { return '<button data-w3="cust" data-v="' + e(c.id) + '"><i style="background:' + custCol(c.id) + '"></i>' + e(c.name) + "<small>" + (c.cbm > 0 ? n1(c.cbm) + " CBM" : "no shelf") + "</small></button>"; }).join("") || "<span>No goods in " + e(W.wh.name) + " on this day</span>";
-    q(".w3-n").innerHTML = (P.real ? "Demo · racks from your drawing" : "Demo · rack positions are a first guess") + (S.noN ? " · <b>" + n1(S.noLoc) + " CBM not on a shelf yet – not drawn</b>" : "") + (P.nOther ? " · " + P.nOther + " shelf code" + (P.nOther > 1 ? "s" : "") + " not on the location Excel (behind)" : "");
+    q(".w3-n").innerHTML = (P.real ? "Racks from your drawing" : "Rack positions are a first guess") + (S.noN ? " · <b>" + n1(S.noLoc) + " CBM not on a shelf yet – not drawn</b>" : "") + (P.nOther ? " · " + P.nOther + " shelf code" + (P.nOther > 1 ? "s" : "") + " not on the location Excel (behind)" : "");
     mark(); info();
   }
   function lg(x) { return '<span><i style="background:' + x[0] + '"></i>' + x[1] + "</span>"; }
@@ -514,7 +515,7 @@
   function stockCodes() { var o = {}; EZInv.build(EZInv.notes(), null, EZInv.trsAll()).forEach(function (b) { if (b.wh === W.wh.id && b.loc) o[b.loc] = 1; }); return Object.keys(o); }
 
   function open(wh) {
-    var el = document.createElement("div"); el.className = "w3"; el.setAttribute("data-notr", "");
+    var el = document.createElement("div"); el.className = "w3" + (whs().length > 1 ? " two" : ""); el.setAttribute("data-notr", "");
     W = { wh: wh, el: el, mode: "cust", lv: "", find: null, sel: null, date: "", lift: false, tour: false, anim: [], wake: 0, frames: 0, slow: 0.016, t: performance.now(), hits: {}, cols: {} };
     colours(); W.P = plan(wh.id, stockCodes()); W.S = stockOn("");
     el.innerHTML = skin(); W.cv = q("canvas");
@@ -560,10 +561,8 @@
   function click(ev) {
     var b = ev.target.closest("[data-w3]"); if (!b) { if (!ev.target.closest(".w3-s")) q(".w3-sg").innerHTML = ""; return; }
     var k = b.getAttribute("data-w3"), v = b.getAttribute("data-v"), i = q(".w3-q");
-    if (q(".w3-wh") && k !== "wh") q(".w3-wh").hidden = true;
-    if (k === "close") location.hash = "#/more";
-    else if (k === "wh") q(".w3-wh").hidden = !q(".w3-wh").hidden;
-    else if (k === "gowh") { var nw = whs().filter(function (w) { return w.id === v; })[0]; if (!nw || nw.id === W.wh.id) return; try { localStorage.setItem("ezstaff-w3wh", nw.id); } catch (x) {} close(); open(nw); }
+    if (k === "close") location.hash = fromCap() ? "#/cap" : "#/more";
+    else if (k === "gowh") { var nw = whs().filter(function (w) { return w.id === v; })[0]; if (!nw || nw.id === W.wh.id) return; try { localStorage.setItem("ezstaff-w3wh", nw.id); } catch (x) {} history.replaceState(history.state, "", "#/w3/" + encodeURIComponent(nw.id) + (fromCap() ? "/cap" : "")); close(); open(nw); }
     else if (k === "mode") { W.mode = v; if (v === "free") { W.find = null; W.sel = null; } goods(); place(); panel(); }
     else if (k === "lv") level(v);
     else if (k === "cust") find(W.find && W.find.v === v ? null : { k: "cust", v: v, t: (W.S.cust[v] || {}).name || "" });
@@ -582,7 +581,7 @@
 
   function view() {
     A = window.EZApp;
-    if (!can()) return '<div class="card empty"><b>3D warehouse</b>This demo is only for the main EZ Management account.</div>';
+    if (!can()) return '<div class="card empty"><b>3D warehouse</b>This page is only for the main EZ Management account.</div>';
     return '<div class="card empty" id="w3-msg"><b>3D warehouse</b>Opening…</div>';
   }
   var busy = false;
@@ -597,11 +596,17 @@
     if (busy) return; busy = true;
     engine().then(function (t) { busy = false; T = t; if (onPage() && can() && !W) open(wh); }).catch(function (x) { busy = false; close(); msg("<b>3D warehouse</b>" + e(x.message)); });
   }
-  window.EZ3D = { state: function () { return W; }, plan: plan };
+  function fromCap() { return /\/cap$/.test(location.hash || ""); }
+  /** button for Warehouse capacity: "all" = one for each warehouse that has a 3D picture ("" for everybody else than the main owner) */
+  function button(id) {
+    if (!can() || !window.EZLocs || !EZLocs.codes) return "";
+    return whs().filter(function (w) { return id === "all" || w.id === id; }).map(function (w) { return '<a class="w3-open" href="#/w3/' + encodeURIComponent(w.id) + '/cap"><b>3D</b> ' + e(w.name) + " <i>›</i></a>"; }).join("");
+  }
+  window.EZ3D = { state: function () { return W; }, plan: plan, button: button };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { w3: view },
-    menu: function () { A = window.EZApp; return can() && window.EZLocs && EZLocs.codes && theWh() ? [{ href: "#/w3", label: "3D warehouse (demo)", icon: A.ICON.pin, note: "🔒 Only you · " + (whs().map(function (w) { return w.name; }).join(" and ") || theWh().name) + " in 3D with the live stock" }] : []; },
+    menu: function () { A = window.EZApp; return can() && window.EZLocs && EZLocs.codes && theWh() ? [{ href: "#/w3", label: "3D warehouse", icon: A.ICON.pin, note: "🔒 Only you · " + (whs().map(function (w) { return w.name; }).join(" and ") || theWh().name) + " in 3D with the live stock" }] : []; },
     afterRender: after
   });
 })();

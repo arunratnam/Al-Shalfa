@@ -474,7 +474,7 @@
     }).join("") + "</div>";
     var S = whs.map(function (w) { return { w: w, o: stats(w, rows) }; });
     K.lastS = S;
-    var pdfB = '<div class="cap-pdf"><button class="btn small" data-cap="pdf">📄 PDF report</button><button class="btn small" data-cap="pdfs">↗ Share PDF</button></div>';
+    var pdfB = (window.EZ3D ? EZ3D.button(sel) : "").replace(/^(.+)$/, '<div class="w3-opens">$1</div>') + '<div class="cap-pdf"><button class="btn small" data-cap="pdf">📄 PDF report</button><button class="btn small" data-cap="pdfs">↗ Share PDF</button></div>';
     if (sel !== "all") { var x = S.filter(function (y) { return y.w.id === sel; })[0]; return '<div class="' + (K.played ? "" : "cd-play") + '">' + h + pdfB + dash(x.w, x.o) + '<button class="btn block" data-cap="reload">↻ Recalculate now</button></div>'; }
     h += pdfB;
     var T = { c: 0, cu: 0, s: 0, su: 0 };
