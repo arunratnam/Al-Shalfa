@@ -87,7 +87,8 @@
   function stop() {
     document.documentElement.classList.remove("cust");
     clearInterval(P.timer);
-    Object.assign(P, { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, notes: {}, ph: {}, timer: null });
+    Object.assign(P, { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, notes: {}, ph: {}, timer: null, w3: null, w3at: 0, w3b: false });
+    if (window.EZ3D) EZ3D.leave();
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden && P.u && P.d && Date.now() - P.d.at > 60000) load(true); });
 
@@ -118,12 +119,23 @@
     nav.hidden = false; nav.classList.remove("many");
     nav.innerHTML = items.map(function (i) { return '<a href="#/' + i[0] + '" class="' + (on === i[0] ? "on" : "") + '"><i class="ni">' + i[2] + "</i><span>" + i[1] + "</span></a>"; }).join("");
     var html = pg === "stock" && can("stock") ? viewStock() : pg === "moves" && can("notes") ? viewMoves() : pg === "move" && can("notes") ? viewMove(h[1]) : pg === "orders" && can("order") ? viewOrders()
-      : pg === "order" && can("order") ? (h[1] === "new" ? viewForm(h[2] === "in" ? "in" : "out") : viewOrder(h[1])) : pg === "profile" ? viewProfile() : viewHome();
+      : pg === "order" && can("order") ? (h[1] === "new" ? viewForm(h[2] === "in" ? "in" : "out") : viewOrder(h[1])) : pg === "profile" ? viewProfile() : pg === "w3" && d3() ? '<div class="card empty" id="w3-msg"><b>3D warehouse</b><span>Opening…</span></div>' : viewHome();
     var same = P.page === location.hash, y = window.scrollY;
     main.innerHTML = html;
     window.scrollTo(0, same ? y : 0);
     P.page = location.hash;
     after();
+    if (pg === "w3" && d3()) load3();
+  }
+  // 8.9.236 the customer's own 3D warehouse: only their goods, from the server (op "w3")
+  function d3() { return can("d3") && can("loc") && can("stock") && !!window.EZ3D && P.d.stock.some(function (s) { return EZ3D.has(s.wh); }); }
+  function load3() {
+    if (P.w3 && P.w3at === P.d.at) { EZ3D.customer(P.w3); return; }
+    if (P.w3b) return;
+    P.w3b = true;
+    var who = P.u.uid, at = P.d.at;
+    call("w3").then(function (r) { P.w3b = false; if (!P.u || P.u.uid !== who) return; P.w3 = r; P.w3at = at; if (/^#\/w3/.test(location.hash || "")) EZ3D.customer(r); },
+      function (x) { P.w3b = false; if (!P.u || P.u.uid !== who) return; var m = document.getElementById("w3-msg"); if (m) m.innerHTML = "<b>3D warehouse</b>" + e(x.message); });
   }
   function after() {
     if (P.f && document.getElementById("po-bar")) { sync(); slotBox(); loadSlots(); }
@@ -145,6 +157,7 @@
     h = '<section class="po-hero"><div class="ph-t"><div><small>Overview</small><h1 data-notr>' + e(d.co.name) + "</h1><p>Position as of <span data-notr>" + e(A.fmtDate(d.today) + " · " + clock()) + "</span></p></div>" +
       (can("order") ? '<div class="po-acts"><a class="out" href="#/order/new/out">' + ic("out") + '<b>Order goods out</b></a><a class="in" href="#/order/new/in">' + ic("in") + "<b>Send goods to us</b></a></div>" : "") + "</div>" +
       (k.length ? '<div class="po-kpi k' + k.length + '">' + k.map(function (x) { return "<div><span>" + x[0] + "</span><b data-notr>" + x[1] + "</b><small>" + x[2] + "</small></div>"; }).join("") + "</div>" : "") + "</section>";
+    if (d3()) h += '<a class="po-3d" href="#/w3"><b>3D</b><span><strong>See your goods in 3D</strong><small>Walk through the warehouse and find your shelves</small></span>' + ic("go") + "</a>";
     h += '<div class="po-cols"><div>';
     if (can("stock")) {
       var ws = Object.keys(by);
@@ -193,7 +206,7 @@
     return h;
   }
   function viewStock() {
-    return head("Stock", '<span>Your goods in our warehouses now</span> · <span>updated</span> <span data-notr>' + e(clock()) + "</span>", '<button class="btn small" data-po="st-pdf">' + ic("dl") + 'PDF</button><button class="btn small" data-po="st-xls">' + ic("dl") + "Excel</button>" + (can("order") && P.d.stock.length ? '<a class="btn small primary" href="#/order/new/out">' + ic("out") + "Order goods out</a>" : "")) +
+    return head("Stock", '<span>Your goods in our warehouses now</span> · <span>updated</span> <span data-notr>' + e(clock()) + "</span>", '' + (d3() ? '<a class="btn small" href="#/w3//st">' + ic("wh") + "<span>3D view</span></a>" : "") + '<button class="btn small" data-po="st-pdf">' + ic("dl") + 'PDF</button><button class="btn small" data-po="st-xls">' + ic("dl") + "Excel</button>" + (can("order") && P.d.stock.length ? '<a class="btn small primary" href="#/order/new/out">' + ic("out") + "Order goods out</a>" : "")) +
       '<div class="po-tools"><input type="search" class="po-search" id="po-q" placeholder="Search item or code" value="' + e(P.q) + '">' + whChips("wh", P.wh, true) + '</div><div id="po-list">' + stockCards() + "</div>";
   }
   function stockFile(kind) {

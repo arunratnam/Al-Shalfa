@@ -36,7 +36,7 @@
       }).join("") + "</div>" +
       (K.cfg.at ? '<p class="sub" style="font-size:12.5px">Last changed by ' + e(K.cfg.by || "") + " · " + e(A.fmtDate(A.dateOf(K.cfg.at))) + "</p>" : "") +
       '<p class="sub" style="font-size:12.5px">Notes already saved keep their item photos. With Standard, item photos of older notes go to the photo pages of the PDF.</p>' +
-      (window.EZAI ? EZAI.card() : "") + autoCard() + pidCard() + shelfCard() + itemsCard() + qmCard() +
+      (window.EZAI ? EZAI.card() : "") + autoCard() + pidCard() + shelfCard() + itemsCard() + w3Card() + qmCard() +
       '<div class="section-title"><h2>💬 WhatsApp connection</h2></div><a class="card item" href="#/wa/set"><div class="main"><b>Company WhatsApp inside the app</b><span>Connect Meta\'s WhatsApp Business Platform: chats, auto-reply, goods notes to customers</span></div><div class="side">›</div></a>';
   }
   // 8.9.1 QuickMove connection (qmkeys/main, qmout, qmlog – main EZ Management account only; server: functions/quickmove.js)
@@ -246,10 +246,36 @@
       }).join("") + "</div>" +
       (cur === "office" ? '<label class="check card" style="margin-top:10px"><input type="checkbox" data-as="itemstl"' + (K.cfg.itemsTl === true ? " checked" : "") + '><span><b>⭐ Team Leaders too</b><br><span class="sub" style="margin:0">They see the Item list, add and edit items, and pick items on Goods IN / OUT.</span></span></label>' : "");
   }
+  /** 8.9.235 (owner: "once the presentation is finished at the meeting, how to give this access to everyone") */
+  var W3 = [
+    { id: "owner", title: "🔒 Only me", text: "Nobody else sees that the 3D warehouse exists." },
+    { id: "office", title: "👔 Supervisors and above", text: "Supervisors, managers and admins can open it. View only." },
+    { id: "all", title: "👥 All staff", text: "Every staff member can open it. View only." }
+  ];
+  function w3Cur() { return W3.some(function (x) { return x.id === K.cfg.w3; }) ? K.cfg.w3 : "owner"; }
+  function w3Card() {
+    var cur = w3Cur();
+    return '<div class="section-title"><h2>🏗️ 3D warehouse</h2></div><p class="sub" style="font-size:12.5px">Who can open the 3D warehouse. It changes on every phone at once, also back to “Only me”. It shows every customer\'s name, goods and CBM. Customers with their own login are not included here: they have their own tick on their login.</p>' +
+      '<div class="as-fmts">' + W3.map(function (f) {
+        return '<button type="button" class="card as-fmt' + (cur === f.id ? " on" : "") + '" data-as="w3" data-v="' + f.id + '"><b class="as-tt">' + e(f.title) + '</b><span class="as-tx">' + e(f.text) + '</span><span class="as-pick">' + (cur === f.id ? "✓ In use" : "Use this") + "</span></button>";
+      }).join("") + "</div>";
+  }
+  function w3Set(v) {
+    var x = W3.filter(function (f) { return f.id === v; })[0]; if (!x || v === w3Cur()) return;
+    var go = function () {
+      return A.S.db().collection("settings").doc("appcfg").set({ w3: v, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+        .then(function () { A.toast(v === "owner" ? "3D warehouse: only you see it now" : v === "office" ? "3D warehouse is open for supervisors and above" : "3D warehouse is open for all staff"); }).catch(function (y) { A.toast(y.message); });
+    };
+    if (v === "owner") { go(); return; }
+    A.sheet("<h2>Open the 3D warehouse?</h2><p>" + (v === "office" ? "Supervisors, managers and admins see it" : "Every staff member sees it") + ' on their phones at once. You can close it again here.</p><div class="btn-row"><button class="btn" data-close>Not yet</button><button class="btn primary" id="w3-yes">🏗️ Open it</button></div>', function (box, close) {
+      box.querySelector("#w3-yes").onclick = function () { this.disabled = true; go().then(close); };
+    });
+  }
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest && ev.target.closest("[data-as]");
     if (!el || !A || !can()) return;
     var v = el.getAttribute("data-v");
+    if (el.getAttribute("data-as") === "w3") { w3Set(v); return; }
     if (el.getAttribute("data-as") === "pfadd") { pfAdd(v); return; }
     if (el.getAttribute("data-as") === "pfdel") {
       var px = pfs().filter(function (x) { return x.id === v; })[0]; if (!px) return;
@@ -325,7 +351,7 @@
     pages: { appset: function () { A = window.EZApp; return view(); } },
     menu: function () {
       A = window.EZApp;
-      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · automatic sign out · AI · shelf limit · goods note format · item list · QuickMove" }] : [];
+      return can() ? [{ href: "#/appset", label: "App settings", icon: A.ICON.grid || A.ICON.list, note: "🔒 Only you · automatic sign out · AI · shelf limit · goods note format · item list · 3D warehouse · QuickMove" }] : [];
     },
     holdRefresh: function () { return false; }
   });

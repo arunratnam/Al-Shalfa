@@ -17,7 +17,7 @@ const HE = functions.https.HttpsError;
 const stop = (msg, code) => { throw new HE(code || "failed-precondition", msg); };
 const db = () => admin.firestore();
 const FV = () => FieldValue;
-const PERMS = ["stock", "notes", "photos", "expiry", "loc", "order", "cbm"];
+const PERMS = ["stock", "notes", "photos", "expiry", "loc", "order", "cbm", "d3"];
 /** 8.9.201: CBM is shown unless it was switched off for this login (logins made before the tick keep it) */
 const hasPerm = (p, k) => (k === "cbm" ? !(p && p.cbm === false) : !!(p && p[k] === true));
 const OPEN = ["new", "assigned", "working", "picked", "fix", "checked", "approved"];
@@ -237,6 +237,27 @@ async function cAll(me) {
     notes: p.notes ? rec.moves.map((m) => hide(noteRow(m, w))).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.no.localeCompare(a.no)).slice(0, 500) : [],
     orders: p.order ? rec.orders.map((o) => Object.assign(orderOut(o, vol), (ct[o.id] || []).length ? { sup: ct[o.id] } : {})).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200) : [] };
 }
+/**
+ * 8.9.236 the customer's own 3D warehouse: the shelves of the warehouses that hold their goods (only where a shelf is and how big – never if it is used,
+ * free, locked or closed, never remarks) and only their own goods with a shelf. Needs the ticks Stock, Shelf locations and 3D.
+ */
+async function c3d(me) {
+  const p = me.perms;
+  if (!hasPerm(p, "d3") || !hasPerm(p, "loc") || !hasPerm(p, "stock")) stop("Not switched on for your login.", "permission-denied");
+  const vol = hasPerm(p, "cbm"), [rec, whs] = await Promise.all([records(me.customerId), warehouses()]);
+  const goods = eng.build(rec.moves, null, rec.trs).filter((b) => b.qty > 1e-9 && b.cust === me.customerId).map((b) => Object.assign(
+    { wh: b.wh, loc: b.loc || "", desc: b.desc || "", sku: b.sku || "", pkg: b.pkg || "", per: Number(b.per) || 0, qty: b.qty, first: b.first || "", pids: (b.pids || []).slice(0, 60) },
+    vol ? { cbm: r3(b.cbm) } : {}, p.expiry ? { exp: b.exp || "" } : {}));
+  const mine = whs.filter((w) => goods.some((b) => b.wh === w.id)), codes = {};
+  if (mine.length) (await db().getAll(...mine.map((w) => db().collection("whlocs").doc(w.id)))).forEach((s) => {
+    const c = (s.exists && s.data().codes) || {};
+    codes[s.id] = Object.keys(c).filter((k) => c[k] && typeof c[k].x === "string").map((k) => {
+      const q = c[k].x.split("|"), area = q[6] === "1"; // cbm|sec|lvl|rack|shelf|size|area|type|un|rem
+      return [k, q[1] || "", q[2] || "", q[3] || "", q[4] || "", q[5] || "", area ? 1 : 0, area ? q[7] || "" : "", area ? Number(q[0]) || 0 : 0];
+    });
+  });
+  return { whs: mine, codes, goods, vol, exp: p.expiry === true, at: Date.now() };
+}
 async function ownNote(me, id) {
   if (!me.perms.notes) stop("Not switched on for your login.", "permission-denied");
   const s = await db().collection("whmoves").doc(txt(id, 60) || "x").get();
@@ -385,6 +406,7 @@ exports.portal = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).http
   if (!ctx.auth) stop("Please sign in again.", "unauthenticated");
   const d = data || {}, me = await customerOf(ctx.auth.uid);
   if (d.op === "all") return cAll(me);
+  if (d.op === "w3") return c3d(me);
   if (d.op === "note") return cNote(me, d);
   if (d.op === "photo") return cPhoto(me, d);
   if (d.op === "file") return cFile(me, d);
@@ -695,7 +717,7 @@ const goodPw = (pw) => { if (typeof pw !== "string" || pw.length < 8 || pw.lengt
 async function logins(me, d) {
   if (!me.owner) stop("Only EZ Management manages customer logins.", "permission-denied");
   const col = db().collection("custusers"), au = admin.auth();
-  if (d.op === "logins") return { cbm: true, list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
+  if (d.op === "logins") return { cbm: true, d3: true, list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
   if (d.op === "loginNew") {
     const email = txt(d.email, 120).toLowerCase(), name = txt(d.name, 80), pw = goodPw(d.password);
     if (!name) stop("Write the person's name.");
