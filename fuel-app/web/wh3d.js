@@ -40,6 +40,20 @@
   // ------------------------------------------------------------------ which warehouse, which shelves
 
   function listOf(id) { return X ? X.codes[id] || {} : window.EZLocs && EZLocs.codes ? EZLocs.codes(id) : {}; }
+  /** "MA-M2-2-A-0011" = "MA-M2-2-A-011": the letters and numbers of a code, without dashes and leading zeros (no two shelves of a location Excel become the same) */
+  function keyOf(c) { return (String(c).toUpperCase().match(/[A-Z]+|\d+/g) || []).map(function (t) { return /\d/.test(t) ? t.replace(/^0+(?=\d)/, "") : t; }).join(" "); }
+  function index(id) {
+    var C = listOf(id), o = {};
+    Object.keys(C).forEach(function (c) { if (!C[c] || !(C[c].sec || C[c].area)) return; var k = keyOf(c); o[k] = o[k] && o[k] !== c ? "?" : c; });
+    return { C: C, k: o };
+  }
+  /** the shelf of the location Excel a stock code means – only when it can be no other one: written with other zeros or dashes, or rack and level the
+   *  other way round (MA-M1-G-1-010 = MA-M1-1-G-010). Anything else stays as it is and is listed for a person: a shelf is never guessed. */
+  function real(c) {
+    var x = W.idx.C[c], f = x && (x.sec || x.area) ? c : W.idx.k[keyOf(c)], m;
+    if (!f && (m = /^([A-Z]+)[^A-Z0-9]+([A-Z]+\d*)[^A-Z0-9]+([A-Z]\d*)[^A-Z0-9]+0?(\d)[^A-Z0-9]+(\d+)$/.exec(String(c).toUpperCase()))) f = W.idx.k[keyOf([m[1], m[2], m[4], m[3], m[5]].join("-"))];
+    return f && f !== "?" ? f : c;
+  }
   function hasList(w) { var c = listOf(w.id); return Object.keys(c).some(function (k) { return c[k] && c[k].sec && !c[k].area; }); }
   function whs() { return (X ? X.whs : A.tcfg().warehouses || []).filter(function (w) { return LAY[w.id] && hasList(w); }).sort(function (a, b) { return (b.id === "shuaiba") - (a.id === "shuaiba"); }); }
   function theWh() { // the one opened last on this phone, else Shuaiba
@@ -209,6 +223,7 @@
       var c = Math.max(num(b.cbm), 0), k = S.cust[b.cust] || (S.cust[b.cust] = { id: b.cust, name: b.custName || "Customer", cbm: 0, shelves: {}, noLoc: 0 });
       if (b.custName) k.name = b.custName;
       if (!b.loc) { S.noLoc += c; S.noN++; k.noLoc += c; return; }
+      var rl = real(b.loc); if (rl !== b.loc) b = Object.assign({}, b, { loc: rl, loc0: b.loc }); // a copy: the stock itself is not touched
       if (!S.by[b.loc]) { S.by[b.loc] = []; S.used++; }
       S.by[b.loc].push(b); S.cbm += c; k.cbm += c; k.shelves[b.loc] = 1; S.all.push(b);
     });
@@ -276,12 +291,12 @@
     var grid = new T.GridHelper(Math.max(P.W, P.front + P.back) * 1.6, 60, "#3a4560", "#252d40"); grid.position.set(0, -0.04, 0); S.add(grid);
     var road = new T.Mesh(new T.PlaneGeometry(P.real ? P.real.aisle : 3.4, P.D + (P.real ? 0 : 6)), lam("#2b3449")); road.rotation.x = -Math.PI / 2; road.position.set(P.road, -0.03, 0);
     if (P.real) { // low outside walls with the gate, and the stairs
-      var Y = P.real, X = Y.wid / 2, Z = Y.len / 2, wm = lam("#64748b", { transparent: true, opacity: 0.55 }), st = [], fw = [], x0 = -X;
-      Y.gates.concat([[Y.wid, Y.wid]]).forEach(function (g) { var a = g[0] - X; fw.push({ x: (x0 + a) / 2, y: 0.6, z: Z, w: a - x0, h: 1.2, d: 0.2 }); x0 = g[1] - X; });
-      S.add(boxes([{ x: -X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: X, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: 0, y: 0.6, z: -Z, w: Y.wid, h: 1.2, d: 0.2 }].concat(fw), wm));
+      var Y = P.real, X2 = Y.wid / 2, Z = Y.len / 2, wm = lam("#64748b", { transparent: true, opacity: 0.55 }), st = [], fw = [], x0 = -X2;
+      Y.gates.concat([[Y.wid, Y.wid]]).forEach(function (g) { var a = g[0] - X2; fw.push({ x: (x0 + a) / 2, y: 0.6, z: Z, w: a - x0, h: 1.2, d: 0.2 }); x0 = g[1] - X2; });
+      S.add(boxes([{ x: -X2, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: X2, y: 0.6, z: 0, w: 0.2, h: 1.2, d: Y.len }, { x: 0, y: 0.6, z: -Z, w: Y.wid, h: 1.2, d: 0.2 }].concat(fw), wm));
       P.stairs.forEach(function (t) { [[0, t.h, t.up], [t.h, t.h2, t.up * t.back]].forEach(function (f) { for (var i = 0; i < 9; i++) st.push({ x: t.x + f[2] * (-t.w / 2 + t.w * (i + 0.5) / 9), y: f[0] + (f[1] - f[0]) * (i + 1) / 9 - 0.05, z: t.z, w: t.w / 9 + 0.04, h: 0.09, d: t.d }); }); });
       P.stairM = boxes(st, lam("#facc15")); S.add(P.stairM);
-      Y.gates.forEach(function (g) { var gl = label("GATE", "#0b1220", 1.1, "#facc15"); gl.position.set((g[0] + g[1]) / 2 - X, 1.2, Z + 3); S.add(gl); });
+      Y.gates.forEach(function (g) { var gl = label("GATE", "#0b1220", 1.1, "#facc15"); gl.position.set((g[0] + g[1]) / 2 - X2, 1.2, Z + 3); S.add(gl); });
     }
     S.add(road);
     P.levels.forEach(function (v, i) {
@@ -310,7 +325,7 @@
       v.goods = new T.Group(); g.add(v.goods);
     });
     P.racks.forEach(function (r) { var a = P.at[r]; if (P.real) { [a.l, a.r].forEach(function (x) { var t = label(r, "#cfe0ff", 0.95); t.position.set(x, 1.7, a.z); P.levels[0].g.add(t); }); return; } var s = label(r, "#cfe0ff", 1.15); s.position.set(a.x + (a.b ? P.L + 1.1 : -1.1), 1.2, a.z + 0.6); P.levels[0].g.add(s); });
-    if (P.nOther) { var o = label(X ? "Other places" : "Shelf codes not on the location Excel", "#ffd0a6", 1.5, "rgba(120,53,15,.9)"); o.position.set(0, 4, -P.D / 2 - 6); P.levels[0].g.add(o); }
+    if (P.nOther) { var o = label(X ? "Other places" : "Which shelf? See the list", "#ffd0a6", 1.5, "rgba(120,53,15,.9)"); o.position.set(0, 4, -P.D / 2 - 6); P.levels[0].g.add(o); }
     W.beam = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, 60, 20, 1, true), new T.MeshBasicMaterial({ color: "#7dd3fc", transparent: true, opacity: 0.28, side: T.DoubleSide, depthWrite: false })); W.beam.visible = false; S.add(W.beam);
     W.box = new T.LineSegments(new T.EdgesGeometry(W.cube), new T.LineBasicMaterial({ color: "#ffffff" })); W.box.visible = false; S.add(W.box);
   }
@@ -470,7 +485,8 @@
       W.mode === "free" ? [["#27d17f", "Free shelf"], ["#9b5de5", "Locked / booked"]].map(lg).join("") :
       cl.map(function (c) { return '<button data-w3="cust" data-v="' + e(c.id) + '"><i style="background:' + custCol(c.id) + '"></i>' + (X ? '<span data-notr>' + e(c.name) + "</span>" : e(c.name)) + (X && !X.vol ? "" : "<small>" + (c.cbm > 0 ? n1(c.cbm) + " CBM" : "no shelf") + "</small>") + "</button>"; }).join("") || (X ? "<span>No goods here now</span>" : "<span>No goods in " + e(W.wh.name) + " on this day</span>");
     if (X) q(".w3-n").innerHTML = "<span>Only your goods are shown. The other shelves are plain.</span>" + (S.noN ? " <b>Some of your goods are not on a shelf yet.</b>" : ""); else
-    q(".w3-n").innerHTML = (P.real ? "Racks from your drawing" : "Rack positions are a first guess") + (S.noN ? " · <b>" + n1(S.noLoc) + " CBM not on a shelf yet – not drawn</b>" : "") + (P.nOther ? " · " + P.nOther + " shelf code" + (P.nOther > 1 ? "s" : "") + " not on the location Excel (behind)" : "");
+    q(".w3-n").innerHTML = (P.real ? "Racks from your drawing" : "Rack positions are a first guess") + (S.noN ? " · <b>" + n1(S.noLoc) + " CBM not on a shelf yet – not drawn</b>" : "");
+    var od = oddCodes(); if (!X && od.un.length + od.ok.length) q(".w3-n").innerHTML += ' <button data-w3="codes"' + (od.un.length ? ' class="bad"' : "") + ">📋 " + (od.un.length ? od.un.length + " shelf code" + (od.un.length > 1 ? "s" : "") + " to check" : "Shelf codes") + "</button>";
     mark(); info();
   }
   function lg(x) { return '<span><i style="background:' + x[0] + '"></i>' + x[1] + "</span>"; }
@@ -482,13 +498,46 @@
         (lk ? '<p class="w3-lk">🔒 Booked for ' + e(lk.cname || lk.custName || "a customer") + "</p>" : "") + (c.un ? '<p class="w3-lk">⛔ Closed shelf</p>' : "") +
         (l.length ? '<div class="w3-il">' + l.map(function (b) { return '<div><i style="background:' + custCol(b.cust) + '"></i><span><b>' + (X ? '<span data-notr>' + e(b.desc || "") + "</span>" : e(b.custName || "Customer")) + "</b><small>" + (X ? xline(b) : e(b.desc || "")) + "</small></span><span><b>" + e(EZInv.fq(b.qty, b.per)) + " " + e(pkg(b.pkg)) + "</b><small>" + (X && !X.vol ? "" : n3(Math.max(num(b.cbm), 0)) + " CBM · ") + ageDays(b) + " days</small></span></div>"; }).join("") + "</div>" :
           '<p class="w3-em">Empty' + (lk || c.un ? "" : " – free for new goods") + "</p>") +
-        (W.date || X || !A.hasWh() ? "" : '<a class="w3-go" href="#/scan/loc/' + encodeURIComponent(W.wh.id) + "/" + encodeURIComponent(c.code) + '">Open this shelf →</a>');
+        (W.date || X || !A.hasWh() ? "" : links(c.code, l));
     } else if (f) {
       var k = f.k === "cust" ? W.S.cust[f.v] : null, ls = Object.keys(W.hits), v = 0;
       W.S.all.forEach(function (b) { if (hitB(b)) v += Math.max(num(b.cbm), 0); });
       h = '<div class="w3-ih"><b>' + e(f.t) + "</b><span>" + ls.length + " place" + (ls.length === 1 ? "" : "s") + (X && !X.vol ? "" : " · " + n3(v) + " CBM") + '</span><button data-w3="unfind" aria-label="Close">✕</button></div>' + (k && k.noLoc > 0 ? '<p class="w3-lk">+ ' + n3(k.noLoc) + " CBM not on a shelf yet</p>" : "") + (ls.length ? "" : '<p class="w3-em">Nothing on the shelves' + (W.date ? " on this day" : "") + "</p>");
     }
     el.innerHTML = h; el.hidden = !h;
+  }
+  /** the shelf page works with the code written on the goods, so goods with another spelling get their own button */
+  function links(code, l) {
+    var o = {}; l.forEach(function (b) { o[b.loc0 || code] = 1; });
+    var k = Object.keys(o); if (!k.length) k = [code];
+    return (l.some(function (b) { return b.loc0; }) ? '<p class="w3-wr">Written on the goods as ' + k.filter(function (c) { return c !== code; }).map(function (c) { return "<b>" + e(c) + "</b>"; }).join(", ") + "</p>" : "") +
+      k.map(function (c) { return '<a class="w3-go" href="#/scan/loc/' + encodeURIComponent(W.wh.id) + "/" + encodeURIComponent(c) + '">' + (k.length > 1 ? "Open " + e(c) : "Open this shelf") + " →</a>"; }).join("");
+  }
+  /** codes in the stock that are not written like the location Excel: ok = the app knows the shelf, un = a person has to say which one */
+  function oddCodes() {
+    var o = {};
+    W.S.all.forEach(function (b) { var c = W.P.cells[b.loc], k = b.loc0 || (c && c.other ? b.loc : ""); if (k) (o[k] = o[k] || { code: k, to: b.loc0 ? b.loc : "", l: [] }).l.push(b); });
+    var all = Object.keys(o).sort(nat).map(function (k) { return o[k]; });
+    return { ok: all.filter(function (x) { return x.to; }), un: all.filter(function (x) { return !x.to; }) };
+  }
+  /** "Rack S on this level has shelves 001 – 012" */
+  function hint(code) {
+    var k = keyOf(code).split(" "), n = k.pop(), l = Object.keys(W.idx.k).filter(function (x) { return /^\d+$/.test(n) && x.slice(0, x.lastIndexOf(" ")) === k.join(" "); }).map(function (x) { return W.idx.k[x]; }).sort(nat);
+    return l.length ? "This rack has " + l[0] + " to " + l[l.length - 1].split("-").pop() : "Not on the location Excel";
+  }
+  function gtxt(b) { return (b.custName || "Customer") + " · " + (b.desc || "") + " · " + EZInv.fq(b.qty, b.per) + " " + pkg(b.pkg) + " · " + n3(Math.max(num(b.cbm), 0)) + " CBM"; }
+  function codeSheet() {
+    var d = oddCodes(), wh = W.wh, go = function (c) { return '<a class="btn small" data-close-go href="#/scan/loc/' + encodeURIComponent(wh.id) + "/" + encodeURIComponent(c) + '">Open →</a>'; };
+    var row = function (x) { return '<div class="w3c-r"><div><b>' + e(x.code) + "</b>" + (x.to ? ' → <b class="w3c-ok">' + e(x.to) + "</b>" : '<small class="w3c-h">' + e(hint(x.code)) + "</small>") + x.l.slice(0, 4).map(function (b) { return "<small>" + e(gtxt(b)) + "</small>"; }).join("") + (x.l.length > 4 ? "<small>+ " + (x.l.length - 4) + " more</small>" : "") + "</div>" + (A.hasWh() ? go(x.code) : "") + "</div>"; };
+    var text = ["Shelf codes to check – " + wh.name].concat(d.un.map(function (x) { return "\n" + x.code + " (" + hint(x.code) + ")\n" + x.l.map(function (b) { return "  " + gtxt(b); }).join("\n"); })).join("\n");
+    A.sheet('<div data-notr><h2>📋 Shelf codes · ' + e(wh.name) + "</h2>" +
+      (d.un.length ? "<h3>⚠ Which shelf is it? (" + d.un.length + ")</h3><p>These codes are not in the location Excel, so the goods stand behind the racks. Look where the goods really are, then open the code and use ⇄ Move goods to the right shelf.</p>" + d.un.map(row).join("") +
+        '<div class="btn-row"><button class="btn" id="w3c-share">↗ Send this list</button></div>' : "<p>✅ Every shelf code is known.</p>") +
+      (d.ok.length ? "<h3>✅ Put on the right shelf (" + d.ok.length + ")</h3><p>Written a little differently from the Excel, but it can only be this shelf. Nothing in the stock was changed.</p>" + d.ok.map(row).join("") : "") +
+      '<div class="btn-row"><button class="btn primary" data-close>Close</button></div></div>', function (el, shut) {
+      var s = el.querySelector("#w3c-share"); if (s) s.onclick = function () { if (navigator.share) navigator.share({ text: text }).catch(function () {}); else window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); };
+      el.querySelectorAll("[data-close-go]").forEach(function (a) { a.addEventListener("click", function () { shut(); }); });
+    });
   }
   function xline(b) { return '<span data-notr>' + e([b.sku, (b.pids || []).join(", ")].filter(Boolean).join(" · ")) + "</span>" + (X.exp && b.exp ? " <span>Expiry</span> " + e(A.fmtDate(b.exp)) : ""); }
   function suggest(v) {
@@ -498,6 +547,7 @@
       Object.keys(X ? S.by : W.P.cells).some(function (c) { if (norm(c).indexOf(t) >= 0) out.push(["loc", c, c, S.by[c] ? "Shelf" : "Shelf · empty"]); return out.length > 7; });
       if (X) S.all.forEach(function (b) { if (b.sku && norm(b.sku).indexOf(t) >= 0 && !it[b.cust]) { it[b.cust] = 1; out.push(["cust", b.cust, b.sku + " · " + b.desc, "Item"]); } }); // a customer: every item has its own colour
       else S.all.forEach(function (b) { if (norm([b.desc, b.sku].join(" ")).indexOf(t) >= 0 && !it[norm(b.desc)]) { it[norm(b.desc)] = 1; out.push(["item", norm(b.desc), b.desc, "Item"]); } });
+      S.all.forEach(function (b) { if (b.loc0 && !it["l:" + b.loc0] && norm(b.loc0).indexOf(t) >= 0) { it["l:" + b.loc0] = 1; out.push(["loc", b.loc, b.loc0, "Shelf " + b.loc]); } });
       S.all.forEach(function (b) { (b.pids || []).forEach(function (p) { if (norm(p).indexOf(t) >= 0) out.push(["loc", b.loc, p, "Pallet on " + b.loc]); }); });
     }
     q(".w3-sg").innerHTML = t.length < 2 ? "" : out.slice(0, 9).map(function (x) { return '<button data-w3="sg" data-k="' + x[0] + '" data-v="' + e(x[1]) + '" data-t="' + e(x[2]) + '"><b>' + e(x[2]) + "</b><small>" + e(x[3]) + "</small></button>"; }).join("") || "<span>Not found in " + e(W.wh.name) + "</span>";
@@ -535,12 +585,12 @@
     else Object.keys(W.S ? W.S.cust : {}).forEach(function (k, i) { if (PAL[i]) W.cols[k] = PAL[i]; });
   }
   function planSig() { var c = listOf(W.wh.id); if (X) return String(Object.keys(c).length); return Object.keys(c).length + "|" + Object.keys(EZLocs.locks ? EZLocs.locks(W.wh.id) : []).length; }
-  function stockCodes() { var o = {}; (X ? X.goods : EZInv.build(EZInv.notes(), null, EZInv.trsAll())).forEach(function (b) { if (b.wh === W.wh.id && b.loc) o[b.loc] = 1; }); return Object.keys(o); }
+  function stockCodes() { var o = {}; (X ? X.goods : EZInv.build(EZInv.notes(), null, EZInv.trsAll())).forEach(function (b) { if (b.wh === W.wh.id && b.loc) o[real(b.loc)] = 1; }); return Object.keys(o); }
 
   function open(wh) {
     var el = document.createElement("div"); el.className = "w3" + (whs().length > 1 ? " two" : ""); if (!X) el.setAttribute("data-notr", ""); // the customer's 3D is translated too
     W = { wh: wh, el: el, mode: "cust", lv: "", find: null, sel: null, date: "", lift: false, tour: false, anim: [], wake: 0, frames: 0, slow: 0.016, t: performance.now(), hits: {}, cols: {} };
-    colours(); W.P = plan(wh.id, stockCodes()); W.S = stockOn("");
+    W.idx = index(wh.id); colours(); W.P = plan(wh.id, stockCodes()); W.S = stockOn("");
     el.innerHTML = skin(); W.cv = q("canvas");
     try { W.ren = new T.WebGLRenderer({ canvas: W.cv, antialias: true, powerPreference: "high-performance" }); }
     catch (x) { W = null; msg('<b>This phone can\'t show 3D</b>' + (X ? "" : 'Use the flat map instead.<br><a class="btn primary" href="#/map" style="margin-top:12px">Warehouse map</a>')); return; }
@@ -586,6 +636,7 @@
     var k = b.getAttribute("data-w3"), v = b.getAttribute("data-v"), i = q(".w3-q");
     if (k === "close") location.hash = X ? (/^#\/w3\/[^/]*\/st$/.test(location.hash) ? "#/stock" : "#/home") : fromCap() ? "#/cap" : "#/more";
     else if (k === "gowh") { var nw = whs().filter(function (w) { return w.id === v; })[0]; if (!nw || nw.id === W.wh.id) return; try { localStorage.setItem("ezstaff-w3wh", nw.id); } catch (x) {} history.replaceState(history.state, "", "#/w3/" + encodeURIComponent(nw.id) + (((location.hash || "").match(/^#\/w3\/[^/]*(\/(?:cap|st))$/) || [])[1] || "")); close(); open(nw); }
+    else if (k === "codes") codeSheet();
     else if (k === "mode") { W.mode = v; if (v === "free") { W.find = null; W.sel = null; } goods(); place(); panel(); }
     else if (k === "lv") level(v);
     else if (k === "cust") find(W.find && W.find.v === v ? null : { k: "cust", v: v, t: (W.S.cust[v] || {}).name || "" });
