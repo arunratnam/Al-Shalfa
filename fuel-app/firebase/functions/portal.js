@@ -52,9 +52,11 @@ const hist = (what, by, note) => FV().arrayUnion({ at: Date.now(), what, by: txt
 
 // ------------------------------------------------------------------ who is calling
 
-async function customerOf(uid) {
+async function customerOf(uid, mail) {
   const s = await db().collection("custusers").doc(uid).get(), u = s.exists ? s.data() : null;
   if (!u || u.active !== true || !u.customerId) stop("This login is turned off. Please contact us.", "permission-denied");
+  // the email was changed: a phone still signed in with the old one is out at once (its sign-in would live up to an hour)
+  if (u.emailAt && mail !== undefined && String(mail || "").toLowerCase() !== u.email) stop("The email of this login was changed, so this sign-in is turned off. Please sign out and sign in with the new email.", "permission-denied");
   const c = await db().collection("customers").doc(u.customerId).get();
   if (!c.exists) stop("Your company record was not found. Please contact us.", "permission-denied");
   return Object.assign({}, u, { uid, perms: u.perms || {}, co: Object.assign({}, c.data(), { id: c.id }) });
@@ -404,7 +406,7 @@ async function cCancel(me, d) {
 
 exports.portal = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).https.onCall(async (data, ctx) => {
   if (!ctx.auth) stop("Please sign in again.", "unauthenticated");
-  const d = data || {}, me = await customerOf(ctx.auth.uid);
+  const d = data || {}, me = await customerOf(ctx.auth.uid, ctx.auth.token.email || "");
   if (d.op === "all") return cAll(me);
   if (d.op === "w3") return c3d(me);
   if (d.op === "note") return cNote(me, d);
@@ -713,20 +715,21 @@ async function schedFlow(ch, a, b) {
 // ------------------------------------------------------------------ our side: customer logins (EZ Management only)
 
 const cleanPerms = (p) => PERMS.reduce((a, k) => { a[k] = hasPerm(p, k); return a; }, {});
+const goodMail = (m) => { const e = txt(m, 120).toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) stop("The email doesn't look right."); return e; };
+const mailErr = (e, t) => stop(e && e.code === "auth/email-already-exists" ? "This email already has a login (staff or customer). Use another email." : t + (e.message || e));
 const goodPw = (pw) => { if (typeof pw !== "string" || pw.length < 8 || pw.length > 64) stop("The password needs at least 8 characters."); return pw; };
 async function logins(me, d) {
   if (!me.owner) stop("Only EZ Management manages customer logins.", "permission-denied");
   const col = db().collection("custusers"), au = admin.auth();
-  if (d.op === "logins") return { cbm: true, d3: true, list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
+  if (d.op === "logins") return { cbm: true, d3: true, mail: true, list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
   if (d.op === "loginNew") {
-    const email = txt(d.email, 120).toLowerCase(), name = txt(d.name, 80), pw = goodPw(d.password);
+    const email = goodMail(d.email), name = txt(d.name, 80), pw = goodPw(d.password);
     if (!name) stop("Write the person's name.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) stop("The email doesn't look right.");
     const c = await db().collection("customers").doc(txt(d.customerId, 60) || "x").get();
     if (!c.exists) stop("Choose the customer.");
     let u;
     try { u = await au.createUser({ email, password: pw, displayName: name }); }
-    catch (e) { stop(e && e.code === "auth/email-already-exists" ? "This email already has a login (staff or customer). Use another email." : "Couldn't create the login: " + (e.message || e)); }
+    catch (e) { mailErr(e, "Couldn't create the login: "); }
     try {
       await au.setCustomUserClaims(u.uid, { cust: true });
       await col.doc(u.uid).set({ customerId: c.id, customerName: c.data().name || "", name, email, phone: txt(d.phone, 30), perms: cleanPerms(d.perms), active: true, mustChangePw: true, at: Date.now(), by: me.name, byUid: me.uid });
@@ -740,6 +743,14 @@ async function logins(me, d) {
     if (d.perms) f.perms = cleanPerms(d.perms);
     if (d.name !== undefined) { f.name = txt(d.name, 80); if (!f.name) stop("Write the person's name."); }
     if (d.phone !== undefined) f.phone = txt(d.phone, 30);
+    if (d.email !== undefined) { // the same login gets another email: password, ticks and company stay, the old email stops working
+      const m = goodMail(d.email);
+      if (m !== s.data().email) {
+        try { await au.updateUser(uid, { email: m }); } catch (e) { mailErr(e, "Couldn't change the email: "); }
+        await au.revokeRefreshTokens(uid);
+        Object.assign(f, { email: m, emailWas: s.data().email || "", emailAt: Date.now(), emailBy: me.name });
+      }
+    }
     if (typeof d.active === "boolean") { f.active = d.active; await au.updateUser(uid, { disabled: !d.active }); if (!d.active) await au.revokeRefreshTokens(uid); }
     await s.ref.update(f);
     return { ok: true };

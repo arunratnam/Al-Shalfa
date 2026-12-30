@@ -225,7 +225,7 @@
 
   // ------------------------------------------------------------------ customer logins (EZ Management)
 
-  function loadLogins() { C.lgBusy = true; return call("logins").then(function (r) { C.lgBusy = false; C.logins = r.list; C.lgCbm = r.cbm === true; C.lgD3 = r.d3 === true; C.lgErr = ""; A.refresh(); }, function (x) { C.lgBusy = false; C.logins = C.logins || []; C.lgErr = x.message; A.refresh(); }); }
+  function loadLogins() { C.lgBusy = true; return call("logins").then(function (r) { C.lgBusy = false; C.logins = r.list; C.lgCbm = r.cbm === true; C.lgD3 = r.d3 === true; C.lgMail = r.mail === true; C.lgErr = ""; A.refresh(); }, function (x) { C.lgBusy = false; C.logins = C.logins || []; C.lgErr = x.message; A.refresh(); }); }
   function loginRow(u) {
     return '<button type="button" class="item co-lg" data-co="lg" data-v="' + e(u.uid) + '"><div class="grow"><b>' + e(u.name) + "</b>" + (u.active ? "" : ' <span class="po-st bad">Off</span>') + '<div class="sub" style="margin:2px 0 0">' + e(u.email) + "</div><small>" + e(PERMS.filter(function (p) { return u.perms[p[0]] && (p[0] !== "d3" || d3Ok()); }).map(function (p) { return p[1]; }).join(" · ") || "Nothing ticked") + "</small></div><span>›</span></button>";
   }
@@ -256,9 +256,9 @@
   function readPerms(box) { var o = {}; box.querySelectorAll("[data-p]").forEach(function (i) { o[i.getAttribute("data-p")] = i.checked; }); return o; }
   function newPw() { var a = new Uint8Array(10), c = "abcdefghjkmnpqrstuvwxyz23456789", s = ""; crypto.getRandomValues(a); for (var i = 0; i < 10; i++) s += c.charAt(a[i] % c.length); return s; }
   function shareSheet(u, pw) {
-    var t = "EZ Storage – your customer login\n\nOpen: " + (A.C.updateUrl || "") + "\nEmail: " + u.email + "\nTemporary password: " + pw + "\n\nYou choose your own password the first time.", ph = String(u.phone || "").replace(/\D/g, "");
+    var t = "EZ Storage – your customer login\n\nOpen: " + (A.C.updateUrl || "") + "\nEmail: " + u.email + (pw ? "\nTemporary password: " + pw + "\n\nYou choose your own password the first time." : "\n\nYour email was changed. Your password is the same as before."), ph = String(u.phone || "").replace(/\D/g, "");
     if (ph.length === 8) ph = "965" + ph;
-    A.sheet('<h2>✅ Login ready</h2><p class="sub">Send it to <b>' + e(u.name) + '</b>. The password is shown only now.</p><div class="card" style="white-space:pre-wrap;word-break:break-word" data-notr>' + e(t) + '</div><div class="btn-row" style="margin-top:12px"><button class="btn" id="co-cp">Copy</button><a class="btn good" target="_blank" rel="noopener" href="https://wa.me/' + e(ph) + "?text=" + encodeURIComponent(t) + '">WhatsApp</a></div><button class="btn block" style="margin-top:8px" data-close>Close</button>', function (box) {
+    A.sheet('<h2>✅ ' + (pw ? "Login ready" : "Email changed") + '</h2><p class="sub">Send it to <b>' + e(u.name) + "</b>." + (pw ? " The password is shown only now." : " The old email doesn't work any more.") + '</p><div class="card" style="white-space:pre-wrap;word-break:break-word" data-notr>' + e(t) + '</div><div class="btn-row" style="margin-top:12px"><button class="btn" id="co-cp">Copy</button><a class="btn good" target="_blank" rel="noopener" href="https://wa.me/' + e(ph) + "?text=" + encodeURIComponent(t) + '">WhatsApp</a></div><button class="btn block" style="margin-top:8px" data-close>Close</button>', function (box) {
       box.querySelector("#co-cp").onclick = function () { navigator.clipboard.writeText(t).then(function () { A.toast("Copied"); }, function () { A.toast("Press and hold the text to copy it"); }); };
     });
   }
@@ -267,7 +267,7 @@
     var cs = (A.st.whCustomers || []).filter(function (c) { return c.active !== false; }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); }), p = u ? u.perms : { stock: true, notes: true, photos: true, expiry: true, order: true, cbm: true };
     if (p.cbm === undefined) p = Object.assign({}, p, { cbm: true });
     A.sheet("<h2>" + (u ? e(u.customerName) : "New customer login") + '</h2><div class="stack">' + (u ? '<p class="sub" style="margin:0">' + e(u.email) + (u.active ? "" : " · turned off") + "</p>" : cust ? '<p class="sub" style="margin:0">🏢 <b>' + e(cust.name) + '</b></p><input type="hidden" id="co-c" value="' + e(cust.id) + '">' : '<div class="field"><label for="co-c">Customer</label><select id="co-c"><option value="">Choose…</option>' + cs.map(function (c) { return '<option value="' + e(c.id) + '">' + e(c.name) + "</option>"; }).join("") + "</select></div>") +
-      A.field("co-n", "Person's name", "text", u ? u.name : (cust && cust.contact) || "", 'maxlength="80"') + (u ? "" : A.field("co-e", "Email (used to sign in)", "email", (cust && cust.email) || "", 'autocomplete="off"')) + A.field("co-p", "Mobile (for WhatsApp)", "tel", u ? u.phone : (cust && cust.phone) || "", 'maxlength="30"') + '<div><div class="eyebrow">What this login sees</div>' + permTicks(p) + "</div>" +
+      A.field("co-n", "Person's name", "text", u ? u.name : (cust && cust.contact) || "", 'maxlength="80"') + A.field("co-e", "Email (used to sign in)", "email", u ? u.email : (cust && cust.email) || "", 'autocomplete="off" maxlength="120"' + (u && !C.lgMail ? " readonly" : "")) + (u ? '<p class="sub" style="margin:-6px 0 0">' + (C.lgMail ? "To change it: delete the old email, type the new one, Save. The password stays the same." : "To change the email, first run EZ-server-update.bat once.") + "</p>" : "") + A.field("co-p", "Mobile (for WhatsApp)", "tel", u ? u.phone : (cust && cust.phone) || "", 'maxlength="30"') + '<div><div class="eyebrow">What this login sees</div>' + permTicks(p) + "</div>" +
       '<div class="banner bad co-msg" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="co-go">' + (u ? "Save" : "Make the login") + "</button></div>" +
       (u ? '<div class="btn-row"><button class="btn small" id="co-pw">🔑 New password</button><button class="btn small" id="co-off">' + (u.active ? "⏸ Turn off" : "▶ Turn on") + '</button><button class="btn small danger" id="co-del">🗑 Delete</button></div>' : "") + "</div>", function (box, close) {
       var g = function (n) { var i = box.querySelector("#f-" + n); return i ? i.value.trim() : ""; }, done = function (ok) { if (ok) loadLogins(); return ok; };
@@ -275,7 +275,11 @@
       t3.addEventListener("change", function () { if (t3.checked) need.forEach(function (i) { i.checked = true; }); });
       need.forEach(function (i) { i.addEventListener("change", function () { if (!i.checked) t3.checked = false; }); });
       box.querySelector("#co-go").onclick = function () {
-        if (u) return run(this, "loginSet", { uid: u.uid, name: g("co-n"), phone: g("co-p"), perms: readPerms(box) }, "Saved", close).then(done);
+        if (u) {
+          var ch = { uid: u.uid, name: g("co-n"), phone: g("co-p"), perms: readPerms(box) }, nm = g("co-e").toLowerCase();
+          if (C.lgMail && nm !== u.email) ch.email = nm;
+          return run(this, "loginSet", ch, "Saved", close).then(done).then(function (ok) { if (ok && ch.email) shareSheet({ name: ch.name, phone: ch.phone, email: nm }, ""); });
+        }
         var pw = newPw(), d = { customerId: box.querySelector("#co-c").value, name: g("co-n"), email: g("co-e"), phone: g("co-p"), perms: readPerms(box), password: pw };
         run(this, "loginNew", d, "Login made", close).then(done).then(function (ok) { if (ok) shareSheet(d, pw); });
       };
