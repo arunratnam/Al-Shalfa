@@ -1586,7 +1586,16 @@
     };
     // only shelves this change adds (goods already there before a lock stay where they are)
     var had = old && old.warehouse === d.warehouse && old.customerId === d.customerId ? locs(old) : [];
-    return EZLocs.lockGuard(d.warehouse, locs(d).filter(function (c) { return had.indexOf(c) < 0; }), d.customerId);
+    var fresh = locs(d).filter(function (c) { return had.indexOf(c) < 0; });
+    // 8.9.240: a code that is no shelf of this warehouse asks first; the right shelf goes into the note before it is saved
+    return EZLocs.shelfGuard(d.warehouse, fresh, { cust: d.customerId }).then(function (map) {
+      var to = function (c) { return map[EZInv.locOf(c)] || c; };
+      if (Object.keys(map).length) {
+        if (data.loc) data.loc = to(data.loc);
+        (data.items || []).forEach(function (it) { if (it.loc) it.loc = to(it.loc); if (it.put) it.put = it.put.map(function (p) { return Object.assign({}, p, { loc: to(p.loc) }); }); });
+      }
+      return EZLocs.lockGuard(d.warehouse, fresh.map(to), d.customerId);
+    });
   }
   /** 8.9.15: Goods IN / shelf changes – a shelf over the CBM limit needs an emergency approval (resolves the overCap record or null) */
   function capNote(id, data, type) {
@@ -1621,7 +1630,7 @@
     return lockNote(upd, m.type, m).then(function () { return guardMoves(m.id, upd); }).then(function () { return capNote(m.id, upd, m.type); }).then(function (oc) {
       if (oc) upd.overCap = oc;
       return A.S.updateMove(m.id, upd);
-    }).then(function () { m.loc = one; m.items = items; if (upd.overCap) m.overCap = upd.overCap; regLocs(m.warehouse, items); A.route(); });
+    }).then(function () { m.loc = upd.loc; m.items = items; if (upd.overCap) m.overCap = upd.overCap; regLocs(m.warehouse, items); A.route(); });
   }
   /** Put goods of a Goods IN note on one shelf: scan the pallets there, or type how many of each line. */
   function putSheet(m, loc) {
@@ -1705,12 +1714,18 @@
     });
     saveShelves(m, items).then(function () { A.toast("Taken off " + loc); }, function (x) { A.toast(x.message, 6000); });
   }
+  /** 8.9.240: a scanned / chosen shelf that is not one of this warehouse asks first, then cb(the right shelf) */
+  function okShelf(wh, loc, cust, cb) {
+    EZLocs.shelfGuard(wh, [loc], { cust: cust }).then(function (m) { cb(m[loc] || loc); }, function () {});
+  }
   /** Location code check for the warehouse of the note / form. */
   function locFor(c, wh) {
     if (c.kind === "raw") c = c.code || {};
     if (c.kind !== "loc") throw new Error("That is not a location code.");
     notShelf(c.loc);
     if (c.wh && wh && c.wh !== wh) throw new Error(c.loc + " is a location at " + whName(c.wh) + ", not " + whName(wh) + ".");
+    var no = window.EZLocs && EZLocs.check(wh, c.loc);
+    if (no && no.bar) throw new Error(c.loc + " is a product barcode, not a shelf – scan the label on the shelf.");
     return c.loc;
   }
   /** 8.5: a Pallet ID scanned onto a Goods IN line → that line (null when no note has it). */
@@ -2819,6 +2834,7 @@
         var wsel = document.querySelector('#wh-form [name="warehouse"]');
         sin.value = locFor(c, wsel && wsel.value);
         sin.placeholder = "e.g. A-01-02";
+        setTimeout(function () { okShelf(wsel && wsel.value, sin.value, (document.querySelector('#wh-form [name="customerId"]') || {}).value, function (l) { if (sin.value !== l) { sin.value = l; sin.dispatchEvent(new Event("input", { bubbles: true })); } }); }, 250);
         return "📍 " + sin.value;
       } });
     }
@@ -2833,7 +2849,7 @@
       if (pm) {
         var nn = shelvesOf(pm).filter(function (x) { return !x.loc; })[0];
         if (!nn) A.toast("Everything is on a shelf. Tap × on a shelf to take its goods off, then put them on the new shelf.", 6000);
-        else EZLocs.pick(pm.warehouse, { need: nn.cbm, cust: pm.customerId || "", sub: (pm.no || "") + " · " + (pm.customerName || "") + " · not on a shelf yet", onPick: function (c) { setTimeout(function () { putSheet(pm, c); }, 200); } });
+        else EZLocs.pick(pm.warehouse, { need: nn.cbm, cust: pm.customerId || "", sub: (pm.no || "") + " · " + (pm.customerName || "") + " · not on a shelf yet", onPick: function (c) { setTimeout(function () { okShelf(pm.warehouse, c, pm.customerId, function (l) { putSheet(pm, l); }); }, 200); } });
       }
     }
     else if (a === "put-away") {
@@ -2841,7 +2857,7 @@
       if (nm && !leftOf(nm).some(function (q) { return q > 0; })) A.toast("Everything is on a shelf. Tap × on a shelf to take its goods off, then put them on the new shelf.", 6000);
       else if (nm) window.EZScan.open({ title: "Scan the shelf location code", onCode: function (c) {
         var loc = locFor(c, nm.warehouse);
-        setTimeout(function () { putSheet(nm, loc); }, 200);
+        setTimeout(function () { okShelf(nm.warehouse, loc, nm.customerId, function (l) { putSheet(nm, l); }); }, 200);
         return "";
       } });
     }

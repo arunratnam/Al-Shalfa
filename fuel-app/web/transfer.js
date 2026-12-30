@@ -276,6 +276,13 @@
     M.saving = true; redrawBar();
     // check the stock once more, fresh from the server, right before moving (someone may have taken goods out meanwhile)
     Promise.all(allNew.map(function (x) { return pidUsed(x).then(function (w) { if (w) throw new Error("Pallet ID " + x + " is already used on " + w + ". Give another new Pallet ID."); }); })).then(function () {
+      // 8.9.240: not a shelf of that warehouse → ask first, the right shelf goes into the move
+      return toLoc && window.EZLocs ? EZLocs.shelfGuard(toWh, [toLoc], { cust: f.cust, need: data.totals.cbm }) : {};
+    }).then(function (map) {
+      if (map[toLoc]) {
+        f.toLoc = toLoc = map[toLoc]; data.toLoc = toLoc; lines.forEach(function (l) { l.toLoc = toLoc; });
+        if (lines.some(function (l) { return data.fromWh === data.toWh && l.fromLoc === toLoc; })) throw new Error("The goods are on " + toLoc + " already.");
+      }
       // 8.9.129: a shelf locked for another customer refuses these goods
       return toLoc && window.EZLocs && EZLocs.lockGuard ? EZLocs.lockGuard(toWh, [toLoc], f.cust) : null;
     }).then(function () {
@@ -367,6 +374,7 @@
       if (!code || code.kind !== "loc") throw new Error("Scan a shelf (location) code.");
       if (EZWh.looksPid(code.loc)) throw new Error(code.loc + " is a Pallet ID – scan the shelf's location code.");
       var tw = M.f.kind === "wh" ? M.f.toWh : M.f.wh;
+      if (window.EZLocs && EZLocs.isBar(code.loc) && EZLocs.check(code.wh || tw, code.loc)) throw new Error(code.loc + " is a product barcode, not a shelf – scan the label on the shelf.");
       if (code.wh && tw && code.wh !== tw) throw new Error("This shelf is in " + whName(code.wh) + ", not " + whName(tw) + ".");
       if (code.wh && M.f.kind === "wh" && !M.f.toWh && code.wh !== M.f.wh) M.f.toWh = code.wh;
       return EZWh.palletByCode(code.loc).catch(function () { return null; }).then(function (pc) {

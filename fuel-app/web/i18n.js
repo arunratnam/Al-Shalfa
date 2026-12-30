@@ -80,6 +80,7 @@
     "Add to Home screen": "إضافة إلى الشاشة الرئيسية",
 
     // ---- warehouses ----
+    "It looks like the barcode of a product. Scan the label on the shelf, not the goods.": "يبدو أنه باركود منتج. امسح ملصق الرف وليس البضاعة.", "It is not on the shelf list. Look at the label on the shelf again.": "غير موجود في قائمة الرفوف. انظر إلى ملصق الرف مرة أخرى.", "The shelf list writes it a little differently.": "مكتوب في قائمة الرفوف بشكل مختلف قليلاً.", "🗺️ Choose the shelf": "🗺️ اختر الرف", "The label really says this – use it": "الملصق مكتوب عليه هذا فعلاً – استخدمه", "← Go back": "→ رجوع",
     "Ardiya": "العارضية", "Shuaiba": "الشعيبة", "Mina Abdulla": "ميناء عبدالله", "Open Yard": "الساحة المفتوحة",
     "Warehouses": "المستودعات", "Warehouse (in)": "المستودع (دخول)", "Warehouse (out)": "المستودع (خروج)",
 
@@ -709,6 +710,8 @@
   };
 
   var PATTERNS = [
+    [/^This is not a shelf in Mina Abdulla$/, "هذا ليس رفاً في ميناء عبدالله"], [/^This is not a shelf in Shuaiba$/, "هذا ليس رفاً في الشعيبة"], [/^This is not a shelf in Ardiya$/, "هذا ليس رفاً في العارضية"], [/^This is not a shelf in Open Yard$/, "هذا ليس رفاً في الساحة المفتوحة"],
+    [/^This shelf is in Shuaiba\. Check the warehouse\.$/, "هذا الرف في الشعيبة. تأكد من المخزن."], [/^This shelf is in Mina Abdulla\. Check the warehouse\.$/, "هذا الرف في ميناء عبدالله. تأكد من المخزن."], [/^✅ Use ([A-Z0-9-]+)$/, "✅ استخدم $1"],
     [/^This time is already booked\. Next free time: (\d\d:\d\d)$/, "هذا الوقت محجوز. أقرب وقت متاح: $1"], [/^Time request (ORD-.+) sent$/, "تم إرسال طلب الوقت $1"],
     [/^(\d+) items? · ([\d.,]+(?: \+ [\d.,]+ pcs)?) Qty$/, "$1 صنف · الكمية $2"], [/^(\d+) items? · ([\d.,]+(?: \+ [\d.,]+ pcs)?) Qty · ([\d.,]+) CBM$/, "$1 صنف · الكمية $2 · $3 CBM"], [/^(\d+) items? · (\d+) warehouses?$/, "$1 صنف · $2 مستودع"], [/^(\d+) items?$/, "$1 صنف"], [/^(\d+) items? · ([\d.,]+) CBM$/, "$1 صنف · $2 CBM"], [/^📥 Goods to us ·$/, "📥 بضاعة إلينا ·"], [/^📤 Goods out ·$/, "📤 إخراج بضاعة ·"], [/^In since (.+)$/, "منذ $1"], [/^(.+) in open orders$/, "$1 في طلبات مفتوحة"],
     [/^⏰ Automatic sign out at (.+)$/, "⏰ انصراف تلقائي الساعة $1"],

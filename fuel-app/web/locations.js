@@ -30,7 +30,7 @@
     var have = ((L.docs[wh] || {}).codes) || {}, u = A.st.user || {}, now = Date.now(), put = {}, n = 0;
     (codes || []).forEach(function (c) {
       c = norm(c);
-      if (!c || have[c] || put[c] || c.length > 40 || /[|]/.test(c) || (window.EZWh && EZWh.looksPid(c))) return; // a pallet number is never a shelf
+      if (!c || have[c] || put[c] || c.length > 40 || /[|]/.test(c) || (src !== "typed" && src !== "label" && isBar(c)) || (src === "scan" && check(wh, c)) || (window.EZWh && EZWh.looksPid(c))) return; // a pallet number is never a shelf
       put[c] = { at: now, by: u.name || u.email || "", byUid: u.uid || "", src: src || "auto" }; n++;
     });
     if (!n) return Promise.resolve(0);
@@ -120,7 +120,7 @@
       if (EZWh.looksPid(code.loc)) throw new Error(code.loc + " is a Pallet ID, not a shelf");
       var w = code.wh || wh, cd = norm(code.loc);
       if (codesOf(w).indexOf(cd) >= 0) return "Already in the list: " + cd + (w !== wh ? " (" + whName(w) + ")" : "");
-      return add(w, [cd], "scan").then(function (k) { n += k; A.refresh(); return "✓ Added " + cd + (w !== wh ? " to " + whName(w) : "") + " · " + n + " this time"; });
+      return add(w, [cd], "label").then(function (k) { n += k; A.refresh(); return "✓ Added " + cd + (w !== wh ? " to " + whName(w) : "") + " · " + n + " this time"; });
     } });
   }
 
@@ -301,6 +301,61 @@
       if (bk) bk.onclick = function () { setCaps(wh, codes, 0).then(function () { close(); A.toast("↩ Back to the list CBM"); if (done) done(); A.refresh(); }, fail); };
     });
   }
+  // ------------------------------------------------------------------ 8.9.240 "This is not a shelf"
+  // owner: product barcodes scanned as a shelf, mistyped codes – warn before goods are put there. A warehouse with a location Excel knows all its shelves
+  // (Excel codes + the ones EZ Management added by hand); in the others only a product barcode or a shelf of another warehouse can be told.
+  var SK = { ok: {} }; // "wh|CODE" a person said is right (this session: not asked twice)
+  function inExcel(x) { return !!(x && (x.sec || x.area)); }
+  function sameKey(c) { return (String(c).toUpperCase().match(/[A-Z]+|\d+/g) || []).map(function (t) { return /\d/.test(t) ? t.replace(/^0+(?=\d)/, "") : t; }).join(" "); }
+  /** a long number only: the barcode printed on goods */
+  function isBar(c) { return /^\d{8,18}$/.test(norm(c)); }
+  /** null = a shelf (or nothing can be said), else {code, bar, other: warehouse id, fix: the shelf it can only mean} */
+  function check(wh, code) {
+    var c = norm(code), all = codesDec(wh), x = all[c];
+    if (!c || !wh || !L.loaded || L.err || inExcel(x) || (x && (x.src === "typed" || x.src === "label"))) return null;
+    var ex = Object.keys(all).filter(function (k) { return inExcel(all[k]); });
+    if (isBar(c)) return { code: c, bar: true };
+    var o = Object.keys(L.docs).filter(function (w) { return w !== wh && inExcel(meta(w, c)); })[0];
+    if (o) return { code: c, other: o };
+    if (!ex.length) return null;
+    // the same code with other zeros / dashes, or rack and level the other way round – only when it can be one shelf
+    var m = /^([A-Z]+)[^A-Z0-9]+([A-Z]+\d*)[^A-Z0-9]+([A-Z]\d*)[^A-Z0-9]+0?(\d)[^A-Z0-9]+(\d+)$/.exec(c);
+    var hit = function (k) { return ex.filter(function (y) { return sameKey(y) === k; }); }, f = hit(sameKey(c));
+    if (!f.length && m) f = hit(sameKey([m[1], m[2], m[4], m[3], m[5]].join("-")));
+    return { code: c, fix: f.length === 1 ? f[0] : "" };
+  }
+  function askOne(wh, b, opts) {
+    return new Promise(function (res, rej) {
+      var done = false, stop = function () { if (done) return; done = true; rej(new Error("Not saved – choose the right shelf for " + b.code + ".")); };
+      A.sheet('<div class="cap-al"><div class="cap-ic">⚠</div><h2>This is not a shelf in ' + e(whName(wh)) + '</h2><div class="wh-put-loc" data-notr style="font-size:24px;overflow-wrap:anywhere">' + e(b.code) + '</div><p class="sub">' +
+        (b.bar ? "It looks like the barcode of a product. Scan the label on the shelf, not the goods." : b.other ? "This shelf is in " + e(whName(b.other)) + ". Check the warehouse." : b.fix ? "The shelf list writes it a little differently." : "It is not on the shelf list. Look at the label on the shelf again.") + "</p>" +
+        (b.fix ? '<button type="button" class="btn primary block" data-sk="fix">✅ Use ' + e(b.fix) + "</button>" : "") +
+        '<button type="button" class="btn block' + (b.fix ? "" : " primary") + '" data-sk="pick" style="margin-top:8px">🗺️ Choose the shelf</button>' +
+        (b.bar || b.other ? "" : '<button type="button" class="btn block" data-sk="keep" style="margin-top:8px">The label really says this – use it</button>') +
+        '<div class="btn-row" style="margin-top:8px"><button class="btn" data-close>← Go back</button></div></div>', function (box, close) {
+        box.parentNode.addEventListener("click", function (ev) { if (ev.target === box.parentNode || ev.target.closest("[data-close]")) stop(); });
+        box.addEventListener("click", function (ev) {
+          var t = ev.target.closest("[data-sk]"), a = t && t.getAttribute("data-sk"); if (!a || done) return;
+          close();
+          if (a === "pick") { pick(wh, { need: opts.need, cust: opts.cust, sub: "Instead of " + b.code, onPick: function (c) { done = true; res(c); }, onCancel: stop }); return; }
+          done = true;
+          if (a === "keep") SK.ok[wh + "|" + b.code] = 1;
+          res(a === "fix" ? b.fix : b.code);
+        });
+      });
+    });
+  }
+  /** Before goods go on shelves. Resolves {wrong code: right code} (empty = nothing to change); rejects when the person goes back. */
+  function shelfGuard(wh, codes, opts) {
+    A = A || window.EZApp;
+    var map = {}, seen = {};
+    return (codes || []).map(norm).filter(function (c) { if (!c || seen[c]) return false; seen[c] = 1; return true; }).reduce(function (p, c) {
+      return p.then(function () {
+        var b = SK.ok[wh + "|" + c] ? null : check(wh, c); if (!b) return;
+        return askOne(wh, b, opts || {}).then(function (to) { if (to === c) return; return shelfGuard(wh, [to], opts).then(function (m2) { map[c] = m2[to] || to; }); });
+      });
+    }, Promise.resolve()).then(function () { return map; });
+  }
   /**
    * Before goods go on shelves: a shelf locked for another customer refuses them. EZ Management may put them anyway (asked first).
    * Resolves when fine, rejects with an Error otherwise.
@@ -376,6 +431,7 @@
       '<div id="pk-grid" class="pk-grid">' + grid() + "</div>", function (box, close) {
       var draw = function () { box.querySelector("#pk-grid").innerHTML = grid(); };
       P.open = {};
+      if (opts.onCancel) box.parentNode.addEventListener("click", function (ev) { if (ev.target === box.parentNode || ev.target.closest("[data-close]")) opts.onCancel(); });
       box.querySelector("#pk-q").addEventListener("input", function () { P.q = this.value; draw(); });
       box.querySelector("#pk-free").addEventListener("change", function () { P.free = this.checked; draw(); });
       box.addEventListener("toggle", function (ev) { var d = ev.target; if (d && d.getAttribute && d.getAttribute("data-pz")) P.open[d.getAttribute("data-pz")] = d.open; }, true);
@@ -395,7 +451,7 @@
       }
     });
   }
-  window.EZLocs = { pick: pick, canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: codesDec, enc: enc, lockOf: lockOf, locks: groupsOf, lockOk: lockOk, lockSheet: lockSheet, lockInfo: lockInfo, cbmSheet: cbmSheet, lockGuard: lockGuard, reasonTxt: reasonTxt, baseCap: baseCap, short: shortName, loaded: function () { return L.loaded; } };
+  window.EZLocs = { pick: pick, canSee: function () { A = A || window.EZApp; return can() || !!(A.isMainOwner && A.isMainOwner()); }, add: add, list: codesOf, all: allCodes, meta: meta, capOf: capOf, codes: codesDec, enc: enc, lockOf: lockOf, locks: groupsOf, lockOk: lockOk, lockSheet: lockSheet, lockInfo: lockInfo, cbmSheet: cbmSheet, lockGuard: lockGuard, check: check, isBar: isBar, shelfGuard: shelfGuard, reasonTxt: reasonTxt, baseCap: baseCap, short: shortName, loaded: function () { return L.loaded; } };
 
   (window.EZModules = window.EZModules || []).push({
     under: "more",

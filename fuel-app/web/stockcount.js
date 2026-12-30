@@ -268,6 +268,7 @@
       if (window.EZWh && EZWh.looksPid(loc)) throw new Error(loc + " is a Pallet ID – scan the shelf's label");
       var wh = code && code.wh || K.wh || (K.cur && K.cur.wh) || (whList()[0] || {}).id;
       loc = EZInv.locOf(loc);
+      if (window.EZLocs && EZLocs.isBar(loc) && EZLocs.check(wh, loc)) throw new Error(loc + " is a product barcode – scan the label on the shelf");
       location.hash = "#/count/c/" + c.id + "/s/" + encodeURIComponent(wh) + "/" + encodeURIComponent(loc);
       return "";
     } });
