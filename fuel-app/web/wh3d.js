@@ -21,12 +21,13 @@
   function norm(s) { return String(s || "").toLowerCase().replace(/\s+/g, " ").trim(); }
   var X = null;           // a customer is looking: {whs, codes {wh: {code: …}}, goods, vol, exp, at}
   var who = "owner";      // settings/appcfg.w3
+  var some = [];          // settings/appcfg.w3Uids: the chosen people (who "some")
   function can() {
     A = A || window.EZApp;
     if (!A || !A.st) return false;
     if (A.st.portal) return !!X;
     if (X || !A.st.user || A.st.user.active === false || !A.isMainOwner) return false;
-    return A.isMainOwner() || who === "all" || (who === "office" && A.isOffice());
+    return A.isMainOwner() || who === "all" || (who === "office" && A.isOffice()) || (who === "some" && some.indexOf(A.st.user.uid) >= 0);
   }
   function live() { return X ? X.goods : EZInv.live(); }
   function capOf(wh, c) { return X ? 0 : EZLocs.capOf(wh, c); }
@@ -692,12 +693,12 @@
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { w3: view },
-    menu: function () { A = window.EZApp; return can() && window.EZLocs && EZLocs.codes && theWh() ? [{ href: "#/w3", label: "3D warehouse", icon: A.ICON.pin, note: (who === "all" ? "" : who === "office" ? "👔 Supervisors and above · " : "🔒 Only you · ") + (whs().map(function (w) { return w.name; }).join(" and ") || theWh().name) + " in 3D with the live stock" }] : []; },
+    menu: function () { A = window.EZApp; return can() && window.EZLocs && EZLocs.codes && theWh() ? [{ href: "#/w3", label: "3D warehouse", icon: A.ICON.pin, note: (who === "all" ? "" : who === "office" ? "👔 Supervisors and above · " : who === "some" ? "🔒 Chosen people only · " : "🔒 Only you · ") + (whs().map(function (w) { return w.name; }).join(" and ") || theWh().name) + " in 3D with the live stock" }] : []; },
     afterRender: after,
     subscribe: function (st, add) {
-      A = window.EZApp; who = "owner";
+      A = window.EZApp; who = "owner"; some = [];
       if (!(st.user && st.user.active !== false)) return;
-      add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) { var v = (s.exists && s.data().w3) || "owner"; if (v !== who) { who = v; if (W && !can()) { close(); A.route(); } else A.refresh(); } }, function () {}));
+      add(A.S.db().collection("settings").doc("appcfg").onSnapshot(function (s) { var d = s.exists ? s.data() : {}, v = d.w3 || "owner", l = v === "some" ? d.w3Uids || [] : []; if (v !== who || l.join() !== some.join()) { who = v; some = l; if (W && !can()) { close(); A.route(); } else A.refresh(); } }, function () {}));
     }
   });
 })();

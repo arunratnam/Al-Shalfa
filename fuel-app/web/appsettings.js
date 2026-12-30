@@ -249,18 +249,42 @@
   /** 8.9.235 (owner: "once the presentation is finished at the meeting, how to give this access to everyone") */
   var W3 = [
     { id: "owner", title: "🔒 Only me", text: "Nobody else sees that the 3D warehouse exists." },
+    { id: "some", title: "👥 People I choose", text: "Only the names you tick can open it. View only. Nobody else sees that it exists." },
     { id: "office", title: "👔 Supervisors and above", text: "Supervisors, managers and admins can open it. View only." },
     { id: "all", title: "👥 All staff", text: "Every staff member can open it. View only." }
   ];
   function w3Cur() { return W3.some(function (x) { return x.id === K.cfg.w3; }) ? K.cfg.w3 : "owner"; }
   function w3Card() {
     var cur = w3Cur();
+    var l = w3Ppl().filter(function (u) { return w3Ids().indexOf(u.uid) >= 0; });
     return '<div class="section-title"><h2>🏗️ 3D warehouse</h2></div><p class="sub" style="font-size:12.5px">Who can open the 3D warehouse. It changes on every phone at once, also back to “Only me”. It shows every customer\'s name, goods and CBM. Customers with their own login are not included here: they have their own tick on their login.</p>' +
       '<div class="as-fmts">' + W3.map(function (f) {
         return '<button type="button" class="card as-fmt' + (cur === f.id ? " on" : "") + '" data-as="w3" data-v="' + f.id + '"><b class="as-tt">' + e(f.title) + '</b><span class="as-tx">' + e(f.text) + '</span><span class="as-pick">' + (cur === f.id ? "✓ In use" : "Use this") + "</span></button>";
-      }).join("") + "</div>";
+      }).join("") + "</div>" + (cur === "some" ? '<div class="card ai-some" style="margin-top:10px"><b>👥 ' + w3N(l.length) + ' chosen</b><ul>' + l.map(function (u) { return "<li>" + e(u.name) + ' <span class="sub">· ' + e(A.roleOf(u)) + "</span></li>"; }).join("") + '</ul><button type="button" class="btn small" data-as="w3ppl">✏️ Change people</button></div>' : "");
+  }
+  /** 8.9.239 (owner: "I give the 3D option for selected people only") – everyone with an account that is not turned off, also managers and Management */
+  function w3N(n) { return n === 1 ? "1 person" : n + " people"; }
+  function w3Ids() { return K.cfg.w3Uids || []; }
+  function w3Ppl() { return (A.st.users || []).filter(function (u) { return u.pending !== true && u.active !== false && u.uid !== A.st.user.uid; }).sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); }); }
+  function w3Pick() {
+    var l = w3Ppl(), was = w3Ids();
+    A.sheet('<h2>🏗️ Who can open the 3D warehouse?</h2><p class="sub">Tick the names. You always have it. They see every customer\'s name, goods and CBM. View only.</p><form class="stack"><div class="field" style="margin:0"><input type="search" placeholder="🔍 Search a name" aria-label="Search a name"></div><div class="ai-ppl">' + l.map(function (u) {
+      return '<label><input type="checkbox" value="' + e(u.uid) + '"' + (was.indexOf(u.uid) >= 0 ? " checked" : "") + "><span><b>" + e(u.name) + "</b><small>" + e(A.roleOf(u)) + "</small></span></label>";
+    }).join("") + '</div><div class="banner bad" hidden></div><div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>', function (box, close) {
+      var f = box.querySelector("form"), msg = f.querySelector(".banner"), b = f.querySelector(".primary"), no = function (t) { b.disabled = false; msg.hidden = false; msg.textContent = t; };
+      f.querySelector("[type=search]").addEventListener("input", function () { var t = this.value.toLowerCase().trim(); f.querySelectorAll(".ai-ppl label").forEach(function (x) { x.style.display = x.textContent.toLowerCase().indexOf(t) >= 0 ? "" : "none"; }); });
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var ids = Array.prototype.map.call(f.querySelectorAll("input:checked"), function (i) { return i.value; });
+        if (!ids.length) { no("Tick at least one person – or choose “Only me”."); return; }
+        b.disabled = true;
+        A.S.db().collection("settings").doc("appcfg").set({ w3: "some", w3Uids: ids, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
+          .then(function () { close(); A.toast("Saved – " + w3N(ids.length) + " can open the 3D warehouse"); }).catch(function (y) { no(y.message); });
+      });
+    });
   }
   function w3Set(v) {
+    if (v === "some") { w3Pick(); return; }
     var x = W3.filter(function (f) { return f.id === v; })[0]; if (!x || v === w3Cur()) return;
     var go = function () {
       return A.S.db().collection("settings").doc("appcfg").set({ w3: v, at: Date.now(), by: A.st.user.name || "", byUid: A.st.user.uid }, { merge: true })
@@ -276,6 +300,7 @@
     if (!el || !A || !can()) return;
     var v = el.getAttribute("data-v");
     if (el.getAttribute("data-as") === "w3") { w3Set(v); return; }
+    if (el.getAttribute("data-as") === "w3ppl") { w3Pick(); return; }
     if (el.getAttribute("data-as") === "pfadd") { pfAdd(v); return; }
     if (el.getAttribute("data-as") === "pfdel") {
       var px = pfs().filter(function (x) { return x.id === v; })[0]; if (!px) return;
