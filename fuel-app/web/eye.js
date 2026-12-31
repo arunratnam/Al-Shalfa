@@ -38,8 +38,15 @@
     Object.keys(cn).sort(function (a, b) { return cn[b] - cn[a] || (a < b ? -1 : 1); }).forEach(function (c) { S.col[c] = "hsl(" + Math.round(205 + 137.5 * i++) % 360 + ", 78%, 60%)"; });
     return S;
   }
+  /** "SH-M11-A-005" on a label = "SH-M1-1-A-005" in the location Excel: the same letters and numbers, and only one shelf has them; "" = not clear */
+  function plain(code) {
+    var z = function (c) { return String(c).toUpperCase().replace(/[^A-Z0-9]/g, ""); }, k = z(code), f = [];
+    if (/^\d+$/.test(k) || !window.EZLocs) return "";
+    (A.tcfg().warehouses || []).forEach(function (w) { var C = EZLocs.codes(w.id) || {}; Object.keys(C).forEach(function (c) { if (C[c] && (C[c].sec || C[c].area) && z(c) === k) f.push(c); }); });
+    return f.length === 1 && f[0] !== code ? f[0] : "";
+  }
   /** a read code → {id, kind "shelf" | "pallet", wh, code, list, st}; null = not ours (a product barcode, an unknown code): nothing is drawn, never guessed */
-  function lookup(text) {
+  function lookup(text, again) {
     var c = EZScan.parse(text), S = V.S, wh, o = null;
     if (!c) return null;
     if (c.kind === "loc") {
@@ -48,6 +55,7 @@
         var in1 = (A.tcfg().warehouses || []).filter(function (w) { return S.by[w.id + "|" + code] || (window.EZLocs && EZLocs.meta(w.id, code)); });
         if (in1.length === 1) wh = in1[0].id;
         else if (S.pid[code] && S.pid[code] !== "?") return pallet(code, S.pid[code]);
+        else if (again !== true && (code = plain(code))) return lookup(code, true);
         else return null; // unknown, or the same code in two warehouses
       } else if (!(A.tcfg().warehouses || []).some(function (w) { return w.id === wh; })) return null;
       o = { id: wh + "|" + code, kind: "shelf", wh: wh, code: code, list: S.by[wh + "|" + code] || [] };
@@ -170,10 +178,10 @@
     return { x: c.x, y: c.y, a: a, w: Math.max(w, 4), h: Math.max(h, 2) };
   }
   function take(list) {
-    var now = performance.now(), n = 0, big = 0;
+    var now = performance.now(), n = 0, big = 0; V.odd = "";
     list.forEach(function (r) {
       var o = lookup(r.text); big = Math.max(big, shape(r).w);
-      if (!o) return;
+      if (!o) { V.odd = String(r.text || "").replace(/\s+/g, " ").trim().slice(0, 40); return; }
       n++;
       var s = shape(r), t = V.tr[o.id];
       if (!t) { t = V.tr[o.id] = { id: o.id, cur: s, born: now, k: 0 }; card(t); }
@@ -294,7 +302,7 @@
   }
   function status() {
     var m = V.photo ? V.n ? V.n + (V.n === 1 ? " label read" : " labels read") : V.reading ? "Reading the photo…" : "No shelf label found in this photo" :
-      V.n ? V.n + (V.n === 1 ? " label read" : " labels read") : Object.keys(V.tr).length ? "" : V.other ? "This code is not one of our shelves" : "Point at a shelf label";
+      V.n ? V.n + (V.n === 1 ? " label read" : " labels read") : Object.keys(V.tr).length ? "" : V.other ? "Not one of our shelves: " + V.odd : "Point at a shelf label";
     if (V.big) m += " · label " + Math.round(V.big) + " px"; // for the test: how small a label the camera can still read
     var s = q(".ey-s"); if (s && s.textContent !== m) s.textContent = m;
   }

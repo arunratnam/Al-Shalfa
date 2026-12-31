@@ -40,6 +40,9 @@
   var PID = /^P(\d{4})-(\d+)-(\d+)-(\d+)$/i;
   function parse(text) {
     text = String(text || "").trim();
+    // 8.9.243: the printed yellow shelf labels hold a second, hidden line after the shelf code ("SH-GR1-A-005" + new line + "1")
+    var two = /^([A-Z]{1,4}-[A-Z0-9\-]*\d)[ \t]*[\r\n]+\s*\d{1,3}$/i.exec(text);
+    if (two) text = two[1];
     var lm = /#\/scan\/loc\/([^\/\s?#]*)\/([^\s?#]+)/.exec(text);
     if (lm) { var dl = function (x) { try { return decodeURIComponent(x); } catch (er) { return x; } }; return { kind: "loc", wh: dl(lm[1]) === "_" ? "" : dl(lm[1]), loc: dl(lm[2]).toUpperCase() }; }
     var pm = PID.exec(text.replace(/\s+/g, ""));
