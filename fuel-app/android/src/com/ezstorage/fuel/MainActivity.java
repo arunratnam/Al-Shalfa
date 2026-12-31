@@ -53,6 +53,10 @@ public class MainActivity extends Activity {
     private static final int REQ_LOCATION = 2;
     private static final int REQ_NOTIFY = 3;
     private static final int REQ_CAMERA = 4;
+    private static final int REQ_SPEECH = 6;
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private String[] ttsWait;
     private static final int REQ_FILE_CAMERA = 5;
     private boolean fileCapture;
     /** 8.9.222: the page also takes PDF / Excel here, so the picker must show every file, not only pictures */
@@ -323,8 +327,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } tts = null; }
+        super.onDestroy();
+    }
+
+    @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_SPEECH) {
+            java.util.ArrayList<String> l = res == RESULT_OK && data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+            heard(l);
+            return;
+        }
         if (req != REQ_FILE || pendingFiles == null) return;
         Uri[] result = null;
         if (res == RESULT_OK) {
@@ -438,6 +453,57 @@ public class MainActivity extends Activity {
         return "application/octet-stream";
     }
 
+    /** "Talk to the warehouse": the words Google's voice window understood go back to the page (talk.js). */
+    private void heard(java.util.List<String> l) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        if (l != null) for (String s : l) a.put(s);
+        if (web != null) web.evaluateJavascript("window.EZTalkHeard&&EZTalkHeard(" + org.json.JSONObject.quote(a.toString()) + ")", null);
+    }
+
+    private void spoken() {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (web != null) web.evaluateJavascript("window.EZTalkSpoken&&EZTalkSpoken()", null);
+            }
+        });
+    }
+
+    /** Reads an answer aloud; the voice starts up the first time it is needed. */
+    private void sayIt(final String text, final String lang) {
+        if (tts == null) {
+            ttsWait = new String[]{text, lang};
+            tts = new android.speech.tts.TextToSpeech(getApplicationContext(), new android.speech.tts.TextToSpeech.OnInitListener() {
+                public void onInit(final int status) {
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            String[] w = ttsWait;
+                            ttsWait = null;
+                            if (tts == null) return;
+                            if (status != android.speech.tts.TextToSpeech.SUCCESS) { tts = null; spoken(); return; }
+                            ttsReady = true;
+                            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                                @Override public void onStart(String id) { }
+                                @Override public void onDone(String id) { spoken(); }
+                                @Override public void onError(String id) { spoken(); }
+                            });
+                            if (w != null) sayIt(w[0], w[1]);
+                        }
+                    });
+                }
+            });
+            return;
+        }
+        if (!ttsReady) { ttsWait = new String[]{text, lang}; return; }
+        try {
+            java.util.Locale l = java.util.Locale.forLanguageTag(lang);
+            if (tts.isLanguageAvailable(l) < android.speech.tts.TextToSpeech.LANG_AVAILABLE) l = java.util.Locale.US;
+            tts.setLanguage(l);
+            if (tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "ez") != android.speech.tts.TextToSpeech.SUCCESS) spoken();
+        } catch (Exception e) {
+            spoken();
+        }
+    }
+
     /** Called from the web app to save or share PDFs and spreadsheets. */
     class Bridge {
         /** Live location while on duty: started at clock in with the signed-in account (JSON from the web app). */
@@ -520,6 +586,46 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopTracking() {
             TrackService.stop(MainActivity.this);
+        }
+
+        /** "Talk to the warehouse": opens the phone's own voice window (Google); no microphone permission is needed for it. */
+        @JavascriptInterface
+        public void listen(final String lang) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang);
+                        i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+                        i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Ask the warehouse");
+                        startActivityForResult(i, REQ_SPEECH);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "This phone has no voice input. Type your question.", Toast.LENGTH_LONG).show();
+                        heard(null);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void speak(final String text, final String lang) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    sayIt(text, lang);
+                }
+            });
+        }
+
+        /** Stop talking. */
+        @JavascriptInterface
+        public void hush() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    ttsWait = null;
+                    if (tts != null) try { tts.stop(); } catch (Exception ignored) { }
+                }
+            });
         }
 
         /** 8.5: "ok", "off" (location switched off) or "no-permission" – so the app screen can warn the person. */

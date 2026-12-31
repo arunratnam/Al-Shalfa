@@ -285,9 +285,9 @@
     var P = W.P, S = W.scene;
     W.cube = new T.BoxGeometry(1, 1, 1);
     var lam = function (c, o) { return new T.MeshLambertMaterial(Object.assign({ color: c }, o || {})); };
-    W.mat = { post: lam("#3f6fd8"), beam: lam("#ff8a1f"), deck: lam("#5b6680"), un: lam("#30343f"), lock: lam("#9b5de5"), free: lam("#27d17f", { emissive: "#0b5a35" }),
+    W.mat = { post: lam("#3f6fd8"), beam: lam("#ff8a1f"), deck: lam("#5b6680"), un: lam("#30343f"), lock: lam("#9b5de5"), free: lam("#27d17f", { emissive: "#0b5a35" }), mark: lam("#ff9f1c", { emissive: "#6b3a00" }),
       floor: lam("#7d8aa3", { transparent: true, opacity: 0.1, depthWrite: false }), area: lam("#ffcf33", { transparent: true, opacity: 0.32, depthWrite: false }),
-      on: lam("#ffffff", { map: cartons() }), off: lam("#8b97ad", { transparent: true, opacity: 0.05, depthWrite: false }), wood: lam("#b98550") };
+      on: lam("#ffffff", { map: cartons() }), off: lam("#8b97ad", { transparent: true, opacity: 0.05, depthWrite: false }), wood: lam("#b98550"), ray: new T.MeshBasicMaterial({ color: "#7dd3fc", transparent: true, opacity: 0.4, depthWrite: false }) };
     var ground = new T.Mesh(new T.PlaneGeometry(P.W + 24, P.front + P.back + 24), lam("#1b2130")); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.06, (P.front - P.back) / 2); S.add(ground);
     var grid = new T.GridHelper(Math.max(P.W, P.front + P.back) * 1.6, 60, "#3a4560", "#252d40"); grid.position.set(0, -0.04, 0); S.add(grid);
     var road = new T.Mesh(new T.PlaneGeometry(P.real ? P.real.aisle : 3.4, P.D + (P.real ? 0 : 6)), lam("#2b3449")); road.rotation.x = -Math.PI / 2; road.position.set(P.road, -0.03, 0);
@@ -333,20 +333,22 @@
 
   function hitB(b) { // does this batch belong to what was searched / tapped?
     var f = W.find; if (!f) return true;
+    if (f.k === "fn") return f.f(b); // a question to the warehouse (talk.js)
     if (f.k === "cust") return b.cust === f.v;
     if (f.k === "item") return norm(b.desc) === f.v;
     return norm([b.desc, b.sku, b.custName, b.loc].concat(b.pids || []).join(" ")).indexOf(f.v) >= 0;
   }
   function goods(fresh) {
-    var S = W.S, dropped = [], free = W.mode === "free", ghost = !!W.find || free;
+    var S = W.S, dropped = [], rays = [], free = W.mode === "free", mk = W.marks, ghost = !!W.find || free || !!mk;
     W.hits = {};
     W.P.levels.forEach(function (v) {
       (v.meshes || []).forEach(drop); v.meshes = [];
-      var on = [], off = [], wood = [], frees = [], locks = [], deckY = 0.05;
+      var on = [], off = [], wood = [], frees = [], locks = [], marks = [], deckY = 0.05;
       v.cells.forEach(function (c) {
         var l = S.by[c.code], lk = !c.area && !c.other && lockOf(W.wh.id, c.code);
         if (lk && !W.find) locks.push({ x: c.x, y: 0.06, z: c.z, w: c.w - 0.1, h: 0.08, d: c.d + 0.12 });
-        if (!l) { if (free && !lk && !c.un && !c.area && !c.other) frees.push({ x: c.x, y: c.h / 2, z: c.z, w: c.w - 0.3, h: c.h * 0.72, d: c.d - 0.2 }); return; }
+        if (mk && mk[c.code]) marks.push({ x: c.x, y: c.h / 2, z: c.z, w: c.w - 0.3, h: c.h * 0.72, d: c.d - 0.2 });
+        if (!l) { if (free && !(W.fit > c.cap + 1e-9) && !lk && !c.un && !c.area && !c.other) frees.push({ x: c.x, y: c.h / 2, z: c.z, w: c.w - 0.3, h: c.h * 0.72, d: c.d - 0.2 }); return; }
         var by = {}, tot = 0;
         l.forEach(function (b) { var q = by[b.cust] || (by[b.cust] = { cust: b.cust, cbm: 0, hit: false, age: 0 }); q.cbm += Math.max(num(b.cbm), 0); q.age = Math.max(q.age, ageDays(b)); if (b.exp && (!q.exp || b.exp < q.exp)) q.exp = b.exp; if (W.find && hitB(b)) q.hit = true; });
         var ps = Object.keys(by).map(function (k) { return by[k]; }); ps.forEach(function (q) { tot += q.cbm; });
@@ -355,7 +357,7 @@
           var nx = Math.floor(c.w / 1.5), nz = Math.floor(c.d / 1.5), slots = nx * nz, i = 0, one = Math.max(1.6, tot / slots), ph = Math.min(2.6, one / 1.5);
           ps.forEach(function (q) { for (var n = Math.max(1, Math.round(q.cbm / one)); n > 0 && i < slots; n--, i++) {
             var pb = { x: c.x - c.w / 2 + 0.75 + (i % nx) * 1.5, y: deckY + ph / 2, z: c.z - c.d / 2 + 0.75 + Math.floor(i / nx) * 1.5, w: 1.2, h: ph, d: 1.2, c: boxCol(q, p) };
-            if (W.find ? q.hit : !free) { on.push(pb); if (W.find) W.hits[c.code] = c; } else off.push(pb);
+            if (W.find ? q.hit : !free && !mk) { on.push(pb); if (W.find) W.hits[c.code] = c; } else off.push(pb);
           } });
           return;
         }
@@ -364,13 +366,14 @@
           var pw = ps.length > 1 ? w * (tot > 0 ? 0.12 + (1 - 0.12 * ps.length) * q.cbm / tot : 1 / ps.length) : w;
           var bx = { x: x0 + pw / 2, y: deckY + 0.12 + h / 2, z: c.z, w: Math.max(0.1, pw - 0.05), h: h, d: d, c: boxCol(q, p) };
           x0 += pw;
-          if (W.find ? q.hit : !free) { on.push(bx); if (W.find) W.hits[c.code] = c; if (isNew) dropped.push({ v: v, b: bx, c: c }); } else off.push(bx);
+          if (W.find ? q.hit : !free && !mk) { on.push(bx); if (W.find) W.hits[c.code] = c; if (isNew) dropped.push({ v: v, b: bx, c: c }); } else off.push(bx);
         });
       });
       if (ghost) wood = [];
       var put = function (l, m) { var x = boxes(l, m); if (x) { v.goods.add(x); v.meshes.push(x); } };
-      put(on.filter(function (b) { return !dropped.some(function (d) { return d.b === b; }); }), W.mat.on); put(off, W.mat.off); put(wood, W.mat.wood); put(frees, W.mat.free); put(locks, W.mat.lock);
+      put(on.filter(function (b) { return !dropped.some(function (d) { return d.b === b; }); }), W.mat.on); put(off, W.mat.off); put(wood, W.mat.wood); put(frees, W.mat.free); put(marks, W.mat.mark); if (W.talk) rays.push([put, v.cells.filter(function (c) { return mk ? mk[c.code] : W.hits[c.code]; }).slice(0, 60).map(function (c) { return { x: c.x, y: 16, z: c.z, w: 0.7, h: 32, d: 0.7 }; })]); put(locks, W.mat.lock);
     });
+    if (rays.reduce(function (n, r) { return n + r[1].length; }, 0) > 1) rays.forEach(function (r) { r[0](r[1], W.mat.ray); }); // a beam of light over every place that answers a question
     ["post", "beam", "deck", "un", "lock"].forEach(function (k) { var m = W.mat[k], g = (ghost || !!X) && k !== "lock"; m.transparent = g; m.opacity = !g ? 1 : ghost ? 0.045 : 0.2; /* a customer: the plain shelves are see-through, so their own goods stand out */ m.depthWrite = !g; m.needsUpdate = true; });
     dropped.forEach(function (d, i) { // a new Goods IN lands on its shelf
       var m = new T.Mesh(W.cube, W.mat.on.clone()); m.material.color.set(d.b.c); m.scale.set(d.b.w, d.b.h, d.b.d); m.position.set(d.b.x, d.b.y + 26, d.b.z); d.v.goods.add(m); d.v.meshes.push(m);
@@ -436,14 +439,14 @@
     W.raf = requestAnimationFrame(loop);
     var now = performance.now(), dt = Math.min(0.1, (now - W.t) / 1000); W.t = now;
     if (document.hidden) return;
-    var k = 1 - Math.pow(0.0025, dt), c = W.cur, g = W.goal, live = W.tour || W.anim.length || W.sel || W.find || Date.now() < W.wake;
+    var k = 1 - Math.pow(0.0025, dt), c = W.cur, g = W.goal, live = W.tour || W.talk || W.anim.length || W.sel || W.find || Date.now() < W.wake;
     if (W.tour) g.a += dt * 0.16;
     ["x", "y", "z", "r", "a", "p"].forEach(function (q) { c[q] += (g[q] - c[q]) * k; if (Math.abs(g[q] - c[q]) > 0.002) live = true; });
     W.P.levels.forEach(function (v, i) { var ty = v.y + (W.lift ? i * 7 : 0), d = ty - v.g.position.y; if (Math.abs(d) > 0.004) { v.g.position.y += d * k; live = true; } });
     W.anim = W.anim.filter(function (a) { a.t += dt; if (a.t >= 0) a.f(Math.min(1, a.t / a.d)); return a.t < a.d; });
     if (!live) return;
     var pulse = 0.5 + 0.5 * Math.sin(now / 260);
-    W.mat.on.emissive.setScalar(W.find ? 0.02 + 0.1 * pulse : 0); W.beam.material.opacity = 0.16 + 0.2 * pulse; place();
+    W.mat.on.emissive.setScalar(W.find ? 0.02 + 0.1 * pulse : 0); if (W.talk) { W.mat.ray.opacity = 0.12 + 0.2 * pulse; W.mat.free.emissive.setRGB(0.03, 0.16 + 0.3 * pulse, 0.1); W.mat.mark.emissive.setRGB(0.25 + 0.3 * pulse, 0.12 + 0.12 * pulse, 0); } W.beam.material.opacity = 0.16 + 0.2 * pulse; place();
     W.cam.position.set(c.x + c.r * Math.sin(c.p) * Math.sin(c.a), c.y + c.r * Math.cos(c.p), c.z + c.r * Math.sin(c.p) * Math.cos(c.a)); W.cam.lookAt(c.x, c.y, c.z);
     W.ren.render(W.scene, W.cam); W.frames++;
     if (dt < 0.1) { W.slow = W.slow * 0.95 + dt * 0.05; if (W.slow > 0.05 && W.px > 1 && W.frames > 40) { W.px = 1; W.ren.setPixelRatio(1); W.slow = 0.02; } } // an older phone: fewer pixels, same picture
@@ -505,7 +508,7 @@
       W.S.all.forEach(function (b) { if (hitB(b)) v += Math.max(num(b.cbm), 0); });
       h = '<div class="w3-ih"><b>' + e(f.t) + "</b><span>" + ls.length + " place" + (ls.length === 1 ? "" : "s") + (X && !X.vol ? "" : " · " + n3(v) + " CBM") + '</span><button data-w3="unfind" aria-label="Close">✕</button></div>' + (k && k.noLoc > 0 ? '<p class="w3-lk">+ ' + n3(k.noLoc) + " CBM not on a shelf yet</p>" : "") + (ls.length ? "" : '<p class="w3-em">Nothing on the shelves' + (W.date ? " on this day" : "") + "</p>");
     }
-    el.innerHTML = h; el.hidden = !h;
+    el.innerHTML = h; el.hidden = !h; W.el.classList.toggle("w3-shelf", !!c && c.code !== W.talkPick);
   }
   /** the shelf page works with the code written on the goods, so goods with another spelling get their own button */
   function links(code, l) {
@@ -553,7 +556,7 @@
     }
     q(".w3-sg").innerHTML = t.length < 2 ? "" : out.slice(0, 9).map(function (x) { return '<button data-w3="sg" data-k="' + x[0] + '" data-v="' + e(x[1]) + '" data-t="' + e(x[2]) + '"><b>' + e(x[2]) + "</b><small>" + e(x[3]) + "</small></button>"; }).join("") || "<span>Not found in " + e(W.wh.name) + "</span>";
   }
-  function find(f) { W.find = f; W.sel = null; if (f && W.mode === "free") W.mode = "cust"; if (f && W.lv) level(""); goods(); place(); panel(); if (f) flyTo(Object.keys(W.hits).map(function (k) { return W.hits[k]; })); else fly(home()); }
+  function find(f) { W.find = f; W.marks = null; W.fit = 0; W.sel = null; if (f && W.mode === "free") W.mode = "cust"; if (f && W.lv) level(""); goods(); place(); panel(); if (f) flyTo(Object.keys(W.hits).map(function (k) { return W.hits[k]; })); else fly(home()); }
   function level(v) { W.lv = v; W.P.levels.forEach(function (l) { l.g.visible = !v || l.key === v; }); if (W.sel && !W.sel.lv.g.visible) { W.sel = null; info(); } place(); mark(); W.wake = Date.now() + 500; }
   function setDate(d) { W.date = d && d < A.today() ? d : ""; W.S = stockOn(W.date); goods(); panel(); q(".w3-d").textContent = W.date ? A.fmtDate(W.date) : "Today"; }
   function play(on) {
@@ -610,6 +613,7 @@
     W.lost = function (ev) { ev.preventDefault(); close(); msg("<b>The 3D view stopped</b>The phone needed the memory.<br><button class=\"btn primary\" onclick=\"location.reload()\" style=\"margin-top:12px\">Open again</button>"); };
     W.cv.addEventListener("webglcontextlost", W.lost);
     window.addEventListener("resize", size);
+    if (!X && window.EZTalk) EZTalk.on(W);
     loop();
   }
   function update() {
@@ -627,23 +631,29 @@
   function close() {
     if (!W) return;
     var w = W; W = null;
+    if (window.EZTalk) EZTalk.off();
     cancelAnimationFrame(w.raf); clearInterval(w.pl); clearTimeout(w.un); window.removeEventListener("resize", size);
     if (w.scene) w.scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); [].concat(o.material || []).forEach(function (m) { if (m.map) m.map.dispose(); m.dispose(); }); });
     if (w.ren) { w.cv.removeEventListener("webglcontextlost", w.lost); w.ren.dispose(); try { w.ren.forceContextLoss(); } catch (x) {} }
     w.el.remove();
   }
+  function swap(nw) { // the other warehouse
+    if (nw.id === W.wh.id) return;
+    try { localStorage.setItem("ezstaff-w3wh", nw.id); } catch (x) {}
+    history.replaceState(history.state, "", "#/w3/" + encodeURIComponent(nw.id) + (((location.hash || "").match(/^#\/w3\/[^/]*(\/(?:cap|st|ask))$/) || [])[1] || "")); close(); open(nw);
+  }
   function click(ev) {
     var b = ev.target.closest("[data-w3]"); if (!b) { if (!ev.target.closest(".w3-s")) q(".w3-sg").innerHTML = ""; return; }
     var k = b.getAttribute("data-w3"), v = b.getAttribute("data-v"), i = q(".w3-q");
     if (k === "close") location.hash = X ? (/^#\/w3\/[^/]*\/st$/.test(location.hash) ? "#/stock" : "#/home") : fromCap() ? "#/cap" : "#/more";
-    else if (k === "gowh") { var nw = whs().filter(function (w) { return w.id === v; })[0]; if (!nw || nw.id === W.wh.id) return; try { localStorage.setItem("ezstaff-w3wh", nw.id); } catch (x) {} history.replaceState(history.state, "", "#/w3/" + encodeURIComponent(nw.id) + (((location.hash || "").match(/^#\/w3\/[^/]*(\/(?:cap|st))$/) || [])[1] || "")); close(); open(nw); }
+    else if (k === "gowh") { var nw = whs().filter(function (w) { return w.id === v; })[0]; if (nw) swap(nw); }
     else if (k === "codes") codeSheet();
-    else if (k === "mode") { W.mode = v; if (v === "free") { W.find = null; W.sel = null; } goods(); place(); panel(); }
+    else if (k === "mode") { W.mode = v; W.marks = null; W.fit = 0; if (v === "free") { W.find = null; W.sel = null; } goods(); place(); panel(); }
     else if (k === "lv") level(v);
     else if (k === "cust") find(W.find && W.find.v === v ? null : { k: "cust", v: v, t: (W.S.cust[v] || {}).name || "" });
     else if (k === "unfind") { i.value = ""; find(null); }
     else if (k === "unsel") pick(null);
-    else if (k === "home") { i.value = ""; W.find = null; W.sel = null; level(""); goods(); place(); panel(); fly(home()); }
+    else if (k === "home") { i.value = ""; W.find = null; W.sel = null; W.marks = null; W.fit = 0; level(""); goods(); place(); panel(); fly(home()); }
     else if (k === "tour") { W.tour = !W.tour; if (W.tour) W.goal.p = Math.min(W.goal.p, 1.15); mark(); }
     else if (k === "lift") { W.lift = !W.lift; var h = home(); W.goal.y = W.lift ? W.P.top * 0.4 + W.P.levels.length * 3 : h.y; if (W.lift) W.goal.r = Math.max(W.goal.r, h.r * 1.15); mark(); W.wake = Date.now() + 2500; }
     else if (k === "time") { var t = q(".w3-t"); t.hidden = !t.hidden; if (t.hidden) { play(false); if (W.date) setDate(""); } else { W.d0 = firstDay(); var r = q(".w3-r"); r.max = Math.max(1, gap(W.d0, A.today())); r.value = r.max; q(".w3-d").textContent = "Today"; } mark(); }
@@ -689,7 +699,10 @@
     if (busy) return; busy = true;
     engine().then(function (t) { busy = false; T = t; if (onPage() && can() && !W) open(theWh()); }).catch(function (x) { busy = false; close(); msg("<b>3D warehouse</b>" + e(x.message)); });
   }
-  window.EZ3D = { state: function () { return W; }, plan: plan, button: button, can: function () { return can(); }, has: function (id) { return !!LAY[id]; }, customer: customer, leave: function () { X = null; close(); } };
+  /** what "Talk to the warehouse" (talk.js) may do with the picture: look, light up, fly – nothing else */
+  var act = { find: find, pick: pick, level: level, date: setDate, fly: fly, flyTo: flyTo, home: home, whs: whs, swap: swap, mark: mark, firstDay: firstDay, real: function (c) { return real(c); }, age: ageDays, lock: function (c) { return lockOf(W.wh.id, c); },
+    show: function (o) { W.find = null; W.sel = null; W.mode = o.mode || "cust"; W.fit = o.fit || 0; W.marks = o.marks || null; level(""); goods(); place(); panel(); } };
+  window.EZ3D = { act: act, state: function () { return W; }, plan: plan, button: button, can: function () { return can(); }, has: function (id) { return !!LAY[id]; }, customer: customer, leave: function () { X = null; close(); } };
   (window.EZModules = window.EZModules || []).push({
     under: "more",
     pages: { w3: view },
