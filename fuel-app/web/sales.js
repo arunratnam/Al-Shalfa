@@ -5,8 +5,8 @@
  *    commodity, ref (proposal reference = job order number, e.g. EZ-JO-00079-GF, editable), notes (extra lines on the proposal),
  *    rev (proposal revision), status new|sent|follow|won|lost, lostReason, followups [{at, by, how, note}],
  *    nextDate (next follow-up), sentAt, ownerUid/ownerName (handled by), history [{what, by, at, note}].
- *    8.9.246: lines also carry st (food | chilled | frozen, cold / food inquiries only: one inquiry can have both), temp ("-20 °C", "+2 to +8 °C"), ph (pallet
- *    height in cm); files [{name, size, mime, kind photo | file, ids}] = the customer's packing list (parts in vphotos, forUid = who handles the inquiry).
+ *    8.9.246: lines also carry st (food | chilled | frozen, cold / food inquiries only: one inquiry can have both), temp ("-20 °C", "+2 to +8 °C"), pl / pw / ph (pallet
+ *    length, width, height in cm, unit pallet only), kg (weight of one pallet), cnt (cartons / pieces, total); flow (how often goods go in and out); askedAt / askedBy (details asked); files [{name, size, mime, kind photo | file, ids}] = the customer's packing list (parts in vphotos, forUid = who handles the inquiry).
  *    When the customer confirms: jobNo (the reference, editable), jobStatus confirmed|receiving|storing|completed|cancelled, jobAt, jobBy.
  *  - salescounters/{inq-YYYY | ref}: {n}. salesconfig/main: proposal notes and required documents (managers and admin edit);
  *    the letterhead (addresses, phone) comes from config.js "proposal", the artwork from img/proposal/.
@@ -59,7 +59,12 @@
   function typeTxt(x) { var k = kindsOf(x); return k.length > 1 ? k.map(function (v) { return KIND[v]; }).join(" + ") + " food" : typeOf(k[0] || x.storageType)[1]; }
   function commodityOf(x) { return kindsOf(x).map(function (v) { return COMMODITY[v]; }).join(" + ") || COMMODITY[x.storageType] || ""; }
   /** "Chilled · +2 to +8 °C · pallet 180 cm high" */
-  function lineInfo(l, x) { var k = kindOf(l, x); return [k ? KIND[k] : "", l.temp || "", l.ph ? "pallet " + l.ph + " cm high" : ""].filter(Boolean).join(" · "); }
+  function lineInfo(l, x) {
+    var k = kindOf(l, x), d = l.pl && l.pw && l.ph ? "each pallet " + l.pl + " × " + l.pw + " × " + l.ph + " cm" : [l.pl ? "pallet length " + l.pl + " cm" : "", l.pw ? "pallet width " + l.pw + " cm" : "", l.ph ? "pallet height " + l.ph + " cm" : ""].filter(Boolean).join(" · ");
+    return [k ? KIND[k] : "", l.temp || "", l.cnt ? l.cnt + " cartons / pcs" : "", d, l.kg ? l.kg + " kg each pallet" : "", palCbm(l) ? "about " + palCbm(l) + " CBM" : ""].filter(Boolean).join(" · ");
+  }
+  /** CBM of the pallets by their sizes: information only, never used for the price */
+  function palCbm(l) { var v = (Number(l.pl) || 0) * (Number(l.pw) || 0) * (Number(l.ph) || 0) * (Number(l.qty) || 0); return l.unit === "pallet" && v ? Math.round(v / 1000 + 1e-7) / 1000 : 0; }
   function tempTxt(t) { t = String(t || "").trim().replace(/[\u2212\u2013]/g, "-"); return /^[-+]?\d+([.,]\d+)?(\s*(to|-|\/)\s*[-+]?\d+([.,]\d+)?)?$/i.test(t) ? t + " °C" : t; }
   function canEditCfg() { return ["manager", "admin"].indexOf(user().role) >= 0; }
   function isOpen(x) { return x.status === "new" || x.status === "sent" || x.status === "follow"; }
@@ -87,8 +92,14 @@
     var ardiya = all.filter(function (w) { return /ardiya/i.test(w.name + " " + w.id); });
     if (type === "container") return yard.length ? yard : all;
     if (isFood(type)) return ardiya.length ? ardiya : all;
-    return all.filter(function (w) { return yard.indexOf(w) < 0; }).length ? all.filter(function (w) { return yard.indexOf(w) < 0; }) : all;
+    // 8.9.246 (owner): Ardiya is for food, the other warehouses are general
+    var gen = all.filter(function (w) { return yard.indexOf(w) < 0 && ardiya.indexOf(w) < 0; });
+    return gen.length ? gen : all;
   }
+  /** every warehouse can be chosen; choosing one sets the storage type that belongs to it */
+  function whAll() { return (A.tcfg().warehouses || []).filter(function (w) { return w.active !== false; }); }
+  function typeFits(t, wh) { return whFor(t).some(function (w) { return w.id === wh; }); }
+  function whOptions(cur) { return whAll().concat((A.tcfg().warehouses || []).filter(function (w) { return w.active === false && w.id === cur; })).map(function (w) { return '<option value="' + e(w.id) + '"' + (w.id === cur ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join(""); }
   function whName(id) { var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
   function unitsFor(type) { return type === "container" ? CONTAINER_UNITS : ["cbm", "sqm", "pallet", "lump"]; }
   function monthly(lines) { return Math.round(A.sum(lines || [], function (l) { return (Number(l.qty) || 0) * (Number(l.rate) || 0); }) * 1000) / 1000; }
@@ -170,7 +181,10 @@
       '<div class="q-ex"' + (type === "container" ? " hidden" : "") + "><label data-x=\"food\"" + (isFood(type) ? "" : " hidden") + '>Kind<select data-k="st" data-nosearch' + (KIND[l.st] && l.st !== type ? " data-hand" : "") + ">" + Object.keys(KIND).map(function (k) {
         return '<option value="' + k + '"' + (k === (KIND[l.st] ? l.st : type) ? " selected" : "") + ">" + KIND[k] + "</option>"; }).join("") + "</select></label>" +
       '<label data-x="food"' + (isFood(type) ? "" : " hidden") + '>Temperature °C<input data-k="temp" type="text" maxlength="24" autocomplete="off" placeholder="e.g. -18 or +2 to +8" value="' + e(l.temp || "") + '"></label>' +
-      '<label>Pallet height cm<input data-k="ph" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 180" value="' + e(l.ph || "") + '"></label></div></div>';
+      '<label>Cartons / pieces (total)<input data-k="cnt" type="number" inputmode="numeric" min="0" step="1" value="' + e(l.cnt || "") + '"></label>' +
+      [["pl", "Pallet length cm", "120"], ["pw", "Pallet width cm", "100"], ["ph", "Pallet height cm", "180"], ["kg", "Weight of 1 pallet kg", "600"]].map(function (k) {
+        return '<label data-x="pal"' + (u === "pallet" ? "" : " hidden") + ">" + k[1] + '<input data-k="' + k[0] + '" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. ' + k[2] + '" value="' + e(l[k[0]] || "") + '"></label>';
+      }).join("") + '</div><div class="sub q-pal" data-out="pal" style="margin:6px 0 0;font-size:12.5px"></div></div>';
   }
 
   // ---- 8.9.246 the customer's packing list: photos, PDF, Excel, Word (up to 6, 5 MB each), in parts in vphotos like the leave documents
@@ -251,7 +265,7 @@
     x = x || Object.assign({ date: A.today(), source: "Phone call", storageType: "general", lines: [{ desc: "Storage Charges" }], nextDate: addDays(A.today(), 2) }, Q.prefill || {});
     if (!id) Q.prefill = null;
     Q.files = (x.files || []).slice();
-    var whs = whFor(x.storageType);
+    if (!x.warehouse) x = Object.assign({}, x, { warehouse: (whFor(x.storageType)[0] || {}).id || "" });
     return back(id ? "#/sales/i/" + id : "#/sales", id ? x.no : "Inquiries") + "<h1>" + (id ? "Edit " + e(x.no) : "New inquiry") + "</h1>" +
       '<form id="q-form" class="stack" novalidate data-id="' + e(id || "") + '">' +
       '<div class="card stack"><div class="eyebrow">Customer</div>' +
@@ -263,11 +277,10 @@
       '<div class="field"><label>Storage type</label><div class="chips" id="q-types">' + TYPES.map(function (t) {
         return '<button type="button" class="chip' + (x.storageType === t[0] ? " on" : "") + '" data-qa="type" data-v="' + t[0] + '">' + e(t[1]) + "</button>";
       }).join("") + '</div><input type="hidden" name="storageType" value="' + e(x.storageType) + '"><span class="sub" style="margin:4px 0 0;font-size:12.5px" id="q-type-hint">' + e(typeOf(x.storageType)[2]) + "</span></div>" +
-      '<div class="grid2"><div class="field"><label for="f-qwh">Warehouse</label><select id="f-qwh" name="warehouse">' + whs.map(function (w) {
-        return '<option value="' + e(w.id) + '"' + (w.id === x.warehouse ? " selected" : "") + ">" + e(w.name) + "</option>";
-      }).join("") + "</select></div>" + A.field("startDate", "Expected start", "date", x.startDate || "", "") + "</div>" +
+      '<div class="grid2"><div class="field"><label for="f-qwh">Warehouse</label><select id="f-qwh" name="warehouse">' + whOptions(x.warehouse) + "</select></div>" + A.field("startDate", "Expected start", "date", x.startDate || "", "") + "</div>" +
       '<div class="grid2">' + A.field("months", "Expected period (months)", "number", x.months || "", 'inputmode="numeric" min="0" placeholder="e.g. 6"') +
       A.field("commodity", "Commodity (on the proposal)", "text", x.commodity || "", 'placeholder="' + e(COMMODITY[x.storageType] || "General") + '"') + "</div>" +
+      A.field("flow", "How often goods go in and out", "text", x.flow || "", 'placeholder="e.g. in once a month, out twice a week" maxlength="120"') +
       '<div class="field"><label for="f-qneeds">Details / special requirements</label><textarea id="f-qneeds" name="needs" rows="3" placeholder="e.g. 200 pallets of canned food, in and out weekly, needs forklift loading, racking preferred">' + e(x.needs || "") + "</textarea></div>" +
       '<div class="field"><label>Packing list / documents (optional)</label><div id="q-files" class="stack" style="gap:8px;margin-bottom:8px">' + Q.files.map(function (f, i) { return fRow(f, 'data-i="' + i + '"', true); }).join("") + "</div>" +
       '<div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-q-file hidden></label>' +
@@ -290,9 +303,10 @@
       var g = function (k) { return r.querySelector('[data-k="' + k + '"]').value; };
       var l = { desc: g("desc").trim(), qty: g("qty") === "" ? "" : Number(g("qty")), unit: g("unit"), rate: g("rate") === "" ? "" : Number(g("rate")) }, t = f.storageType.value;
       if (isFood(t)) { l.st = g("st"); if (tempTxt(g("temp"))) l.temp = tempTxt(g("temp")); }
-      if (t !== "container" && Number(g("ph"))) l.ph = Number(g("ph"));
+      if (t !== "container" && Number(g("cnt"))) l.cnt = Number(g("cnt"));
+      if (l.unit === "pallet") ["pl", "pw", "ph", "kg"].forEach(function (k) { if (Number(g(k))) l[k] = Number(g(k)); });
       return l;
-    }).filter(function (l) { return l.desc || l.qty !== "" || l.rate !== "" || l.temp || l.ph; });
+    }).filter(function (l) { return l.desc || l.qty !== "" || l.rate !== "" || l.temp || l.cnt || l.pl || l.pw || l.ph || l.kg; });
   }
   function recalc() {
     var f = document.getElementById("q-form");
@@ -300,6 +314,9 @@
     f.querySelectorAll(".q-line").forEach(function (r) {
       var q = Number(r.querySelector('[data-k="qty"]').value) || 0, rt = Number(r.querySelector('[data-k="rate"]').value) || 0;
       r.querySelector('[data-out="amt"]').textContent = money(q * rt);
+      var val = function (k) { return r.querySelector('[data-k="' + k + '"]').value; }, pal = val("unit") === "pallet", c = pal ? palCbm({ unit: "pallet", qty: val("qty"), pl: val("pl"), pw: val("pw"), ph: val("ph") }) : 0;
+      r.querySelectorAll('[data-x="pal"]').forEach(function (b) { b.hidden = !pal; });
+      r.querySelector('[data-out="pal"]').textContent = pal ? (c ? "These pallets are about " + c + " CBM. " : "") + "Different pallet sizes? Use + Add line for each size." : "";
     });
     document.getElementById("q-total").textContent = "KD " + money(monthly(readLines(f)));
   }
@@ -316,14 +333,21 @@
     f.querySelectorAll('[data-qa="type"]').forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-v") === t); });
     document.getElementById("q-type-hint").textContent = typeOf(t)[2];
     f.commodity.placeholder = COMMODITY[t] || "";
-    var cur = f.warehouse.value, whs = whFor(t);
-    f.warehouse.innerHTML = whs.map(function (w) { return '<option value="' + e(w.id) + '"' + (w.id === cur ? " selected" : "") + ">" + e(w.name) + "</option>"; }).join("");
+    if (!typeFits(t, f.warehouse.value)) f.warehouse.value = (whFor(t)[0] || {}).id || f.warehouse.value;
     // units allowed for this type (containers in the open yard; volume units elsewhere)
     var units = unitsFor(t);
     f.querySelectorAll('.q-line [data-k="unit"]').forEach(function (s) {
       var v = units.indexOf(s.value) >= 0 ? s.value : units[0];
       s.innerHTML = units.map(function (x) { return '<option value="' + x + '"' + (x === v ? " selected" : "") + ">" + e(unitLabel(x)) + "</option>"; }).join("");
     });
+    recalc();
+  }
+
+  /** 8.9.246 warehouse chosen: Ardiya = food (dry, chilled, frozen), open yard = containers, the others = general goods */
+  function setWh(f) {
+    if (typeFits(f.storageType.value, f.warehouse.value)) return;
+    var t = ["general", "food", "container"].filter(function (k) { return typeFits(k, f.warehouse.value); })[0];
+    if (t) { setType(t); A.toast(t === "food" ? "Ardiya: choose dry, chilled or frozen" : "Storage type: " + typeOf(t)[1]); }
   }
 
   function saveForm(f) {
@@ -332,7 +356,7 @@
       company: f.company.value.trim(), contact: f.contact.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), area: f.area.value.trim(),
       source: f.source.value, date: f.date.value, crNo: f.crNo.value.trim(), storageType: f.storageType.value, warehouse: f.warehouse.value,
       startDate: f.startDate.value, months: f.months.value === "" ? "" : Number(f.months.value), commodity: f.commodity.value.trim(),
-      needs: f.needs.value.trim(), lines: readLines(f), nextDate: f.nextDate.value, notes: f.notes.value.trim(), ref: f.ref.value.trim().toUpperCase(), updatedAt: now()
+      needs: f.needs.value.trim(), flow: f.flow.value.trim(), lines: readLines(f), nextDate: f.nextDate.value, notes: f.notes.value.trim(), ref: f.ref.value.trim().toUpperCase(), updatedAt: now()
     };
     v.monthly = monthly(v.lines);
     var bad = [];
@@ -341,7 +365,7 @@
     if (!v.date) bad.push("the inquiry date");
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(", ") + "."; msg.scrollIntoView({ block: "center" }); return; }
     if (v.ref && refTaken(v.ref, id)) { msg.hidden = false; msg.textContent = "Reference " + v.ref + " is already used by another inquiry."; msg.scrollIntoView({ block: "center" }); return; }
-    if (v.lines.some(function (l) { return l.ph && (l.ph < 30 || l.ph > 400); })) { say("Pallet height is in cm (for example 180). Please check it."); return; }
+    if (v.lines.some(function (l) { return ["pl", "pw", "ph"].some(function (k) { return l[k] && (l[k] < 10 || l[k] > 400); }); })) { say("Pallet length, width and height are in cm (for example 120 × 100 × 180). Please check them."); return; }
     // phones often have no minus key: a frozen line above 0 °C is asked once
     var warm = v.lines.filter(function (l) { return l.st === "frozen" && l.temp && !/-\s*\d/.test(l.temp) && /[1-9]/.test(l.temp) && !/minus/i.test(l.temp); })[0];
     if (warm && f.getAttribute("data-warm") !== warm.temp) { f.setAttribute("data-warm", warm.temp); say("Frozen goods at " + warm.temp + "? Frozen is below zero, for example -18. Correct it, or tap Save again to keep it."); return; }
@@ -441,7 +465,8 @@
     h += '<div class="card"><div class="kv">' + kv("Contact", x.contact) + kv("Phone", x.phone) + kv("Email", x.email) + kv("Area", x.area) + (x.crNo ? kv("CR No.", x.crNo) : "") + "</div>" +
       (x.phone ? '<div class="row" style="margin-top:12px"><a class="btn small" href="tel:' + e(x.phone.replace(/[^\d+]/g, "")) + '">Call</a><a class="btn small" target="_blank" rel="noopener" href="' + e(waLink(x)) + '">' + A.ICON.whatsapp + "WhatsApp chat</a></div>" : "") + "</div>";
     h += '<div class="section-title"><h2>Requirement</h2></div><div class="card"><div class="kv">' + kv("Storage", typeTxt(x)) + kv("Warehouse", whName(x.warehouse)) + kv("Expected start", x.startDate ? A.fmtDate(x.startDate) : "") +
-      kv("Period", x.months ? x.months + " months" : "") + "</div>" + (x.needs ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.needs) + "</p>" : "") + "</div>";
+      kv("Period", x.months ? x.months + " months" : "") + (x.flow ? kv("In and out", x.flow) : "") + "</div>" + (x.needs ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.needs) + "</p>" : "") + "</div>";
+    if (isOpen(x)) h += askCard(x);
     h += '<div class="section-title"><h2>Packing list</h2></div><div class="card stack" style="gap:8px">' + (x.files || []).map(function (f, i) { return fRow(f, 'data-id="' + e(x.id) + '" data-i="' + i + '"'); }).join("") +
       ((x.files || []).length ? "" : '<a class="link" href="#/sales/edit/' + e(x.id) + '">📎 Add the packing list (Edit)</a>') + "</div>";
     h += '<div class="section-title"><h2>Proposal ' + e(ref(x)) + '</h2><span class="sub" style="margin:0">' + e(x.commodity || commodityOf(x)) + "</span></div>" +
@@ -478,10 +503,100 @@
     return h;
   }
 
-  function waLink(x) {
+  // ---- 8.9.246 what we still need from the customer, and a ready message asking for it
+  /** [key, short name, missing, per kind of goods?, English, Arabic] */
+  function asks(x) {
+    var ls = x.lines || [], box = x.storageType === "container", food = isFood(x.storageType), pal = ls.filter(function (l) { return l.unit === "pallet"; });
+    var goods = ls.filter(function (l) { return l.desc && !/^storage charges$/i.test(l.desc); });
+    var noQty = !ls.length || ls.some(function (l) { return !Number(l.qty); });
+    var miss = function (k) { return pal.some(function (l) { return !l[k]; }); };
+    if (box) return [
+      ["goods", "Goods", !goods.length, 1, "What is inside the containers", "محتويات الحاويات"],
+      ["qty", "Containers", noQty, 1, "How many containers, and the size (20 ft / 40 ft / 40 ft HC)", "عدد الحاويات وحجمها (20 قدم / 40 قدم / 40 قدم HC)"],
+      ["kg", "Weight", true, 1, "Weight of each container (kg)", "وزن كل حاوية (كجم)"]
+    ].concat(more());
+    return [
+      ["goods", "Items", !goods.length, 1, "Items (names)", "الأصناف (الأسماء)"],
+      ["qty", "How many pallets", noQty, 1, "How many pallets (or cartons, if not on pallets)", "عدد الطبليات (أو الكراتين إذا كانت بدون طبليات)"],
+      ["dim", "Pallet sizes", pal.length ? miss("pl") || miss("pw") || miss("ph") : noQty, 1, "Size of each pallet: length × width × height in cm (if the sizes are different, please list each one)", "مقاس كل طبلية: الطول × العرض × الارتفاع بالسنتيمتر (إذا كانت المقاسات مختلفة يرجى ذكر كل مقاس)"],
+      ["cnt", "Cartons / pieces", ls.length ? ls.some(function (l) { return !l.cnt; }) : true, 1, "Quantity of each item (cartons / pieces)", "كمية كل صنف (كراتين / قطع)"],
+      ["kg", "Pallet weight", pal.length ? miss("kg") : noQty, 1, "Weight of each pallet (kg)", "وزن كل طبلية (كجم)"]
+    ].concat(food ? [["temp", "Temperature", kindsOf(x).some(function (k) { return k !== "food"; }) && ls.some(function (l) { return kindOf(l, x) !== "food" && !l.temp; }), 2, "Temperature needed (°C)", "درجة الحرارة المطلوبة (°م)"],
+      ["exp", "Expiry dates", !(x.files || []).length, 1, "Expiry dates", "تواريخ انتهاء الصلاحية"]] : []).concat(more());
+    function more() {
+      return [
+        ["start", "Start date", !x.startDate, 0, "When will the goods come (date)", "تاريخ وصول البضاعة"],
+        ["months", "Storage time", !x.months, 0, "How long do you need the storage (months)", "مدة التخزين المطلوبة (بالأشهر)"],
+        ["flow", "In and out", !x.flow, 0, "How often will goods go in and out", "عدد مرات إدخال وإخراج البضاعة"],
+        ["stack", "Can be stacked", false, 0, "Can the goods be put on top of each other (yes / no)", "هل يمكن وضع البضاعة فوق بعضها (نعم / لا)"],
+        ["haz", "Dangerous / fragile", false, 0, "Any dangerous, fragile or very heavy goods", "هل توجد بضاعة خطرة أو قابلة للكسر أو ثقيلة جداً"],
+        ["truck", "Transport / offloading", false, 0, "Do you need transport or offloading from us", "هل تحتاجون إلى نقل أو تنزيل من طرفنا"],
+        ["files", "Packing list", !(x.files || []).length, 0, "Packing list (Excel, PDF or photo)", "قائمة التعبئة (إكسل أو PDF أو صورة)"]
+      ];
+    }
+  }
+  function askCard(x) {
+    var m = asks(x).filter(function (a) { return a[2]; });
+    return '<div class="card stack" style="margin-top:10px;gap:10px">' + (m.length ? "<div><b>Still needed from the customer</b><br><span class=\"sub\" style=\"margin:0\">" + e(m.map(function (a) { return a[1]; }).join(" · ")) + "</span></div>" : "<b>✓ The main details are here</b>") +
+      (x.askedAt ? '<span class="sub" style="margin:0;font-size:12.5px">Asked ' + e(new Date(x.askedAt).toLocaleString()) + " by " + e(x.askedBy || "") + "</span>" : "") +
+      '<button class="btn' + (m.length ? " primary" : "") + '" data-qa="ask" data-id="' + e(x.id) + '">' + A.ICON.whatsapp + "Ask the customer for details</button></div>";
+  }
+  var KTXT = { food: ["Dry food", "أغذية جافة"], chilled: ["Chilled goods", "بضاعة مبردة"], frozen: ["Frozen goods", "بضاعة مجمدة"] };
+  function askText(x, on, kinds, ar) {
+    var i = ar ? 5 : 4, L = asks(x).filter(function (a) { return on[a[0]]; }), per = L.filter(function (a) { return a[3]; }), all = L.filter(function (a) { return !a[3]; });
+    var dot = function (a) { return "• " + a[i] + ":"; }, out = [(ar ? "مرحباً " : "Hi ") + (x.contact || x.company || "") + (ar ? "،" : ","), "",
+      ar ? "شكراً لاستفساركم. للتأكد من المساحة وإرسال السعر، يرجى تزويدنا بالتفاصيل التالية:" : "Thank you for your inquiry. To check the space and give you our price, please send us these details:"];
+    (kinds.length ? kinds : [""]).forEach(function (k) {
+      var l = per.filter(function (a) { return !(a[3] === 2 && k === "food"); });
+      if (l.length) out.push("", "*" + (k ? KTXT[k][ar ? 1 : 0] : ar ? "البضاعة" : x.storageType === "container" ? "Containers" : "Goods") + "*", l.map(dot).join("\n"));
+    });
+    if (all.length) out.push("", "*" + (ar ? "التخزين" : "Storage") + "*", all.map(dot).join("\n"));
+    return out.concat("", ar ? "شكراً لكم" : "Thank you,", A.C.companyName || "").join("\n").trim();
+  }
+  function askSheet(x) {
+    var L = asks(x), on = {}, kinds = {}, lang = "en";
+    L.forEach(function (a) { on[a[0]] = a[2]; });
+    kindsOf(x).forEach(function (k) { kinds[k] = true; });
+    var chip = function (g, k, t, v) { return '<button type="button" class="chip' + (v ? " on" : "") + '" data-g="' + g + '" data-v="' + k + '">' + e(t) + "</button>"; };
+    A.sheet('<h2 style="margin:0 0 4px">Ask the customer for details</h2><p class="sub">' + e(x.company) + ". What is missing is already chosen; tap to add or remove.</p>" +
+      (isFood(x.storageType) ? '<div class="field"><label>Kind of goods</label><div class="chips" style="flex-wrap:wrap;overflow:visible;margin-bottom:12px">' + Object.keys(KIND).map(function (k) { return chip("kind", k, KIND[k], kinds[k]); }).join("") + "</div></div>" : "") +
+      '<div class="field"><label>Ask for</label><div class="chips" style="flex-wrap:wrap;overflow:visible;margin-bottom:12px">' + L.map(function (a) { return chip("ask", a[0], a[1], on[a[0]]); }).join("") + "</div></div>" +
+      '<div class="field"><label>Language</label><div class="chips" style="flex-wrap:wrap;overflow:visible;margin-bottom:12px">' + chip("lang", "en", "English", true) + chip("lang", "ar", "العربية") + "</div></div>" +
+      '<div class="field"><label for="f-askt">Message (you can change it)</label><textarea id="f-askt" rows="12" dir="auto" data-notr></textarea></div>' +
+      '<div class="btn-row"><button class="btn" id="ask-copy">Copy</button>' + (x.email ? '<a class="btn" id="ask-mail">Email</a>' : "") +
+      (x.phone ? '<a class="btn primary" id="ask-wa" target="_blank" rel="noopener">' + A.ICON.whatsapp + "WhatsApp</a>" : "") + "</div>", function (box, close) {
+      var ta = box.querySelector("#f-askt"), wa = box.querySelector("#ask-wa"), ml = box.querySelector("#ask-mail");
+      var links = function () {
+        if (wa) wa.href = "https://wa.me/" + waNo(x) + "?text=" + encodeURIComponent(ta.value);
+        if (ml) ml.href = "mailto:" + x.email + "?subject=" + encodeURIComponent("Storage inquiry " + (x.no || "")) + "&body=" + encodeURIComponent(ta.value.replace(/\*/g, ""));
+      };
+      var fill = function () { ta.value = askText(x, on, Object.keys(KIND).filter(function (k) { return kinds[k]; }), lang === "ar"); links(); };
+      var done = function () { upd(x, { askedAt: now(), askedBy: user().name || "" }, "Details asked from the customer").catch(function (er) { A.toast(A.S.friendly(er).message); }); };
+      box.addEventListener("click", function (ev) {
+        var c = ev.target.closest(".chip[data-g]");
+        if (!c) return;
+        var g = c.getAttribute("data-g"), v = c.getAttribute("data-v");
+        if (g === "lang") { lang = v; box.querySelectorAll('[data-g="lang"]').forEach(function (b) { b.classList.toggle("on", b === c); }); }
+        else { var o = g === "kind" ? kinds : on; o[v] = !o[v]; c.classList.toggle("on", o[v]); }
+        fill();
+      });
+      ta.addEventListener("input", links);
+      if (wa) wa.addEventListener("click", function () { done(); setTimeout(close, 300); });
+      if (ml) ml.addEventListener("click", function () { done(); setTimeout(close, 300); });
+      box.querySelector("#ask-copy").addEventListener("click", function () {
+        var ok = function () { A.toast("Copied"); done(); close(); }, old = function () { ta.select(); if (document.execCommand("copy")) ok(); else A.toast("Hold the text to copy it"); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(ok, old); else old();
+      });
+      fill();
+    });
+  }
+
+  function waNo(x) {
     var d = String(x.phone || "").replace(/\D/g, "");
-    if (d.length === 8) d = "965" + d; // Kuwait mobile without country code
-    var txt = "Dear " + (x.contact || x.company || "") + ", thank you for your inquiry with " + (A.C.companyName || "us") + ".";
+    return d.length === 8 ? "965" + d : d; // Kuwait mobile without country code
+  }
+  function waLink(x) {
+    var d = waNo(x), txt = "Dear " + (x.contact || x.company || "") + ", thank you for your inquiry with " + (A.C.companyName || "us") + ".";
     return "https://wa.me/" + d + "?text=" + encodeURIComponent(txt);
   }
 
@@ -648,6 +763,7 @@
     if (a === "tab") { Q.tab = el.getAttribute("data-v"); A.route(); }
     else if (a === "cfg") cfgSheet();
     else if (a === "csv") csv();
+    else if (a === "ask" && x) askSheet(x);
     else if (a === "file-open") openFile((x ? x.files || [] : Q.files)[Number(el.getAttribute("data-i"))]);
     else if (a === "file-del") { Q.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
     else if (a === "type") setType(el.getAttribute("data-v"));
@@ -724,6 +840,8 @@
   });
   document.addEventListener("change", function (ev) {
     if (A && ev.target.hasAttribute && ev.target.hasAttribute("data-q-file")) { addFiles(ev.target); return; }
+    if (A && ev.target.id === "f-qwh" && ev.target.form) { setWh(ev.target.form); return; }
+    if (A && ev.target.matches && ev.target.matches('.q-line [data-k="unit"]')) recalc();
     if (A && ev.target.matches && ev.target.matches('.q-line [data-k="st"]')) ev.target.setAttribute("data-hand", "1");
     var f = ev.target.form;
     if (!f || f.id !== "inv-form") return;
