@@ -157,7 +157,7 @@
       '<div class="chips" style="margin-bottom:12px">' + [["follow", "Follow-ups" + (dueL.length ? " (" + dueL.length + ")" : "")], ["open", "Open (" + open.length + ")"], ["jobs", "Jobs (" + jobs.filter(function (x) { return x.jobStatus !== "completed" && x.jobStatus !== "cancelled"; }).length + ")"],
         ["lost", "Lost"], ["all", "All"], ["inv", "Invoices" + (Q.invs.filter(overdue).length ? " (" + Q.invs.filter(overdue).length + " overdue)" : "")]].map(function (c) {
         return '<button class="chip' + (Q.tab === c[0] ? " on" : "") + '" data-qa="tab" data-v="' + c[0] + '">' + e(c[1]) + "</button>";
-      }).join("") + (canEditCfg() ? '<button class="chip" data-qa="cfg">⚙ Proposal settings</button>' : "") + "</div>";
+      }).join("") + '<button class="chip" data-qa="blank">📄 Form for customers</button>' + (canEditCfg() ? '<button class="chip" data-qa="cfg">⚙ Proposal settings</button>' : "") + "</div>";
     var empty = function (s) { return '<div class="card empty"><b>' + (Q.loaded ? s : "Loading…") + "</b></div>"; };
     var list = function (l) { return '<div class="card flush list">' + l.map(row).join("") + "</div>"; };
     if (Q.tab === "inv") return h + viewInvoices();
@@ -175,6 +175,7 @@
 
   // ------------------------------------------------------------------ form
 
+  var GENERAL = ["Furniture", "Electronics", "Home appliances", "Household goods", "Clothes / textiles", "Shoes / bags", "Cosmetics", "Medical supplies", "Paper / files", "Packing material", "Building material", "Tools / machines", "Spare parts", "Toys"];
   /** the goods of a line as a list: "Rice, Sugar" */
   function descList(v) { return String(v || "").split(",").map(function (t) { return t.trim(); }).filter(function (t) { return t && !/^storage charges$/i.test(t); }); }
   function itemChips(k, desc) {
@@ -584,14 +585,19 @@
       '<div class="field"><label>Language</label><div class="chips" style="flex-wrap:wrap;overflow:visible;margin-bottom:12px">' + chip("lang", "en", "English", true) + chip("lang", "ar", "العربية") + "</div></div>" +
       '<div class="field"><label for="f-askt">Message (you can change it)</label><textarea id="f-askt" rows="12" dir="auto" data-notr></textarea></div>' +
       '<div class="btn-row"><button class="btn" id="ask-copy">Copy</button>' + (x.email ? '<a class="btn" id="ask-mail">Email</a>' : "") +
-      (x.phone ? '<a class="btn primary" id="ask-wa" target="_blank" rel="noopener">' + A.ICON.whatsapp + "WhatsApp</a>" : "") + "</div>", function (box, close) {
+      (x.phone ? '<a class="btn primary" id="ask-wa" target="_blank" rel="noopener">' + A.ICON.whatsapp + "WhatsApp</a>" : "") + "</div>" +
+      '<div class="field" style="margin-top:14px"><label>Or a form to print, tick and send back</label><div class="btn-row" style="margin-top:0"><button class="btn" data-form="0">⬇ Form PDF</button><button class="btn" data-form="1">↗ Share form</button></div>' +
+      '<p class="sub" style="font-size:12.5px;margin:6px 0 0">What we know already is filled in. When it comes back: Edit → Packing list / documents → add the photo.</p></div>', function (box, close) {
       var ta = box.querySelector("#f-askt"), wa = box.querySelector("#ask-wa"), ml = box.querySelector("#ask-mail");
       var links = function () {
         if (wa) wa.href = "https://wa.me/" + waNo(x) + "?text=" + encodeURIComponent(ta.value);
         if (ml) ml.href = "mailto:" + x.email + "?subject=" + encodeURIComponent("Storage inquiry " + (x.no || "")) + "&body=" + encodeURIComponent(ta.value.replace(/\*/g, ""));
       };
       var fill = function () { ta.value = askText(x, on, Object.keys(KIND).filter(function (k) { return kinds[k]; }), lang === "ar"); links(); };
-      var done = function () { upd(x, { askedAt: now(), askedBy: user().name || "" }, "Details asked from the customer").catch(function (er) { A.toast(A.S.friendly(er).message); }); };
+      var done = function (what) { upd(x, { askedAt: now(), askedBy: user().name || "" }, what || "Details asked from the customer").catch(function (er) { A.toast(A.S.friendly(er).message); }); };
+      box.querySelectorAll("[data-form]").forEach(function (b) { b.addEventListener("click", function () {
+        if (sendForm(x, Object.keys(KIND).filter(function (k) { return kinds[k]; }), b.getAttribute("data-form") === "1")) done("Form for the customer made (print, tick, send back)");
+      }); });
       box.addEventListener("click", function (ev) {
         var c = ev.target.closest(".chip[data-g]");
         if (!c) return;
@@ -608,6 +614,34 @@
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(ok, old); else old();
       });
       fill();
+    });
+  }
+
+  /** 8.9.248 PDF the customer prints, ticks and sends back; x null = empty form, kinds = food kinds to show */
+  function inqForm(x, kinds) {
+    var t = x ? x.storageType : "", food = isFood(t), box = t === "container", ls = x ? x.lines || [] : [], types = { all: !x, general: t === "general" };
+    var ks = !x ? ["food", "chilled", "frozen", "general"] : food ? (kinds.length ? kinds : kindsOf(x)) : box ? [] : ["general"];
+    if (food) ks.forEach(function (k) { types[k] = true; });
+    var said = function (k) { var o = []; ls.forEach(function (l) { if (k === "general" || kindOf(l, x) === k) o = o.concat(descList(l.desc).map(function (d) { return d.toLowerCase(); })); }); return o; };
+    return A.P.buildInqForm({
+      no: x ? x.no : "", company: x ? x.company : "", contact: x ? x.contact : "", phone: x ? x.phone : "", email: x ? x.email : "", area: x ? x.area : "", cr: x ? x.crNo : "",
+      start: x && x.startDate ? A.fmtDate(x.startDate) : "", box: box, food: !x || food, types: types,
+      kinds: ks.map(function (k) { var L = k === "general" ? GENERAL : ITEMS[k], on = said(k); return [k, k === "general" ? "GENERAL GOODS" : KTXT[k][0].toUpperCase(), L, L.filter(function (i) { return on.indexOf(i.toLowerCase()) >= 0; })]; }),
+      lines: ls.map(function (l) { var n = function (v) { return v ? String(v) : ""; };
+        return { desc: descList(l.desc).join(", "), kind: food ? KIND[kindOf(l, x)] : "", qty: n(l.qty), size: box && /^c\d/.test(l.unit) ? unitLabel(l.unit) : "", pallets: l.unit === "pallet" ? n(l.qty) : "", pl: n(l.pl), pw: n(l.pw), ph: n(l.ph), kg: n(l.kg), cnt: n(l.cnt), temp: String(l.temp || "").replace(/\s*°C/, "") }; })
+        .filter(function (l) { return l.desc || l.pallets || l.cnt || (box && l.qty); })
+    }, A.C);
+  }
+  function sendForm(x, kinds, share) {
+    var blob, name = "Storage inquiry form" + (x ? " " + (x.no || "") + " " + String(x.company || "").replace(/[\\/:*?"<>|.]+/g, " ").trim() : "") + ".pdf";
+    try { blob = inqForm(x, kinds).output("blob"); } catch (er) { A.toast("Couldn't make the PDF: " + er.message); return false; }
+    if (share) A.shareFile(blob, name, "Storage inquiry form"); else A.saveFile(blob, name);
+    return true;
+  }
+  function blankSheet() {
+    A.sheet('<h2 style="margin:0 0 4px">Form for the customer</h2><p class="sub">Empty form, 2 pages. The customer prints it, ticks the items, writes the pallets and sends it back with the packing list.</p>' +
+      '<div class="btn-row"><button class="btn" data-bf="0">⬇ Download PDF</button><button class="btn primary" data-bf="1">↗ Share PDF</button></div>', function (box, close) {
+      box.querySelectorAll("[data-bf]").forEach(function (b) { b.addEventListener("click", function () { if (sendForm(null, [], b.getAttribute("data-bf") === "1")) close(); }); });
     });
   }
 
@@ -784,6 +818,7 @@
     else if (a === "cfg") cfgSheet();
     else if (a === "csv") csv();
     else if (a === "ask" && x) askSheet(x);
+    else if (a === "blank") blankSheet();
     else if (a === "file-open") openFile((x ? x.files || [] : Q.files)[Number(el.getAttribute("data-i"))]);
     else if (a === "file-del") { Q.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
     else if (a === "type") setType(el.getAttribute("data-v"));

@@ -600,7 +600,7 @@
     doc.text(cT(title), M + 6, 38.6);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8);
     if (meta.ref) doc.text("Ref: " + cT(meta.ref), M + W - 4, 35.6, { align: "right" });
-    doc.text("CONFIDENTIAL", M + W - 4, 40.4, { align: "right" });
+    doc.text(meta.tag || "CONFIDENTIAL", M + W - 4, 40.4, { align: "right" });
     // meta boxes
     var cells = meta.cells || [], cw = W / Math.max(1, cells.length), y = 46;
     cells.forEach(function (c, i) {
@@ -3298,6 +3298,107 @@
       .concat(S.cbm ? [["Total CBM", num(cb, 3)]] : []).concat(S.sqm ? [["Total SQM", num(sqmSum(list), 2)]] : []).concat([["Goods in store since", first ? d(first) : "-"]]);
   }
 
+  /** 8.9.248 form the customer prints, ticks and sends back.
+   *  p: { no, company, contact, phone, email, area, cr, kinds [[key, title, items [], ticked []]], box (containers only), types {key: ticked}, lines [{desc, kind, qty, pl, pw, ph, kg, cnt, temp}] } */
+  function buildInqForm(p, cfg) {
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true }), run = "Storage inquiry form" + (p.no ? " " + p.no : ""), co = corpCo(cfg);
+    doc.__noStamp = true; doc.setProperties({ title: run, author: cfg.companyName || "" });
+    var ink = function () { doc.setTextColor(INK[0], INK[1], INK[2]); }, grey = function () { doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]); };
+    /** box to tick + text; returns the x after it */
+    var tick = function (x, y, t, on, w) {
+      doc.setDrawColor(70, 74, 84); doc.setLineWidth(0.3); doc.rect(x, y - 3, 3.4, 3.4);
+      if (on) { doc.setLineWidth(0.6); doc.line(x + 0.7, y - 1.3, x + 1.5, y - 0.3); doc.line(x + 1.5, y - 0.3, x + 2.9, y - 2.6); }
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); ink();
+      if (w) fit(doc, cT(t), x + 5, y, w - 6, 8.5); else doc.text(cT(t), x + 5, y);
+      return x + 5 + doc.getTextWidth(cT(t)) + 6;
+    };
+    /** label + writing line, filled in when we know it */
+    var fill = function (x, y, w, label, v) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); grey(); doc.text(cT(label), x, y);
+      var lw = doc.getTextWidth(cT(label)) + 2; doc.setDrawColor(160, 160, 166); doc.setLineWidth(0.2); doc.line(x + lw, y + 0.8, x + w, y + 0.8);
+      if (v) { doc.setFont("helvetica", "bold"); ink(); fit(doc, cT(v), x + lw + 1, y, w - lw - 2, 9); }
+    };
+    var ask = function (y, label, opts) {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); ink(); doc.text(cT(label), M, y);
+      var x = M + 52; opts.forEach(function (o) { x = tick(x, y, o); }); return x;
+    };
+    corpHead(doc, cfg, "STORAGE INQUIRY FORM", { ref: p.no || "", tag: "PLEASE FILL IN AND SEND BACK", cells: [] });
+    var y = 49, half = (W - 6) / 2;
+    y = corpSec(doc, "1. Your details", y + 1) + 2;
+    [["Company / name:", p.company, "Contact person:", p.contact], ["Mobile / WhatsApp:", p.phone, "Email:", p.email], ["Area / address:", p.area, "CR / Civil ID no.:", p.cr]].forEach(function (a) {
+      fill(M, y, half, a[0], a[1]); fill(M + half + 6, y, half, a[2], a[3]); y += 7.5; });
+    y = corpSec(doc, p.box ? "2. Containers" : "2. What do you want to store?", y + 2, "Please tick") + 1;
+    if (!p.box) { var x = M; [["food", "Dry food"], ["chilled", "Chilled"], ["frozen", "Frozen"], ["general", "General goods (not food)"]].forEach(function (t) { x = tick(x, y, t[1], p.types[t[0]]); }); y += 7; }
+    if (p.box || p.types.all) {
+      if (!p.box) { doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); ink(); doc.text("Containers, how many:", M, y); }
+      ["20 ft", "40 ft", "40 ft HC"].forEach(function (t, i) { var cx = M + (p.box ? 0 : 42) + i * 44; tick(cx, y, t, false); doc.setDrawColor(160, 160, 166); doc.setLineWidth(0.2); doc.line(cx + 22, y + 0.8, cx + 38, y + 0.8); });
+      y += 7;
+    }
+    if (p.kinds.length) {
+      y = corpSec(doc, "3. Which items?", y + 2, "Tick all that you have") + 1;
+      var n = p.kinds.length, cw = W / n, sub = n === 1 ? 4 : n === 2 ? 2 : 1, rows = 0;
+      p.kinds.forEach(function (k, i) {
+        var x0 = M + i * cw, L = k[2], per = Math.ceil(L.length / sub);
+        doc.setFillColor(CORP_TOT[0], CORP_TOT[1], CORP_TOT[2]); doc.rect(x0, y - 3, cw - 2, 6, "F");
+        doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(RED[0], RED[1], RED[2]); doc.text(cT(k[1]), x0 + 2, y + 1.1);
+        L.forEach(function (t, m) { tick(x0 + Math.floor(m / per) * (cw / sub), y + 8 + (m % per) * 4.9, t, (k[3] || []).indexOf(t) >= 0, cw / sub); });
+        rows = Math.max(rows, per);
+      });
+      y += 8 + rows * 4.9;
+      p.kinds.forEach(function (k, i) { fill(M + i * cw, y + 1, cw - 4, "Other:", ""); });
+      y += 7;
+    }
+    // the goods, one line for each pallet size
+    var cols = p.box ? [["No.", 9], ["What is inside", 73], ["Size", 24], ["How many", 24], ["Weight each (kg)", 28], ["Remarks", W - 158]]
+      : [["No.", 8], ["Item", 42], [p.food ? "Dry / Chilled / Frozen" : "Remarks", 21], ["Pallets", 14], ["Length cm", 15], ["Width cm", 15], ["Height cm", 15], ["Kg per pallet", 15], ["Cartons / pcs", 16], ["Temp. °C", 0]];
+    if (!p.box) cols[9][1] = W - cols.reduce(function (a, c) { return a + c[1]; }, 0);
+    var rh = 7.4, min = 6, data = p.lines.slice(0, 20).map(function (l) { return p.box ? [l.desc, l.size, l.qty, l.kg, ""] : [l.desc, l.kind, l.pallets, l.pl, l.pw, l.ph, l.kg, l.cnt, l.temp]; });
+    if (y + 12 + 10 + Math.max(min, data.length) * rh > 278) { doc.addPage(); y = corpRun(doc, cfg, run) + 2; }
+    y = corpSec(doc, (p.kinds.length ? "4" : "3") + (p.box ? ". Goods in the containers" : ". Pallets and quantity"), y + 2, p.box ? "" : "One line for each item or pallet size");
+    var head = function () {
+      var x = M; doc.setFillColor(CORP_HEAD[0], CORP_HEAD[1], CORP_HEAD[2]); doc.rect(M, y, W, 9, "F");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(7); doc.setTextColor(255, 255, 255);
+      cols.forEach(function (c) { var t = doc.splitTextToSize(c[0], c[1] - 1.5); doc.text(t, x + c[1] / 2, y + (t.length > 1 ? 3.9 : 5.4), { align: "center" }); x += c[1]; });
+      y += 9;
+    };
+    head();
+    var room = Math.floor((278 - y) / rh), nrow = Math.max(data.length + 2, Math.min(10, room), min);
+    for (var i = 0; i < nrow; i++) {
+      if (y + rh > 280) { doc.addPage(); y = corpRun(doc, cfg, run) + 2; head(); }
+      var xx = M, v = [String(i + 1)].concat(data[i] || []);
+      doc.setDrawColor(190, 190, 196); doc.setLineWidth(0.2);
+      cols.forEach(function (c, k) {
+        doc.rect(xx, y, c[1], rh);
+        if (v[k]) { doc.setFont("helvetica", k ? "bold" : "normal"); ink(); if (k === 1) fit(doc, cT(v[k]), xx + 1.5, y + 4.9, c[1] - 3, 8); else fit(doc, cT(v[k]), xx + c[1] / 2, y + 4.9, c[1] - 2, 8, { align: "center" }); }
+        xx += c[1];
+      });
+      y += rh;
+    }
+    var s = p.kinds.length ? 5 : 4;
+    if (y + 142 > 280) { doc.addPage(); y = corpRun(doc, cfg, run); }
+    y = corpSec(doc, s + ". Storage", y + 6, "Please tick") + 2;
+    fill(M, y, half, "When will the goods come (date):", p.start); fill(M + half + 6, y, half, "Total CBM, if you know it:", ""); y += 8;
+    ask(y, "How long?", ["Under 1 month", "1-3 months", "3-6 months", "6-12 months", "Longer"]); y += 7.5;
+    ask(y, "Goods in and out", ["Every day", "Every week", "Every month", "Once in, once out"]); y += 7.5;
+    ask(y, "Can it be stacked?", ["Yes", "No"]); y += 7.5;
+    ask(y, "Is any of it", ["Fragile", "Very heavy", "Dangerous / chemical", "None of these"]); y += 7.5;
+    ask(y, "Transport", ["We bring the goods", "Please collect from us"]); y += 7.5;
+    ask(y, "Offloading by EZ Storage", ["Yes", "No"]); y += 7.5;
+    if (p.food) { ask(y, "Expiry dates", ["Yes, on the packing list", "No expiry date"]); y += 7.5; }
+    y = corpSec(doc, (s + 1) + ". Please send with this form", y + 2, "Tick what you attach") + 2;
+    x = tick(M, y, "Packing list (Excel, PDF or photo)"); x = tick(x, y, "Photos of the goods"); tick(x, y, "Safety sheet (dangerous goods)"); y += 7;
+    y = corpSec(doc, (s + 2) + ". Anything else we should know?", y + 2) + 1;
+    doc.setDrawColor(200, 200, 206); doc.setLineWidth(0.2); [5, 12, 19].forEach(function (h) { doc.line(M, y + h, M + W, y + h); }); y += 27;
+    fill(M, y, 58, "Name:", ""); fill(M + 62, y, 70, "Signature / stamp:", ""); fill(M + 136, y, W - 136, "Date:", ""); y += 8;
+    doc.setFillColor(CORP_ZEB[0], CORP_ZEB[1], CORP_ZEB[2]); doc.rect(M, y, W, 11, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); ink();
+    doc.text("Please send the form back: a clear photo or scan by WhatsApp, or by email" + (co.email ? " to " + co.email : "") + ".", M + 3, y + 4.6);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); grey(); doc.text("This form is for a price only. It is not a booking.", M + 3, y + 8.8);
+    var np = doc.getNumberOfPages();
+    for (i = 1; i <= np; i++) { doc.setPage(i); doc.setDrawColor(RED[0], RED[1], RED[2]); doc.setLineWidth(0.4); doc.line(M, 284, M + W, 284); doc.setFont("helvetica", "normal"); doc.setFontSize(7); grey();
+      doc.text(cT(co.name) + (co.phone ? "  |  " + co.phone : ""), M, 288); doc.text("Page " + i + " of " + np, M + W, 288, { align: "right" }); }
+    return doc;
+  }
+
   /** 7.13 stock on hand: d = { custs: [{cust, name, list: [bucket]}], byLoc, list }; o = { by, filter, today, pkgName, whName, vol, codes, custInfo(id) }
    *  8.9.133 (owner: "professional, corporate level, customer details"): letterhead, title band, customer details card, KPI tiles, styled tables, sign-off. */
   function buildPacking(p, cfg) {
@@ -3662,7 +3763,7 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { goodsInfo: goodsInfo, buildFuelReq: buildFuelReq, buildPacking: buildPacking, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { goodsInfo: goodsInfo, buildFuelReq: buildFuelReq, buildPacking: buildPacking, buildInqForm: buildInqForm, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */
