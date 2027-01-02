@@ -351,7 +351,9 @@
     f.querySelectorAll('[data-qa="type"]').forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-v") === t); });
     document.getElementById("q-type-hint").textContent = typeOf(t)[2];
     f.commodity.placeholder = COMMODITY[t] || "";
-    if (!typeFits(t, f.warehouse.value)) f.warehouse.value = (whFor(t)[0] || {}).id || f.warehouse.value;
+    if (t === "general" && typeFits("food", f.warehouse.value) && !typeFits(t, f.warehouse.value)) // 8.9.249 rare, but possible: general goods in Ardiya
+      A.toast("General goods in " + whName(f.warehouse.value) + ". If not, choose another warehouse.");
+    else if (!typeFits(t, f.warehouse.value)) f.warehouse.value = (whFor(t)[0] || {}).id || f.warehouse.value;
     // units allowed for this type (containers in the open yard; volume units elsewhere)
     var units = unitsFor(t);
     f.querySelectorAll('.q-line [data-k="unit"]').forEach(function (s) {
