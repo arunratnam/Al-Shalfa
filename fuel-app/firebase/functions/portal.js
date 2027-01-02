@@ -17,7 +17,7 @@ const HE = functions.https.HttpsError;
 const stop = (msg, code) => { throw new HE(code || "failed-precondition", msg); };
 const db = () => admin.firestore();
 const FV = () => FieldValue;
-const PERMS = ["stock", "notes", "photos", "expiry", "loc", "order", "cbm", "d3"];
+const PERMS = ["stock", "notes", "photos", "expiry", "loc", "order", "cbm", "d3", "quote"];
 /** 8.9.201: CBM is shown unless it was switched off for this login (logins made before the tick keep it) */
 const hasPerm = (p, k) => (k === "cbm" ? !(p && p.cbm === false) : !!(p && p[k] === true));
 const OPEN = ["new", "assigned", "working", "picked", "fix", "checked", "approved"];
@@ -66,7 +66,7 @@ async function staffOf(uid) {
   const u = s.exists ? s.data() : null;
   if (!u || u.active !== true || u.pending === true) stop("Your account is not active.", "permission-denied");
   const owners = o.exists ? [o.data().uid].concat(o.data().co || []).filter(Boolean) : [];
-  return { uid, name: u.name || "", role: u.role || "driver", wh: u.wh === true, office: ["supervisor", "manager", "admin"].indexOf(u.role) >= 0,
+  return { uid, name: u.name || "", role: u.role || "driver", wh: u.wh === true, sales: u.sales === true, office: ["supervisor", "manager", "admin"].indexOf(u.role) >= 0,
     mgr: u.role === "manager" || u.role === "admin", owner: owners.length ? owners.indexOf(uid) >= 0 : u.role === "admin" };
 }
 /** the people chosen for each warehouse (settings/custcfg.sup {whId: [uid]}); nobody chosen = any supervisor */
@@ -167,7 +167,7 @@ function fileKind(b, name) {
   return (e === "csv" || e === "txt") && b.indexOf(0) < 0 ? e : "";
 }
 async function cFile(me, d) {
-  if (!me.perms.order) stop("Ordering is not switched on for your login.", "permission-denied");
+  if (!me.perms.order && !me.perms.quote) stop("Ordering is not switched on for your login.", "permission-denied");
   if (!/^[A-Za-z0-9]{16,30}$/.test(String(d.key || ""))) stop("Please try again.", "invalid-argument");
   const b = Buffer.from(String(d.data || "").replace(/^data:[^,]*,/, ""), "base64"), nm = txt(d.name, 90).replace(/[\\/:*?"<>|]/g, " ") || "File";
   if (!b.length) stop("The file is empty.");
@@ -175,13 +175,17 @@ async function cFile(me, d) {
   const k = fileKind(b, nm);
   if (!k) stop("Send a photo, PDF, Excel, Word or CSV file.");
   const day = Date.now() - 864e5, old = list(await db().collection("custfiles").where("customerId", "==", me.customerId).get());
-  if (old.filter((f) => f.at > day).length >= 60) stop("Too many files today. Please call us.");
+  if (old.filter((f) => f.at > day && !f.quote).length >= 60) stop("Too many files today. Please call us.");
   // files of forms that were never sent are cleared after two days
-  await Promise.all(old.filter((f) => !f.orderId && f.at < Date.now() - 2 * 864e5).slice(0, 10).map(dropFile));
-  const ref = db().collection("custfiles").doc(), s = b.toString("base64"), name = nm.replace(/\.[a-z]{2,4}$/i, "") + "." + k;
+  await Promise.all(old.filter((f) => !f.orderId && !f.inqId && f.at < Date.now() - 2 * 864e5).slice(0, 10).map(dropFile));
+  const f = await keepFile(b, k, { customerId: me.customerId, key: d.key, name: nm.replace(/\.[a-z]{2,4}$/i, "") + "." + k, byUid: me.uid });
+  return { id: f.id, name: f.name, mime: f.mime, size: f.size };
+}
+async function keepFile(b, k, more) {
+  const ref = db().collection("custfiles").doc(), s = b.toString("base64"), f = Object.assign({ mime: MIMES[k], size: b.length, parts: Math.ceil(s.length / PART), orderId: "", at: Date.now() }, more);
   for (let i = 0; i * PART < s.length; i++) await ref.collection("p").doc(String(i)).set({ d: s.slice(i * PART, (i + 1) * PART) });
-  await ref.set({ customerId: me.customerId, key: d.key, name, mime: MIMES[k], size: b.length, parts: Math.ceil(s.length / PART), orderId: "", at: Date.now(), byUid: me.uid });
-  return { id: ref.id, name, mime: MIMES[k], size: b.length };
+  await ref.set(f);
+  return Object.assign({ id: ref.id }, f);
 }
 async function dropFile(f) {
   const ref = db().collection("custfiles").doc(f.id);
@@ -194,6 +198,9 @@ async function readFile(fid, ok) {
   const f = s.data(), p = await Promise.all(Array.from({ length: f.parts }, (_, i) => s.ref.collection("p").doc(String(i)).get()));
   return { name: f.name, data: "data:" + f.mime + ";base64," + p.map((x) => x.data().d).join("") };
 }
+
+// 8.9.250 "Get a quotation"
+const Q = require("./quotes")({ db, stop, txt, list, kuwait, addDays, warehouses, ping, supers, FV, fileKind, readFile, dropFile, savePdf: (b, more) => keepFile(b, "pdf", more) });
 
 /** 8.9.203 the customer's own item codes (item master) for "Send goods to us": only code, name, package, pieces inside – never our notes; ea = CBM of one package */
 async function itemList(cid) {
@@ -224,7 +231,7 @@ async function contacts(orders) {
   return out;
 }
 async function cAll(me) {
-  const [rec, whs, its] = await Promise.all([records(me.customerId), warehouses(), me.perms.order ? itemList(me.customerId) : []]), p = me.perms, w = waiting(rec), c = me.co;
+  const [rec, whs, its, quotes] = await Promise.all([records(me.customerId), warehouses(), me.perms.order ? itemList(me.customerId) : [], Q.quotes(me)]), p = me.perms, w = waiting(rec), c = me.co;
   const rows = p.stock || p.order ? stockRows(rec, p.loc === true) : [];
   if (!p.expiry) rows.forEach((r) => { r.exp = ""; });
   const ct = p.order ? await contacts(rec.orders) : {};
@@ -232,7 +239,7 @@ async function cAll(me) {
   rows.forEach(hide);
   return { me: { name: me.name || "", email: me.email || "", phone: me.phone || "", mustChangePw: me.mustChangePw === true },
     co: { name: c.name || "", contact: c.contact || "", phone: c.phone || "", email: c.email || "", crNo: c.crNo || "", address: c.address || "" },
-    perms: cleanPerms(p), whs, stock: rows,
+    perms: cleanPerms(p), whs, stock: rows, quotes,
     slots: 1, // 8.9.205 this server checks the booked times
     codes: 1, // 8.9.204 this server keeps the customer's own item code of a line
     items: its.map((x) => Object.assign({ id: x.id, code: x.code, name: x.name, pkg: PKG[x.pkg] ? x.pkg : "other", per: Number(x.per) > 1 ? Number(x.per) : 0, sized: eaOf(x) > 0 }, vol && eaOf(x) > 0 ? { ea: Math.round(eaOf(x) * 1e6) / 1e6 } : {})).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 2000), at: Date.now(), today: kuwait().date,
@@ -413,6 +420,9 @@ exports.portal = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).http
   if (d.op === "photo") return cPhoto(me, d);
   if (d.op === "file") return cFile(me, d);
   if (d.op === "fileGet") return readFile(d.fid, (f) => f.customerId === me.customerId && !!f.orderId && me.perms.order);
+  if (d.op === "quote") return Q.ask(me, d);
+  if (d.op === "quoteAns") return Q.answer(me, d);
+  if (d.op === "quoteFile") return Q.custFile(me, d);
   if (d.op === "times") return cTimes(me, d);
   if (d.op === "order") return cOrder(me, d);
   if (d.op === "cancel") return cCancel(me, d);
@@ -721,7 +731,7 @@ const goodPw = (pw) => { if (typeof pw !== "string" || pw.length < 8 || pw.lengt
 async function logins(me, d) {
   if (!me.owner) stop("Only EZ Management manages customer logins.", "permission-denied");
   const col = db().collection("custusers"), au = admin.auth();
-  if (d.op === "logins") return { cbm: true, d3: true, mail: true, list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
+  if (d.op === "logins") return { cbm: true, d3: true, mail: true, quote: true, list: list(await col.get()).map((u) => ({ uid: u.id, customerId: u.customerId, customerName: u.customerName || "", name: u.name || "", email: u.email || "", phone: u.phone || "", active: u.active === true, perms: cleanPerms(u.perms), lastAt: u.lastAt || 0 })) };
   if (d.op === "loginNew") {
     const email = goodMail(d.email), name = txt(d.name, 80), pw = goodPw(d.password);
     if (!name) stop("Write the person's name.");
@@ -772,6 +782,7 @@ exports.custdesk = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).ht
     if (!o || !(me.office || o.leadUid === me.uid || (o.team || []).indexOf(me.uid) >= 0)) stop("Only the office and the team open the customer's files.", "permission-denied");
     return readFile(d.fid, (f) => f.orderId === d.id);
   }
+  if (/^quote/.test(String(d.op || ""))) return Q.desk(me, d);
   if (/^s_/.test(String(d.op || ""))) return schedStep(me, d);
   return /^login/.test(String(d.op || "")) ? logins(me, d) : step(me, d);
 });

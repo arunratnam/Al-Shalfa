@@ -2,12 +2,12 @@
  * 8.10 Customer portal (owner: "customers check their own stock, inbound and outbound, and place orders").
  * What a customer's login sees instead of the staff app. All data comes from the server function `portal`, already limited to their own
  * company and to the parts ticked for this login – nothing here reads the database. A customer never changes stock.
- * Pages: #/home, #/stock, #/moves, #/move/<id>, #/orders, #/order/<id>, #/order/new/out|in, #/profile.
+ * Pages: #/home, #/stock, #/moves, #/move/<id>, #/orders, #/order/<id>, #/order/new/out|in, #/quotes, #/quote/<id>, #/quote/new, #/profile.
  */
 (function () {
   "use strict";
   var A = null, NAV = null;
-  var P = { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, notes: {}, ph: {}, slot: {}, timer: null };
+  var P = { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, qf: null, notes: {}, ph: {}, slot: {}, timer: null };
   var ST = { "new": ["Sent to us", "wait"], assigned: ["Accepted", "on"], working: ["Being prepared", "on"], picked: ["Being checked", "on"], fix: ["Being checked", "on"], checked: ["Being checked", "on"],
     approved: ["Ready", "ok"], released: ["Finished", "ok"], declined: ["Not accepted", "bad"], cancelled: ["Cancelled", "off"] };
 
@@ -72,7 +72,7 @@
       if (!P.d || /turned off/.test(P.err)) { P.d = null; render(); } else if (!quiet) A.toast(P.err);
     });
   }
-  function formOpen() { return /^#\/order\/new\//.test(location.hash || "") || !!(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)); }
+  function formOpen() { return /^#\/(order\/new\/|quote\/new)/.test(location.hash || "") || !!(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)); }
   function start(user) {
     A = window.EZApp;
     var fresh = !P.u || P.u.uid !== user.uid;
@@ -87,7 +87,7 @@
   function stop() {
     document.documentElement.classList.remove("cust");
     clearInterval(P.timer);
-    Object.assign(P, { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, notes: {}, ph: {}, timer: null, w3: null, w3at: 0, w3b: false });
+    Object.assign(P, { d: null, err: "", busy: false, u: null, wh: "all", q: "", mt: "all", mq: "", f: null, qf: null, notes: {}, ph: {}, timer: null, w3: null, w3at: 0, w3b: false });
     if (window.EZ3D) EZ3D.leave();
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden && P.u && P.d && Date.now() - P.d.at > 60000) load(true); });
@@ -114,11 +114,13 @@
     if (can("stock")) items.push(["stock", "Stock", NAV.wh]);
     if (can("notes")) items.push(["moves", "IN / OUT", NAV.chart]);
     if (can("order")) items.push(["orders", "Orders", NAV.list]);
+    if (can("quote") && !can("order")) items.push(["quotes", "Quotations", NAV.list]);
     items.push(["profile", "Profile", NAV.user]);
-    var on = { move: "moves", order: "orders" }[pg] || pg;
+    var qt = can("order") ? "orders" : "quotes", on = { move: "moves", order: "orders", quote: qt, quotes: qt }[pg] || pg;
     nav.hidden = false; nav.classList.remove("many");
     nav.innerHTML = items.map(function (i) { return '<a href="#/' + i[0] + '" class="' + (on === i[0] ? "on" : "") + '"><i class="ni">' + i[2] + "</i><span>" + i[1] + "</span></a>"; }).join("");
     var html = pg === "stock" && can("stock") ? viewStock() : pg === "moves" && can("notes") ? viewMoves() : pg === "move" && can("notes") ? viewMove(h[1]) : pg === "orders" && can("order") ? viewOrders()
+      : pg === "quotes" && can("quote") ? viewQuotes() : pg === "quote" && can("quote") ? (h[1] === "new" ? viewAsk() : viewQuote(h[1]))
       : pg === "order" && can("order") ? (h[1] === "new" ? viewForm(h[2] === "in" ? "in" : "out") : viewOrder(h[1])) : pg === "profile" ? viewProfile() : pg === "w3" && d3() ? '<div class="card empty" id="w3-msg"><b>3D warehouse</b><span>Opening…</span></div>' : viewHome();
     var same = P.page === location.hash, y = window.scrollY;
     main.innerHTML = html;
@@ -155,7 +157,7 @@
     if (can("stock")) k = [["Total quantity", totQ(st), "packages"]].concat(v ? [["Volume", n3(cbm), "CBM"]] : [], [["Items in stock", n0(st.length), "different items"], ["Warehouses", n0(Object.keys(by).length), "holding your goods"]]);
     if (can("order")) k.push(["Open orders", n0(op.length), "in progress"]);
     h = '<section class="po-hero"><div class="ph-t"><div><small>Overview</small><h1 data-notr>' + e(d.co.name) + "</h1><p>Position as of <span data-notr>" + e(A.fmtDate(d.today) + " · " + clock()) + "</span></p></div>" +
-      (can("order") ? '<div class="po-acts"><a class="out" href="#/order/new/out">' + ic("out") + '<b>Order goods out</b></a><a class="in" href="#/order/new/in">' + ic("in") + "<b>Send goods to us</b></a></div>" : "") + "</div>" +
+      (can("order") || can("quote") ? '<div class="po-acts' + (can("order") && can("quote") ? " a3" : "") + '">' + (can("order") ? '<a class="out" href="#/order/new/out">' + ic("out") + '<b>Order goods out</b></a><a class="in" href="#/order/new/in">' + ic("in") + "<b>Send goods to us</b></a>" : "") + (can("quote") ? '<a class="in" href="#/quote/new">' + ic("doc") + "<b>Get a quotation</b></a>" : "") + "</div>" : "") + "</div>" +
       (k.length ? '<div class="po-kpi k' + k.length + '">' + k.map(function (x) { return "<div><span>" + x[0] + "</span><b data-notr>" + x[1] + "</b><small>" + x[2] + "</small></div>"; }).join("") + "</div>" : "") + "</section>";
     if (d3()) h += '<a class="po-3d" href="#/w3"><b>3D</b><span><strong>See your goods in 3D</strong><small>Walk through the warehouse and find your shelves</small></span>' + ic("go") + "</a>";
     h += '<div class="po-cols"><div>';
@@ -169,6 +171,7 @@
     if (can("notes")) h += sec("Latest IN and OUT", all("#/moves")) + (d.notes.length ? noteGrid(d.notes.slice(0, 6)) : empty("Nothing yet"));
     h += "</div><div>";
     if (can("order")) h += sec("Open orders", all("#/orders")) + (op.length ? op.slice(0, 5).map(orderRow).join("") : empty("No open orders"));
+    if (can("quote")) { var qo = qs1().filter(function (x) { return QDONE.indexOf(x.st) < 0; }); if (qo.length) h += sec("Quotations", all("#/quotes")) + qo.slice(0, 4).map(quoteRow).join(""); }
     if (can("stock") && can("expiry")) {
       var ex = st.filter(function (s) { return s.exp && days(s.exp) <= 30; });
       if (ex.length) h += sec("Expired or expiring within 30 days") + '<div class="card flush list">' + ex.slice(0, 8).map(function (s) {
@@ -283,7 +286,7 @@
   }
   function viewOrders() {
     var op = P.d.orders.filter(openO), dn = P.d.orders.filter(function (o) { return !openO(o); });
-    return head("Orders", "", '<a class="btn small primary" href="#/order/new/out">' + ic("out") + 'Order goods out</a><a class="btn small" href="#/order/new/in">' + ic("in") + "Send goods to us</a>") +
+    return head("Orders", "", '<a class="btn small primary" href="#/order/new/out">' + ic("out") + 'Order goods out</a><a class="btn small" href="#/order/new/in">' + ic("in") + "Send goods to us</a>" + (can("quote") ? '<a class="btn small" href="#/quotes">' + ic("doc") + "Quotations</a>" : "")) +
       (op.length ? sec("Open") + op.map(orderRow).join("") : "") + (dn.length ? sec("Finished") + dn.map(orderRow).join("") : "") +
       (!P.d.orders.length ? empty("No orders yet") : "");
   }
@@ -419,7 +422,7 @@
   function v3(x) { return x > 0 ? Math.round(x * 1000) / 1000 : 0; }
   function readUrl(b) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { no(new Error("Couldn't read this file.")); }; r.readAsDataURL(b); }); }
   function addFiles(l) {
-    var f = P.f, again = function () { if (P.f === f) render(); };
+    var f = form(), again = function () { if (form() === f) render(); };
     Array.prototype.slice.call(l).reduce(function (ch, fl) {
       return ch.then(function () {
         if (f.files.length >= 5) { A.toast("Up to 5 files"); return; }
@@ -428,7 +431,7 @@
         f.files.push(x); f.pmsg = ""; again();
         return (img ? A.compressImage(fl, 2000, 1200000) : readUrl(fl)).then(function (d) { return call("file", { key: f.key, name: x.name, data: d }); }).then(function (r) {
           x.id = r.id; x.name = r.name;
-          if (img || !/\.(xlsx|csv|docx)$/.test(r.name) || !window.EZSheet) return;
+          if (f.quote || img || !/\.(xlsx|csv|docx)$/.test(r.name) || !window.EZSheet) return;
           var S = window.EZSheet;
           return fl.arrayBuffer().then(function (b) { return /csv$/.test(r.name) ? S.csv(new TextDecoder().decode(new Uint8Array(b))) : /docx$/.test(r.name) ? S.docx(b) : S.xlsx(b); }).then(function (q) { return useRows(q, x); }).catch(function () { return false; }).then(function (ok) { if (!ok) { f.pbad = true; f.pmsg = "Your file is attached. We could not fill in the items from it – our team will read the file."; } });
         }).catch(function (er) { f.files.splice(f.files.indexOf(x), 1); A.toast(er.message); }).then(again);
@@ -540,6 +543,136 @@
     });
   }
 
+  // ------------------------------------------------------------------ 8.9.250 get a quotation (functions/quotes.js)
+
+  var QST = { sent: ["Sent to us", "wait"], check: ["We are checking", "on"], quoted: ["Quotation ready", "ok"], change: ["Change asked", "wait"], accepted: ["You accepted", "ok"], won: ["Confirmed", "ok"], closed: ["Closed", "off"], cancelled: ["Withdrawn", "off"] };
+  var QDONE = ["won", "closed", "cancelled"];
+  var QT = { general: "General goods", food: "Dry food", chilled: "Chilled food", frozen: "Frozen food", container: "Containers" }, QK = { food: "Dry", chilled: "Chilled", frozen: "Frozen" };
+  var QU = { pallet: "Pallets", cbm: "CBM", sqm: "SQM", c20: "Container 20 ft", c40: "Container 40 ft", c40hc: "Container 40 ft HC", c45hc: "Container 45 ft HC" };
+  function form() { return /^#\/quote\/new/.test(location.hash || "") ? P.qf : P.f; }
+  function qs1() { return (P.d && P.d.quotes) || []; }
+  function qchip(x) { var s = QST[x.st] || ["", ""]; return '<span class="po-st ' + s[1] + '">' + s[0] + "</span>"; }
+  /** the warehouses for a kind of goods: food → Ardiya, containers → open yard, general goods → the others (the server checks it again) */
+  function qWhs(t) {
+    var re = { container: /yard/i, general: null }[t], l = P.d.whs.filter(function (w) { var n = w.id + " " + w.name; return t === "general" ? !/ardiya|yard/i.test(n) : re ? re.test(n) : /ardiya/i.test(n); });
+    return l.length ? l : P.d.whs;
+  }
+  function qWh(id) { return id ? '<b data-notr>' + e(whName(id)) + "</b>" : "<b>Please suggest</b>"; }
+  function kinds(r) { var k = QK[r.type] ? r.lines.map(function (l) { return l.st; }).filter(function (x, i, a) { return QK[x] && a.indexOf(x) === i; }) : []; return k.length > 1 ? k.map(function (x) { return '<i class="po-k">' + QT[x] + "</i>"; }).join(" + ") : '<i class="po-k">' + QT[k[0] || r.type] + "</i>"; }
+  function qQty(l) { return l.qty !== "" ? n0(l.qty) + " " + QU[l.unit] : l.cnt ? n0(l.cnt) + " pcs" : ""; }
+  function quoteRow(x) {
+    return '<a class="card po-or in" href="#/quote/' + e(x.id) + '">' + ic("doc") + '<div><div class="spread"><b data-notr>' + e(x.no) + "</b>" + qchip(x) + "</div><p>" + kinds(x.req) + ' · <span data-notr>' + e(whName(x.req.wh) || "") + "</span>" + (x.req.wh ? " · " : "") + e(A.fmtDate(A.dateOf(x.at))) + "</p><small data-notr>" +
+      e(x.req.lines.slice(0, 3).map(function (l) { return [qQty(l), l.desc].filter(Boolean).join(" "); }).join(" · ") || x.req.files.map(function (f) { return f.name; }).join(" · ")) + "</small></div></a>";
+  }
+  function viewQuotes() {
+    var l = qs1(), op = l.filter(function (x) { return QDONE.indexOf(x.st) < 0; }), dn = l.filter(function (x) { return QDONE.indexOf(x.st) >= 0; });
+    return (can("order") ? back("#/orders", "Orders") : "") + head("Quotations", "Ask us for a storage price", '<a class="btn small primary" href="#/quote/new">' + ic("doc") + "Get a quotation</a>") +
+      (op.length ? sec("Open") + op.map(quoteRow).join("") : "") + (dn.length ? sec("Finished") + dn.map(quoteRow).join("") : "") + (!l.length ? empty("No quotations yet") : "");
+  }
+  function viewQuote(id) {
+    var x = qs1().filter(function (q) { return q.id === id; })[0];
+    if (!x) return back("#/quotes", "Quotations") + '<div class="card empty"><b>Request not found</b></div>';
+    var r = x.req, q = x.quote, kv = function (k, v) { return v ? "<div><span>" + k + "</span>" + v + "</div>" : ""; }, b = function (v) { return v ? '<b data-notr>' + e(v) + "</b>" : ""; };
+    var at = { sent: 0, check: 1, change: 1, quoted: 2, accepted: 3, won: 4 }[x.st], names = ["Sent", "Checking", "Quotation ready", "Accepted", "Confirmed"];
+    return back("#/quotes", "Quotations") + '<div class="spread"><h1 data-notr>' + e(x.no) + "</h1>" + qchip(x) + "</div>" +
+      (at === undefined ? '<div class="banner">' + (x.st === "closed" ? "This request is closed. For a new price, send a new request." : "You withdrew this request.") + "</div>"
+        : '<div class="po-steps">' + names.map(function (n, i) { var ok = i < at || at === 4; return '<div class="' + (ok ? "done" : i === at ? "on" : "") + '"><i>' + (ok ? "✓" : i + 1) + "</i><span>" + n + "</span></div>"; }).join("") + "</div>") +
+      (x.st === "change" ? '<div class="banner warn"><b>You asked for a change.</b> <span>We will send you a new quotation.</span><br><span data-notr>' + e(x.msg) + "</span></div>" : "") +
+      (x.st === "accepted" ? '<div class="banner ok"><b>Thank you. We received your answer.</b> <span>Our team will contact you to confirm the storage and the start date.</span></div>' : "") +
+      (q ? sec("Our quotation") + '<div class="card stack"><div class="spread"><div><span class="sub" style="margin:0">Total per month</span><br><b style="font-size:24px" data-notr dir="ltr">KD ' + n3(q.monthly) + '</b></div><span class="sub" style="margin:0" data-notr>' + e(A.fmtDate(A.dateOf(q.at))) + '</span></div><button type="button" class="btn" data-po="q-open" data-v="' + e(x.id) + '" data-f="' + e(q.fid) + '">' + ic("doc") + "Open the quotation (PDF)</button>" +
+        (x.st === "quoted" ? '<div class="btn-row" style="margin-top:0"><button type="button" class="btn" data-po="q-change" data-v="' + e(x.id) + '">Ask for a change</button><button type="button" class="btn primary" data-po="q-yes" data-v="' + e(x.id) + '">Accept</button></div>' : "") + "</div>" : "") +
+      sec("Your request") + '<div class="card"><div class="kv">' + kv("Kind of goods", "<b>" + kinds(r) + "</b>") + kv("Warehouse", qWh(r.wh)) + kv("Storage needed from", r.start ? b(A.fmtDate(r.start)) : "") + kv("Container arrives on", r.arrive ? b(A.fmtDate(r.arrive)) : "") + kv("How many months", b(r.months)) + kv("Goods in and out", b(r.flow)) +
+        kv("Also needed", r.transport || r.offload ? "<b>" + [r.transport ? '<i class="po-k">Transport</i>' : "", r.offload ? '<i class="po-k">Offloading</i>' : ""].filter(Boolean).join(" + ") + "</b>" : "") + kv("Note", b(r.note)) + kv("Asked by", b(x.byName)) + "</div></div>" +
+      (r.lines.length ? sec("Goods") + '<div class="card flush list">' + r.lines.map(function (l) {
+        var i = [l.temp || "", l.pl || l.pw || l.ph ? [l.pl || "?", l.pw || "?", l.ph || "?"].join(" × ") + " cm" : "", l.kg ? l.kg + " kg" : "", l.cnt && l.qty !== "" ? n0(l.cnt) + " pcs" : ""].filter(Boolean).join(" · ");
+        return '<div class="item"><div class="grow"><b data-notr>' + e(l.desc) + '</b><div class="po-sub">' + (QK[l.st] ? "<span>" + QK[l.st] + "</span>" : "") + (i ? '<span data-notr dir="ltr">' + e(i) + "</span>" : "") + '</div></div><div class="po-q"><b>' + (l.qty === "" && !l.cnt ? "—" : "<span data-notr>" + n0(l.qty !== "" ? l.qty : l.cnt) + "</span> <span>" + (l.qty !== "" ? QU[l.unit] : "pcs") + "</span>") + "</b></div></div>";
+      }).join("") + "</div>" : "") +
+      (r.files.length ? sec("Packing list") + '<div class="card stack">' + r.files.map(function (f) { return '<div class="spread"><span data-notr style="overflow-wrap:anywhere">' + e(f.name) + '</span><button type="button" class="btn small" data-po="q-open" data-v="' + e(x.id) + '" data-f="' + e(f.id) + '">Open</button></div>'; }).join("") + "</div>" : "") +
+      (["sent", "check", "quoted", "change"].indexOf(x.st) >= 0 ? '<button class="btn block" style="margin-top:12px" data-po="q-cancel" data-v="' + e(x.id) + '">Withdraw this request</button>' : "");
+  }
+  // ---- the request form
+  function hasItem(desc, v) { return String(desc || "").split(",").some(function (t) { return t.trim().toLowerCase() === v.toLowerCase(); }); }
+  function newLine(t) { return { desc: "", qty: "", unit: t === "container" ? "c20" : "pallet", st: QK[t] ? t : "", temp: "", cnt: "", pl: "", pw: "", ph: "", kg: "" }; }
+  function askRow(r, i) {
+    var f = P.qf, food = !!QK[f.type], box = f.type === "container", L = window.EZSales && EZSales.items ? EZSales.items(food ? r.st : f.type) : [];
+    var inp = function (k, l, x) { return "<label><span>" + l + '</span><input data-qr="' + k + '" value="' + e(r[k] || "") + '" ' + (x || 'type="number" inputmode="decimal" min="0" step="any"') + "></label>"; };
+    return '<div class="card stack po-ql" data-r="' + i + '">' + (f.rows.length > 1 ? '<div class="spread"><b>' + (i + 1) + '</b><button type="button" class="link" data-po="q-ldel" data-v="' + i + '">Remove</button></div>' : "") +
+      (food ? '<div class="chips">' + Object.keys(QK).map(function (k) { return '<button type="button" class="chip' + (r.st === k ? " on" : "") + '" data-po="q-st" data-i="' + i + '" data-v="' + k + '">' + QK[k] + "</button>"; }).join("") + "</div>" : "") +
+      '<div class="field"><label for="ql-d' + i + '">' + (box ? "What is inside the containers" : "What are the goods") + '</label><input id="ql-d' + i + '" data-qr="desc" maxlength="200" value="' + e(r.desc) + '"></div>' +
+      (L.length ? '<div class="chips po-its">' + L.map(function (v) { return '<button type="button" class="chip' + (hasItem(r.desc, v) ? " on" : "") + '" data-po="q-item" data-i="' + i + '" data-v="' + e(v) + '">' + e(v) + "</button>"; }).join("") + "</div>" : "") +
+      '<div class="po-qg">' + inp("qty", "How many") + '<label><span>Unit</span><select data-nosearch data-qr="unit">' + (box ? ["c20", "c40", "c40hc", "c45hc"] : ["pallet", "cbm", "sqm"]).map(function (u) { return '<option value="' + u + '"' + (r.unit === u ? " selected" : "") + ">" + QU[u] + "</option>"; }).join("") + "</select></label>" + (box ? "" : inp("cnt", "Cartons / pieces")) + (food && r.st !== "food" ? inp("temp", "Temperature °C", 'type="text" dir="ltr" maxlength="30" placeholder="' + (r.st === "frozen" ? "-18" : "+2 to +8") + '"') : "") + "</div>" +
+      (r.unit === "pallet" ? '<details class="po-dim"' + (r.pl || r.pw || r.ph || r.kg ? " open" : "") + "><summary>Size and weight of one pallet (if you know)</summary><div class=\"po-qg\">" + inp("pl", "Length cm") + inp("pw", "Width cm") + inp("ph", "Height cm") + inp("kg", "Weight kg") + "</div></details>" : "") + "</div>";
+  }
+  function viewAsk() {
+    if (!P.qf) P.qf = { quote: true, key: rid(), type: "", wh: "", rows: [], files: [], v: {} };
+    var f = P.qf, v = f.v, fl = function (k, l, t, x) { return '<div class="field"><label for="qf-' + k + '">' + l + '</label><input id="qf-' + k + '" data-qv="' + k + '" type="' + t + '" value="' + e(v[k] || "") + '" ' + (x || "") + "></div>"; };
+    var tick = function (k, l) { return '<label class="po-tk"><input type="checkbox" id="qf-' + k + '" data-qv="' + k + '"' + (v[k] ? " checked" : "") + "> <span>" + l + "</span></label>"; };
+    var ws = f.type ? qWhs(f.type) : P.d.whs, chipW = function (id, t, nt) { return '<button type="button" class="chip' + (f.wh === id ? " on" : "") + '"' + (nt ? " data-notr" : "") + ' data-po="q-wh" data-v="' + e(id) + '">' + e(t) + "</button>"; };
+    return back("#/quotes", "Quotations") + "<h1>Get a quotation</h1><p class=\"sub\">Tell us what you want to store. We check the space and send you our price here.</p>" +
+      '<div class="po-sec"><i>1</i><h2>Kind of goods</h2></div><div class="chips po-chips">' + Object.keys(QT).map(function (k) { return '<button type="button" class="chip' + (f.type === k ? " on" : "") + '" data-po="q-type" data-v="' + k + '">' + QT[k] + "</button>"; }).join("") + "</div>" +
+      '<div class="po-sec"><i>2</i><h2>Warehouse</h2></div><div class="chips po-chips">' + P.d.whs.map(function (w) { return chipW(w.id, w.name, true); }).join("") + chipW("?", "Not sure, please suggest") + "</div>" + (f.type && f.type !== "general" && ws.length === 1 ? '<p class="sub" style="margin:6px 0 0">These goods are stored only at <b data-notr>' + e(ws[0].name) + "</b>.</p>" : "") +
+      (!f.type ? "" : '<div class="po-sec"><i>3</i><h2>Goods</h2></div>' + '<div class="card stack po-pack"><div><b>Packing list</b><p class="sub" style="margin:2px 0 0">If you have one, attach it here (Excel, PDF or photo). Then you don\'t need to type the goods.</p></div><div class="row"><label class="btn small">' + ic("doc") + 'Upload Excel, PDF or photo<input type="file" data-pfile accept="image/*,.pdf,.xlsx,.xls,.csv,.docx,.doc" multiple hidden></label><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" data-pfile accept="image/*" capture="environment" hidden></label></div>' +
+        (f.files.length ? '<div class="list">' + f.files.map(function (x, i) { return '<div class="item"><div class="grow"><b data-notr style="overflow-wrap:anywhere">' + e(x.name) + '</b><div class="po-sub"><span>' + (x.id ? "Attached" : "Uploading…") + "</span></div></div>" + (x.id ? '<button type="button" class="link" data-po="q-fdel" data-v="' + i + '">Remove</button>' : "") + "</div>"; }).join("") + "</div>" : "") + "</div>" +
+        f.rows.map(askRow).join("") + '<button type="button" class="btn small" style="margin-top:10px" data-po="q-ladd">+ Add more goods</button>' +
+        '<div class="po-sec"><i>4</i><h2>When and how long</h2></div><div class="card stack"><div class="grid2">' + fl("start", "When do you need the storage", "date", 'min="' + e(P.d.today) + '"') + fl("arrive", "When does your container arrive (if any)", "date", 'min="' + e(P.d.today) + '"') + fl("months", "How many months", "number", 'min="1" max="120" inputmode="numeric"') + fl("flow", "How often goods go in and out", "text", 'maxlength="200"') + "</div>" + tick("transport", "We need transport") + tick("offload", "We need offloading") + fl("note", "Anything else we should know", "text", 'maxlength="1000"') + "</div>") +
+      '<div id="po-msg" class="banner bad" hidden style="margin-top:12px"></div><div class="po-bar"><div><span>Free, no obligation</span></div><button class="btn primary" data-po="q-send"' + (f.type ? "" : " disabled") + ">Send request</button></div>";
+  }
+  function qType(t) {
+    var f = P.qf, box = t === "container", was = f.type;
+    f.type = t;
+    if (f.wh !== "?" && !qWhs(t).some(function (w) { return w.id === f.wh; })) f.wh = qWhs(t).length === 1 ? qWhs(t)[0].id : "";
+    if (!f.rows.length) f.rows.push(newLine(t));
+    f.rows.forEach(function (r) {
+      if (box !== /^c\d/.test(r.unit)) r.unit = box ? "c20" : "pallet";
+      if (!QK[t]) r.st = ""; else if (!r.st || r.st === was) r.st = t;
+    });
+  }
+  function quoteAct(a, v, b) {
+    var f = P.qf, i = Number(b.getAttribute("data-i"));
+    if (a === "q-open") {
+      b.disabled = true;
+      call("quoteFile", { id: v, fid: b.getAttribute("data-f") }).then(function (q) { b.disabled = false; A.openData(q.data, q.name); }, function (er) { b.disabled = false; A.toast(er.message); load(); });
+    } else if (a === "q-yes" || a === "q-change" || a === "q-cancel") {
+      var x = qs1().filter(function (q) { return q.id === v; })[0], ch = a === "q-change"; if (!x) return;
+      A.sheet("<h2>" + (a === "q-yes" ? "Accept this quotation?" : ch ? "What do you want to change?" : "Withdraw this request?") + "</h2>" + (a === "q-yes" ? '<p><b data-notr dir="ltr">KD ' + n3(x.quote.monthly) + "</b> <span>per month</span></p><p class=\"sub\">After this our team contacts you to confirm the storage and the start date.</p>" : ch ? '<textarea id="po-qm" rows="4" maxlength="500" dir="auto"></textarea>' : "") +
+        '<div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn ' + (a === "q-cancel" ? "danger" : "primary") + '" id="po-qy">' + (a === "q-yes" ? "Yes, accept" : ch ? "Send" : "Yes, withdraw it") + "</button></div>", function (bx, close) {
+        bx.querySelector("#po-qy").onclick = function () {
+          var k = this, m = bx.querySelector("#po-qm"), s = bx.querySelector("#po-sm"); k.disabled = true; s.hidden = true;
+          call("quoteAns", { id: v, act: a.slice(2), fid: x.quote ? x.quote.fid : "", msg: m ? m.value.trim() : "" }).then(function () { close(); A.toast(a === "q-cancel" ? "Request withdrawn" : "Sent. Thank you."); load(); }, function (er) { k.disabled = false; s.hidden = false; s.textContent = er.message; load(true); });
+        };
+      });
+    } else if (!f) return;
+    else if (a === "q-type") { qType(v); render(); }
+    else if (a === "q-wh") {
+      f.wh = v;
+      // a warehouse chosen first (or another one) brings its kind of goods
+      if (v !== "?" && !(f.type && qWhs(f.type).some(function (w) { return w.id === v; }))) { qType(["general", "food", "container"].filter(function (t) { return qWhs(t).some(function (w) { return w.id === v; }); })[0] || "general"); f.wh = v; }
+      render();
+    }
+    else if (a === "q-st") { f.rows[i].st = v; render(); }
+    else if (a === "q-item") { var r = f.rows[i], l = String(r.desc).split(",").map(function (t) { return t.trim(); }).filter(Boolean); r.desc = hasItem(r.desc, v) ? l.filter(function (t) { return t.toLowerCase() !== v.toLowerCase(); }).join(", ") : l.concat(v).join(", "); render(); }
+    else if (a === "q-ladd") { if (f.rows.length >= 20) return A.toast("Up to 20 lines. Please attach a packing list for more."); f.rows.push(newLine(QK[f.type] && f.rows.length ? f.rows[f.rows.length - 1].st : f.type)); render(); }
+    else if (a === "q-ldel") { f.rows.splice(Number(v), 1); render(); }
+    else if (a === "q-fdel") { f.files.splice(Number(v), 1); render(); }
+    else if (a === "q-send") askSend(b);
+  }
+  function askSend(btn) {
+    var f = P.qf, v = f.v, m = document.getElementById("po-msg"), bad = function (t) { btn.disabled = false; btn.textContent = window.EZ_I18N ? EZ_I18N.tr("Send request") : "Send request"; m.hidden = false; m.textContent = window.EZ_I18N ? EZ_I18N.tr(t) : t; m.scrollIntoView({ block: "center" }); };
+    var l = f.rows.filter(function (r) { return ["desc", "qty", "cnt", "pl", "pw", "ph", "kg", "temp"].some(function (k) { return String(r[k] || "").trim(); }); });
+    m.hidden = true;
+    if (!f.wh) return bad("Choose the warehouse.");
+    if (f.files.some(function (x) { return !x.id; })) return bad("Wait until the file is uploaded.");
+    if (!l.length && !f.files.length) return bad("Write the goods, or attach a packing list.");
+    if (l.some(function (r) { return !r.desc.trim(); })) return bad("Write the goods on each line.");
+    if (!f.files.length && l.some(function (r) { return !(Number(r.qty) > 0) && !(Number(r.cnt) > 0); })) return bad("Type how many of each item.");
+    if (l.some(function (r) { return r.unit === "pallet" && ["pl", "pw", "ph"].some(function (k) { return Number(r[k]) && (Number(r[k]) < 10 || Number(r[k]) > 400); }); })) return bad("Pallet length, width and height are in cm (for example 120 × 100 × 180).");
+    btn.disabled = true; btn.textContent = "Sending…";
+    call("quote", Object.assign({}, v, { key: f.key, type: f.type, wh: f.wh, lines: l, files: f.files.map(function (x) { return x.id; }) })).then(function (r) {
+      P.qf = null; A.toast("Request " + r.no + " sent");
+      location.hash = "#/quotes"; load().then(function () { location.hash = "#/quote/" + r.id; });
+    }, function (x) { bad(x.message); });
+  }
+
   // ------------------------------------------------------------------ profile
 
   function viewPw(first) {
@@ -593,10 +726,18 @@
       box.querySelector("#po-cx").onclick = function () { var x = this; x.disabled = true; call("cancel", { id: v }).then(function () { close(); A.toast("Order cancelled"); load(); }, function (er) { close(); A.toast(er.message); load(); }); };
     });
     else if (a === "pw") A.sheet(viewPw(false));
+    else if (/^q-/.test(a)) quoteAct(a, v, b);
   });
   document.addEventListener("input", function (ev) {
     if (!P.u || !P.d) return;
     var t = ev.target, el;
+    if (P.qf && /^qf-/.test(t.id) && t.type !== "checkbox") { P.qf.v[t.getAttribute("data-qv")] = t.value; return; }
+    if (P.qf && t.tagName === "INPUT" && t.hasAttribute("data-qr")) {
+      el = t.closest("[data-r]"); var qr = P.qf.rows[Number(el.getAttribute("data-r"))], qk = t.getAttribute("data-qr");
+      qr[qk] = t.value;
+      if (qk === "desc") el.querySelectorAll('[data-po="q-item"]').forEach(function (b) { b.classList.toggle("on", hasItem(qr.desc, b.getAttribute("data-v"))); });
+      return;
+    }
     if (t.id === "po-q") { P.q = t.value; document.getElementById("po-list").innerHTML = stockCards(); }
     else if (t.id === "po-mq") { P.mq = t.value; document.getElementById("po-list").innerHTML = mvCards(); }
     else if (P.f && t.id === "po-fq") { P.f.q = t.value; document.getElementById("po-pick").innerHTML = P.f.type === "in" ? codeRows() : pickRows(); sync(); }
@@ -607,7 +748,9 @@
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
-    if (!P.u || !P.f || !t.hasAttribute || !t.hasAttribute("data-pfile")) return;
+    if (P.u && P.qf && P.d && /^qf-/.test(t.id || "")) { P.qf.v[t.getAttribute("data-qv")] = t.type === "checkbox" ? t.checked : t.value; return; }
+    if (P.u && P.qf && P.d && t.tagName === "SELECT" && t.hasAttribute("data-qr")) { P.qf.rows[Number(t.closest("[data-r]").getAttribute("data-r"))][t.getAttribute("data-qr")] = t.value; render(); return; }
+    if (!P.u || !form() || !t.hasAttribute || !t.hasAttribute("data-pfile")) return;
     var l = Array.prototype.slice.call(t.files || []); t.value = "";
     if (l.length) addFiles(l);
   });

@@ -4175,3 +4175,8 @@ tr.co-bad td{background:var(--bad-bg);color:var(--bad)}
 .wt-w i:nth-child(2) { animation-delay: -.5s; } .wt-w i:nth-child(3) { animation-delay: -.25s; } .wt-w i:nth-child(4) { animation-delay: -.65s; } .wt-w i:nth-child(5) { animation-delay: -.1s; } @keyframes wtw { from { transform: scaleY(.2); } }
 @media (min-width: 900px) { .wt { justify-self: start; max-width: 560px; margin: 0 0 10px 10px; } .wt-big { font-size: 34px; } .wt-s { font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { .wt-a.in, .wt.hear .wt-m, .wt-w i { animation: none; } }
+
+/* 8.9.250 customer portal: get a quotation */
+.po-ql{margin-top:10px;gap:10px}.po-qg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.po-qg label span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}.po-qg input,.po-qg select{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-size:16px}.po-qg input:focus,.po-qg select:focus{outline:2px solid var(--brand);outline-offset:-1px}.po-k{font-style:normal}
+.po-its,.po-ql>.chips{flex-wrap:wrap;overflow:visible}.po-its .chip{font-size:13.5px;min-height:38px;padding:6px 12px}.po-dim summary{cursor:pointer;color:var(--brand);font-weight:600;padding:8px 0}.po-tk{display:flex;align-items:center;gap:10px;min-height:42px}.po-tk input{width:20px;height:20px;flex:none}
+@media(max-width:899px){.cust .po-acts.a3{flex-wrap:wrap}.cust .po-acts.a3 a:last-child{flex:1 1 100%}.po-qg{grid-template-columns:1fr 1fr}}

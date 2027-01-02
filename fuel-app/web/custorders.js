@@ -9,7 +9,7 @@
   var A = null;
   var C = { list: [], loaded: false, err: "", sup: {}, tab: "todo", logins: null, moves: {}, q: "" };
   var ST = { "new": ["New", "bad"], assigned: ["Team given", "on"], working: ["Team working", "on"], picked: ["To cross-check", "warn"], fix: ["Team corrects", "bad"], checked: ["Final approval", "warn"], approved: ["Release + sign", "warn"], released: ["Finished", "ok"], declined: ["Not accepted", "off"], cancelled: ["Cancelled", "off"] };
-  var PERMS = [["stock", "📦 Stock now"], ["notes", "📋 IN / OUT notes with PDF"], ["photos", "📷 Photos on the notes"], ["expiry", "📅 Expiry dates"], ["order", "🛒 Place orders"], ["loc", "📍 Shelf locations"], ["cbm", "📐 CBM (volume)"], ["d3", "🏗️ 3D warehouse (only their own goods)"]];
+  var PERMS = [["stock", "📦 Stock now"], ["notes", "📋 IN / OUT notes with PDF"], ["photos", "📷 Photos on the notes"], ["expiry", "📅 Expiry dates"], ["order", "🛒 Place orders"], ["loc", "📍 Shelf locations"], ["cbm", "📐 CBM (volume)"], ["d3", "🏗️ 3D warehouse (only their own goods)"], ["quote", "💬 Get a quotation (they see our prices)"]];
 
   function e(s) { return A.esc(s); }
   function me() { return A.st.user || {}; }
@@ -225,7 +225,7 @@
 
   // ------------------------------------------------------------------ customer logins (EZ Management)
 
-  function loadLogins() { C.lgBusy = true; return call("logins").then(function (r) { C.lgBusy = false; C.logins = r.list; C.lgCbm = r.cbm === true; C.lgD3 = r.d3 === true; C.lgMail = r.mail === true; C.lgErr = ""; A.refresh(); }, function (x) { C.lgBusy = false; C.logins = C.logins || []; C.lgErr = x.message; A.refresh(); }); }
+  function loadLogins() { C.lgBusy = true; return call("logins").then(function (r) { C.lgBusy = false; C.logins = r.list; C.lgCbm = r.cbm === true; C.lgD3 = r.d3 === true; C.lgMail = r.mail === true; C.lgQ = r.quote === true; C.lgErr = ""; A.refresh(); }, function (x) { C.lgBusy = false; C.logins = C.logins || []; C.lgErr = x.message; A.refresh(); }); }
   function loginRow(u) {
     return '<button type="button" class="item co-lg" data-co="lg" data-v="' + e(u.uid) + '"><div class="grow"><b>' + e(u.name) + "</b>" + (u.active ? "" : ' <span class="po-st bad">Off</span>') + '<div class="sub" style="margin:2px 0 0">' + e(u.email) + "</div><small>" + e(PERMS.filter(function (p) { return u.perms[p[0]] && (p[0] !== "d3" || d3Ok()); }).map(function (p) { return p[1]; }).join(" · ") || "Nothing ticked") + "</small></div><span>›</span></button>";
   }
@@ -250,7 +250,7 @@
         }).join("") + "</div>";
       }).join(""));
   }
-  function permTicks(p) { return '<div class="co-perm">' + PERMS.map(function (x) { return '<label' + (x[0] === "d3" && !d3Ok() ? " hidden" : "") + '><input type="checkbox" data-p="' + x[0] + '"' + (p[x[0]] ? " checked" : "") + ((x[0] === "cbm" && C.logins && !C.lgCbm) || (x[0] === "d3" && !C.lgD3) ? " disabled" : "") + "> " + x[1] + "</label>"; }).join("") + "</div>" + (C.logins && !C.lgCbm ? '<p class="sub" style="margin:6px 0 0">To hide the CBM, first run EZ-server-update.bat once.</p>' : "") + (d3Ok() && C.logins ? '<p class="sub" style="margin:6px 0 0">' + (C.lgD3 ? "3D needs Stock now and Shelf locations too – they are ticked with it." : "For the 3D warehouse, first run EZ-server-update.bat once.") + "</p>" : ""); }
+  function permTicks(p) { return '<div class="co-perm">' + PERMS.map(function (x) { return '<label' + (x[0] === "d3" && !d3Ok() ? " hidden" : "") + '><input type="checkbox" data-p="' + x[0] + '"' + (p[x[0]] ? " checked" : "") + ((x[0] === "cbm" && C.logins && !C.lgCbm) || (x[0] === "d3" && !C.lgD3) || (x[0] === "quote" && !C.lgQ) ? " disabled" : "") + "> " + x[1] + "</label>"; }).join("") + "</div>" + (C.logins && !C.lgQ ? '<p class="sub" style="margin:6px 0 0">For "Get a quotation", first run EZ-server-update.bat once.</p>' : "") + (C.logins && !C.lgCbm ? '<p class="sub" style="margin:6px 0 0">To hide the CBM, first run EZ-server-update.bat once.</p>' : "") + (d3Ok() && C.logins ? '<p class="sub" style="margin:6px 0 0">' + (C.lgD3 ? "3D needs Stock now and Shelf locations too – they are ticked with it." : "For the 3D warehouse, first run EZ-server-update.bat once.") + "</p>" : ""); }
   /** the 3D tick shows only to people who may open the 3D warehouse themselves (a surprise until EZ Management opens it) */
   function d3Ok() { return !!(window.EZ3D && EZ3D.can()); }
   function readPerms(box) { var o = {}; box.querySelectorAll("[data-p]").forEach(function (i) { o[i.getAttribute("data-p")] = i.checked; }); return o; }

@@ -18,7 +18,7 @@
 
   var A;
   var Q = { list: [], loaded: false, cfg: null, tab: "follow", find: "", customers: [], moves: {}, invs: [] };
-  var SOURCES = ["Phone call", "WhatsApp", "Walk-in", "Email", "Website", "Referral", "Existing customer", "Other"];
+  var SOURCES = ["Phone call", "WhatsApp", "Walk-in", "Email", "Website", "Referral", "Existing customer", "Customer portal", "Other"];
   var HOW = ["Call", "WhatsApp", "Email", "Visit / meeting", "Site visit", "Other"];
   var TYPES = [
     ["general", "General goods", "Ambient, dry"],
@@ -135,7 +135,7 @@
     var vol = lines.map(function (l) { return (Number(l.qty) || 0) + " " + unitLabel(l.unit); }).join(", ");
     var next = isOpen(x) && x.nextDate ? (x.nextDate < A.today() ? '<span class="warnline">Follow-up overdue (' + e(A.fmtDate(x.nextDate)) + ")</span>" :
       x.nextDate === A.today() ? '<span class="warnline">Follow up today</span>' : "<span>Next follow-up " + e(A.fmtDate(x.nextDate)) + "</span>") : "";
-    return '<a class="item" href="#/sales/i/' + e(x.id) + '"><div class="main"><b>' + e(x.company || x.contact || "") + "" + "</b><span>" +
+    return '<a class="item" href="#/sales/i/' + e(x.id) + '"><div class="main"><b>' + e(x.company || x.contact || "") + (x.portal ? " 💬" : "") + "</b><span>" +
       e(ref(x)) + " · " + e(typeTxt(x)) + (vol ? " · " + e(vol) : "") + "</span>" + next + "</div>" +
       '<div class="side">' + (x.status === "won" ? '<span class="status ' + (x.jobStatus === "cancelled" ? "muted" : x.jobStatus === "completed" ? "info" : "good") + '">' + e(jobLabel(x.jobStatus)) + "</span>" : badge(x)) +
       (x.monthly ? '<span class="sub" style="margin:0;font-size:12.5px">KD ' + e(money(x.monthly)) + "/mo</span>" : "") + "</div></a>";
@@ -242,7 +242,7 @@
   function uploadFiles(list, forUid, step) {
     return list.reduce(function (c, f, i) {
       return c.then(function () {
-        if (f.ids) return;
+        if (f.ids || f.cf) return;
         step("Uploading file " + (i + 1) + " of " + list.length + "…");
         var parts = [], ids = [];
         if (f.kind === "photo") parts = [f.data]; else for (var k = 0; k < f.data.length; k += PART) parts.push(f.data.slice(k, k + PART));
@@ -250,12 +250,13 @@
           return c2.then(function () { var d = db().collection("vphotos").doc(); return d.set({ data: t, ownerUid: user().uid, forUid: forUid, createdAt: now() }).then(function () { ids.push(d.id); }); });
         }, Promise.resolve()).then(function () { f.ids = ids; });
       });
-    }, Promise.resolve()).then(function () { return list.map(function (f) { return { name: f.name, size: f.size, mime: f.mime, kind: f.kind, ids: f.ids }; }); });
+    }, Promise.resolve()).then(function () { return list.map(function (f) { return f.cf ? { name: f.name, size: f.size, mime: f.mime, kind: f.kind, cf: f.cf } : { name: f.name, size: f.size, mime: f.mime, kind: f.kind, ids: f.ids }; }); });
   }
   function dropFiles(fs) { fs.forEach(function (f) { (f.ids || []).forEach(function (id) { db().collection("vphotos").doc(id).delete().catch(function () {}); }); }); }
-  function openFile(f) {
+  function openFile(f, x) {
     if (!f) return;
-    var got = f.data ? Promise.resolve(f.data) : Promise.all(f.ids.map(function (id) { return db().collection("vphotos").doc(id).get(); })).then(function (ds) {
+    // 8.9.250 a file the customer sent from the portal comes through the server
+    var got = f.data ? Promise.resolve(f.data) : f.cf ? desk("quoteFile", { id: (x && x.id) || (document.getElementById("q-form") || document.body).getAttribute("data-id"), fid: f.cf }).then(function (r) { return f.kind === "photo" ? r.data : r.data.split(",")[1]; }) : Promise.all(f.ids.map(function (id) { return db().collection("vphotos").doc(id).get(); })).then(function (ds) {
       if (ds.some(function (d) { return !d.exists; })) throw new Error("File not found");
       return ds.map(function (d) { return d.data().data; }).join("");
     });
@@ -391,7 +392,7 @@
     if (warm && f.getAttribute("data-warm") !== warm.temp) { f.setAttribute("data-warm", warm.temp); say("Frozen goods at " + warm.temp + "? Frozen is below zero, for example -18. Correct it, or tap Save again to keep it."); return; }
     if (Q.reading) { say("The file is still being read. Please tap Save again in a moment."); return; }
     var files = Q.files;
-    if (files.some(function (y) { return !y.ids; }) && navigator.onLine === false) { say("No internet: the packing list can't be uploaded now. Try again when online."); return; }
+    if (files.some(function (y) { return !y.ids && !y.cf; }) && navigator.onLine === false) { say("No internet: the packing list can't be uploaded now. Try again when online."); return; }
     var btn = f.querySelector("button[type=submit]");
     btn.disabled = true;
     uploadFiles(files, (old && old.ownerUid) || u.uid, function (t) { btn.textContent = t; }).then(function (fl) {
@@ -408,7 +409,7 @@
       if (old.jobNo) v.jobNo = v.ref; // the job order number is the reference
       v.history = (old.history || []).concat([{ what: "Changed" + (v.ref !== (old.jobNo || old.ref) ? " (reference " + v.ref + ")" : ""), by: u.name, at: now() }]);
       p = db().collection("inquiries").doc(id).update(A.S.clean(v)).then(function () {
-        if (v.files) dropFiles((old.files || []).filter(function (o) { return !v.files.some(function (n) { return n.ids[0] === o.ids[0]; }); }));
+        if (v.files) dropFiles((old.files || []).filter(function (o) { return o.ids && !v.files.some(function (n) { return n.ids && n.ids[0] === o.ids[0]; }); }));
         return syncJob(old, v);
       }).then(function () { return id; });
     } else {
@@ -479,12 +480,13 @@
         }).join("") + "</div>" +
         (x.jobStatus !== "cancelled" && x.jobStatus !== "completed" ? '<button class="link" data-qa="job" data-v="cancelled" data-id="' + e(x.id) + '" style="align-self:flex-start;color:var(--bad)">Cancel job</button>' : "") + "</div>";
     }
+    if (x.portal) h += portalCard(x);
     if (x.status === "won") h += movesPart(x) + invoicesPart(x);
     if (x.status === "lost") h += '<div class="banner bad">Lost' + (x.lostReason ? ": " + e(x.lostReason) : "") + "</div>";
     if (due(x)) h += '<div class="banner warn">Follow-up due ' + (x.nextDate < A.today() ? "since " + e(A.fmtDate(x.nextDate)) : "today") + "</div>";
     h += '<div class="card"><div class="kv">' + kv("Contact", x.contact) + kv("Phone", x.phone) + kv("Email", x.email) + kv("Area", x.area) + (x.crNo ? kv("CR No.", x.crNo) : "") + "</div>" +
       (x.phone ? '<div class="row" style="margin-top:12px"><a class="btn small" href="tel:' + e(x.phone.replace(/[^\d+]/g, "")) + '">Call</a><a class="btn small" target="_blank" rel="noopener" href="' + e(waLink(x)) + '">' + A.ICON.whatsapp + "WhatsApp chat</a></div>" : "") + "</div>";
-    h += '<div class="section-title"><h2>Requirement</h2></div><div class="card"><div class="kv">' + kv("Storage", typeTxt(x)) + kv("Warehouse", whName(x.warehouse)) + kv("Expected start", x.startDate ? A.fmtDate(x.startDate) : "") +
+    h += '<div class="section-title"><h2>Requirement</h2></div><div class="card"><div class="kv">' + kv("Storage", typeTxt(x)) + kv("Warehouse", whName(x.warehouse)) + kv("Expected start", x.startDate ? A.fmtDate(x.startDate) : "") + (x.arrive ? kv("Container arrives", A.fmtDate(x.arrive)) : "") +
       kv("Period", x.months ? x.months + " months" : "") + (x.flow ? kv("In and out", x.flow) : "") + "</div>" + (x.needs ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.needs) + "</p>" : "") + "</div>";
     if (isOpen(x)) h += askCard(x);
     h += '<div class="section-title"><h2>Packing list</h2></div><div class="card stack" style="gap:8px">' + (x.files || []).map(function (f, i) { return fRow(f, 'data-id="' + e(x.id) + '" data-i="' + i + '"'); }).join("") +
@@ -644,6 +646,39 @@
     A.sheet('<h2 style="margin:0 0 4px">Form for the customer</h2><p class="sub">Empty form, 2 pages. The customer prints it, ticks the items, writes the pallets and sends it back with the packing list.</p>' +
       '<div class="btn-row"><button class="btn" data-bf="0">⬇ Download PDF</button><button class="btn primary" data-bf="1">↗ Share PDF</button></div>', function (box, close) {
       box.querySelectorAll("[data-bf]").forEach(function (b) { b.addEventListener("click", function () { if (sendForm(null, [], b.getAttribute("data-bf") === "1")) close(); }); });
+    });
+  }
+
+  // ---- 8.9.250 asked by the customer in the portal: the quotation goes to their page only when somebody of us taps "Send to customer"
+  function desk(op, d) { return A.S.callFn("custdesk", Object.assign({ op: op }, d)); }
+  function portalCard(x) {
+    var p = x.portal, q = p.quote, on = isOpen(x), ch = q && (x.history || []).some(function (y) { return /^Changed/.test(y.what) && y.at > q.at; });
+    var need = [(x.lines || []).length && !(x.lines || []).some(function (l) { return l.rate === "" || l.rate === undefined || l.qty === "" || l.qty === undefined; }) && Number(x.monthly) > 0 ? "" : "quantity and rate of every line", x.warehouse ? "" : "warehouse"].filter(Boolean);
+    var s = { sent: ["info", "💬 Asked by the customer in the portal", "Add the rates, check the quotation PDF, then send it."], quoted: ["info", "Quotation is with the customer", "Waiting for the answer."], change: ["warn", "✏️ The customer asks for a change", p.msg || ""], accepted: ["ok", "✅ The customer accepted the quotation", "Check it and create the job order below."], cancelled: ["bad", "✖ The customer withdrew the request", ""] }[p.st] || ["info", "", ""];
+    return '<div class="card stack" style="gap:10px"><div class="banner ' + s[0] + '" style="margin:0"><b>' + s[1] + "</b>" + (s[2] ? '<br><span style="white-space:pre-wrap">' + e(s[2]) + "</span>" : "") + "</div>" +
+      (q ? '<span class="sub" style="margin:0">Quotation' + (q.n > 1 ? " no. " + q.n : "") + " sent " + e(new Date(q.at).toLocaleString()) + " by " + e(q.by || "") + " · KD " + e(money(q.monthly)) + " per month" + (p.acceptedAt && p.st === "accepted" ? " · accepted " + e(new Date(p.acceptedAt).toLocaleString()) + " by " + e(p.acceptedBy || "") : "") + "</span>" : "") +
+      (ch && on ? '<span class="warnline">The inquiry was changed after the quotation was sent. The customer still sees the old one until you send it again.</span>' : "") +
+      (on ? (need.length ? '<span class="sub" style="margin:0">Before sending, add: ' + e(need.join(", ")) + ' (<a class="link" href="#/sales/edit/' + e(x.id) + '">Edit</a>)</span>' : "") + '<button class="btn' + (need.length || (q && p.st !== "change" && !ch) ? "" : " primary") + '" data-qa="qsend" data-id="' + e(x.id) + '"' + (need.length ? " disabled" : "") + ">📤 " + (q ? "Send a new quotation to the customer" : "Send quotation to the customer") + "</button>" : "") + "</div>";
+  }
+  function portalSheet(x) {
+    (ART.done ? Promise.resolve() : loadArt().then(function () { ART.done = true; })).then(function () {
+      var doc;
+      try { doc = proposal(x); } catch (er) { A.toast("Couldn't make the PDF: " + er.message); return; }
+      var tr = function (k, v) { return kv(k, v); };
+      A.sheet('<h2 style="margin:0 0 4px">Send quotation to the customer?</h2><p class="sub">' + e(x.company) + ' sees this PDF and the monthly total on their page.</p><div class="kv">' + tr("Reference", ref(x)) + tr("Warehouse", whName(x.warehouse)) + tr("Storage", typeTxt(x)) +
+        (x.lines || []).map(function (l) { return tr(l.desc || "Storage Charges", l.qty + " " + unitLabel(l.unit) + " × KD " + money(l.rate)); }).join("") + tr("Total per month", "KD " + money(x.monthly)) + "</div>" +
+        '<div id="qs-msg" class="banner bad" hidden></div><button class="btn block" id="qs-see" style="margin-top:12px">👁 Look at the PDF first</button><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="qs-go">Send</button></div>', function (box, close) {
+        box.querySelector("#qs-see").onclick = function () { A.openData(doc.output("datauristring"), "Quotation " + ref(x) + ".pdf"); };
+        box.querySelector("#qs-go").onclick = function () {
+          var b = this, m = box.querySelector("#qs-msg");
+          b.disabled = true; b.textContent = "Sending…"; m.hidden = true;
+          desk("quoteSend", { id: x.id, updatedAt: x.updatedAt || 0, data: doc.output("datauristring").split(",")[1] }).then(function () {
+            close();
+            var t = "Dear " + (x.contact || x.company || "") + ",\n\nYour quotation " + ref(x) + " is ready. Please open your customer page to see it and answer:\n" + (A.C.updateUrl || "") + "\n\nThank you,\n" + (A.C.companyName || "");
+            A.sheet('<h2 style="margin:0 0 4px">✅ Sent to the customer page</h2><p class="sub">The portal has no phone pop-ups yet, so tell the customer it is ready.</p><div class="btn-row"><button class="btn" data-close>Close</button>' + (x.phone ? '<a class="btn good" target="_blank" rel="noopener" href="https://wa.me/' + e(waNo(x)) + "?text=" + encodeURIComponent(t) + '">' + A.ICON.whatsapp + "WhatsApp</a>" : "") + "</div>");
+          }, function (er) { b.disabled = false; b.textContent = "Send"; m.hidden = false; m.textContent = er.message; });
+        };
+      });
     });
   }
 
@@ -820,8 +855,9 @@
     else if (a === "cfg") cfgSheet();
     else if (a === "csv") csv();
     else if (a === "ask" && x) askSheet(x);
+    else if (a === "qsend" && x) portalSheet(x);
     else if (a === "blank") blankSheet();
-    else if (a === "file-open") openFile((x ? x.files || [] : Q.files)[Number(el.getAttribute("data-i"))]);
+    else if (a === "file-open") openFile((x ? x.files || [] : Q.files)[Number(el.getAttribute("data-i"))], x);
     else if (a === "file-del") { Q.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
     else if (a === "type") setType(el.getAttribute("data-v"));
     else if (a === "item") {
@@ -866,7 +902,7 @@
     } else if (a === "del" && x) {
       A.sheet('<h2 style="margin:0 0 8px">Delete ' + e(x.no) + "?</h2><p class=\"sub\">" + e(x.company) + '</p><div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="qd-go">Delete</button></div>', function (box, close) {
         box.querySelector("#qd-go").addEventListener("click", function () {
-          db().collection("inquiries").doc(x.id).delete().then(function () { dropFiles(x.files || []); close(); A.toast("Deleted"); location.hash = "#/sales"; }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+          db().collection("inquiries").doc(x.id).delete().then(function () { dropFiles(x.files || []); if (x.portal) desk("quoteClean", { id: x.id }).catch(function () {}); close(); A.toast("Deleted"); location.hash = "#/sales"; }).catch(function (er) { A.toast(A.S.friendly(er).message); });
         });
       });
     }
@@ -1136,6 +1172,8 @@
   // ------------------------------------------------------------------ registration
 
   window.EZSales = {
+    /** 8.9.250 usual goods for the customer's own request form: food | chilled | frozen | general */
+    items: function (k) { return k === "general" ? GENERAL : ITEMS[k] || []; },
     /** 8.9.136 business dashboard: inquiries and jobs won in a month */
     biz: function (ym) {
       if (!Q.loaded) return null;
