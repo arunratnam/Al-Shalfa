@@ -1,6 +1,6 @@
 # EZ-STORAGES app – Takeover plan (for a new person or a new AI)
 
-Made 2026-12-22, app version 10.6 (web 8.9.152). **No passwords or keys are in this file** – the code is on GitHub.
+Made 2026-12-22, version facts updated 2027-01-02: app 13.0 (web 8.9.246). **No passwords or keys are in this file** – the code is on GitHub.
 Print this page and keep it with the "Handover box" below.
 
 ---
@@ -79,7 +79,7 @@ For an Android APK, also give the AI the keystore file (from the Handover box) *
 | What | Where |
 |---|---|
 | Live app (iPhone / PC) | https://app.ez-storages.com |
-| Android app file | `fuel-app/android/EZ-STORAGES.apk` (versionCode 118, version 10.6; next 10.7 / 119) |
+| Android app file | `fuel-app/android/EZ-STORAGES.apk` (versionCode 131, version 13.0; next 13.1 / 132) |
 | Screens (code) | `fuel-app/web/*.js` – plain JavaScript, no build step |
 | Security rules | `fuel-app/firebase/firestore.rules` (publish in Firebase console → Firestore → Rules) |
 | Server package | `fuel-app/firebase/ez-storages-server.zip` (run `EZ-server-update.bat` on the IT PC) |

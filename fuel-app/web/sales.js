@@ -1,10 +1,12 @@
 /*
  * Customer inquiries, proposals and job orders.
  *  - inquiries/{id}: no INQ-2026-0001, date, source, company, contact, phone, email, area, needs (what they want), storageType
- *    (general | food | frozen | container), warehouse (id), startDate, months, lines [{desc, qty, unit, rate}], monthly (KD),
+ *    (general | food | chilled | frozen | container), warehouse (id), startDate, months, lines [{desc, qty, unit, rate}], monthly (KD),
  *    commodity, ref (proposal reference = job order number, e.g. EZ-JO-00079-GF, editable), notes (extra lines on the proposal),
  *    rev (proposal revision), status new|sent|follow|won|lost, lostReason, followups [{at, by, how, note}],
  *    nextDate (next follow-up), sentAt, ownerUid/ownerName (handled by), history [{what, by, at, note}].
+ *    8.9.246: lines also carry st (food | chilled | frozen, cold / food inquiries only: one inquiry can have both), temp ("-20 °C", "+2 to +8 °C"), ph (pallet
+ *    height in cm); files [{name, size, mime, kind photo | file, ids}] = the customer's packing list (parts in vphotos, forUid = who handles the inquiry).
  *    When the customer confirms: jobNo (the reference, editable), jobStatus confirmed|receiving|storing|completed|cancelled, jobAt, jobBy.
  *  - salescounters/{inq-YYYY | ref}: {n}. salesconfig/main: proposal notes and required documents (managers and admin edit);
  *    the letterhead (addresses, phone) comes from config.js "proposal", the artwork from img/proposal/.
@@ -21,6 +23,7 @@
   var TYPES = [
     ["general", "General goods", "Ambient, dry"],
     ["food", "Food – dry", "Ambient, dry (Ardiya only)"],
+    ["chilled", "Chilled food", "Refrigerated, above 0 °C (Ardiya – check the free chilled space first)"],
     ["frozen", "Frozen food (−20 °C)", "Frozen −20 °C (Ardiya only)"],
     ["container", "Containers (open yard)", "Open yard (containers only)"]
   ];
@@ -30,7 +33,9 @@
   var STS = { "new": ["New", "info"], sent: ["Proposal sent", "warn"], follow: ["Following up", "warn"], won: ["Job confirmed", "good"], lost: ["Lost", "muted"] };
   var JOB = [["confirmed", "Confirmed"], ["receiving", "Receiving goods"], ["storing", "In storage"], ["completed", "Completed"], ["cancelled", "Cancelled"]];
   var ART = {};
-  var COMMODITY = { general: "General", food: "Food - dry", frozen: "Frozen food (-20 °C)", container: "Containers" };
+  var COMMODITY = { general: "General", food: "Food - dry", chilled: "Chilled food", frozen: "Frozen food (-20 °C)", container: "Containers" };
+
+  var KIND = { food: "Dry", chilled: "Chilled", frozen: "Frozen" }; // 8.9.246 per line, so one inquiry can have frozen and chilled pallets
 
   function e(s) { return A.esc(s); }
   function user() { return A.st.user || {}; }
@@ -43,6 +48,19 @@
   function jobLabel(s) { return (JOB.filter(function (j) { return j[0] === s; })[0] || ["", s || ""])[1]; }
   function unitLabel(u) { return (UNITS.filter(function (x) { return x[0] === u; })[0] || ["", u || ""])[1]; }
   function typeOf(t) { return TYPES.filter(function (x) { return x[0] === t; })[0] || TYPES[0]; }
+  function isFood(t) { return !!KIND[t]; }
+  function kindOf(l, x) { return isFood(x.storageType) ? (KIND[l.st] ? l.st : x.storageType) : ""; }
+  /** the kinds of food in an inquiry, the chosen storage type first */
+  function kindsOf(x) {
+    if (!isFood(x.storageType)) return [];
+    var k = (x.lines || []).map(function (l) { return kindOf(l, x); }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+    return k.length ? k.sort(function (a, b) { return (b === x.storageType) - (a === x.storageType); }) : [x.storageType];
+  }
+  function typeTxt(x) { var k = kindsOf(x); return k.length > 1 ? k.map(function (v) { return KIND[v]; }).join(" + ") + " food" : typeOf(k[0] || x.storageType)[1]; }
+  function commodityOf(x) { return kindsOf(x).map(function (v) { return COMMODITY[v]; }).join(" + ") || COMMODITY[x.storageType] || ""; }
+  /** "Chilled · +2 to +8 °C · pallet 180 cm high" */
+  function lineInfo(l, x) { var k = kindOf(l, x); return [k ? KIND[k] : "", l.temp || "", l.ph ? "pallet " + l.ph + " cm high" : ""].filter(Boolean).join(" · "); }
+  function tempTxt(t) { t = String(t || "").trim().replace(/[\u2212\u2013]/g, "-"); return /^[-+]?\d+([.,]\d+)?(\s*(to|-|\/)\s*[-+]?\d+([.,]\d+)?)?$/i.test(t) ? t + " °C" : t; }
   function canEditCfg() { return ["manager", "admin"].indexOf(user().role) >= 0; }
   function isOpen(x) { return x.status === "new" || x.status === "sent" || x.status === "follow"; }
   function addDays(iso, n) { var p = iso.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
@@ -62,13 +80,13 @@
   /** Who may use this section. */
   function canSales(u) { u = u || user(); return u.active !== false && !u.pending && (u.role === "manager" || u.role === "admin" || u.sales === true); }
 
-  /** Warehouses allowed for a storage type (from Company settings): containers → open yard, food / frozen → Ardiya. */
+  /** Warehouses allowed for a storage type (from Company settings): containers → open yard, food / chilled / frozen → Ardiya. */
   function whFor(type) {
     var all = (A.tcfg().warehouses || []).filter(function (w) { return w.active !== false; });
     var yard = all.filter(function (w) { return /open\s*yard|yard/i.test(w.name + " " + w.id); });
     var ardiya = all.filter(function (w) { return /ardiya/i.test(w.name + " " + w.id); });
     if (type === "container") return yard.length ? yard : all;
-    if (type === "food" || type === "frozen") return ardiya.length ? ardiya : all;
+    if (isFood(type)) return ardiya.length ? ardiya : all;
     return all.filter(function (w) { return yard.indexOf(w) < 0; }).length ? all.filter(function (w) { return yard.indexOf(w) < 0; }) : all;
   }
   function whName(id) { var w = (A.tcfg().warehouses || []).filter(function (x) { return x.id === id; })[0]; return w ? w.name : id || ""; }
@@ -101,7 +119,7 @@
     var next = isOpen(x) && x.nextDate ? (x.nextDate < A.today() ? '<span class="warnline">Follow-up overdue (' + e(A.fmtDate(x.nextDate)) + ")</span>" :
       x.nextDate === A.today() ? '<span class="warnline">Follow up today</span>' : "<span>Next follow-up " + e(A.fmtDate(x.nextDate)) + "</span>") : "";
     return '<a class="item" href="#/sales/i/' + e(x.id) + '"><div class="main"><b>' + e(x.company || x.contact || "") + "" + "</b><span>" +
-      e(ref(x)) + " · " + e(typeOf(x.storageType)[1]) + (vol ? " · " + e(vol) : "") + "</span>" + next + "</div>" +
+      e(ref(x)) + " · " + e(typeTxt(x)) + (vol ? " · " + e(vol) : "") + "</span>" + next + "</div>" +
       '<div class="side">' + (x.status === "won" ? '<span class="status ' + (x.jobStatus === "cancelled" ? "muted" : x.jobStatus === "completed" ? "info" : "good") + '">' + e(jobLabel(x.jobStatus)) + "</span>" : badge(x)) +
       (x.monthly ? '<span class="sub" style="margin:0;font-size:12.5px">KD ' + e(money(x.monthly)) + "/mo</span>" : "") + "</div></a>";
   }
@@ -148,7 +166,82 @@
       '<div class="q-grid"><label>Quantity<input data-k="qty" type="number" inputmode="decimal" min="0" step="any" value="' + e(l.qty === undefined ? "" : l.qty) + '"></label>' +
       '<label>Volume unit<select data-k="unit">' + units.map(function (x) { return '<option value="' + x + '"' + (x === u ? " selected" : "") + ">" + e(unitLabel(x)) + "</option>"; }).join("") + "</select></label>" +
       '<label>Rate KD / unit / month<input data-k="rate" type="number" inputmode="decimal" min="0" step="0.001" value="' + e(l.rate === undefined ? "" : l.rate) + '"></label>' +
-      '<div class="wh-calc"><b data-out="amt">' + money((Number(l.qty) || 0) * (Number(l.rate) || 0)) + "</b><br>KD / month</div></div></div>";
+      '<div class="wh-calc"><b data-out="amt">' + money((Number(l.qty) || 0) * (Number(l.rate) || 0)) + "</b><br>KD / month</div></div>" +
+      '<div class="q-ex"' + (type === "container" ? " hidden" : "") + "><label data-x=\"food\"" + (isFood(type) ? "" : " hidden") + '>Kind<select data-k="st" data-nosearch' + (KIND[l.st] && l.st !== type ? " data-hand" : "") + ">" + Object.keys(KIND).map(function (k) {
+        return '<option value="' + k + '"' + (k === (KIND[l.st] ? l.st : type) ? " selected" : "") + ">" + KIND[k] + "</option>"; }).join("") + "</select></label>" +
+      '<label data-x="food"' + (isFood(type) ? "" : " hidden") + '>Temperature °C<input data-k="temp" type="text" maxlength="24" autocomplete="off" placeholder="e.g. -18 or +2 to +8" value="' + e(l.temp || "") + '"></label>' +
+      '<label>Pallet height cm<input data-k="ph" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 180" value="' + e(l.ph || "") + '"></label></div></div>';
+  }
+
+  // ---- 8.9.246 the customer's packing list: photos, PDF, Excel, Word (up to 6, 5 MB each), in parts in vphotos like the leave documents
+  var MAX_FILES = 6, FILE_MAX = 5 * 1024 * 1024, PART = 900000, FILE_RE = /\.(pdf|xlsx|xls|csv|docx|doc)$/i;
+  function fIcon(f) { return f.kind === "photo" ? "🖼️" : /\.pdf$/i.test(f.name) ? "📄" : /\.(xlsx?|csv)$/i.test(f.name) ? "📊" : "📎"; }
+  function fSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  function fRow(f, attr, del) {
+    return '<div class="lv-pdf"><button type="button" class="btn lv-pdfb" data-qa="file-open" ' + attr + ">" + fIcon(f) + " <span>" + e(f.name) + "</span><small>" + fSize(f.size) + "</small></button>" +
+      (del ? '<button type="button" class="wh-ph-x" title="Remove" aria-label="Remove file" data-qa="file-del" ' + attr + ">×</button>" : "") + "</div>";
+  }
+  function drawFiles() {
+    var h = document.getElementById("q-files");
+    if (h) h.innerHTML = Q.files.map(function (f, i) { return fRow(f, 'data-i="' + i + '"', true); }).join("");
+  }
+  function addFiles(input) {
+    var fs = Array.prototype.slice.call(input.files || []), list = Q.files;
+    input.value = "";
+    Q.reading = (Q.reading || 0) + 1;
+    fs.reduce(function (c, f) {
+      return c.then(function () {
+        if (list.length >= MAX_FILES) throw new Error("Up to " + MAX_FILES + " files on one inquiry.");
+        if (FILE_RE.test(f.name || "")) {
+          if (f.size > FILE_MAX) throw new Error(f.name + " is too big (" + fSize(f.size) + "). Up to 5 MB.");
+          if (!f.size) throw new Error(f.name + " is empty.");
+          return new Promise(function (ok, no) {
+            var rd = new FileReader();
+            rd.onload = function () { list.push({ name: f.name, size: f.size, mime: f.type || "", kind: "file", data: String(rd.result).split(",")[1] || "" }); ok(); };
+            rd.onerror = function () { no(new Error("Couldn't read " + f.name + ".")); };
+            rd.readAsDataURL(f);
+          });
+        }
+        if (!/^image\//.test(f.type || "")) throw new Error((f.name || "This file") + ": only photos, PDF, Excel, CSV and Word files.");
+        return A.compressImage(f, 2000, 700000).then(function (d) {
+          list.push({ name: "Photo " + (list.filter(function (y) { return y.kind === "photo"; }).length + 1), size: Math.round(d.length * 0.75), mime: "image/jpeg", kind: "photo", data: d });
+        });
+      });
+    }, Promise.resolve()).catch(function (er) { A.toast(er.message || "Couldn't read the file"); }).then(function () { Q.reading--; if (list === Q.files) drawFiles(); });
+  }
+  /** saves the new files; each keeps its ids, so trying again never uploads the same file twice */
+  function uploadFiles(list, forUid, step) {
+    return list.reduce(function (c, f, i) {
+      return c.then(function () {
+        if (f.ids) return;
+        step("Uploading file " + (i + 1) + " of " + list.length + "…");
+        var parts = [], ids = [];
+        if (f.kind === "photo") parts = [f.data]; else for (var k = 0; k < f.data.length; k += PART) parts.push(f.data.slice(k, k + PART));
+        return parts.reduce(function (c2, t) {
+          return c2.then(function () { var d = db().collection("vphotos").doc(); return d.set({ data: t, ownerUid: user().uid, forUid: forUid, createdAt: now() }).then(function () { ids.push(d.id); }); });
+        }, Promise.resolve()).then(function () { f.ids = ids; });
+      });
+    }, Promise.resolve()).then(function () { return list.map(function (f) { return { name: f.name, size: f.size, mime: f.mime, kind: f.kind, ids: f.ids }; }); });
+  }
+  function dropFiles(fs) { fs.forEach(function (f) { (f.ids || []).forEach(function (id) { db().collection("vphotos").doc(id).delete().catch(function () {}); }); }); }
+  function openFile(f) {
+    if (!f) return;
+    var got = f.data ? Promise.resolve(f.data) : Promise.all(f.ids.map(function (id) { return db().collection("vphotos").doc(id).get(); })).then(function (ds) {
+      if (ds.some(function (d) { return !d.exists; })) throw new Error("File not found");
+      return ds.map(function (d) { return d.data().data; }).join("");
+    });
+    if (!f.data) A.toast("Opening…");
+    got.then(function (data) {
+      if (f.kind === "photo") { A.photoViewer(data, f.name); return; }
+      var bin = atob(data), a = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      var b = new Blob([a], { type: f.mime || (/\.pdf$/i.test(f.name) ? "application/pdf" : "application/octet-stream") });
+      if (!A.canShare()) { A.saveFile(b, f.name); return; }
+      A.sheet('<h2 style="margin:0 0 10px;overflow-wrap:anywhere">' + fIcon(f) + " " + e(f.name) + '</h2><div class="btn-row"><button class="btn" id="qf-dl">Download</button><button class="btn primary" id="qf-sh">Open / share</button></div>', function (box, close) {
+        box.querySelector("#qf-dl").onclick = function () { A.saveFile(b, f.name); close(); };
+        box.querySelector("#qf-sh").onclick = function () { A.shareFile(b, f.name, f.name); close(); };
+      });
+    }).catch(function (er) { A.toast(er.code === "permission-denied" ? "Only the office and the person who handles this inquiry can open it." : A.S.friendly(er).message || er.message); });
   }
 
   function viewForm(id) {
@@ -157,6 +250,7 @@
     // 7.9: a site survey can start the inquiry (EZSales.prefill from schedule.js), used once
     x = x || Object.assign({ date: A.today(), source: "Phone call", storageType: "general", lines: [{ desc: "Storage Charges" }], nextDate: addDays(A.today(), 2) }, Q.prefill || {});
     if (!id) Q.prefill = null;
+    Q.files = (x.files || []).slice();
     var whs = whFor(x.storageType);
     return back(id ? "#/sales/i/" + id : "#/sales", id ? x.no : "Inquiries") + "<h1>" + (id ? "Edit " + e(x.no) : "New inquiry") + "</h1>" +
       '<form id="q-form" class="stack" novalidate data-id="' + e(id || "") + '">' +
@@ -174,7 +268,11 @@
       }).join("") + "</select></div>" + A.field("startDate", "Expected start", "date", x.startDate || "", "") + "</div>" +
       '<div class="grid2">' + A.field("months", "Expected period (months)", "number", x.months || "", 'inputmode="numeric" min="0" placeholder="e.g. 6"') +
       A.field("commodity", "Commodity (on the proposal)", "text", x.commodity || "", 'placeholder="' + e(COMMODITY[x.storageType] || "General") + '"') + "</div>" +
-      '<div class="field"><label for="f-qneeds">Details / special requirements</label><textarea id="f-qneeds" name="needs" rows="3" placeholder="e.g. 200 pallets of canned food, in and out weekly, needs forklift loading, racking preferred">' + e(x.needs || "") + "</textarea></div></div>" +
+      '<div class="field"><label for="f-qneeds">Details / special requirements</label><textarea id="f-qneeds" name="needs" rows="3" placeholder="e.g. 200 pallets of canned food, in and out weekly, needs forklift loading, racking preferred">' + e(x.needs || "") + "</textarea></div>" +
+      '<div class="field"><label>Packing list / documents (optional)</label><div id="q-files" class="stack" style="gap:8px;margin-bottom:8px">' + Q.files.map(function (f, i) { return fRow(f, 'data-i="' + i + '"', true); }).join("") + "</div>" +
+      '<div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-q-file hidden></label>' +
+      '<label class="btn small">📎 Choose file<input type="file" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv,.docx,.doc" multiple data-q-file hidden></label></div>' +
+      '<span class="sub" style="margin:4px 0 0;font-size:12.5px">Photo, PDF, Excel or Word, up to 5 MB each.</span></div></div>' +
       '<div class="card stack"><div class="spread"><div class="eyebrow">Volume and storage rates (per month)</div><span class="sub" style="margin:0;font-size:12.5px">Total <b id="q-total">KD ' + money(monthly(x.lines)) + "</b> / month</span></div>" +
       '<div id="q-lines" class="stack">' + (x.lines || [{}]).map(function (l) { return lineRow(l, x.storageType); }).join("") + "</div>" +
       '<button type="button" class="btn small" data-qa="line-add" style="align-self:flex-start">+ Add line</button>' +
@@ -190,8 +288,11 @@
   function readLines(f) {
     return Array.prototype.map.call(f.querySelectorAll(".q-line"), function (r) {
       var g = function (k) { return r.querySelector('[data-k="' + k + '"]').value; };
-      return { desc: g("desc").trim(), qty: g("qty") === "" ? "" : Number(g("qty")), unit: g("unit"), rate: g("rate") === "" ? "" : Number(g("rate")) };
-    }).filter(function (l) { return l.desc || l.qty !== "" || l.rate !== ""; });
+      var l = { desc: g("desc").trim(), qty: g("qty") === "" ? "" : Number(g("qty")), unit: g("unit"), rate: g("rate") === "" ? "" : Number(g("rate")) }, t = f.storageType.value;
+      if (isFood(t)) { l.st = g("st"); if (tempTxt(g("temp"))) l.temp = tempTxt(g("temp")); }
+      if (t !== "container" && Number(g("ph"))) l.ph = Number(g("ph"));
+      return l;
+    }).filter(function (l) { return l.desc || l.qty !== "" || l.rate !== "" || l.temp || l.ph; });
   }
   function recalc() {
     var f = document.getElementById("q-form");
@@ -206,6 +307,12 @@
     var f = document.getElementById("q-form");
     if (!f) return;
     f.storageType.value = t;
+    f.querySelectorAll(".q-line").forEach(function (r) {
+      var k = r.querySelector('[data-k="st"]');
+      r.querySelector(".q-ex").hidden = t === "container";
+      r.querySelectorAll('[data-x="food"]').forEach(function (b) { b.hidden = !isFood(t); });
+      if (isFood(t) && !k.hasAttribute("data-hand")) k.value = t; // a kind chosen by hand on a line stays
+    });
     f.querySelectorAll('[data-qa="type"]').forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-v") === t); });
     document.getElementById("q-type-hint").textContent = typeOf(t)[2];
     f.commodity.placeholder = COMMODITY[t] || "";
@@ -234,14 +341,32 @@
     if (!v.date) bad.push("the inquiry date");
     if (bad.length) { msg.hidden = false; msg.textContent = "Please add " + bad.join(", ") + "."; msg.scrollIntoView({ block: "center" }); return; }
     if (v.ref && refTaken(v.ref, id)) { msg.hidden = false; msg.textContent = "Reference " + v.ref + " is already used by another inquiry."; msg.scrollIntoView({ block: "center" }); return; }
+    if (v.lines.some(function (l) { return l.ph && (l.ph < 30 || l.ph > 400); })) { say("Pallet height is in cm (for example 180). Please check it."); return; }
+    // phones often have no minus key: a frozen line above 0 °C is asked once
+    var warm = v.lines.filter(function (l) { return l.st === "frozen" && l.temp && !/-\s*\d/.test(l.temp) && /[1-9]/.test(l.temp) && !/minus/i.test(l.temp); })[0];
+    if (warm && f.getAttribute("data-warm") !== warm.temp) { f.setAttribute("data-warm", warm.temp); say("Frozen goods at " + warm.temp + "? Frozen is below zero, for example -18. Correct it, or tap Save again to keep it."); return; }
+    if (Q.reading) { say("The file is still being read. Please tap Save again in a moment."); return; }
+    var files = Q.files;
+    if (files.some(function (y) { return !y.ids; }) && navigator.onLine === false) { say("No internet: the packing list can't be uploaded now. Try again when online."); return; }
     var btn = f.querySelector("button[type=submit]");
     btn.disabled = true;
+    uploadFiles(files, (old && old.ownerUid) || u.uid, function (t) { btn.textContent = t; }).then(function (fl) {
+      btn.textContent = "Save";
+      if (fl.length || (old && (old.files || []).length)) v.files = fl;
+      store(id, old, v, u, btn, msg);
+    }).catch(function (er) { btn.disabled = false; btn.textContent = "Save"; say("The packing list was not uploaded, nothing saved yet: " + (A.S.friendly(er).message || er.message)); });
+    function say(t) { msg.hidden = false; msg.textContent = t; msg.scrollIntoView({ block: "center" }); }
+  }
+  function store(id, old, v, u, btn, msg) {
     var p;
     if (old) {
       if (!v.ref) v.ref = old.ref || "";
       if (old.jobNo) v.jobNo = v.ref; // the job order number is the reference
       v.history = (old.history || []).concat([{ what: "Changed" + (v.ref !== (old.jobNo || old.ref) ? " (reference " + v.ref + ")" : ""), by: u.name, at: now() }]);
-      p = db().collection("inquiries").doc(id).update(A.S.clean(v)).then(function () { return syncJob(old, v); }).then(function () { return id; });
+      p = db().collection("inquiries").doc(id).update(A.S.clean(v)).then(function () {
+        if (v.files) dropFiles((old.files || []).filter(function (o) { return !v.files.some(function (n) { return n.ids[0] === o.ids[0]; }); }));
+        return syncJob(old, v);
+      }).then(function () { return id; });
     } else {
       var r = db().collection("inquiries").doc(), year = v.date.slice(0, 4);
       Object.assign(v, { status: "new", ownerUid: u.uid, ownerName: u.name, createdAt: now(), followups: [], history: [{ what: "Inquiry added", by: u.name, at: now() }] });
@@ -256,7 +381,7 @@
           tx.set(r, A.S.clean(v));
         });
       }).catch(function (er) { throw er && er.code === "unavailable" ? new Error("No connection: try again when online.") : er; }).then(function () {
-        if (A.ping && ["manager", "admin"].indexOf(u.role) < 0) A.ping(["_managers"], { title: "New inquiry: " + v.company, body: typeOf(v.storageType)[1] + (v.monthly ? " · KD " + money(v.monthly) + "/month" : ""), href: "#/sales/i/" + r.id });
+        if (A.ping && ["manager", "admin"].indexOf(u.role) < 0) A.ping(["_managers"], { title: "New inquiry: " + v.company, body: typeTxt(v) + (v.monthly ? " · KD " + money(v.monthly) + "/month" : ""), href: "#/sales/i/" + r.id });
         return r.id;
       });
     }
@@ -296,7 +421,7 @@
   function viewOne(id) {
     var x = find(id);
     if (!x) return back("#/sales", "Inquiries") + '<div class="card empty"><b>' + (Q.loaded ? "Inquiry not found" : "Loading…") + "</b></div>";
-    var lines = x.lines || [], ty = typeOf(x.storageType);
+    var lines = x.lines || [];
     var h = back("#/sales", "Inquiries") + '<div class="spread"><h1>' + e(x.company) + "</h1>" + badge(x) + "</div>" +
       '<p class="sub">' + e(ref(x)) + " · " + e(x.no) + " · " + e(A.fmtDate(x.date)) + " · " + e(x.source || "") + " · handled by " + e(x.ownerName || "") + "</p>";
     if (x.status === "won") {
@@ -315,12 +440,15 @@
     if (due(x)) h += '<div class="banner warn">Follow-up due ' + (x.nextDate < A.today() ? "since " + e(A.fmtDate(x.nextDate)) : "today") + "</div>";
     h += '<div class="card"><div class="kv">' + kv("Contact", x.contact) + kv("Phone", x.phone) + kv("Email", x.email) + kv("Area", x.area) + (x.crNo ? kv("CR No.", x.crNo) : "") + "</div>" +
       (x.phone ? '<div class="row" style="margin-top:12px"><a class="btn small" href="tel:' + e(x.phone.replace(/[^\d+]/g, "")) + '">Call</a><a class="btn small" target="_blank" rel="noopener" href="' + e(waLink(x)) + '">' + A.ICON.whatsapp + "WhatsApp chat</a></div>" : "") + "</div>";
-    h += '<div class="section-title"><h2>Requirement</h2></div><div class="card"><div class="kv">' + kv("Storage", ty[1]) + kv("Warehouse", whName(x.warehouse)) + kv("Expected start", x.startDate ? A.fmtDate(x.startDate) : "") +
+    h += '<div class="section-title"><h2>Requirement</h2></div><div class="card"><div class="kv">' + kv("Storage", typeTxt(x)) + kv("Warehouse", whName(x.warehouse)) + kv("Expected start", x.startDate ? A.fmtDate(x.startDate) : "") +
       kv("Period", x.months ? x.months + " months" : "") + "</div>" + (x.needs ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(x.needs) + "</p>" : "") + "</div>";
-    h += '<div class="section-title"><h2>Proposal ' + e(ref(x)) + '</h2><span class="sub" style="margin:0">' + e(x.commodity || COMMODITY[x.storageType] || "") + "</span></div>" +
+    h += '<div class="section-title"><h2>Packing list</h2></div><div class="card stack" style="gap:8px">' + (x.files || []).map(function (f, i) { return fRow(f, 'data-id="' + e(x.id) + '" data-i="' + i + '"'); }).join("") +
+      ((x.files || []).length ? "" : '<a class="link" href="#/sales/edit/' + e(x.id) + '">📎 Add the packing list (Edit)</a>') + "</div>";
+    h += '<div class="section-title"><h2>Proposal ' + e(ref(x)) + '</h2><span class="sub" style="margin:0">' + e(x.commodity || commodityOf(x)) + "</span></div>" +
       '<div class="card flush table-wrap"><table><thead><tr><th>Goods</th><th class="r">Qty</th><th>Unit</th><th class="r">Rate KD</th><th class="r">KD / month</th></tr></thead><tbody>' +
       (lines.length ? lines.map(function (l) {
-        return "<tr><td>" + e(l.desc || "") + '</td><td class="r">' + e(l.qty === "" ? "" : l.qty) + "</td><td>" + e(unitLabel(l.unit)) + '</td><td class="r">' + (l.rate === "" ? '<span class="warnline">add</span>' : money(l.rate)) +
+        var inf = lineInfo(l, x);
+        return "<tr><td>" + e(l.desc || "") + (inf ? '<br><span class="sub" style="margin:0;font-size:12.5px">' + e(inf) + "</span>" : "") + '</td><td class="r">' + e(l.qty === "" ? "" : l.qty) + "</td><td>" + e(unitLabel(l.unit)) + '</td><td class="r">' + (l.rate === "" ? '<span class="warnline">add</span>' : money(l.rate)) +
           '</td><td class="r">' + money((Number(l.qty) || 0) * (Number(l.rate) || 0)) + "</td></tr>";
       }).join("") : '<tr><td colspan="5" class="sub">No lines yet</td></tr>') +
       '<tr class="total"><td colspan="4"><b>Total per month</b></td><td class="r"><b>KD ' + money(x.monthly) + "</b></td></tr></tbody></table></div>" +
@@ -393,8 +521,9 @@
     var vol = ls.filter(function (l) { return l.qty !== "" && l.qty !== undefined; }).map(function (l) { return l.qty + " " + unitLabel(l.unit).toUpperCase(); }).join(" + ");
     return A.P.buildProposal({
       ref: ref(x), date: A.today(), company: x.company, contact: x.contact, email: x.email, phone: x.phone,
-      location: whName(x.warehouse), commodity: x.commodity || COMMODITY[x.storageType] || "General", volume: vol,
-      lines: ls.map(function (l) { return { desc: l.desc || "Storage Charges", rate: l.rate, qty: l.qty, unit: l.unit === "lump" ? "" : unitLabel(l.unit).toUpperCase(), amount: (Number(l.qty) || 0) * (Number(l.rate) || 0) }; }),
+      location: whName(x.warehouse), commodity: x.commodity || commodityOf(x) || "General", volume: vol,
+      lines: ls.map(function (l) { var k = kindOf(l, x), add = [kindsOf(x).length > 1 ? KIND[k] : "", l.temp || ""].filter(Boolean).join(" ");
+        return { desc: (l.desc || "Storage Charges") + (add ? " (" + add + ")" : ""), rate: l.rate, qty: l.qty, unit: l.unit === "lump" ? "" : unitLabel(l.unit).toUpperCase(), amount: (Number(l.qty) || 0) * (Number(l.rate) || 0) }; }),
       total: x.monthly, notes: lines(c.notes).concat(lines(x.notes)), docs: lines(c.docs),
       co: { legalName: pc.legalName || A.C.companyName, brandTitle: pc.brandTitle || A.C.companyName, brandSub: pc.brandSub || "", storeAddress: pc.storeAddress || [],
         office: pc.office || [], phone: pc.phone || "", email: pc.email || A.C.contactEmail || "", web: pc.web || "" },
@@ -436,7 +565,7 @@
 
   /** The customer confirmed: the job order number is the proposal reference (can be changed here). */
   function confirmJob(x) {
-    A.sheet('<h2 style="margin:0 0 6px">Create job order</h2><p class="sub">' + e(x.company) + " · " + e(typeOf(x.storageType)[1]) + " · KD " + e(money(x.monthly)) + " / month</p>" +
+    A.sheet('<h2 style="margin:0 0 6px">Create job order</h2><p class="sub">' + e(x.company) + " · " + e(typeTxt(x)) + " · KD " + e(money(x.monthly)) + " / month</p>" +
       '<div class="grid2">' + A.field("jno", "Job order no.", "text", x.ref || "", 'autocapitalize="characters"') + A.field("jstart", "Start date", "date", x.startDate || A.today(), "") + "</div>" +
       custPicker(x, "jcust") +
       '<div class="field"><label for="f-jnote">Note (optional)</label><textarea id="f-jnote" placeholder="e.g. Agreed rate KD 7.500 per CBM after discount; first container arrives Sunday"></textarea></div>' +
@@ -450,7 +579,7 @@
         useCustomer(x, box.querySelector("#f-jcust").value).then(function (cid) {
           return upd(x, { status: "won", jobNo: no, ref: no, jobStatus: "confirmed", jobDate: A.today(), jobAt: now(), jobBy: user().name, startDate: start || x.startDate || "", nextDate: "", customerId: cid }, "Job order " + no + " created", note);
         }).then(function () {
-          if (A.ping) A.ping(["_office"], { title: "New job " + no + ": " + x.company, body: typeOf(x.storageType)[1] + " · " + whName(x.warehouse) + (start ? " · starts " + A.fmtDate(start) : ""), href: "#/sales/i/" + x.id });
+          if (A.ping) A.ping(["_office"], { title: "New job " + no + ": " + x.company, body: typeTxt(x) + " · " + whName(x.warehouse) + (start ? " · starts " + A.fmtDate(start) : ""), href: "#/sales/i/" + x.id });
           close(); A.toast("Job order " + no + " created");
         }).catch(function (er) { b.disabled = false; A.toast(A.S.friendly(er).message); });
       });
@@ -503,10 +632,11 @@
   }
 
   function csv() {
-    var rows = [["Reference / job order", "Inquiry", "Date", "Company", "Contact", "Phone", "Email", "Source", "Storage", "Warehouse", "Volume", "KD per month", "Status", "Job confirmed", "Job status", "Next follow-up", "Handled by", "Lost reason"]];
+    var rows = [["Reference / job order", "Inquiry", "Date", "Company", "Contact", "Phone", "Email", "Source", "Storage", "Warehouse", "Volume", "KD per month", "Status", "Job confirmed", "Job status", "Next follow-up", "Handled by", "Lost reason", "Goods", "Files"]];
     Q.list.slice().sort(function (a, b) { return (a.no || "").localeCompare(b.no || ""); }).forEach(function (x) {
-      rows.push([ref(x), x.no, x.date, x.company, x.contact, x.phone, x.email, x.source, typeOf(x.storageType)[1], whName(x.warehouse),
-        (x.lines || []).map(function (l) { return l.qty + " " + unitLabel(l.unit); }).join("; "), money(x.monthly), (STS[x.status] || [x.status])[0], x.jobNo ? "yes" : "", x.jobNo ? jobLabel(x.jobStatus) : "", x.nextDate || "", x.ownerName, x.lostReason || ""]);
+      rows.push([ref(x), x.no, x.date, x.company, x.contact, x.phone, x.email, x.source, typeTxt(x), whName(x.warehouse),
+        (x.lines || []).map(function (l) { return l.qty + " " + unitLabel(l.unit); }).join("; "), money(x.monthly), (STS[x.status] || [x.status])[0], x.jobNo ? "yes" : "", x.jobNo ? jobLabel(x.jobStatus) : "", x.nextDate || "", x.ownerName, x.lostReason || "",
+        (x.lines || []).map(function (l) { return [l.desc, lineInfo(l, x)].filter(Boolean).join(" - "); }).join("; "), (x.files || []).length || ""]);
     });
     A.saveFile(new Blob(["﻿" + rows.map(A.csvLine).join("\r\n")], { type: "text/csv" }), "Inquiries " + A.today() + ".csv");
   }
@@ -518,6 +648,8 @@
     if (a === "tab") { Q.tab = el.getAttribute("data-v"); A.route(); }
     else if (a === "cfg") cfgSheet();
     else if (a === "csv") csv();
+    else if (a === "file-open") openFile((x ? x.files || [] : Q.files)[Number(el.getAttribute("data-i"))]);
+    else if (a === "file-del") { Q.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
     else if (a === "type") setType(el.getAttribute("data-v"));
     else if (a === "line-add") {
       var f = document.getElementById("q-form");
@@ -556,7 +688,7 @@
     } else if (a === "del" && x) {
       A.sheet('<h2 style="margin:0 0 8px">Delete ' + e(x.no) + "?</h2><p class=\"sub\">" + e(x.company) + '</p><div class="btn-row"><button class="btn" data-close>Keep it</button><button class="btn bad" id="qd-go">Delete</button></div>', function (box, close) {
         box.querySelector("#qd-go").addEventListener("click", function () {
-          db().collection("inquiries").doc(x.id).delete().then(function () { close(); A.toast("Deleted"); location.hash = "#/sales"; }).catch(function (er) { A.toast(A.S.friendly(er).message); });
+          db().collection("inquiries").doc(x.id).delete().then(function () { dropFiles(x.files || []); close(); A.toast("Deleted"); location.hash = "#/sales"; }).catch(function (er) { A.toast(A.S.friendly(er).message); });
         });
       });
     }
@@ -591,6 +723,8 @@
     if (t.closest && t.closest("#i-lines")) invRecalc();
   });
   document.addEventListener("change", function (ev) {
+    if (A && ev.target.hasAttribute && ev.target.hasAttribute("data-q-file")) { addFiles(ev.target); return; }
+    if (A && ev.target.matches && ev.target.matches('.q-line [data-k="st"]')) ev.target.setAttribute("data-hand", "1");
     var f = ev.target.form;
     if (!f || f.id !== "inv-form") return;
     if (ev.target.name === "month" && ev.target.value) {
