@@ -36,6 +36,12 @@
   var COMMODITY = { general: "General", food: "Food - dry", chilled: "Chilled food", frozen: "Frozen food (-20 °C)", container: "Containers" };
 
   var KIND = { food: "Dry", chilled: "Chilled", frozen: "Frozen" }; // 8.9.246 per line, so one inquiry can have frozen and chilled pallets
+  // 8.9.247 what the goods usually are: chips on the form (tap = add to / take off the line)
+  var ITEMS = {
+    food: ["Rice", "Cooking oil", "Sauces", "Sugar", "Flour", "Canned food", "Pasta", "Spices", "Lentils / beans", "Tea / coffee", "Juice / drinks", "Water", "Biscuits / snacks", "Milk powder"],
+    chilled: ["Milk / laban", "Cheese", "Yoghurt", "Butter", "Eggs", "Fresh meat", "Fresh chicken", "Fruits", "Vegetables", "Chocolate", "Fresh juice"],
+    frozen: ["Meat", "Chicken", "Fish / seafood", "Ice cream", "French fries", "Frozen vegetables", "Frozen fruits", "Bread / dough", "Ready meals"]
+  };
 
   function e(s) { return A.esc(s); }
   function user() { return A.st.user || {}; }
@@ -169,11 +175,19 @@
 
   // ------------------------------------------------------------------ form
 
+  /** the goods of a line as a list: "Rice, Sugar" */
+  function descList(v) { return String(v || "").split(",").map(function (t) { return t.trim(); }).filter(function (t) { return t && !/^storage charges$/i.test(t); }); }
+  function itemChips(k, desc) {
+    var on = descList(desc).map(function (t) { return t.toLowerCase(); });
+    return "<span>" + KIND[k] + " items – tap what they have</span>" + ITEMS[k].map(function (t) {
+      return '<button type="button" class="chip' + (on.indexOf(t.toLowerCase()) >= 0 ? " on" : "") + '" data-qa="item" data-v="' + e(t) + '">' + e(t) + "</button>"; }).join("");
+  }
   function lineRow(l, type) {
     l = l || {};
     var units = unitsFor(type), u = units.indexOf(l.unit) >= 0 ? l.unit : units[0];
     return '<div class="wh-item q-line"><div class="wh-item-top"><input data-k="desc" placeholder="Goods (e.g. Cartons of rice, frozen chicken, 40 ft container)" aria-label="Goods" value="' + e(l.desc || "") + '">' +
       '<button type="button" class="wh-x" data-qa="line-del" aria-label="Remove line">×</button></div>' +
+      '<div class="q-items"' + (isFood(type) ? ">" + itemChips(KIND[l.st] ? l.st : type, l.desc) : " hidden>") + "</div>" +
       '<div class="q-grid"><label>Quantity<input data-k="qty" type="number" inputmode="decimal" min="0" step="any" value="' + e(l.qty === undefined ? "" : l.qty) + '"></label>' +
       '<label>Volume unit<select data-k="unit">' + units.map(function (x) { return '<option value="' + x + '"' + (x === u ? " selected" : "") + ">" + e(unitLabel(x)) + "</option>"; }).join("") + "</select></label>" +
       '<label>Rate KD / unit / month<input data-k="rate" type="number" inputmode="decimal" min="0" step="0.001" value="' + e(l.rate === undefined ? "" : l.rate) + '"></label>' +
@@ -312,6 +326,9 @@
     var f = document.getElementById("q-form");
     if (!f) return;
     f.querySelectorAll(".q-line").forEach(function (r) {
+      var it = r.querySelector(".q-items"), food = isFood(f.storageType.value);
+      it.hidden = !food;
+      if (food) it.innerHTML = itemChips(r.querySelector('[data-k="st"]').value, r.querySelector('[data-k="desc"]').value);
       var q = Number(r.querySelector('[data-k="qty"]').value) || 0, rt = Number(r.querySelector('[data-k="rate"]').value) || 0;
       r.querySelector('[data-out="amt"]').textContent = money(q * rt);
       var val = function (k) { return r.querySelector('[data-k="' + k + '"]').value; }, pal = val("unit") === "pallet", c = pal ? palCbm({ unit: "pallet", qty: val("qty"), pl: val("pl"), pw: val("pw"), ph: val("ph") }) : 0;
@@ -541,16 +558,19 @@
       (x.askedAt ? '<span class="sub" style="margin:0;font-size:12.5px">Asked ' + e(new Date(x.askedAt).toLocaleString()) + " by " + e(x.askedBy || "") + "</span>" : "") +
       '<button class="btn' + (m.length ? " primary" : "") + '" data-qa="ask" data-id="' + e(x.id) + '">' + A.ICON.whatsapp + "Ask the customer for details</button></div>";
   }
-  var KTXT = { food: ["Dry food", "أغذية جافة"], chilled: ["Chilled goods", "بضاعة مبردة"], frozen: ["Frozen goods", "بضاعة مجمدة"] };
+  var KTXT = { food: ["Dry food", "أغذية جافة", "for example rice, cooking oil, sauces, canned food", "مثل الأرز، زيت الطعام، الصلصات، المعلبات"],
+    chilled: ["Chilled goods", "بضاعة مبردة", "for example milk, cheese, eggs, fruits, vegetables", "مثل الحليب، الجبن، البيض، الفواكه، الخضروات"],
+    frozen: ["Frozen goods", "بضاعة مجمدة", "for example meat, chicken, fish, ice cream", "مثل اللحوم، الدجاج، الأسماك، الآيس كريم"] };
   function askText(x, on, kinds, ar) {
-    var i = ar ? 5 : 4, L = asks(x).filter(function (a) { return on[a[0]]; }), per = L.filter(function (a) { return a[3]; }), all = L.filter(function (a) { return !a[3]; });
+    var i = ar ? 5 : 4, L = asks(x).filter(function (a) { return on[a[0]]; }), per = L.filter(function (a) { return a[3]; }), all = L.filter(function (a) { return !a[3] && a[0] !== "files"; });
     var dot = function (a) { return "• " + a[i] + ":"; }, out = [(ar ? "مرحباً " : "Hi ") + (x.contact || x.company || "") + (ar ? "،" : ","), "",
       ar ? "شكراً لاستفساركم. للتأكد من المساحة وإرسال السعر، يرجى تزويدنا بالتفاصيل التالية:" : "Thank you for your inquiry. To check the space and give you our price, please send us these details:"];
     (kinds.length ? kinds : [""]).forEach(function (k) {
       var l = per.filter(function (a) { return !(a[3] === 2 && k === "food"); });
-      if (l.length) out.push("", "*" + (k ? KTXT[k][ar ? 1 : 0] : ar ? "البضاعة" : x.storageType === "container" ? "Containers" : "Goods") + "*", l.map(dot).join("\n"));
+      if (l.length) out.push("", "*" + (k ? KTXT[k][ar ? 1 : 0] : ar ? "البضاعة" : x.storageType === "container" ? "Containers" : "Goods") + "*", l.map(function (a) { return k && a[0] === "goods" ? "• " + (ar ? "ما هي الأصناف" : "What are the items") + " (" + KTXT[k][ar ? 3 : 2] + "):" : dot(a); }).join("\n"));
     });
     if (all.length) out.push("", "*" + (ar ? "التخزين" : "Storage") + "*", all.map(dot).join("\n"));
+    if (on.files) out.push("", ar ? "*قائمة التعبئة*\nيرجى أيضاً إرسال قائمة التعبئة (إكسل أو PDF أو صورة واضحة)." : "*Packing list*\nPlease also send us your packing list (Excel, PDF or a clear photo).");
     return out.concat("", ar ? "شكراً لكم" : "Thank you,", A.C.companyName || "").join("\n").trim();
   }
   function askSheet(x) {
@@ -767,7 +787,12 @@
     else if (a === "file-open") openFile((x ? x.files || [] : Q.files)[Number(el.getAttribute("data-i"))]);
     else if (a === "file-del") { Q.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
     else if (a === "type") setType(el.getAttribute("data-v"));
-    else if (a === "line-add") {
+    else if (a === "item") {
+      var di = el.closest(".q-line").querySelector('[data-k="desc"]'), v = el.getAttribute("data-v"), L = descList(di.value), at = L.map(function (t) { return t.toLowerCase(); }).indexOf(v.toLowerCase());
+      if (at >= 0) L.splice(at, 1); else L.push(v);
+      di.value = L.join(", ");
+      recalc();
+    } else if (a === "line-add") {
       var f = document.getElementById("q-form");
       document.getElementById("q-lines").insertAdjacentHTML("beforeend", lineRow({}, f.storageType.value));
       var ins = document.querySelectorAll("#q-lines .q-line input[data-k='desc']");
@@ -842,7 +867,7 @@
     if (A && ev.target.hasAttribute && ev.target.hasAttribute("data-q-file")) { addFiles(ev.target); return; }
     if (A && ev.target.id === "f-qwh" && ev.target.form) { setWh(ev.target.form); return; }
     if (A && ev.target.matches && ev.target.matches('.q-line [data-k="unit"]')) recalc();
-    if (A && ev.target.matches && ev.target.matches('.q-line [data-k="st"]')) ev.target.setAttribute("data-hand", "1");
+    if (A && ev.target.matches && ev.target.matches('.q-line [data-k="st"]')) { ev.target.setAttribute("data-hand", "1"); recalc(); }
     var f = ev.target.form;
     if (!f || f.id !== "inv-form") return;
     if (ev.target.name === "month" && ev.target.value) {
