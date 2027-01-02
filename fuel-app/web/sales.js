@@ -305,7 +305,7 @@
       '<div class="card stack"><div class="spread"><div class="eyebrow">Volume and storage rates (per month)</div><span class="sub" style="margin:0;font-size:12.5px">Total <b id="q-total">KD ' + money(monthly(x.lines)) + "</b> / month</span></div>" +
       '<div id="q-lines" class="stack">' + (x.lines || [{}]).map(function (l) { return lineRow(l, x.storageType); }).join("") + "</div>" +
       '<button type="button" class="btn small" data-qa="line-add" style="align-self:flex-start">+ Add line</button>' +
-      '<p class="sub" style="margin:0;font-size:12.5px">Leave the rate empty if you don\'t know it yet; you can add it before sending the proposal.</p></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">Leave the rate empty if you don\'t know it yet; you can add it before sending the proposal.</p></div>' + chargeBox(x) +
       '<div class="card stack"><div class="eyebrow">Proposal</div><div class="grid2">' +
       A.field("ref", "Reference / job order no.", "text", x.jobNo || x.ref || "", 'placeholder="Given automatically, e.g. ' + e(refFor(79, "Gulf Foods")) + '" autocapitalize="characters"') +
       A.field("nextDate", "Next follow-up", "date", x.nextDate || "", "") + "</div>" +
@@ -380,6 +380,8 @@
       needs: f.needs.value.trim(), flow: f.flow.value.trim(), lines: readLines(f), nextDate: f.nextDate.value, notes: f.notes.value.trim(), ref: f.ref.value.trim().toUpperCase(), updatedAt: now()
     };
     v.monthly = monthly(v.lines);
+    v.charges = readCharges(f);
+    if (v.charges.some(function (c) { return !c.desc || !(c.rate > 0); })) { msg.hidden = false; msg.textContent = "Other charges: write the service and its rate in KD, or remove the line."; msg.scrollIntoView({ block: "center" }); return; }
     var bad = [];
     if (!v.company) bad.push("the company / customer name");
     if (!v.phone && !v.email) bad.push("a phone number or email");
@@ -480,7 +482,7 @@
         }).join("") + "</div>" +
         (x.jobStatus !== "cancelled" && x.jobStatus !== "completed" ? '<button class="link" data-qa="job" data-v="cancelled" data-id="' + e(x.id) + '" style="align-self:flex-start;color:var(--bad)">Cancel job</button>' : "") + "</div>";
     }
-    if (x.portal) h += portalCard(x);
+    if (x.portal) h += portalCard(x) + docsCard(x);
     if (x.status === "won") h += movesPart(x) + invoicesPart(x);
     if (x.status === "lost") h += '<div class="banner bad">Lost' + (x.lostReason ? ": " + e(x.lostReason) : "") + "</div>";
     if (due(x)) h += '<div class="banner warn">Follow-up due ' + (x.nextDate < A.today() ? "since " + e(A.fmtDate(x.nextDate)) : "today") + "</div>";
@@ -499,6 +501,7 @@
           '</td><td class="r">' + money((Number(l.qty) || 0) * (Number(l.rate) || 0)) + "</td></tr>";
       }).join("") : '<tr><td colspan="5" class="sub">No lines yet</td></tr>') +
       '<tr class="total"><td colspan="4"><b>Total per month</b></td><td class="r"><b>KD ' + money(x.monthly) + "</b></td></tr></tbody></table></div>" +
+      ((x.charges || []).length ? '<div class="card" style="margin-top:8px"><b>Other charges</b> <span class="sub" style="margin:0">only when used</span><div class="kv" style="margin-top:8px">' + x.charges.map(function (c) { return kv(c.desc, "KD " + money(c.rate) + " " + perTxt(c.per)); }).join("") + "</div></div>" : "") +
       (x.notes ? '<div class="card" style="margin-top:8px;font-size:13.5px;white-space:pre-wrap">' + e(x.notes) + "</div>" : "");
     var noRate = lines.some(function (l) { return l.rate === "" || l.rate === undefined; }) || !lines.length;
     h += '<div class="btn-row" style="margin-top:12px">' + (A.canShare() ? '<button class="btn primary" data-qa="share" data-id="' + e(x.id) + '">' + A.ICON.whatsapp + "Send proposal</button>" : "") +
@@ -649,16 +652,74 @@
     });
   }
 
+  // ---- 8.9.251 offloading, handling …: rates on the quotation, charged only when used, never in the monthly total
+  var PER = [["container", "per container"], ["pallet", "per pallet"], ["cbm", "per CBM"], ["sqm", "per SQM"], ["carton", "per carton"], ["trip", "per trip"], ["hour", "per hour"], ["once", "one time"]];
+  var SVC = ["Offloading", "Loading", "Handling in", "Handling out", "Transport", "Palletising / wrapping", "Labelling"];
+  function perTxt(k) { return (PER.filter(function (p) { return p[0] === k; })[0] || ["", ""])[1]; }
+  function chargeRow(c, type) {
+    c = c || {};
+    return '<div class="q-ch"><input data-c="desc" maxlength="120" list="q-svc" placeholder="Service" aria-label="Service" value="' + e(c.desc || "") + '"><input data-c="rate" type="number" inputmode="decimal" min="0" step="0.001" placeholder="KD" aria-label="Rate KD" value="' + e(c.rate === undefined ? "" : c.rate) + '"><select data-c="per" data-nosearch aria-label="Charged per">' +
+      PER.map(function (p) { return '<option value="' + p[0] + '"' + ((c.per || (type === "container" ? "container" : "pallet")) === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + '</select><button type="button" class="wh-x" data-qa="ch-del" aria-label="Remove">×</button></div>';
+  }
+  function chargeBox(x) {
+    return '<div class="card stack"><div class="eyebrow">Other charges (offloading, handling …)</div><datalist id="q-svc">' + SVC.map(function (s) { return '<option value="' + e(s) + '">'; }).join("") + '</datalist><div id="q-chs" class="stack" style="gap:8px">' + (x.charges || []).map(function (c) { return chargeRow(c, x.storageType); }).join("") + "</div>" +
+      '<div class="chips" style="flex-wrap:wrap;overflow:visible">' + SVC.map(function (s) { return '<button type="button" class="chip" data-qa="ch-add" data-v="' + e(s) + '">+ ' + e(s) + "</button>"; }).join("") + '<button type="button" class="chip" data-qa="ch-add" data-v="">+ Other</button></div>' +
+      '<p class="sub" style="margin:0;font-size:12.5px">Shown on the quotation as a price list. Charged only when used, not in the monthly total.</p></div>';
+  }
+  function readCharges(f) {
+    return Array.prototype.map.call(f.querySelectorAll(".q-ch"), function (r) { var g = function (k) { return r.querySelector('[data-c="' + k + '"]').value.trim(); }; return { desc: g("desc"), per: g("per"), rate: g("rate") === "" ? "" : Number(g("rate")) }; }).filter(function (c) { return c.desc || c.rate !== ""; });
+  }
+
+  // ---- 8.9.251 what the customer attached, the accepted quotation, and the paper contract
+  /** company documents for the contract in Kuwait: our own proposal list + the food importer's registration */
+  var DOCS = [["lic", "Commercial licence"], ["moa", "Company contract (memorandum of association)"], ["cid", "Company Civil ID (PACI)"], ["sign", "Authorized signature form (Chamber of Commerce)"], ["cert", "Recent Chamber of Commerce certificate"], ["ids", "Civil ID of the person who signs"],
+    ["letter", "Letter: who may receive and ship goods"], ["food", "Food import registration (PAFN), if you import food"], ["other", "Other document"]];
+  function docName(k) { return (DOCS.filter(function (d) { return d[0] === k; })[0] || ["", k])[1]; }
+  /** the quotation that was accepted + one page with who agreed, signature and stamp. get(fid) → {name, data} */
+  function signedPdf(get, i) {
+    var s = i.sign || {};
+    return Promise.all([get(i.quote.fid), s.sig ? get(s.sig) : null, s.stamp ? get(s.stamp) : null, EZLeave.files.lib()]).then(function (r) {
+      var PL = r[3], pg = A.P.buildAccept({ sig: r[1] && r[1].data, stamp: r[2] && r[2].data, rows: [["Company", i.company], ["Quotation", i.quote.ref], ["Request", i.no], ["Quotation sent", new Date(i.quote.at).toLocaleString("en-GB")], ["Warehouse", i.whName], ["Total per month", "KD " + money(i.quote.monthly)],
+        ["Other charges", (i.quote.charges || []).map(function (c) { return c.desc + " KD " + money(c.rate) + " " + perTxt(c.per); }).join("\n")], ["Accepted by", s.name || i.by], ["Accepted on", new Date(i.at).toLocaleString("en-GB")]] }, A.C);
+      return Promise.all([PL.PDFDocument.load(r[0].data.split(",")[1]), PL.PDFDocument.load(pg.output("arraybuffer"))]).then(function (d) { return d[0].copyPages(d[1], d[1].getPageIndices()).then(function (p) { p.forEach(function (q) { d[0].addPage(q); }); return d[0].saveAsBase64({ dataUri: true }); }); });
+    });
+  }
+  function docsCard(x) {
+    var p = x.portal, l = p.docs || [], food = isFood(x.storageType);
+    if (!l.length && p.st !== "accepted") return "";
+    return '<div class="section-title"><h2>Company documents</h2><span class="sub" style="margin:0">for the contract</span></div><div class="card stack" style="gap:8px">' + DOCS.filter(function (d) { return l.some(function (f) { return f.key === d[0]; }) || (d[0] !== "other" && (d[0] !== "food" || food)); }).map(function (d) {
+      var fs = l.filter(function (f) { return f.key === d[0]; });
+      return '<div class="q-doc"><span>' + (fs.length ? "✅" : "▫️") + " " + e(d[1]) + "</span>" + fs.map(function (f) { return '<button type="button" class="link" data-qa="pfile" data-id="' + e(x.id) + '" data-v="' + e(f.id) + '">' + e(f.name) + "</button>"; }).join("") + "</div>";
+    }).join("") + "</div>";
+  }
+  function contractSheet(x) {
+    Q.files = (x.files || []).slice();
+    A.sheet('<h2 style="margin:0 0 4px">Paper contract signed?</h2><p class="sub">' + e(x.company) + ". Save this only when both sides have signed the paper. The customer sees “Contract signed”.</p>" + A.field("cdate", "Signed on", "date", A.today(), 'max="' + A.today() + '"') +
+      '<div class="field"><label>Scan or photo of the contract (optional, only we see it)</label><div id="q-files" class="stack" style="gap:8px;margin-bottom:8px"></div><div class="row"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" data-q-file hidden></label><label class="btn small">📎 Choose file<input type="file" accept="image/*,application/pdf,.pdf" multiple data-q-file hidden></label></div></div>' +
+      '<div id="ct-m" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ct-go">Save</button></div>', function (box, close) {
+      drawFiles();
+      box.querySelector("#ct-go").onclick = function () {
+        var b = this, day = box.querySelector("#f-cdate").value, m = box.querySelector("#ct-m"), bad = function (t) { b.disabled = false; b.textContent = "Save"; m.hidden = false; m.textContent = t; };
+        if (!day || day > A.today()) return bad("Choose the day it was signed.");
+        if (Q.reading) return bad("The file is still being read. Please tap Save again in a moment.");
+        b.disabled = true; m.hidden = true;
+        uploadFiles(Q.files, x.ownerUid || user().uid, function (t) { b.textContent = t; }).then(function (fl) { return upd(x, { files: fl, "portal.contractAt": now(), "portal.contractDate": day, "portal.contractBy": user().name || "" }, "📄 Paper contract signed on " + A.fmtDate(day)); })
+          .then(function () { close(); A.toast("Saved"); }).catch(function (er) { bad(A.S.friendly(er).message || er.message); });
+      };
+    });
+  }
+
   // ---- 8.9.250 asked by the customer in the portal: the quotation goes to their page only when somebody of us taps "Send to customer"
   function desk(op, d) { return A.S.callFn("custdesk", Object.assign({ op: op }, d)); }
   function portalCard(x) {
     var p = x.portal, q = p.quote, on = isOpen(x), ch = q && (x.history || []).some(function (y) { return /^Changed/.test(y.what) && y.at > q.at; });
     var need = [(x.lines || []).length && !(x.lines || []).some(function (l) { return l.rate === "" || l.rate === undefined || l.qty === "" || l.qty === undefined; }) && Number(x.monthly) > 0 ? "" : "quantity and rate of every line", x.warehouse ? "" : "warehouse"].filter(Boolean);
-    var s = { sent: ["info", "💬 Asked by the customer in the portal", "Add the rates, check the quotation PDF, then send it."], quoted: ["info", "Quotation is with the customer", "Waiting for the answer."], change: ["warn", "✏️ The customer asks for a change", p.msg || ""], accepted: ["ok", "✅ The customer accepted the quotation", "Check it and create the job order below."], cancelled: ["bad", "✖ The customer withdrew the request", ""] }[p.st] || ["info", "", ""];
+    var s = { sent: ["info", "💬 Asked by the customer in the portal", "Add the rates, check the quotation PDF, then send it."], quoted: ["info", "Quotation is with the customer", "Waiting for the answer."], change: ["warn", "✏️ The customer asks for a change", p.msg || ""], accepted: ["ok", "✅ The customer accepted the quotation", p.contractAt ? "📄 Paper contract signed on " + A.fmtDate(p.contractDate) + ". Now create the job order below." : "Next: check the documents, make the paper contract and sign it. After that create the job order."], cancelled: ["bad", "✖ The customer withdrew the request", ""] }[p.st] || ["info", "", ""];
     return '<div class="card stack" style="gap:10px"><div class="banner ' + s[0] + '" style="margin:0"><b>' + s[1] + "</b>" + (s[2] ? '<br><span style="white-space:pre-wrap">' + e(s[2]) + "</span>" : "") + "</div>" +
-      (q ? '<span class="sub" style="margin:0">Quotation' + (q.n > 1 ? " no. " + q.n : "") + " sent " + e(new Date(q.at).toLocaleString()) + " by " + e(q.by || "") + " · KD " + e(money(q.monthly)) + " per month" + (p.acceptedAt && p.st === "accepted" ? " · accepted " + e(new Date(p.acceptedAt).toLocaleString()) + " by " + e(p.acceptedBy || "") : "") + "</span>" : "") +
+      (q ? '<span class="sub" style="margin:0">Quotation' + (q.n > 1 ? " no. " + q.n : "") + " sent " + e(new Date(q.at).toLocaleString()) + " by " + e(q.by || "") + " · KD " + e(money(q.monthly)) + " per month" + (p.acceptedAt && p.st === "accepted" ? " · accepted " + e(new Date(p.acceptedAt).toLocaleString()) + " by " + e(p.acceptedBy || "") + ((p.sign || {}).sig ? " · signed" : "") + ((p.sign || {}).stamp ? " · stamped" : "") : "") + "</span>" : "") +
+      (p.st === "accepted" && q ? '<div class="btn-row" style="margin:0"><button class="btn" data-qa="psigned" data-id="' + e(x.id) + '">📄 Accepted quotation (PDF)</button>' + (on && !p.contractAt ? '<button class="btn primary" data-qa="pcontract" data-id="' + e(x.id) + '">✍️ Paper contract signed</button>' : "") + "</div>" : "") +
       (ch && on ? '<span class="warnline">The inquiry was changed after the quotation was sent. The customer still sees the old one until you send it again.</span>' : "") +
-      (on ? (need.length ? '<span class="sub" style="margin:0">Before sending, add: ' + e(need.join(", ")) + ' (<a class="link" href="#/sales/edit/' + e(x.id) + '">Edit</a>)</span>' : "") + '<button class="btn' + (need.length || (q && p.st !== "change" && !ch) ? "" : " primary") + '" data-qa="qsend" data-id="' + e(x.id) + '"' + (need.length ? " disabled" : "") + ">📤 " + (q ? "Send a new quotation to the customer" : "Send quotation to the customer") + "</button>" : "") + "</div>";
+      (on && !p.contractAt ? (need.length ? '<span class="sub" style="margin:0">Before sending, add: ' + e(need.join(", ")) + ' (<a class="link" href="#/sales/edit/' + e(x.id) + '">Edit</a>)</span>' : "") + '<button class="btn' + (need.length || p.st === "accepted" || (q && p.st !== "change" && !ch) ? "" : " primary") + '" data-qa="qsend" data-id="' + e(x.id) + '"' + (need.length ? " disabled" : "") + ">📤 " + (q ? "Send a new quotation to the customer" : "Send quotation to the customer") + "</button>" : "") + "</div>";
   }
   function portalSheet(x) {
     (ART.done ? Promise.resolve() : loadArt().then(function () { ART.done = true; })).then(function () {
@@ -666,7 +727,7 @@
       try { doc = proposal(x); } catch (er) { A.toast("Couldn't make the PDF: " + er.message); return; }
       var tr = function (k, v) { return kv(k, v); };
       A.sheet('<h2 style="margin:0 0 4px">Send quotation to the customer?</h2><p class="sub">' + e(x.company) + ' sees this PDF and the monthly total on their page.</p><div class="kv">' + tr("Reference", ref(x)) + tr("Warehouse", whName(x.warehouse)) + tr("Storage", typeTxt(x)) +
-        (x.lines || []).map(function (l) { return tr(l.desc || "Storage Charges", l.qty + " " + unitLabel(l.unit) + " × KD " + money(l.rate)); }).join("") + tr("Total per month", "KD " + money(x.monthly)) + "</div>" +
+        (x.lines || []).map(function (l) { return tr(l.desc || "Storage Charges", l.qty + " " + unitLabel(l.unit) + " × KD " + money(l.rate)); }).join("") + tr("Total per month", "KD " + money(x.monthly)) + (x.charges || []).map(function (c) { return tr(c.desc, "KD " + money(c.rate) + " " + perTxt(c.per)); }).join("") + "</div>" + ((x.charges || []).length ? "" : '<p class="warnline" style="margin:8px 0 0">No other charges added (offloading, handling). Only the standard notes are on the PDF.</p>') +
         '<div id="qs-msg" class="banner bad" hidden></div><button class="btn block" id="qs-see" style="margin-top:12px">👁 Look at the PDF first</button><div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="qs-go">Send</button></div>', function (box, close) {
         box.querySelector("#qs-see").onclick = function () { A.openData(doc.output("datauristring"), "Quotation " + ref(x) + ".pdf"); };
         box.querySelector("#qs-go").onclick = function () {
@@ -730,7 +791,7 @@
       location: whName(x.warehouse), commodity: x.commodity || commodityOf(x) || "General", volume: vol,
       lines: ls.map(function (l) { var k = kindOf(l, x), add = [kindsOf(x).length > 1 ? KIND[k] : "", l.temp || ""].filter(Boolean).join(" ");
         return { desc: (l.desc || "Storage Charges") + (add ? " (" + add + ")" : ""), rate: l.rate, qty: l.qty, unit: l.unit === "lump" ? "" : unitLabel(l.unit).toUpperCase(), amount: (Number(l.qty) || 0) * (Number(l.rate) || 0) }; }),
-      total: x.monthly, notes: lines(c.notes).concat(lines(x.notes)), docs: lines(c.docs),
+      total: x.monthly, charges: (x.charges || []).map(function (c) { return { desc: c.desc, rate: c.rate, per: perTxt(c.per) }; }), notes: lines(c.notes).filter(function (t) { return !(/^offloading charges/i.test(t) && (x.charges || []).some(function (c) { return /offload/i.test(c.desc); })); }).concat(lines(x.notes)), docs: lines(c.docs),
       co: { legalName: pc.legalName || A.C.companyName, brandTitle: pc.brandTitle || A.C.companyName, brandSub: pc.brandSub || "", storeAddress: pc.storeAddress || [],
         office: pc.office || [], phone: pc.phone || "", email: pc.email || A.C.contactEmail || "", web: pc.web || "" },
       art: ART
@@ -856,6 +917,11 @@
     else if (a === "csv") csv();
     else if (a === "ask" && x) askSheet(x);
     else if (a === "qsend" && x) portalSheet(x);
+    else if (a === "pfile" && x) { A.toast("Opening…"); desk("quoteFile", { id: x.id, fid: el.getAttribute("data-v") }).then(function (r) { A.openData(r.data, r.name); }, function (er) { A.toast(er.message); }); }
+    else if (a === "psigned" && x) { A.toast("Opening…"); signedPdf(function (fid) { return desk("quoteFile", { id: x.id, fid: fid }); }, { quote: x.portal.quote, sign: x.portal.sign, company: x.company, no: x.no, whName: whName(x.portal.quote.wh || x.warehouse), at: x.portal.acceptedAt, by: x.portal.acceptedBy }).then(function (d) { A.openData(d, "Accepted quotation " + ref(x) + ".pdf"); }, function (er) { A.toast(er.message); }); }
+    else if (a === "pcontract" && x) contractSheet(x);
+    else if (a === "ch-add") { document.getElementById("q-chs").insertAdjacentHTML("beforeend", chargeRow({ desc: el.getAttribute("data-v") }, document.getElementById("q-form").storageType.value)); var cr = document.querySelectorAll("#q-chs .q-ch"); cr[cr.length - 1].querySelector('[data-c="' + (el.getAttribute("data-v") ? "rate" : "desc") + '"]').focus(); }
+    else if (a === "ch-del") el.closest(".q-ch").remove();
     else if (a === "blank") blankSheet();
     else if (a === "file-open") openFile((x ? x.files || [] : Q.files)[Number(el.getAttribute("data-i"))], x);
     else if (a === "file-del") { Q.files.splice(Number(el.getAttribute("data-i")), 1); drawFiles(); }
@@ -877,6 +943,7 @@
     } else if (a === "pdf" && x) sendPdf(x, false);
     else if (a === "share" && x) sendPdf(x, true);
     else if (a === "fu" && x) followSheet(x);
+    else if (a === "won" && x && x.portal && !x.portal.contractAt) A.sheet('<h2 style="margin:0 0 6px">The paper contract is not saved as signed yet</h2><p class="sub">First the customer accepts, then both sides sign the paper contract, then the job order.</p><div class="btn-row"><button class="btn" id="wn-any">Create the job anyway</button><button class="btn primary" data-close>Go back</button></div>', function (box, close) { box.querySelector("#wn-any").onclick = function () { close(); confirmJob(x); }; });
     else if (a === "won" && x) confirmJob(x);
     else if (a === "jobno" && x) jobNoSheet(x);
     else if (a.indexOf("inv") === 0 || a.indexOf("iline") === 0) invAction(a, el);
@@ -1174,6 +1241,7 @@
   window.EZSales = {
     /** 8.9.250 usual goods for the customer's own request form: food | chilled | frozen | general */
     items: function (k) { return k === "general" ? GENERAL : ITEMS[k] || []; },
+    docs: DOCS, perTxt: perTxt, signedPdf: function (get, i) { A = window.EZApp; return signedPdf(get, i); },
     /** 8.9.136 business dashboard: inquiries and jobs won in a month */
     biz: function (ym) {
       if (!Q.loaded) return null;

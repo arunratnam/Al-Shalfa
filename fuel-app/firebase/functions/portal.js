@@ -169,17 +169,22 @@ function fileKind(b, name) {
 async function cFile(me, d) {
   if (!me.perms.order && !me.perms.quote) stop("Ordering is not switched on for your login.", "permission-denied");
   if (!/^[A-Za-z0-9]{16,30}$/.test(String(d.key || ""))) stop("Please try again.", "invalid-argument");
+  const { b, k, name } = takeFile(d);
+  const day = Date.now() - 864e5, old = list(await db().collection("custfiles").where("customerId", "==", me.customerId).get());
+  if (old.filter((f) => f.at > day && !f.quote).length >= 60) stop("Too many files today. Please call us.");
+  // files of forms that were never sent are cleared after two days
+  await Promise.all(old.filter((f) => !f.orderId && !f.inqId && !f.doc && f.at < Date.now() - 2 * 864e5).slice(0, 10).map(dropFile));
+  const f = await keepFile(b, k, { customerId: me.customerId, key: d.key, name, byUid: me.uid });
+  return { id: f.id, name: f.name, mime: f.mime, size: f.size };
+}
+/** a file from a phone or PC: size and kind checked here, never by its name alone */
+function takeFile(d) {
   const b = Buffer.from(String(d.data || "").replace(/^data:[^,]*,/, ""), "base64"), nm = txt(d.name, 90).replace(/[\\/:*?"<>|]/g, " ") || "File";
   if (!b.length) stop("The file is empty.");
   if (b.length > FILE_MAX) stop("The file is too big (up to 5 MB).");
   const k = fileKind(b, nm);
   if (!k) stop("Send a photo, PDF, Excel, Word or CSV file.");
-  const day = Date.now() - 864e5, old = list(await db().collection("custfiles").where("customerId", "==", me.customerId).get());
-  if (old.filter((f) => f.at > day && !f.quote).length >= 60) stop("Too many files today. Please call us.");
-  // files of forms that were never sent are cleared after two days
-  await Promise.all(old.filter((f) => !f.orderId && !f.inqId && f.at < Date.now() - 2 * 864e5).slice(0, 10).map(dropFile));
-  const f = await keepFile(b, k, { customerId: me.customerId, key: d.key, name: nm.replace(/\.[a-z]{2,4}$/i, "") + "." + k, byUid: me.uid });
-  return { id: f.id, name: f.name, mime: f.mime, size: f.size };
+  return { b, k, name: nm.replace(/\.[a-z]{2,4}$/i, "") + "." + k };
 }
 async function keepFile(b, k, more) {
   const ref = db().collection("custfiles").doc(), s = b.toString("base64"), f = Object.assign({ mime: MIMES[k], size: b.length, parts: Math.ceil(s.length / PART), orderId: "", at: Date.now() }, more);
@@ -200,7 +205,7 @@ async function readFile(fid, ok) {
 }
 
 // 8.9.250 "Get a quotation"
-const Q = require("./quotes")({ db, stop, txt, list, kuwait, addDays, warehouses, ping, supers, FV, fileKind, readFile, dropFile, savePdf: (b, more) => keepFile(b, "pdf", more) });
+const Q = require("./quotes")({ db, stop, txt, list, kuwait, addDays, warehouses, ping, supers, FV, fileKind, readFile, dropFile, savePdf: (b, more) => keepFile(b, "pdf", more), keepFile, takeFile });
 
 /** 8.9.203 the customer's own item codes (item master) for "Send goods to us": only code, name, package, pieces inside – never our notes; ea = CBM of one package */
 async function itemList(cid) {
@@ -231,7 +236,7 @@ async function contacts(orders) {
   return out;
 }
 async function cAll(me) {
-  const [rec, whs, its, quotes] = await Promise.all([records(me.customerId), warehouses(), me.perms.order ? itemList(me.customerId) : [], Q.quotes(me)]), p = me.perms, w = waiting(rec), c = me.co;
+  const [rec, whs, its, quotes] = await Promise.all([records(me.customerId), warehouses(), me.perms.order ? itemList(me.customerId) : [], Q.all(me)]), p = me.perms, w = waiting(rec), c = me.co;
   const rows = p.stock || p.order ? stockRows(rec, p.loc === true) : [];
   if (!p.expiry) rows.forEach((r) => { r.exp = ""; });
   const ct = p.order ? await contacts(rec.orders) : {};
@@ -239,7 +244,7 @@ async function cAll(me) {
   rows.forEach(hide);
   return { me: { name: me.name || "", email: me.email || "", phone: me.phone || "", mustChangePw: me.mustChangePw === true },
     co: { name: c.name || "", contact: c.contact || "", phone: c.phone || "", email: c.email || "", crNo: c.crNo || "", address: c.address || "" },
-    perms: cleanPerms(p), whs, stock: rows, quotes,
+    perms: cleanPerms(p), whs, stock: rows, quotes: quotes.list, qdocs: quotes.docs,
     slots: 1, // 8.9.205 this server checks the booked times
     codes: 1, // 8.9.204 this server keeps the customer's own item code of a line
     items: its.map((x) => Object.assign({ id: x.id, code: x.code, name: x.name, pkg: PKG[x.pkg] ? x.pkg : "other", per: Number(x.per) > 1 ? Number(x.per) : 0, sized: eaOf(x) > 0 }, vol && eaOf(x) > 0 ? { ea: Math.round(eaOf(x) * 1e6) / 1e6 } : {})).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 2000), at: Date.now(), today: kuwait().date,
@@ -423,6 +428,7 @@ exports.portal = functions.runWith({ memory: "512MB", timeoutSeconds: 60 }).http
   if (d.op === "quote") return Q.ask(me, d);
   if (d.op === "quoteAns") return Q.answer(me, d);
   if (d.op === "quoteFile") return Q.custFile(me, d);
+  if (d.op === "docAdd" || d.op === "docDel") return Q.docSet(me, d);
   if (d.op === "times") return cTimes(me, d);
   if (d.op === "order") return cOrder(me, d);
   if (d.op === "cancel") return cCancel(me, d);

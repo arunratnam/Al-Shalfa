@@ -6130,7 +6130,7 @@
   window.EZApp = {
     searchSelects: searchSelects, syncOtDay: syncOtDay, canMove: canMove, getLocation: getLocation, hm: hm, clock: clock, userById: userById,
     isMainOwner: isMainOwner, ownerUids: ownerUids, hoursRows: function (m) { return hoursRows(m); },
-    photoViewer: photoViewer, openData: openData, isOwnerUid: isOwnerUid,
+    photoViewer: photoViewer, openData: openData, stampFromFile: stampFromFile, isOwnerUid: isOwnerUid,
     isMgmt: isMgmt, clocks: clocks, noOt: noOt, staffOnly: staffOnly, showPhoneOf: showPhoneOf,
     st: st, S: S, C: C, P: P, ICON: ICON, esc: esc, toast: toast, saveFile: saveFile, shareFile: shareFile, canShare: canShare, sheet: sheet,
     signaturePad: signaturePad, withStamp: withStamp, stampP: stampP, field: field, selectField: selectField, kpi: kpi, sum: sum, fmtDate: fmtDate, today: today, monthOf: monthOf,

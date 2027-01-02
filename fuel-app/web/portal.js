@@ -545,7 +545,7 @@
 
   // ------------------------------------------------------------------ 8.9.250 get a quotation (functions/quotes.js)
 
-  var QST = { sent: ["Sent to us", "wait"], check: ["We are checking", "on"], quoted: ["Quotation ready", "ok"], change: ["Change asked", "wait"], accepted: ["You accepted", "ok"], won: ["Confirmed", "ok"], closed: ["Closed", "off"], cancelled: ["Withdrawn", "off"] };
+  var QST = { sent: ["Sent to us", "wait"], check: ["We are checking", "on"], quoted: ["Quotation ready", "ok"], change: ["Change asked", "wait"], accepted: ["You accepted", "ok"], contract: ["Contract signed", "ok"], won: ["Confirmed", "ok"], closed: ["Closed", "off"], cancelled: ["Withdrawn", "off"] };
   var QDONE = ["won", "closed", "cancelled"];
   var QT = { general: "General goods", food: "Dry food", chilled: "Chilled food", frozen: "Frozen food", container: "Containers" }, QK = { food: "Dry", chilled: "Chilled", frozen: "Frozen" };
   var QU = { pallet: "Pallets", cbm: "CBM", sqm: "SQM", c20: "Container 20 ft", c40: "Container 40 ft", c40hc: "Container 40 ft HC", c45hc: "Container 45 ft HC" };
@@ -573,14 +573,17 @@
     var x = qs1().filter(function (q) { return q.id === id; })[0];
     if (!x) return back("#/quotes", "Quotations") + '<div class="card empty"><b>Request not found</b></div>';
     var r = x.req, q = x.quote, kv = function (k, v) { return v ? "<div><span>" + k + "</span>" + v + "</div>" : ""; }, b = function (v) { return v ? '<b data-notr>' + e(v) + "</b>" : ""; };
-    var at = { sent: 0, check: 1, change: 1, quoted: 2, accepted: 3, won: 4 }[x.st], names = ["Sent", "Checking", "Quotation ready", "Accepted", "Confirmed"];
+    var at = { sent: 0, check: 1, change: 1, quoted: 2, accepted: 3, contract: 4, won: 5 }[x.st], names = ["Sent", "Checking", "Quotation ready", "Accepted", "Contract", "Confirmed"];
     return back("#/quotes", "Quotations") + '<div class="spread"><h1 data-notr>' + e(x.no) + "</h1>" + qchip(x) + "</div>" +
       (at === undefined ? '<div class="banner">' + (x.st === "closed" ? "This request is closed. For a new price, send a new request." : "You withdrew this request.") + "</div>"
-        : '<div class="po-steps">' + names.map(function (n, i) { var ok = i < at || at === 4; return '<div class="' + (ok ? "done" : i === at ? "on" : "") + '"><i>' + (ok ? "✓" : i + 1) + "</i><span>" + n + "</span></div>"; }).join("") + "</div>") +
+        : '<div class="po-steps">' + names.map(function (n, i) { var ok = i < at || at === 5 || i === 4 && at === 4; return '<div class="' + (ok ? "done" : i === at ? "on" : "") + '"><i>' + (ok ? "✓" : i + 1) + "</i><span>" + n + "</span></div>"; }).join("") + "</div>") +
       (x.st === "change" ? '<div class="banner warn"><b>You asked for a change.</b> <span>We will send you a new quotation.</span><br><span data-notr>' + e(x.msg) + "</span></div>" : "") +
-      (x.st === "accepted" ? '<div class="banner ok"><b>Thank you. We received your answer.</b> <span>Our team will contact you to confirm the storage and the start date.</span></div>' : "") +
-      (q ? sec("Our quotation") + '<div class="card stack"><div class="spread"><div><span class="sub" style="margin:0">Total per month</span><br><b style="font-size:24px" data-notr dir="ltr">KD ' + n3(q.monthly) + '</b></div><span class="sub" style="margin:0" data-notr>' + e(A.fmtDate(A.dateOf(q.at))) + '</span></div><button type="button" class="btn" data-po="q-open" data-v="' + e(x.id) + '" data-f="' + e(q.fid) + '">' + ic("doc") + "Open the quotation (PDF)</button>" +
-        (x.st === "quoted" ? '<div class="btn-row" style="margin-top:0"><button type="button" class="btn" data-po="q-change" data-v="' + e(x.id) + '">Ask for a change</button><button type="button" class="btn primary" data-po="q-yes" data-v="' + e(x.id) + '">Accept</button></div>' : "") + "</div>" : "") +
+      (x.st === "accepted" ? '<div class="banner ok"><b>Thank you. We received your answer.</b> <span>Please attach your company documents below. Then we prepare the paper contract and both sides sign it.</span></div>' : "") +
+      (x.st === "contract" ? '<div class="banner ok"><b>The contract is signed.</b> <span>We are preparing your storage.</span></div>' : "") +
+      (q ? sec("Our quotation") + '<div class="card stack"><div class="spread"><div><span class="sub" style="margin:0">Total per month</span><br><b style="font-size:24px" data-notr dir="ltr">KD ' + n3(q.monthly) + '</b></div><span class="sub" style="margin:0" data-notr>' + e(A.fmtDate(A.dateOf(q.at))) + "</span></div>" + (q.wh ? '<div class="spread"><span class="sub" style="margin:0">Warehouse</span><b data-notr>' + e(whName(q.wh)) + "</b></div>" : "") +
+        ((q.charges || []).length ? '<div><span class="sub" style="margin:0">Other charges (only when used)</span>' + q.charges.map(function (c) { return '<div class="spread po-chg"><span data-notr>' + e(c.desc) + '</span><span><b data-notr dir="ltr">KD ' + n3(c.rate) + "</b> <span>" + e(EZSales.perTxt(c.per)) + "</span></span></div>"; }).join("") + "</div>" : "") + '<button type="button" class="btn" data-po="q-open" data-v="' + e(x.id) + '" data-f="' + e(q.fid) + '">' + ic("doc") + "Open the quotation (PDF)</button>" +
+        (x.st === "quoted" ? '<div class="btn-row" style="margin-top:0"><button type="button" class="btn" data-po="q-change" data-v="' + e(x.id) + '">Ask for a change</button><button type="button" class="btn primary" data-po="q-yes" data-v="' + e(x.id) + '">Accept</button></div>' : "") + (["accepted", "contract", "won"].indexOf(x.st) >= 0 && x.acceptedAt ? '<button type="button" class="btn" data-po="q-signed" data-v="' + e(x.id) + '">' + ic("dl") + "Accepted quotation (PDF)</button>" : "") + "</div>" : "") +
+      (["quoted", "accepted", "contract", "won"].indexOf(x.st) >= 0 ? docBox(x) : "") +
       sec("Your request") + '<div class="card"><div class="kv">' + kv("Kind of goods", "<b>" + kinds(r) + "</b>") + kv("Warehouse", qWh(r.wh)) + kv("Storage needed from", r.start ? b(A.fmtDate(r.start)) : "") + kv("Container arrives on", r.arrive ? b(A.fmtDate(r.arrive)) : "") + kv("How many months", b(r.months)) + kv("Goods in and out", b(r.flow)) +
         kv("Also needed", r.transport || r.offload ? "<b>" + [r.transport ? '<i class="po-k">Transport</i>' : "", r.offload ? '<i class="po-k">Offloading</i>' : ""].filter(Boolean).join(" + ") + "</b>" : "") + kv("Note", b(r.note)) + kv("Asked by", b(x.byName)) + "</div></div>" +
       (r.lines.length ? sec("Goods") + '<div class="card flush list">' + r.lines.map(function (l) {
@@ -589,6 +592,22 @@
       }).join("") + "</div>" : "") +
       (r.files.length ? sec("Packing list") + '<div class="card stack">' + r.files.map(function (f) { return '<div class="spread"><span data-notr style="overflow-wrap:anywhere">' + e(f.name) + '</span><button type="button" class="btn small" data-po="q-open" data-v="' + e(x.id) + '" data-f="' + e(f.id) + '">Open</button></div>'; }).join("") + "</div>" : "") +
       (["sent", "check", "quoted", "change"].indexOf(x.st) >= 0 ? '<button class="btn block" style="margin-top:12px" data-po="q-cancel" data-v="' + e(x.id) + '">Withdraw this request</button>' : "");
+  }
+  /** 8.9.251 company documents: kept for the company, so they are asked only once */
+  function docBox(x) {
+    var l = P.d.qdocs || [], food = !!QK[x.req.type];
+    return sec("Company documents for the contract") + '<div class="card stack po-docs"><p class="sub" style="margin:0">Attach a PDF or a clear photo of each one. Only our sales team and managers can open them.</p>' + EZSales.docs.filter(function (d) { return d[0] !== "food" || food || l.some(function (f) { return f.key === "food"; }); }).map(function (d) {
+      var fs = l.filter(function (f) { return f.key === d[0]; }), up = P.dup === d[0];
+      return '<div class="po-doc"><div class="spread"><b><i class="po-k' + (fs.length ? " ok" : "") + '">' + (fs.length ? "✓" : "") + "</i> <span>" + d[1] + "</span></b>" + (up ? '<span class="sub" style="margin:0">Uploading…</span>' : '<label class="btn small">Attach<input type="file" data-qdoc="' + d[0] + '" accept="image/*,application/pdf,.pdf" hidden></label>') + "</div>" +
+        fs.map(function (f) { return '<div class="spread"><button type="button" class="link" data-notr style="overflow-wrap:anywhere;text-align:start" data-po="q-open" data-v="' + e(x.id) + '" data-f="' + e(f.id) + '">' + e(f.name) + '</button><button type="button" class="link" data-po="q-ddel" data-v="' + e(f.id) + '">Remove</button></div>'; }).join("") + "</div>";
+    }).join("") + "</div>";
+  }
+  function docUp(key, fl) {
+    if (!fl || P.dup) return;
+    var img = /^image\//.test(fl.type);
+    if (!img && fl.size > 5 * 1024 * 1024) { A.toast("The file is too big (up to 5 MB)."); return; }
+    P.dup = key; render();
+    (img ? A.compressImage(fl, 2200, 1500000) : readUrl(fl)).then(function (d) { return call("docAdd", { doc: key, name: fl.name || "Photo.jpg", data: d }); }).then(function (r) { P.dup = ""; if (P.d) P.d.qdocs = r.docs; A.toast("Attached"); render(); }, function (er) { P.dup = ""; A.toast(er.message); render(); });
   }
   // ---- the request form
   function hasItem(desc, v) { return String(desc || "").split(",").some(function (t) { return t.trim().toLowerCase() === v.toLowerCase(); }); }
@@ -632,10 +651,18 @@
     if (a === "q-open") {
       b.disabled = true;
       call("quoteFile", { id: v, fid: b.getAttribute("data-f") }).then(function (q) { b.disabled = false; A.openData(q.data, q.name); }, function (er) { b.disabled = false; A.toast(er.message); load(); });
-    } else if (a === "q-yes" || a === "q-change" || a === "q-cancel") {
+    } else if (a === "q-signed") {
+      var sx = qs1().filter(function (q) { return q.id === v; })[0]; b.disabled = true;
+      EZSales.signedPdf(function (fid) { return call("quoteFile", { id: v, fid: fid }); }, { quote: sx.quote, sign: sx.sign, company: P.d.co.name, no: sx.no, whName: whName(sx.quote.wh), at: sx.acceptedAt, by: sx.acceptedBy }).then(function (d) { b.disabled = false; A.openData(d, "Accepted quotation " + sx.no + ".pdf"); }, function (er) { b.disabled = false; A.toast(er.message); });
+    } else if (a === "q-ddel") {
+      if (!b.getAttribute("data-sure")) { b.setAttribute("data-sure", "1"); b.textContent = window.EZ_I18N ? EZ_I18N.tr("Tap again to remove") : "Tap again to remove"; return; }
+      b.disabled = true;
+      call("docDel", { fid: v }).then(function (r) { P.d.qdocs = r.docs; render(); }, function (er) { A.toast(er.message); load(); });
+    } else if (a === "q-yes") acceptSheet(v);
+    else if (a === "q-change" || a === "q-cancel") {
       var x = qs1().filter(function (q) { return q.id === v; })[0], ch = a === "q-change"; if (!x) return;
-      A.sheet("<h2>" + (a === "q-yes" ? "Accept this quotation?" : ch ? "What do you want to change?" : "Withdraw this request?") + "</h2>" + (a === "q-yes" ? '<p><b data-notr dir="ltr">KD ' + n3(x.quote.monthly) + "</b> <span>per month</span></p><p class=\"sub\">After this our team contacts you to confirm the storage and the start date.</p>" : ch ? '<textarea id="po-qm" rows="4" maxlength="500" dir="auto"></textarea>' : "") +
-        '<div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn ' + (a === "q-cancel" ? "danger" : "primary") + '" id="po-qy">' + (a === "q-yes" ? "Yes, accept" : ch ? "Send" : "Yes, withdraw it") + "</button></div>", function (bx, close) {
+      A.sheet("<h2>" + (ch ? "What do you want to change?" : "Withdraw this request?") + "</h2>" + (ch ? '<textarea id="po-qm" rows="4" maxlength="500" dir="auto"></textarea>' : "") +
+        '<div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn ' + (a === "q-cancel" ? "danger" : "primary") + '" id="po-qy">' + (ch ? "Send" : "Yes, withdraw it") + "</button></div>", function (bx, close) {
         bx.querySelector("#po-qy").onclick = function () {
           var k = this, m = bx.querySelector("#po-qm"), s = bx.querySelector("#po-sm"); k.disabled = true; s.hidden = true;
           call("quoteAns", { id: v, act: a.slice(2), fid: x.quote ? x.quote.fid : "", msg: m ? m.value.trim() : "" }).then(function () { close(); A.toast(a === "q-cancel" ? "Request withdrawn" : "Sent. Thank you."); load(); }, function (er) { k.disabled = false; s.hidden = false; s.textContent = er.message; load(true); });
@@ -655,6 +682,25 @@
     else if (a === "q-ldel") { f.rows.splice(Number(v), 1); render(); }
     else if (a === "q-fdel") { f.files.splice(Number(v), 1); render(); }
     else if (a === "q-send") askSend(b);
+  }
+  /** agree: the signature (finger) and the company stamp (photo) are optional */
+  function acceptSheet(id) {
+    var x = qs1().filter(function (q) { return q.id === id; })[0], stamp = ""; if (!x || !x.quote) return;
+    A.sheet('<h2>Accept this quotation?</h2><p><b data-notr dir="ltr">KD ' + n3(x.quote.monthly) + "</b> <span>per month</span></p>" + A.field("qa-n", "Your name", "text", P.d.me.name, 'maxlength="80"') +
+      '<div class="field"><label>Signature (optional)</label><div class="sig" id="qa-sig"><canvas></canvas><div class="base"></div><div class="ph">Sign here with your finger</div></div><button type="button" class="link" id="qa-clr">Clear signature</button></div>' +
+      '<div class="field"><label>Company stamp (optional)</label><div id="qa-st"></div><div class="row"><label class="btn small">' + A.ICON.camera + 'Take photo<input type="file" accept="image/*" capture="environment" hidden data-qs></label><label class="btn small">Choose photo<input type="file" accept="image/*" hidden data-qs></label></div><span class="sub" style="margin:4px 0 0;font-size:13px">Stamp on white paper and take a close photo.</span></div>' +
+      '<label class="po-tk"><input type="checkbox" id="qa-ok"> <span>I agree to this quotation for my company.</span></label><p class="sub">After this we prepare the paper contract. It is signed by both sides.</p><div id="po-sm" class="banner bad" hidden></div><div class="btn-row"><button class="btn" data-close>Back</button><button class="btn primary" id="po-qy">Accept and send</button></div>', function (bx, close) {
+      var pad = A.signaturePad(bx.querySelector("#qa-sig")), s = bx.querySelector("#po-sm"), bad = function (t) { s.hidden = false; s.textContent = window.EZ_I18N ? EZ_I18N.tr(t) : t; };
+      bx.querySelector("#qa-clr").onclick = function () { pad.clear(); };
+      bx.querySelectorAll("[data-qs]").forEach(function (i) { i.onchange = function () { var f = i.files && i.files[0]; i.value = ""; if (!f) return; A.stampFromFile(f).then(function (d) { stamp = d; bx.querySelector("#qa-st").innerHTML = '<img class="sig-img" alt="Stamp" src="' + d + '">'; }, function (er) { A.toast(er.message); }); }; });
+      bx.querySelector("#po-qy").onclick = function () {
+        var k = this, nm = bx.querySelector("#f-qa-n").value.trim(); s.hidden = true;
+        if (!nm) return bad("Write your name.");
+        if (!bx.querySelector("#qa-ok").checked) return bad("Please tick that you agree.");
+        k.disabled = true;
+        call("quoteAns", { id: id, act: "yes", fid: x.quote.fid, name: nm, sig: pad.isEmpty() ? "" : pad.toDataURL(), stamp: stamp }).then(function () { close(); A.toast("Sent. Thank you."); load(); }, function (er) { k.disabled = false; bad(er.message); load(true); });
+      };
+    });
   }
   function askSend(btn) {
     var f = P.qf, v = f.v, m = document.getElementById("po-msg"), bad = function (t) { btn.disabled = false; btn.textContent = window.EZ_I18N ? EZ_I18N.tr("Send request") : "Send request"; m.hidden = false; m.textContent = window.EZ_I18N ? EZ_I18N.tr(t) : t; m.scrollIntoView({ block: "center" }); };
@@ -750,6 +796,7 @@
     var t = ev.target;
     if (P.u && P.qf && P.d && /^qf-/.test(t.id || "")) { P.qf.v[t.getAttribute("data-qv")] = t.type === "checkbox" ? t.checked : t.value; return; }
     if (P.u && P.qf && P.d && t.tagName === "SELECT" && t.hasAttribute("data-qr")) { P.qf.rows[Number(t.closest("[data-r]").getAttribute("data-r"))][t.getAttribute("data-qr")] = t.value; render(); return; }
+    if (P.u && P.d && t.hasAttribute && t.hasAttribute("data-qdoc")) { var qd = t.files && t.files[0]; t.value = ""; docUp(t.getAttribute("data-qdoc"), qd); return; }
     if (!P.u || !form() || !t.hasAttribute || !t.hasAttribute("data-pfile")) return;
     var l = Array.prototype.slice.call(t.files || []); t.value = "";
     if (l.length) addFiles(l);

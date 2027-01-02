@@ -2768,6 +2768,32 @@
    *      notes: [..], docs: [..], co: {legalName, brandTitle, brandSub, storeAddress: [..], office: [..], phone, email, web},
    *      art: {logo, watermark, qr, badges} (data URLs, any may be missing) }
    */
+  /** 8.9.251 page added behind the accepted quotation: who agreed in the customer portal, with the optional signature and stamp */
+  function buildAccept(o, cfg) {
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true }), y = 34, W = 174;
+    doc.__noStamp = true;
+    doc.setFillColor(RED[0], RED[1], RED[2]); doc.rect(0, 0, 210, 5, "F");
+    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "bold"); doc.setFontSize(17);
+    doc.text("QUOTATION ACCEPTED BY THE CUSTOMER", 18, 24);
+    o.rows.filter(function (r) { return r[1]; }).forEach(function (r) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10.5);
+      var l = doc.splitTextToSize(String(r[1]), W - 64);
+      doc.setDrawColor(215, 218, 223); doc.setLineWidth(0.2); doc.line(18, y + 3.5 + (l.length - 1) * 5, 192, y + 3.5 + (l.length - 1) * 5);
+      doc.setTextColor(95, 102, 112); doc.text(r[0], 18, y);
+      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "bold"); doc.text(l, 80, y);
+      y += 9 + (l.length - 1) * 5;
+    });
+    y += 6;
+    [["Signature", o.sig, 18], ["Company stamp", o.stamp, 108]].forEach(function (b) {
+      doc.setDrawColor(180, 184, 190); doc.rect(b[2], y, 84, 48); doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(95, 102, 112); doc.text(b[0], b[2] + 3, y + 6);
+      if (!b[1]) { doc.text("Not added - accepted online", b[2] + 42, y + 28, { align: "center" }); return; }
+      var p = doc.getImageProperties(b[1]), k = Math.min(72 / p.width, 34 / p.height), w = p.width * k, h = p.height * k;
+      doc.addImage(b[1], "PNG", b[2] + 42 - w / 2, y + 27 - h / 2, w, h);
+    });
+    y += 58; doc.setFontSize(10); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont("helvetica", "normal");
+    doc.text(doc.splitTextToSize("Accepted in the customer portal of " + (cfg.companyName || "") + " with the customer's own login. Storage starts after the paper contract is signed by both sides.", W), 18, y);
+    return doc;
+  }
   function buildProposal(p, cfg) {
     var jsPDF = window.jspdf.jsPDF;
     var doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -2929,7 +2955,7 @@
       var vals = r.blank ? ["", "", "", "", ""] : [String(i + 1), T(r.desc || "Storage Charges"), r.rate === "" || r.rate === undefined ? "" : money(r.rate) + "kd",
         (r.qty === "" || r.qty === undefined ? "" : money(r.qty)) + (r.unit ? " " + r.unit : ""), r.amount === undefined ? "" : money(r.amount)];
       var h = 7.6;
-      if (y + h > 262) { doc.addPage(); y = 20; }
+      if (y + h > 262) { doc.addPage(); y = 40; }
       x = L;
       cols.forEach(function (c, k) {
         doc.rect(x, y, c[1], h);
@@ -2950,10 +2976,28 @@
     doc.text(money(p.total), R - 2.5, y + 5, { align: "right" });
     y += 7.6 + 7;
 
+    // 8.9.251 offloading, handling … : rates only, never in the monthly total
+    if ((p.charges || []).length) {
+      if (y + 16 + p.charges.length * 7.2 > 262) { doc.addPage(); y = 40; }
+      doc.setFontSize(10.5);
+      doc.setFillColor(PINK[0], PINK[1], PINK[2]);
+      doc.rect(L, y, TW, 7.2, "FD");
+      doc.text("OTHER CHARGES (only when used, invoiced separately)", L + 2.5, y + 5);
+      y += 7.2;
+      p.charges.forEach(function (c) {
+        if (y > 255) { doc.addPage(); y = 40; }
+        doc.rect(L, y, TW - 62, 7.2); doc.rect(R - 62, y, 62, 7.2);
+        fit(doc, T(c.desc), L + 2.5, y + 5, TW - 66, 10.5);
+        fit(doc, "KD " + Number(c.rate).toFixed(3) + " " + T(c.per), R - 2.5, y + 5, 58, 10.5, { align: "right" });
+        y += 7.2;
+      });
+      y += 7;
+    }
+
     doc.setFontSize(10.5);
     (p.notes || []).forEach(function (n) {
       var nl = doc.splitTextToSize(T(n), TW - 14);
-      if (y + nl.length * 4.6 > 262) { doc.addPage(); y = 20; }
+      if (y + nl.length * 4.6 > 262) { doc.addPage(); y = 40; }
       doc.circle(L + 5.5, y - 1.2, 0.7, "F");
       doc.text(nl, L + 10, y);
       y += nl.length * 4.6 + 2;
@@ -2962,7 +3006,7 @@
     if ((p.docs || []).length) {
       y += 7;
       var need = 8 + p.docs.reduce(function (a, t) { return a + doc.splitTextToSize(T(t), TW - 10).length * 5.6; }, 0);
-      if (y + need > 222) { doc.addPage(); y = 20; }
+      if (y + need > 222) { doc.addPage(); y = 40; }
       doc.text("REQUIRED DOCUMENTS", L + 2.5, y);
       doc.line(L + 2.5, y + 0.8, L + 2.5 + doc.getTextWidth("REQUIRED DOCUMENTS"), y + 0.8);
       y += 10;
@@ -3763,7 +3807,7 @@
   }
   function fitText(doc, t, w) { t = String(t); while (t.length > 4 && doc.getTextWidth(t) > w) t = t.slice(0, -2); return t; }
 
-  window.EZPdf = { goodsInfo: goodsInfo, buildFuelReq: buildFuelReq, buildPacking: buildPacking, buildInqForm: buildInqForm, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
+  window.EZPdf = { goodsInfo: goodsInfo, buildFuelReq: buildFuelReq, buildPacking: buildPacking, buildInqForm: buildInqForm, coStamp: coStamp, buildGenReport: buildGenReport, buildGenMonthly: buildGenMonthly, build: build, buildMonthly: buildMonthly, buildPayroll: buildPayroll, buildPayslip: buildPayslip, buildWhNote: buildWhNote, buildDamageReport: buildDamageReport, buildWhReport: buildWhReport, buildExpense: buildExpense, buildPettyCash: buildPettyCash, buildTasks: buildTasks, buildTaskReport: buildTaskReport, buildSchedOrder: buildSchedOrder, buildSiteVisit: buildSiteVisit, buildLedger: buildLedger, buildWhCustomer: buildWhCustomer, buildStock: buildStock, buildWhStock: buildWhStock, buildStockReport: buildStockReport, buildCharges: buildCharges, buildChargesAll: buildChargesAll, buildLedgerSummary: buildLedgerSummary, buildSchedule: buildSchedule, buildLeave: buildLeave, buildIncident: buildIncident, buildDocs: buildDocs, buildStaffDocs: buildStaffDocs, buildStaffMaster: buildStaffMaster, buildExpenseReport: buildExpenseReport, buildProposal: buildProposal, buildAccept: buildAccept, buildInvoice: buildInvoice, buildAttendanceReport: buildAttendanceReport, kdWords: kdWords, buildVehicleHistory: buildVehicleHistory, PKG: PKG, date: d, kd: kd };
 })();
 
 /* 8.9.111: full refresh of the app files on every phone */
